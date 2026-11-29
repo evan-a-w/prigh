@@ -263,6 +263,14 @@ let common_params =
         | Some agent -> (Agent.config agent).worktrees_dir
         | None -> Config.default.worktrees_dir
       in
+      let memory_max_text () =
+        Option.bind !agent_ref ~f:(fun agent ->
+          (Agent.config agent).memory_note_max_bytes)
+      in
+      let memory_max_notes () =
+        Option.bind !agent_ref ~f:(fun agent ->
+          (Agent.config agent).memory_max_notes)
+      in
       let compaction () =
         match !agent_ref with
         | Some agent -> Agent.compaction_settings agent
@@ -342,7 +350,11 @@ let common_params =
                      ~current:current_party
                      ~questions
                      ()
-                 ; Tool_memory.create ~memory ()
+                 ; Tool_memory.create
+                     ~max_text:memory_max_text
+                     ~max_notes:memory_max_notes
+                     ~memory
+                     ()
                  ; Tool_custom_instructions.create ~custom_instructions ()
                  ; Tool_on_host.create ~hosts:tool_hosts ()
                  ]

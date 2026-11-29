@@ -5579,9 +5579,11 @@ let%expect_test
       (compact_at_tokens 200000)
       (compaction_model ())
       (mask_observations true)
-      (generate_model ())
-      (naming_model   ())
-      (approval_model ())))
+      (generate_model        ())
+      (naming_model          ())
+      (approval_model        ())
+      (memory_note_max_bytes ())
+      (memory_max_notes      ())))
     ((
       (scoped_models (deepseek/deepseek-flash))
       (approval_mode     Auto)
@@ -5604,9 +5606,11 @@ let%expect_test
       (compact_at_tokens 200000)
       (compaction_model ())
       (mask_observations true)
-      (generate_model ())
-      (naming_model   ())
-      (approval_model ())))
+      (generate_model        ())
+      (naming_model          ())
+      (approval_model        ())
+      (memory_note_max_bytes ())
+      (memory_max_notes      ())))
     |}]
 ;;
 
@@ -6649,9 +6653,11 @@ let%expect_test "/change_default saves the model and thinking level" =
       (compact_at_tokens 200000)
       (compaction_model ())
       (mask_observations true)
-      (generate_model ())
-      (naming_model   ())
-      (approval_model ())))
+      (generate_model        ())
+      (naming_model          ())
+      (approval_model        ())
+      (memory_note_max_bytes ())
+      (memory_max_notes      ())))
 
 
 

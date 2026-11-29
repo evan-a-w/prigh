@@ -339,6 +339,8 @@ let%expect_test
       "compaction_model": null,
       "naming_model": null,
       "approval_model": null,
+      "memory_note_max_bytes": null,
+      "memory_max_notes": null,
       "trace": "default"
     }
     (((name aiproxy) (base_url http://localhost:11434/v1) (api Responses)

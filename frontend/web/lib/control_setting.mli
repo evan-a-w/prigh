@@ -36,6 +36,8 @@ type t =
   | Compact_at
   | Mask
   | Memory
+  | Memory_note_limit
+  | Memory_total_limit
   | Memory_notes
   | About_you
   | Instructions_by_model

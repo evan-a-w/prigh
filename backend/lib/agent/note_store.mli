@@ -77,6 +77,7 @@ val update : t -> f:(File.t -> (File.t * 'a) Or_error.t) -> 'a Or_error.t
     longer than [max_title]. *)
 val checked
   :  t
+  -> ?max_text:int
   -> ?title:string
   -> string
   -> (string option * string) Or_error.t

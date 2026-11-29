@@ -103,10 +103,14 @@ let%expect_test "the control centre finds pinned sessions too, best match first"
     (Focus control-input)
     (Search_sessions_later (search 1) (after_ms 150))
     Settings
+    Max notes
+    200 notes
     Memory notes
     Settings › Memory
     Use memory
     Settings › Memory
+    Max note s ize
+    2000 bytes
     Sessions
     Release notes
     2m ago · /work

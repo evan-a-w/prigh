@@ -4797,7 +4797,7 @@ let prefs t client ~meth ~params =
        `Object [ "value", list ])
 ;;
 
-let memory t ~meth ~params =
+let memory t ~agent ~meth ~params =
   match t.memory with
   | None -> Or_error.error_string "this backend keeps no memory"
   | Some memory ->
@@ -4813,12 +4813,15 @@ let memory t ~meth ~params =
        let%bind id = string_param_opt params "id" in
        let%bind title = string_param_opt params "title" in
        let%bind text = string_param params "text" in
+       let config = current_config t agent in
+       let max_text = config.memory_note_max_bytes in
+       let max_notes = config.memory_max_notes in
        let%map note =
          match id with
-         | Some id -> Memory.edit memory ~id ?title ~now:(now ()) text
+         | Some id -> Memory.edit memory ?max_text ~id ?title ~now:(now ()) text
          | None ->
            Or_error.map
-             (Memory.save memory ?title ~now:(now ()) text)
+             (Memory.save memory ?max_text ?max_notes ?title ~now:(now ()) text)
              ~f:(function Added note | Replaced note -> note)
        in
        `Object [ "note", Memory.Note.to_json note ]
@@ -5682,7 +5685,7 @@ let dispatch_server t (client : Client.t) ~meth ~params
   | "get_prefs" | "set_prefs" | "push_pref" ->
     Some (prefs t client ~meth ~params)
   | "get_memory" | "save_memory" | "forget_memory" | "set_memory_enabled" ->
-    Some (memory t ~meth ~params)
+    Some (memory t ~agent:client.agent ~meth ~params)
   | "get_user_info" | "set_user_info" -> Some (user_info t ~meth ~params)
   | "get_custom_instructions"
   | "save_custom_instruction"

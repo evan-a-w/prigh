@@ -43,10 +43,13 @@ val max_title : int
 val max_notes : int
 
 (** Adds a note, or replaces the one with the same [title] (compared without
-    case). Refused when [text] is empty or longer than {!max_text} bytes,
-    [title] longer than {!max_title}, or there are {!max_notes} notes. *)
+    case). Refused when [text] is empty or longer than [max_text] bytes
+    (default {!max_text}), [title] longer than {!max_title}, or there are
+    [max_notes] notes (default {!max_notes}). *)
 val save
   :  t
+  -> ?max_text:int
+  -> ?max_notes:int
   -> ?title:string
   -> now:Time_float.t
   -> string
@@ -57,6 +60,7 @@ val save
     title. *)
 val edit
   :  t
+  -> ?max_text:int
   -> id:string
   -> ?title:string
   -> now:Time_float.t
