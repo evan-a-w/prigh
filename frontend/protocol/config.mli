@@ -64,6 +64,10 @@ type t =
   ; approval_model : string option
     (** the model that judges tool calls in the [smart] approval mode;
         [None]: the session's *)
+  ; memory_note_max_bytes : int option
+    (** maximum length of a single memory note in bytes; [None]: backend default (2000) *)
+  ; memory_max_notes : int option
+    (** maximum number of memory notes kept in total; [None]: backend default (200) *)
   }
 [@@deriving sexp_of, equal]
 

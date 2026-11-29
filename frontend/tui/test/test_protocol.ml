@@ -1176,6 +1176,8 @@ let%expect_test "config round trip and config_changed event" =
          ; generate_model = None
          ; naming_model = None
          ; approval_model = Some "anthropic/claude-haiku-4-5"
+         ; memory_note_max_bytes = Some 4000
+         ; memory_max_notes = Some 500
          }
        : Json.t)];
   decode
@@ -1203,9 +1205,11 @@ let%expect_test "config round trip and config_changed event" =
      (compact_at_tokens 200000)
      (compaction_model ())
      (mask_observations true)
-     (generate_model ())
-     (naming_model   ())
-     (approval_model ()))
+     (generate_model        ())
+     (naming_model          ())
+     (approval_model        ())
+     (memory_note_max_bytes ())
+     (memory_max_notes      ()))
     ((scoped_models ())
      (approval_mode     Auto)
      (default_chat_mode false)
@@ -1227,9 +1231,11 @@ let%expect_test "config round trip and config_changed event" =
      (compact_at_tokens 200000)
      (compaction_model ())
      (mask_observations true)
-     (generate_model ())
-     (naming_model   ())
-     (approval_model ()))
+     (generate_model        ())
+     (naming_model          ())
+     (approval_model        ())
+     (memory_note_max_bytes ())
+     (memory_max_notes      ()))
     ((scoped_models ())
      (approval_mode     Auto)
      (default_chat_mode false)
@@ -1251,9 +1257,11 @@ let%expect_test "config round trip and config_changed event" =
      (compact_at_tokens 200000)
      (compaction_model ())
      (mask_observations true)
-     (generate_model ())
-     (naming_model   ())
-     (approval_model ()))
+     (generate_model        ())
+     (naming_model          ())
+     (approval_model        ())
+     (memory_note_max_bytes ())
+     (memory_max_notes      ()))
     (decode (e "default_model must be a string"))
     ((scoped_models ())
      (approval_mode     Auto)
@@ -1276,9 +1284,11 @@ let%expect_test "config round trip and config_changed event" =
      (compact_at_tokens 200000)
      (compaction_model ())
      (mask_observations true)
-     (generate_model ())
-     (naming_model   ())
-     (approval_model ()))
+     (generate_model        ())
+     (naming_model          ())
+     (approval_model        ())
+     (memory_note_max_bytes ())
+     (memory_max_notes      ()))
     (decode (e "fallback_models must be an array of strings"))
     (decode (e "default_cwd must be a string"))
     ((scoped_models ())
@@ -1304,9 +1314,11 @@ let%expect_test "config round trip and config_changed event" =
      (compact_at_tokens 200000)
      (compaction_model ())
      (mask_observations true)
-     (generate_model ())
-     (naming_model   ())
-     (approval_model ()))
+     (generate_model        ())
+     (naming_model          ())
+     (approval_model        ())
+     (memory_note_max_bytes ())
+     (memory_max_notes      ()))
     (decode (e (in snippets[0] "missing field \"text\"")))
     ((scoped_models ())
      (approval_mode     Auto)
@@ -1329,9 +1341,11 @@ let%expect_test "config round trip and config_changed event" =
      (compact_at_tokens 0)
      (compaction_model (claude-haiku-4-5))
      (mask_observations true)
-     (generate_model ())
-     (naming_model   ())
-     (approval_model ()))
+     (generate_model        ())
+     (naming_model          ())
+     (approval_model        ())
+     (memory_note_max_bytes ())
+     (memory_max_notes      ()))
     (decode (e "compact_at_tokens must be a whole number"))
     ((scoped_models ())
      (approval_mode     Auto)
@@ -1354,9 +1368,11 @@ let%expect_test "config round trip and config_changed event" =
      (compact_at_tokens 200000)
      (compaction_model ())
      (mask_observations false)
-     (generate_model ())
-     (naming_model   ())
-     (approval_model ()))
+     (generate_model        ())
+     (naming_model          ())
+     (approval_model        ())
+     (memory_note_max_bytes ())
+     (memory_max_notes      ()))
     (decode (e "mask_observations must be a boolean"))
     ((scoped_models ())
      (approval_mode     Auto)
@@ -1379,9 +1395,11 @@ let%expect_test "config round trip and config_changed event" =
      (compact_at_tokens 200000)
      (compaction_model ())
      (mask_observations true)
-     (generate_model ())
-     (naming_model   ())
-     (approval_model ()))
+     (generate_model        ())
+     (naming_model          ())
+     (approval_model        ())
+     (memory_note_max_bytes ())
+     (memory_max_notes      ()))
     ((scoped_models ())
      (approval_mode     Auto)
      (default_chat_mode false)
@@ -1404,8 +1422,10 @@ let%expect_test "config round trip and config_changed event" =
      (compaction_model ())
      (mask_observations true)
      (generate_model (deepseek/deepseek-flash))
-     (naming_model   ())
-     (approval_model ()))
+     (naming_model          ())
+     (approval_model        ())
+     (memory_note_max_bytes ())
+     (memory_max_notes      ()))
     (decode (e "generate_model must be a string"))
     ((scoped_models ())
      (approval_mode     Smart)
@@ -1428,9 +1448,11 @@ let%expect_test "config round trip and config_changed event" =
      (compact_at_tokens 200000)
      (compaction_model ())
      (mask_observations true)
-     (generate_model ())
-     (naming_model   ())
-     (approval_model ()))
+     (generate_model        ())
+     (naming_model          ())
+     (approval_model        ())
+     (memory_note_max_bytes ())
+     (memory_max_notes      ()))
     (decode (e "default_chat_mode must be a boolean"))
     ("round trip"
       (generate_model    (deepseek/deepseek-flash))
@@ -1456,12 +1478,14 @@ let%expect_test "config round trip and config_changed event" =
      (snippets ((
        (name review)
        (text "Review the diff.\nBe brief."))))
-     (compact_at_tokens 150000)
-     (compaction_model  anthropic/claude-haiku-4-5)
-     (mask_observations false)
-     (generate_model    null)
-     (naming_model      null)
-     (approval_model    anthropic/claude-haiku-4-5))
+     (compact_at_tokens     150000)
+     (compaction_model      anthropic/claude-haiku-4-5)
+     (mask_observations     false)
+     (generate_model        null)
+     (naming_model          null)
+     (approval_model        anthropic/claude-haiku-4-5)
+     (memory_note_max_bytes 4000)
+     (memory_max_notes      500))
     (Event (
       Config_changed (
         (scoped_models (a))
@@ -1485,9 +1509,11 @@ let%expect_test "config round trip and config_changed event" =
         (compact_at_tokens 200000)
         (compaction_model ())
         (mask_observations true)
-        (generate_model ())
-        (naming_model   ())
-        (approval_model ()))))
+        (generate_model        ())
+        (naming_model          ())
+        (approval_model        ())
+        (memory_note_max_bytes ())
+        (memory_max_notes      ()))))
     |}]
 ;;
 
@@ -2894,7 +2920,10 @@ let%expect_test "Engine_mode, Session_engine labels, and Deployed_engines" =
       (Engine_mode.to_string m)
       (Engine_mode.label m)
       (Engine_mode.describe m)
-      (Option.equal Engine_mode.equal (Engine_mode.of_string (Engine_mode.to_string m)) (Some m)));
+      (Option.equal
+         Engine_mode.equal
+         (Engine_mode.of_string (Engine_mode.to_string m))
+         (Some m)));
   List.iter
     [ None
     ; Some "prigh"
@@ -2916,10 +2945,7 @@ let%expect_test "Engine_mode, Session_engine labels, and Deployed_engines" =
     ; "claude", "Opus 5.5"
     ]
     ~f:(fun (provider, name) ->
-      printf
-        "%s -> %s\n"
-        provider
-        (Engine_mode.format_model ~name ~provider));
+      printf "%s -> %s\n" provider (Engine_mode.format_model ~name ~provider));
   List.iter
     [ "backend:acp:antigravity"; "acp:antigravity"; "codex"; "claude" ]
     ~f:(fun a ->

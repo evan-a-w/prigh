@@ -52,6 +52,8 @@ type t =
   ; compaction_model : string option
   ; naming_model : string option
   ; approval_model : string option
+  ; memory_note_max_bytes : int option
+  ; memory_max_notes : int option
   ; trace : Trace.Level.t
   }
 [@@deriving sexp_of]
@@ -86,6 +88,8 @@ let default =
   ; compaction_model = None
   ; naming_model = None
   ; approval_model = None
+  ; memory_note_max_bytes = None
+  ; memory_max_notes = None
   ; trace = Default
   }
 ;;
@@ -151,6 +155,10 @@ let to_json t =
     ; "compaction_model", option (fun s -> `String s) t.compaction_model
     ; "naming_model", option (fun s -> `String s) t.naming_model
     ; "approval_model", option (fun s -> `String s) t.approval_model
+    ; ( "memory_note_max_bytes"
+      , option (fun n -> `Number (Int.to_string n)) t.memory_note_max_bytes )
+    ; ( "memory_max_notes"
+      , option (fun n -> `Number (Int.to_string n)) t.memory_max_notes )
     ; "trace", `String (Trace.Level.to_string t.trace)
     ]
 ;;
@@ -309,6 +317,25 @@ let of_json json =
           "config.approval_model must be a model's name (or null: the \
            session's model)"
     in
+    let positive_int_opt name unit =
+      let error () =
+        Or_error.errorf
+          "config.%s must be a positive whole number of %s (or null: default)"
+          name
+          unit
+      in
+      match find name with
+      | None | Some `Null -> Ok None
+      | Some (`Number n) ->
+        (match Int.of_string_opt n with
+         | Some n when n >= 1 -> Ok (Some n)
+         | Some _ | None -> error ())
+      | Some _ -> error ()
+    in
+    let%bind memory_note_max_bytes =
+      positive_int_opt "memory_note_max_bytes" "bytes"
+    in
+    let%bind memory_max_notes = positive_int_opt "memory_max_notes" "notes" in
     let%bind compact_at_tokens =
       let error () =
         Or_error.error_string
@@ -463,6 +490,8 @@ let of_json json =
     ; compaction_model
     ; naming_model
     ; approval_model
+    ; memory_note_max_bytes
+    ; memory_max_notes
     ; trace
     }
   | _ -> Or_error.error_string "config must be a JSON object"

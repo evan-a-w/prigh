@@ -651,7 +651,107 @@ let memory_switch (m : App.Model.t) ~inject =
     ]
 ;;
 
-let memory_draft (d : Memory_notes.Draft.t) ~inject =
+let memory_max_note_bytes (m : App.Model.t) =
+  Option.bind m.config ~f:(fun c -> c.memory_note_max_bytes)
+  |> Option.value ~default:Memory_limits.default_note_max_bytes
+;;
+
+let memory_limit_row (m : App.Model.t) (field : Memory_limits.Field.t) ~inject =
+  let current =
+    Option.bind m.config ~f:(fun c ->
+      match field with
+      | Note_max_bytes -> c.memory_note_max_bytes
+      | Max_notes -> c.memory_max_notes)
+  in
+  let error = Memory_limits.error m.memory_limits field in
+  let value =
+    match Memory_limits.draft m.memory_limits field, current with
+    | Some draft, _ -> draft
+    | None, Some n -> Int.to_string n
+    | None, None -> ""
+  in
+  let cls, id, label, about =
+    match field with
+    | Note_max_bytes ->
+      ( "memory-note-limit"
+      , "memory-note-max-bytes"
+      , "Max note size"
+      , sprintf
+          "Maximum length of a single memory note, in bytes (default %d). \
+           Leave empty for the default."
+          Memory_limits.default_note_max_bytes )
+    | Max_notes ->
+      ( "memory-total-limit"
+      , "memory-max-notes"
+      , "Max notes"
+      , sprintf
+          "Maximum number of memory notes kept in total (default %d). Leave \
+           empty for the default."
+          Memory_limits.default_max_notes )
+  in
+  let unit = Memory_limits.Field.unit field in
+  let placeholder = Int.to_string (Memory_limits.Field.default_value field) in
+  let disabled = Option.is_none m.config in
+  row
+    ~cls
+    ~scope:Backend
+    ~name:label
+    ~about
+    ?note:
+      (match error, m.config with
+       | Some e, _ -> Some ("warm", e)
+       | None, None -> Some waiting
+       | None, Some _ -> None)
+    ([ Node.label
+         ~attrs:
+           [ Attr.class_
+               "number-field flex items-center gap-1.5 whitespace-nowrap \
+                text-[13px] text-muted-foreground"
+           ]
+         [ Node.input
+             ~attrs:
+               [ Attr.id id
+               ; Attr.class_
+                   (input_cls
+                      "number-field-input h-7 w-[calc(7ch+22px)] px-2 \
+                       text-center font-mono text-[13px] narrow:h-11 \
+                       narrow:text-base tabular-nums narrow:w-[calc(7ch+26px)]")
+               ; Attr.type_ "text"
+               ; Attr.create "inputmode" "numeric"
+               ; Attr.value value
+               ; Attr.placeholder placeholder
+               ; Attr.create "aria-label" (label ^ ", in " ^ unit)
+               ; Attr.create
+                   "aria-invalid"
+                   (Bool.to_string (Option.is_some error))
+               ; Attr.create "autocomplete" "off"
+               ; Attr.create "spellcheck" "false"
+               ; (if disabled then Attr.disabled else Attr.empty)
+               ; Attr.on_input (fun _ text ->
+                   inject (Action.Memory_limit_input (field, text)))
+               ; Attr.on_change (fun _ _ ->
+                   inject (Action.Memory_limit_commit field))
+               ]
+             ()
+         ; Node.span
+             ~attrs:[ Attr.class_ "number-field-unit min-w-[5ch]" ]
+             [ Node.text unit ]
+         ]
+     ]
+     @
+     if Option.is_some current
+     then
+       [ button
+           ~cls:"small ghost default-reset narrow:min-h-11 narrow:min-w-11"
+           ~title:(sprintf "Reset to default (%s %s)" placeholder unit)
+           ~disabled
+           ~on_click:(inject (Action.Memory_limit_reset field))
+           [ Node.text "Reset" ]
+       ]
+     else [])
+;;
+
+let memory_draft (d : Memory_notes.Draft.t) ~max_note_bytes ~inject =
   custom
     ~cls:"memory-draft"
     ~stack:true
@@ -677,7 +777,7 @@ let memory_draft (d : Memory_notes.Draft.t) ~inject =
           ; Attr.placeholder "What the model should remember"
           ; Attr.value d.text
           ; Attr.rows 3
-          ; Attr.create "maxlength" "2000"
+          ; Attr.create "maxlength" (Int.to_string max_note_bytes)
           ; (if d.saving then Attr.disabled else Attr.empty)
           ; Attr.on_input (fun _ text -> inject (Action.Memory_text text))
           ]
@@ -928,10 +1028,15 @@ let note_text text =
     [ Node.text text ]
 ;;
 
-let memory_note (n : Memory_notes.t) (note : Memory.Note.t) ~inject =
+let memory_note
+      (n : Memory_notes.t)
+      (note : Memory.Note.t)
+      ~max_note_bytes
+      ~inject
+  =
   match n.draft with
   | Some ({ id = Some id; _ } as d) when String.equal id note.id ->
-    memory_draft d ~inject
+    memory_draft d ~max_note_bytes ~inject
   | _ ->
     let forgetting = Option.equal String.equal n.forgetting (Some note.id) in
     let name = Option.value note.title ~default:"Untitled note" in
@@ -1025,9 +1130,10 @@ let memory_notes (m : App.Model.t) ~inject =
       ]
     | None -> []
   in
+  let max_note_bytes = memory_max_note_bytes m in
   let draft =
     match n.draft with
-    | Some ({ id = None; _ } as d) -> [ memory_draft d ~inject ]
+    | Some ({ id = None; _ } as d) -> [ memory_draft d ~max_note_bytes ~inject ]
     | _ -> []
   in
   match n.status, notes with
@@ -1073,7 +1179,8 @@ let memory_notes (m : App.Model.t) ~inject =
                    (String.strip n.filter))
               []
           ]
-        | visible -> List.map visible ~f:(memory_note n ~inject))
+        | visible -> List.map visible ~f:(memory_note n ~max_note_bytes ~inject)
+       )
 ;;
 
 (* The user's custom instructions: whether the model may change them, and
@@ -1366,18 +1473,27 @@ let content (m : App.Model.t) (section : Section.t) ~inject =
       ; group ~title:"Compaction" (compaction m ~inject)
       ]
   | Memory ->
-    group [ memory_switch m ~inject ]
+    group
+      [ memory_switch m ~inject
+      ; memory_limit_row m Note_max_bytes ~inject
+      ; memory_limit_row m Max_notes ~inject
+      ]
     ::
     (match memory_notes m ~inject with
      | [] -> []
      | rows ->
+       let custom_max_notes =
+         Option.bind m.config ~f:(fun c -> c.memory_max_notes)
+       in
        [ group
            ~title:"Notes"
            ?note:
-             (match m.memory.memory.notes with
-              | [] -> None
-              | [ _ ] -> Some "1 note"
-              | notes -> Some (sprintf "%d notes" (List.length notes)))
+             (match m.memory.memory.notes, custom_max_notes with
+              | [], _ -> None
+              | notes, Some limit ->
+                Some (sprintf "%d / %d notes" (List.length notes) limit)
+              | [ _ ], None -> Some "1 note"
+              | notes, None -> Some (sprintf "%d notes" (List.length notes)))
            rows
        ])
   | About_you -> [ group [ about_you m ~inject ] ]

@@ -221,6 +221,8 @@ module Reply_tag : sig
     | Default_set of New_default.t
     (** the new config: the settings' New sessions changed a default *)
     | Compaction_saved (** the new config; its settings are shown *)
+    | Memory_limits_saved of Memory_limits.Field.t
+    (** the new config; the memory limit is shown *)
     | Generate_model_saved (** the new config; the drafting model is shown *)
     | Approval_model_saved (** the new config; the approval model is shown *)
     | Naming_saved (** the new config; the naming model is shown *)
@@ -687,6 +689,12 @@ module Action : sig
     (** a settings number's On/Off switch: on restores what it was before
         it was switched off, else its default *)
     | Memory_filter of string (** the settings page's Memory: its filter *)
+    | Memory_limit_input of Memory_limits.Field.t * string
+    (** the settings page's Memory: its per-note or total limit field *)
+    | Memory_limit_commit of Memory_limits.Field.t
+    (** applies it (leaving the field; Enter accepts) *)
+    | Memory_limit_reset of Memory_limits.Field.t
+    (** clears a custom memory limit back to the backend default *)
     | Memory_edit of string option
     (** edits this note, or writes a new one ([None]) *)
     | Memory_title of string
@@ -1113,6 +1121,8 @@ module Model : sig
     ; usage : Usage_page.t (** the settings page's Usage *)
     ; adapters : Adapters_page.t (** the settings page's Engines *)
     ; memory : Memory_notes.t (** the settings page's Memory *)
+    ; memory_limits : Memory_limits.t
+      (** the settings page's Memory limit fields *)
     ; instructions : Instruction_notes.t
     (** the settings page's Custom instructions *)
     ; about_you : About_you.t (** the settings page's About you *)

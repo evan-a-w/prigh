@@ -29,6 +29,8 @@ type t =
   | Compact_at
   | Mask
   | Memory
+  | Memory_note_limit
+  | Memory_total_limit
   | Memory_notes
   | About_you
   | Instructions_by_model
@@ -72,6 +74,8 @@ let name = function
   | Mask -> "Mask old tool outputs"
   | Auto_resume -> "Resume after a usage limit"
   | Memory -> "Use memory"
+  | Memory_note_limit -> "Max note size"
+  | Memory_total_limit -> "Max notes"
   | Memory_notes -> "Memory notes"
   | About_you -> "About you"
   | Instructions_by_model -> "Let the model change custom instructions"
@@ -97,6 +101,8 @@ let short = function
   | Notifications -> "Notifications"
   | Mask -> "Mask old tool outputs"
   | Memory -> "Memory"
+  | Memory_note_limit -> "Memory"
+  | Memory_total_limit -> "Memory"
   | Instructions_by_model -> "Model changes instructions"
   | t -> name t
 ;;
@@ -131,6 +137,8 @@ let keywords = function
   | Mask -> "compaction observations"
   | Auto_resume -> "usage limit reset automatic continue rate quota"
   | Memory -> "remember notes"
+  | Memory_note_limit -> "memory note size limit bytes"
+  | Memory_total_limit -> "memory total notes limit"
   | Memory_notes -> "remember"
   | About_you -> "user info name country units"
   | Instructions_by_model -> "custom instructions"
@@ -190,6 +198,8 @@ let page t : (Settings_section.t * string) option =
   | Mask -> Some (Models, "Mask old tool outputs")
   | Auto_resume -> Some (Usage, "Resume after a usage limit")
   | Memory -> Some (Memory, "Use memory")
+  | Memory_note_limit -> Some (Memory, "Max note size")
+  | Memory_total_limit -> Some (Memory, "Max notes")
   | Memory_notes -> Some (Memory, "Your notes")
   | About_you -> Some (About_you, "About you")
   | Instructions_by_model ->

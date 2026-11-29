@@ -21,7 +21,8 @@ let%expect_test "a missing file yields the default" =
       (mask_observations true) (computer_screenshots 3)
       (computer_screenshots_max 8) (computer_native true)
       (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
-      (approval_model ()) (trace Default)))
+      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
+      (trace Default)))
     |}]
 ;;
 
@@ -57,6 +58,8 @@ let%expect_test "save then load round trips" =
     ; compaction_model = Some "anthropic/claude-haiku-4-5"
     ; naming_model = Some "anthropic/claude-haiku-4-5"
     ; approval_model = Some "anthropic/claude-haiku-4-5"
+    ; memory_note_max_bytes = Some 4000
+    ; memory_max_notes = Some 500
     ; trace = Detailed
     }
   in
@@ -101,6 +104,8 @@ let%expect_test "save then load round trips" =
       "compaction_model": "anthropic/claude-haiku-4-5",
       "naming_model": "anthropic/claude-haiku-4-5",
       "approval_model": "anthropic/claude-haiku-4-5",
+      "memory_note_max_bytes": 4000,
+      "memory_max_notes": 500,
       "trace": "detailed"
     }
     (Ok
@@ -120,7 +125,8 @@ let%expect_test "save then load round trips" =
       (computer_native false) (compact_at_tokens 150000)
       (compaction_model (anthropic/claude-haiku-4-5))
       (naming_model (anthropic/claude-haiku-4-5))
-      (approval_model (anthropic/claude-haiku-4-5)) (trace Detailed)))
+      (approval_model (anthropic/claude-haiku-4-5))
+      (memory_note_max_bytes (4000)) (memory_max_notes (500)) (trace Detailed)))
     |}]
 ;;
 
@@ -145,7 +151,8 @@ let%expect_test "unknown fields are ignored" =
       (mask_observations true) (computer_screenshots 3)
       (computer_screenshots_max 8) (computer_native true)
       (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
-      (approval_model ()) (trace Default)))
+      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
+      (trace Default)))
     |}]
 ;;
 
@@ -203,7 +210,7 @@ let%expect_test
     {|
     config.confirm_tools must be a boolean (in $DIR/.prigh/config.json); prigh ignores the file's settings until it is fixed
     unknown setting "providrs" in $DIR/.prigh/config.json is ignored; did you mean "providers"?
-    unknown setting "colour" in $DIR/.prigh/config.json is ignored (known: providers, forges, adapters, confirm_tools, scoped_models, approval_mode, default_chat_mode, permissions, default_model, default_thinking, fallback_models, default_cwd, default_host, worktrees_dir, max_budget_usd, goal_max_continuations, resume_on_limit_reset, ask_user_timeout_seconds, archive_after_days, notify, snippets, auto_background_seconds, generate_model, mask_observations, computer_screenshots, computer_screenshots_max, computer_native, compact_at_tokens, compaction_model, naming_model, approval_model, trace)
+    unknown setting "colour" in $DIR/.prigh/config.json is ignored (known: providers, forges, adapters, confirm_tools, scoped_models, approval_mode, default_chat_mode, permissions, default_model, default_thinking, fallback_models, default_cwd, default_host, worktrees_dir, max_budget_usd, goal_max_continuations, resume_on_limit_reset, ask_user_timeout_seconds, archive_after_days, notify, snippets, auto_background_seconds, generate_model, mask_observations, computer_screenshots, computer_screenshots_max, computer_native, compact_at_tokens, compaction_model, naming_model, approval_model, memory_note_max_bytes, memory_max_notes, trace)
     |}];
   show {|{"archive_after_days": "a week"}|};
   show {|{"archive_after_days": -1}|};
@@ -244,7 +251,8 @@ let%expect_test "null defaults are unset" =
       (mask_observations true) (computer_screenshots 3)
       (computer_screenshots_max 8) (computer_native true)
       (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
-      (approval_model ()) (trace Default)))
+      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
+      (trace Default)))
     (Ok
      ((scoped_models ()) (approval_mode Auto) (default_chat_mode false)
       (permissions ((allow ()) (ask ()) (deny ())))
@@ -257,7 +265,8 @@ let%expect_test "null defaults are unset" =
       (mask_observations true) (computer_screenshots 3)
       (computer_screenshots_max 8) (computer_native true)
       (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
-      (approval_model ()) (trace Default)))
+      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
+      (trace Default)))
     |}]
 ;;
 
@@ -311,7 +320,7 @@ let%expect_test "a leftover reminders setting says where reminders went" =
      ask_user_timeout_seconds archive_after_days snippets auto_background_seconds
      generate_model mask_observations computer_screenshots
      computer_screenshots_max computer_native compact_at_tokens compaction_model
-     naming_model approval_model trace)
+     naming_model approval_model memory_note_max_bytes memory_max_notes trace)
     |}]
 ;;
 
@@ -332,7 +341,8 @@ let%expect_test
     [%sexp
       (List.map (Or_error.ok_exn (Config.read_fields ~home:t.dir)) ~f:fst
        : string list)];
-  [%expect {|
+  [%expect
+    {|
     Off
     (notify scoped_models approval_mode default_chat_mode default_model
      default_thinking fallback_models default_cwd default_host worktrees_dir
@@ -340,7 +350,7 @@ let%expect_test
      ask_user_timeout_seconds archive_after_days snippets auto_background_seconds
      generate_model mask_observations computer_screenshots
      computer_screenshots_max computer_native compact_at_tokens compaction_model
-     naming_model approval_model trace)
+     naming_model approval_model memory_note_max_bytes memory_max_notes trace)
     |}]
 ;;
 
@@ -414,5 +424,47 @@ let%expect_test "snippets: parsed, validated with where and what to do" =
      "config.snippets[0] (\"review\") has an empty text; give it some or remove it")
     (Error
      "config.snippets has more than one snippet named \"a\"; rename or remove all but one")
+    |}]
+;;
+
+let%expect_test "memory limits: positive whole numbers or null" =
+  List.iter
+    [ {|{}|}
+    ; {|{"memory_note_max_bytes": null, "memory_max_notes": null}|}
+    ; {|{"memory_note_max_bytes": 4096, "memory_max_notes": 500}|}
+    ; {|{"memory_note_max_bytes": 0}|}
+    ; {|{"memory_note_max_bytes": -10}|}
+    ; {|{"memory_note_max_bytes": 1.5}|}
+    ; {|{"memory_note_max_bytes": "4000"}|}
+    ; {|{"memory_max_notes": 0}|}
+    ; {|{"memory_max_notes": -5}|}
+    ; {|{"memory_max_notes": true}|}
+    ]
+    ~f:(fun json ->
+      print_s
+        [%sexp
+          (Or_error.map
+             (Config.of_json (Jsonaf.of_string json))
+             ~f:(fun c -> c.memory_note_max_bytes, c.memory_max_notes)
+           : (int option * int option) Or_error.t)]);
+  [%expect
+    {|
+    (Ok (() ()))
+    (Ok (() ()))
+    (Ok ((4096) (500)))
+    (Error
+     "config.memory_note_max_bytes must be a positive whole number of bytes (or null: default)")
+    (Error
+     "config.memory_note_max_bytes must be a positive whole number of bytes (or null: default)")
+    (Error
+     "config.memory_note_max_bytes must be a positive whole number of bytes (or null: default)")
+    (Error
+     "config.memory_note_max_bytes must be a positive whole number of bytes (or null: default)")
+    (Error
+     "config.memory_max_notes must be a positive whole number of notes (or null: default)")
+    (Error
+     "config.memory_max_notes must be a positive whole number of notes (or null: default)")
+    (Error
+     "config.memory_max_notes must be a positive whole number of notes (or null: default)")
     |}]
 ;;

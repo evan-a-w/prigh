@@ -93,6 +93,10 @@ type t =
   ; approval_model : string option
     (** the model that judges tool calls in the [smart] approval mode
         ({!Approval_judge}); [None]: the session's *)
+  ; memory_note_max_bytes : int option
+    (** maximum length of a single memory note in bytes; [None]: {!Memory.max_text} *)
+  ; memory_max_notes : int option
+    (** maximum number of memory notes kept in total; [None]: {!Memory.max_notes} *)
   ; trace : Trace.Level.t
     (** what sessions record in their trace ({!Trace_file}; default
         [Default]); [PRIGH_TRACE] overrides it *)

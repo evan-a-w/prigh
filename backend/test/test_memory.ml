@@ -727,3 +727,77 @@ let%expect_test "RPC: get, save, edit, forget, on and off; every client hears" =
     "no note \"m1\": memory is empty"
     |}]
 ;;
+
+let%expect_test
+    "custom per-note and total memory limits on Memory and Tool_memory"
+  =
+  with_sandbox
+  @@ fun t ->
+  let m = Memory.create ~home:t.dir in
+  let show = function
+    | Ok (Memory.Saved.Added note) ->
+      printf "added %s (%d bytes)\n" note.id (String.length note.text)
+    | Ok (Replaced note) ->
+      printf "replaced %s (%d bytes)\n" note.id (String.length note.text)
+    | Error e -> printf "error: %s\n" (Error.to_string_hum e)
+  in
+  (* Tighter limits than defaults *)
+  show (Memory.save m ~max_text:10 ~max_notes:2 ~now:(day 1.) "12345678901");
+  show
+    (Memory.save
+       m
+       ~max_text:10
+       ~max_notes:2
+       ~title:"a"
+       ~now:(day 1.)
+       "1234567890");
+  show
+    (Memory.save m ~max_text:10 ~max_notes:2 ~title:"b" ~now:(day 1.) "second");
+  show
+    (Memory.save m ~max_text:10 ~max_notes:2 ~title:"c" ~now:(day 1.) "third");
+  (* Replacing an existing title still succeeds even when full *)
+  show
+    (Memory.save m ~max_text:10 ~max_notes:2 ~title:"a" ~now:(day 2.) "updated");
+  (* Edit respects custom max_text *)
+  (match Memory.edit m ~max_text:5 ~id:"m1" ~now:(day 2.) "toolong" with
+   | Ok _ -> print_endline "edited"
+   | Error e -> printf "edit error: %s\n" (Error.to_string_hum e));
+  (* Higher per-note limit allows saving beyond the 2000-byte default *)
+  show
+    (Memory.save
+       m
+       ~max_text:3000
+       ~max_notes:5
+       ~title:"big"
+       ~now:(day 2.)
+       (String.make 2500 'z'));
+  (* Tool_memory follows dynamic limit callbacks *)
+  let note_limit = ref (Some 8) in
+  let total_limit = ref (Some 3) in
+  let tool =
+    Tool_memory.create
+      ~now:(fun () -> day 3.)
+      ~max_text:(fun () -> !note_limit)
+      ~max_notes:(fun () -> !total_limit)
+      ~memory:m
+      ()
+  in
+  let run_tool args = run t tool args in
+  run_tool {|{"action":"save","text":"123456789"}|};
+  run_tool {|{"action":"save","text":"short"}|};
+  total_limit := Some 4;
+  run_tool {|{"action":"save","text":"short"}|};
+  [%expect
+    {|
+    error: a note is limited to 10 bytes (this one has 11): keep only what must be remembered
+    added m1 (10 bytes)
+    added m2 (6 bytes)
+    error: memory is full (2 notes): forget some first
+    replaced m1 (7 bytes)
+    edit error: a note is limited to 5 bytes (this one has 7): keep only what must be remembered
+    added m3 (2500 bytes)
+    ERROR: a note is limited to 8 bytes (this one has 9): keep only what must be remembered
+    ERROR: memory is full (3 notes): forget some first
+    Saved m4 · 2024-10-07
+    |}]
+;;

@@ -50,6 +50,8 @@ type t =
   ; generate_model : string option
   ; naming_model : string option
   ; approval_model : string option
+  ; memory_note_max_bytes : int option
+  ; memory_max_notes : int option
   }
 [@@deriving sexp_of, equal]
 
@@ -75,6 +77,8 @@ let default =
   ; generate_model = None
   ; naming_model = None
   ; approval_model = None
+  ; memory_note_max_bytes = None
+  ; memory_max_notes = None
   }
 ;;
 
@@ -163,6 +167,18 @@ let of_json j =
   let%bind generate_model = optional_string "generate_model" in
   let%bind naming_model = optional_string "naming_model" in
   let%bind approval_model = optional_string "approval_model" in
+  let optional_int name =
+    match Json.field j name with
+    | None | Some `Null -> Ok None
+    | Some (`Number n) ->
+      (match Int.of_string_opt n with
+       | Some n when n >= 1 -> Ok (Some n)
+       | Some _ | None ->
+         Or_error.errorf "%s must be a positive whole number" name)
+    | Some _ -> Or_error.errorf "%s must be a positive whole number" name
+  in
+  let%bind memory_note_max_bytes = optional_int "memory_note_max_bytes" in
+  let%bind memory_max_notes = optional_int "memory_max_notes" in
   let%map snippets = Json.optional_list_field j "snippets" ~f:Snippet.of_json in
   { scoped_models
   ; approval_mode
@@ -185,6 +201,8 @@ let of_json j =
   ; generate_model
   ; naming_model
   ; approval_model
+  ; memory_note_max_bytes
+  ; memory_max_notes
   }
 ;;
 
@@ -216,5 +234,11 @@ let to_json t =
     ; "generate_model", optional t.generate_model
     ; "naming_model", optional t.naming_model
     ; "approval_model", optional t.approval_model
+    ; ( "memory_note_max_bytes"
+      , Option.value_map t.memory_note_max_bytes ~default:`Null ~f:(fun n ->
+          `Number (Int.to_string n)) )
+    ; ( "memory_max_notes"
+      , Option.value_map t.memory_max_notes ~default:`Null ~f:(fun n ->
+          `Number (Int.to_string n)) )
     ]
 ;;

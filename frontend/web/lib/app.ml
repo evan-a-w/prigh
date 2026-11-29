@@ -195,6 +195,7 @@ module Reply_tag = struct
     | Default_dir_saved
     | Default_set of New_default.t
     | Compaction_saved
+    | Memory_limits_saved of Memory_limits.Field.t
     | Generate_model_saved
     | Approval_model_saved
     | Naming_saved
@@ -547,6 +548,9 @@ module Action = struct
     | Default_field_commit of Default_fields.Which.t
     | Switch_number of Switched_off.Key.t * bool
     | Memory_filter of string
+    | Memory_limit_input of Memory_limits.Field.t * string
+    | Memory_limit_commit of Memory_limits.Field.t
+    | Memory_limit_reset of Memory_limits.Field.t
     | Memory_edit of string option
     | Memory_title of string
     | Memory_text of string
@@ -867,6 +871,7 @@ module Model = struct
     ; usage : Usage_page.t
     ; adapters : Adapters_page.t
     ; memory : Memory_notes.t
+    ; memory_limits : Memory_limits.t
     ; instructions : Instruction_notes.t
     ; about_you : About_you.t
     ; mcp : Mcp_page.t
@@ -981,6 +986,7 @@ module Model = struct
         ; usage
         ; adapters
         ; memory
+        ; memory_limits
         ; instructions
         ; about_you
         ; mcp
@@ -1089,6 +1095,7 @@ module Model = struct
     && phys_equal usage b.usage
     && phys_equal adapters b.adapters
     && phys_equal memory b.memory
+    && phys_equal memory_limits b.memory_limits
     && phys_equal instructions b.instructions
     && phys_equal about_you b.about_you
     && phys_equal mcp b.mcp
@@ -1488,6 +1495,7 @@ let init =
   ; usage = Usage_page.empty
   ; adapters = Adapters_page.empty
   ; memory = Memory_notes.empty
+  ; memory_limits = Memory_limits.empty
   ; instructions = Instruction_notes.empty
   ; about_you = About_you.empty
   ; mcp = Mcp_page.empty
@@ -2578,6 +2586,7 @@ let open_settings ?(fetch = true) ?section (m : Model.t) =
         compact_at = Compact_at.empty
       ; archive_after = Archive_after.empty
       ; default_fields = Default_fields.empty
+      ; memory_limits = Memory_limits.empty
       ; settings_section
       ; settings_home = Option.is_none section
       }
@@ -5334,6 +5343,45 @@ let commit_archive_after (m : Model.t) =
   | archive_after, None -> { m with archive_after }, []
 ;;
 
+let memory_limit_summary (config : Config.t) (field : Memory_limits.Field.t) =
+  match field with
+  | Note_max_bytes ->
+    (match config.memory_note_max_bytes with
+     | Some n -> sprintf "Max note size set to %d bytes" n
+     | None ->
+       sprintf
+         "Max note size reset to default (%d bytes)"
+         Memory_limits.default_note_max_bytes)
+  | Max_notes ->
+    (match config.memory_max_notes with
+     | Some n -> sprintf "Max notes set to %d" n
+     | None ->
+       sprintf "Max notes reset to default (%d)" Memory_limits.default_max_notes)
+;;
+
+let set_memory_limit (m : Model.t) (field : Memory_limits.Field.t) value =
+  with_config m ~f:(fun was ->
+    let config =
+      match field with
+      | Note_max_bytes -> { was with memory_note_max_bytes = value }
+      | Max_notes -> { was with memory_max_notes = value }
+    in
+    let memory_limits = Memory_limits.clear m.memory_limits field in
+    ( { m with config = Some config; memory_limits }
+    , [ set_config
+          config
+          ~fields:[ Memory_limits.Field.config_field field ]
+          ~tag:(Memory_limits_saved field)
+      ] ))
+;;
+
+let commit_memory_limit (m : Model.t) field =
+  match Memory_limits.commit m.memory_limits field with
+  | memory_limits, Some value ->
+    set_memory_limit { m with memory_limits } field value
+  | memory_limits, None -> { m with memory_limits }, []
+;;
+
 (* On: what it was before it was switched off, else its default. Whatever
    was typed in its field goes. *)
 let switch_number (m : Model.t) (key : Switched_off.Key.t) on =
@@ -5808,6 +5856,7 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
     ; usage = Usage_page.empty
     ; adapters = Adapters_page.empty
     ; memory = Memory_notes.empty
+    ; memory_limits = Memory_limits.empty
     ; instructions = Instruction_notes.empty
     ; about_you = About_you.empty
     ; mcp = Mcp_page.empty
@@ -9782,6 +9831,9 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
     (* The change shown at once did not happen: show the backend's. *)
     let m, cmds = error m (sprintf "Couldn't set compaction: %s" e) in
     m, cmds @ [ rpc "get_config" [] ~tag:Config ]
+  | Memory_limits_saved _, Error e ->
+    let m, cmds = error m (sprintf "Couldn't set memory limit: %s" e) in
+    m, cmds @ [ rpc "get_config" [] ~tag:Config ]
   | Sessions_deleted, Error e -> error m (sprintf "Couldn't delete: %s" e)
   | Moved_and_deleted switch_to, Error e ->
     error (not_moving m switch_to) (sprintf "Couldn't delete: %s" e)
@@ -10622,6 +10674,9 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
   | Compaction_saved, Ok json ->
     decode m json Config.of_json ~f:(fun config ->
       toast { m with config = Some config } (compaction_summary config))
+  | Memory_limits_saved field, Ok json ->
+    decode m json Config.of_json ~f:(fun config ->
+      toast { m with config = Some config } (memory_limit_summary config field))
   | Default_saved, Ok json ->
     decode m json Config.of_json ~f:(fun config ->
       let show = Option.value ~default:"?" in
@@ -11966,6 +12021,8 @@ let setting_opener (m : Model.t) (setting : Control_setting.t) =
   | Mask
   | Auto_resume
   | Memory
+  | Memory_note_limit
+  | Memory_total_limit
   | Memory_notes
   | About_you
   | Instructions_by_model
@@ -12065,6 +12122,20 @@ let config_value (m : Model.t) (config : Config.t) (setting : Control_setting.t)
     Some (model config.approval_model ~default:"the session's")
   | Naming_model -> Some (model config.naming_model ~default:"the drafting one")
   | Compact_at -> Some (sprintf "%d tokens" config.compact_at_tokens)
+  | Memory_note_limit ->
+    Some
+      (sprintf
+         "%d bytes"
+         (Option.value
+            config.memory_note_max_bytes
+            ~default:Memory_limits.default_note_max_bytes))
+  | Memory_total_limit ->
+    Some
+      (sprintf
+         "%d notes"
+         (Option.value
+            config.memory_max_notes
+            ~default:Memory_limits.default_max_notes))
   | Mask -> Some (if config.mask_observations then "on" else "off")
   | Auto_resume -> Some (if config.resume_on_limit_reset then "on" else "off")
   | Archive_after ->
@@ -12401,6 +12472,16 @@ let dialog_accept (m : Model.t) =
     when settings_showing m Sessions
          && Option.is_some (Archive_after.draft m.archive_after) ->
     commit_archive_after m
+  | Some Settings
+    when settings_showing m Memory
+         && Option.is_none m.memory.draft
+         && not (List.is_empty (Memory_limits.drafted m.memory_limits)) ->
+    List.fold
+      (Memory_limits.drafted m.memory_limits)
+      ~init:(m, [])
+      ~f:(fun (m, cmds) field ->
+        let m, more = commit_memory_limit m field in
+        m, cmds @ more)
   | Some
       ( Help
       | Hotkeys
@@ -12904,6 +12985,11 @@ let update_connected (m : Model.t) (action : Action.t) =
     , [] )
   | Default_field_commit which -> commit_default_field m which
   | Switch_number (key, on) -> switch_number m key on
+  | Memory_limit_input (field, text) ->
+    ( { m with memory_limits = Memory_limits.input m.memory_limits field text }
+    , [] )
+  | Memory_limit_commit field -> commit_memory_limit m field
+  | Memory_limit_reset field -> set_memory_limit m field None
   | Memory_filter text ->
     { m with memory = Memory_notes.set_filter m.memory text }, []
   | Memory_edit id ->
