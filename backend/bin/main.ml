@@ -2803,6 +2803,132 @@ let compaction_eval_command =
        else print_string (Compaction_eval.Report.to_table report))
 ;;
 
+let discord_command =
+  Command.basic
+    ~summary:"Run a Discord bot connected to a prigh backend"
+    (let%map_open.Command token =
+       flag
+         "-token"
+         (optional string)
+         ~doc:"TOKEN Discord bot token (default: $PRIGH_DISCORD_TOKEN)"
+     and connect =
+       flag
+         "-connect"
+         (optional string)
+         ~doc:
+           "HOST:PORT|URL prigh backend address (default: $PRIGH_CONNECT, else \
+            saved connection, else 127.0.0.1:7790)"
+     and auth =
+       flag
+         "-auth"
+         (optional string)
+         ~doc:
+           "SECRET prigh backend auth token (default: $PRIGH_TOKEN, else saved \
+            one)"
+     and allow_users =
+       flag
+         "-allow-users"
+         (optional string)
+         ~doc:
+           "IDS comma-separated Discord user IDs allowed to talk to the bot \
+            (default: $PRIGH_DISCORD_ALLOW_USERS)"
+     and home_flag =
+       flag
+         "-home"
+         (optional string)
+         ~doc:
+           "DIR home directory for saved state (default: $PRIGH_HOME or $HOME)"
+     in
+     fun () ->
+       let non_empty opt =
+         Option.bind opt ~f:(fun s ->
+           let s = String.strip s in
+           if String.is_empty s then None else Some s)
+       in
+       let discord_token =
+         match
+           Option.first_some
+             (non_empty token)
+             (non_empty (Sys.getenv "PRIGH_DISCORD_TOKEN"))
+         with
+         | Some t -> t
+         | None ->
+           eprintf
+             "error: missing Discord bot token: pass -token or set \
+              PRIGH_DISCORD_TOKEN\n\
+              %!";
+           exit 2
+       in
+       let home_dir =
+         Option.first_some
+           (non_empty home_flag)
+           (non_empty (Sys.getenv "PRIGH_HOME"))
+         |> Option.value_or_thunk ~default:home
+       in
+       let allow_users =
+         Option.first_some
+           (non_empty allow_users)
+           (non_empty (Sys.getenv "PRIGH_DISCORD_ALLOW_USERS"))
+         |> Option.map ~f:(fun s ->
+           String.split s ~on:','
+           |> List.filter_map ~f:(fun id ->
+             let id = String.strip id in
+             if String.is_empty id then None else Some id)
+           |> String.Set.of_list)
+       in
+       let flags : Saved_connection.Settings.t =
+         { connect = non_empty connect; token = non_empty auth; user = None }
+       in
+       let env_settings = Backend_choice.env () in
+       let address, credentials =
+         match
+           Backend_choice.choose ~home:home_dir ~flags ~env:env_settings
+         with
+         | Ok chosen -> chosen.remote, chosen.credentials
+         | Error No_backend ->
+           let addr =
+             Backend_address.parse "127.0.0.1:7790" |> Or_error.ok_exn
+           in
+           let creds : Web_connect.Credentials.t =
+             { token = Option.first_some flags.token env_settings.token
+             ; user = env_settings.user
+             }
+           in
+           addr, creds
+         | Error err ->
+           eprintf
+             "error: %s\n%!"
+             (Backend_choice.Error.to_string_hum
+                err
+                ~no_backend:"pass -connect HOST:PORT|URL or set PRIGH_CONNECT");
+           exit 2
+       in
+       let sessions_file = Discord_store.default_path ~home:home_dir in
+       let log msg = eprintf "[discord] %s\n%!" msg in
+       Eio_main.run
+       @@ fun env ->
+       Eio.Switch.run
+       @@ fun sw ->
+       log
+         (sprintf
+            "Using prigh backend %s (sessions: %s)"
+            (Backend_address.to_string address)
+            sessions_file);
+       (match Web_connect.Check.run ~env address credentials with
+        | Ok () -> log "Connected to prigh backend"
+        | Error err ->
+          log
+            (sprintf
+               "Warning: prigh backend check failed (%s); will retry on \
+                messages"
+               (Sexp.to_string_hum (Web_connect.Check.Error.sexp_of_t err))));
+       Discord_bot.run
+         ~env
+         ~sw
+         ~log
+         { discord_token; address; credentials; allow_users; sessions_file })
+;;
+
 let () =
   Random.self_init ();
   (match Array.to_list (Sys.get_argv ()) with
@@ -2827,6 +2953,7 @@ let () =
        ; "mcp-bridge", mcp_bridge_command
        ; "web", web_command
        ; "desktop", desktop_command
+       ; "discord", discord_command
        ; "sessions", sessions_command
        ; "trace", trace_command
        ; "login", login_command

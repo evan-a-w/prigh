@@ -641,6 +641,35 @@ prigh serve                            # JSON-lines RPC on stdio
 prigh SUBCOMMAND -help                 # each one's flags
 ```
 
+## Discord bot
+
+`prigh discord` connects a Discord bot to any running prigh backend (works with
+any model and any engine).
+
+1. Create a bot in the Discord Developer Portal, enable the **Message Content
+   Intent** under **Bot → Privileged Gateway Intents**, and invite it to your
+   server (or DM it) with permissions to read messages, send messages, and
+   create public threads.
+2. Start the bot:
+
+```
+export PRIGH_DISCORD_TOKEN=...
+export PRIGH_DISCORD_ALLOW_USERS=123456789012345678   # optional comma-separated allowlist
+prigh discord -connect 127.0.0.1:7790                 # or wss://host/ws, or omit to use $PRIGH_CONNECT / saved connection
+```
+
+Flags: `-token` (`$PRIGH_DISCORD_TOKEN`), `-connect` (`$PRIGH_CONNECT`),
+`-auth` (`$PRIGH_TOKEN`), `-allow-users` (`$PRIGH_DISCORD_ALLOW_USERS`),
+`-home` (`$PRIGH_HOME`).
+
+- **In server channels**: `@mention` the bot — it creates a thread, binds a new
+  prigh session to that thread (persisted in `~/.prigh/discord-sessions.json`),
+  and replies there. Follow-up messages in a bound thread need no mention.
+- **In DMs**: every message from an allowed user works without a mention and
+  lazily binds a session to that DM.
+- **Commands**: `/new [engine]`, `/model [query]`, `/engine [name]`,
+  `/thinking [level]`, `/host [name]`, `/stop` (`/abort`), `/status`, `/help`.
+
 ## Development
 
 The code is in `backend/` (the agent and servers, `prigh`), `frontend/`
