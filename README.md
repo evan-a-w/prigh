@@ -649,7 +649,8 @@ any model and any engine).
 1. Create a bot in the Discord Developer Portal, enable the **Message Content
    Intent** under **Bot → Privileged Gateway Intents**, and invite it to your
    server (or DM it) with permissions to read messages, send messages, and
-   create public threads.
+   create public threads (plus **Manage Channels** if you want the prigh-style
+   private session categories & channels via `/init-server`).
 2. Start the bot:
 
 ```
@@ -665,10 +666,16 @@ Flags: `-token` (`$PRIGH_DISCORD_TOKEN`), `-connect` (`$PRIGH_CONNECT`),
 - **In server channels**: `@mention` the bot — it creates a thread, binds a new
   prigh session to that thread (persisted in `~/.prigh/discord-sessions.json`),
   and replies there. Follow-up messages in a bound thread need no mention.
+- **Prigh-style server layout** (requires **Manage Channels** permission): the
+  server owner can run `/init-server` (with two-step confirmation) to enable
+  per-user private session categories and LRU-ordered private text channels via
+  `/new [prompt]`, `/sessions`, `/session <index|id>`, and `/archive`.
 - **In DMs**: every message from an allowed user works without a mention and
   lazily binds a session to that DM.
-- **Commands**: `/new [engine]`, `/model [query]`, `/engine [name]`,
-  `/thinking [level]`, `/host [name]`, `/stop` (`/abort`), `/status`, `/help`.
+- **Commands**: `/new [prompt|engine]`, `/sessions`, `/session <index|id>`
+  (`/open`), `/archive`, `/init-server [--force]`, `/model [query]`,
+  `/engine [name]`, `/thinking [level]`, `/host [name]`, `/stop` (`/abort`),
+  `/status`, `/help`.
 
 ## Development
 

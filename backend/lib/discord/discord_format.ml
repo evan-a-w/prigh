@@ -4,6 +4,10 @@ open! Import
 module Command = struct
   type t =
     | New of string option
+    | Sessions
+    | Session of string option
+    | Archive
+    | Init_server of { force : bool }
     | Model of string option
     | Engine of string option
     | Thinking of string option
@@ -138,6 +142,108 @@ let thread_name_of_prompt ?(max_len = 60) text =
     String.rstrip cut)
 ;;
 
+let slugify_raw ~max_len text =
+  let buf = Buffer.create (Int.min (String.length text) max_len) in
+  let prev_dash = ref true in
+  String.iter (String.lowercase text) ~f:(fun c ->
+    if Buffer.length buf < max_len
+    then
+      if Char.is_alphanum c
+      then (
+        Buffer.add_char buf c;
+        prev_dash := false)
+      else if not !prev_dash
+      then (
+        Buffer.add_char buf '-';
+        prev_dash := true));
+  String.rstrip (Buffer.contents buf) ~drop:(Char.equal '-')
+;;
+
+let channel_slug_of_prompt ?(max_len = 40) ~fallback text =
+  let max_len = Int.clamp_exn max_len ~min:1 ~max:90 in
+  let slug = slugify_raw ~max_len text in
+  if not (String.is_empty slug)
+  then slug
+  else (
+    let fb = slugify_raw ~max_len fallback in
+    if not (String.is_empty fb) then fb else "session")
+;;
+
+let category_name_of_user ~username ~user_id =
+  let clean =
+    String.strip username
+    |> String.filter ~f:(fun c ->
+      Char.is_alphanum c
+      || Char.equal c '-'
+      || Char.equal c '_'
+      || Char.equal c ' ')
+    |> String.strip
+  in
+  let label = if String.is_empty clean then user_id else clean in
+  let full = "prigh-" ^ label in
+  if String.length full <= 60 then full else String.prefix full 60
+;;
+
+let short_session_id id =
+  if String.length id <= 8 then id else String.prefix id 8
+;;
+
+let format_sessions_list ?(limit = 15) ~current_session_id sessions =
+  let shown = List.take sessions limit in
+  if List.is_empty shown
+  then "No sessions found."
+  else (
+    let lines =
+      List.mapi shown ~f:(fun i (s : Prigh_rpc.Session_info.t) ->
+        let marker =
+          match current_session_id with
+          | Some cur when String.equal cur s.id -> " *(current)*"
+          | _ -> ""
+        in
+        sprintf
+          "%d. `%s` — %s%s"
+          (i + 1)
+          (short_session_id s.id)
+          (Prigh_rpc.Session_info.display_title s)
+          marker)
+    in
+    "**Recent sessions**\n"
+    ^ String.concat ~sep:"\n" lines
+    ^ "\nUse `/session <index|id>` to switch or open a session.")
+;;
+
+let resolve_session_query ~sessions query =
+  let q = String.strip query in
+  if String.is_empty q
+  then Or_error.error_string "Please provide a session index or ID."
+  else (
+    match Int.of_string_opt q with
+    | Some idx when idx >= 1 && idx <= List.length sessions ->
+      Ok (List.nth_exn sessions (idx - 1))
+    | _ ->
+      (match
+         List.find sessions ~f:(fun (s : Prigh_rpc.Session_info.t) ->
+           String.equal s.id q || String.equal s.path q)
+       with
+       | Some s -> Ok s
+       | None ->
+         let q_lower = String.lowercase q in
+         (match
+            List.filter sessions ~f:(fun (s : Prigh_rpc.Session_info.t) ->
+              String.is_prefix (String.lowercase s.id) ~prefix:q_lower)
+          with
+          | [ s ] -> Ok s
+          | [] -> Or_error.errorf "No session matching `%s`." q
+          | matches ->
+            let ids =
+              List.take matches 5
+              |> List.map ~f:(fun (s : Prigh_rpc.Session_info.t) ->
+                "`" ^ short_session_id s.id ^ "`")
+              |> String.concat ~sep:", "
+            in
+            Or_error.errorf "Ambiguous session prefix `%s` (matches: %s)." q ids)))
+;;
+
 let parse_command text =
   let trimmed = String.strip text in
   if not (String.is_prefix trimmed ~prefix:"/")
@@ -152,6 +258,20 @@ let parse_command text =
     in
     match String.lowercase cmd with
     | "/new" -> Some (Command.New arg)
+    | "/sessions" -> Some Command.Sessions
+    | "/session" | "/open" -> Some (Command.Session arg)
+    | "/archive" -> Some Command.Archive
+    | "/init-server" ->
+      let force =
+        match arg with
+        | Some a ->
+          let a = String.lowercase a in
+          String.equal a "--force"
+          || String.equal a "-f"
+          || String.equal a "force"
+        | None -> false
+      in
+      Some (Command.Init_server { force })
     | "/model" -> Some (Command.Model arg)
     | "/engine" -> Some (Command.Engine arg)
     | "/thinking" -> Some (Command.Thinking arg)
@@ -187,7 +307,15 @@ let help_text =
   String.concat
     ~sep:"\n"
     [ "**prigh Discord commands**"
-    ; "`/new [engine]` — start a fresh prigh session for this thread/DM"
+    ; "`/new [prompt|engine]` — start a fresh prigh session (or private \
+       session channel in an initialized server)"
+    ; "`/sessions` — list recent prigh sessions"
+    ; "`/session <index|id>` (or `/open <index|id>`) — switch to or reopen an \
+       existing prigh session"
+    ; "`/archive` — archive and delete this private session channel (keeps the \
+       prigh session saved)"
+    ; "`/init-server [--force]` — initialize this Discord server with per-user \
+       private session categories & channels (owner only)"
     ; "`/model [query]` — show current model and list models, or switch model"
     ; "`/engine [native|bridge|host|<adapter>]` — show or switch engine/adapter"
     ; "`/thinking [off|low|medium|high|xhigh]` — set thinking level"

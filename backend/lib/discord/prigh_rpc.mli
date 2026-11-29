@@ -33,6 +33,23 @@ module Model_info : sig
   [@@deriving sexp_of]
 end
 
+module Session_info : sig
+  type t =
+    { id : string
+    ; path : string
+    ; name : string option
+    ; description : string option
+    ; first_prompt : string option
+    ; updated_at : string
+    ; message_count : int
+    ; archived : bool
+    ; running : bool
+    }
+  [@@deriving sexp_of]
+
+  val display_title : t -> string
+end
+
 module Event : sig
   type t =
     | Text_delta of string
@@ -80,6 +97,7 @@ val new_session
   -> State.t Or_error.t
 
 val switch_session : t -> path:string -> State.t Or_error.t
+val list_sessions : t -> Session_info.t list Or_error.t
 val prompt : t -> text:string -> unit Or_error.t
 val steer : t -> text:string -> unit Or_error.t
 val abort : t -> unit Or_error.t
