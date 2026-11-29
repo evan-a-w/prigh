@@ -18,6 +18,7 @@ module Message_create = struct
     ; channel_id : string
     ; guild_id : string option
     ; author_id : string
+    ; author_username : string
     ; author_is_bot : bool
     ; content : string
     }
@@ -157,6 +158,9 @@ module Codec = struct
     with
     | Some id, Some channel_id, Some author_id ->
       let guild_id = string_field data "guild_id" in
+      let author_username =
+        Option.value (string_field author "username") ~default:""
+      in
       let author_is_bot =
         Option.value (bool_field author "bot") ~default:false
       in
@@ -166,6 +170,7 @@ module Codec = struct
         ; channel_id
         ; guild_id
         ; author_id
+        ; author_username
         ; author_is_bot
         ; content
         }

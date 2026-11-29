@@ -22,6 +22,7 @@ module Message_create : sig
     ; channel_id : string
     ; guild_id : string option
     ; author_id : string
+    ; author_username : string
     ; author_is_bot : bool
     ; content : string
     }

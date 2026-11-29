@@ -7,6 +7,10 @@ open! Import
 module Command : sig
   type t =
     | New of string option
+    | Sessions
+    | Session of string option
+    | Archive
+    | Init_server of { force : bool }
     | Model of string option
     | Engine of string option
     | Thinking of string option
@@ -29,6 +33,29 @@ val strip_mention : bot_id:string -> string -> string option
 (** Cleans and truncates a prompt into a Discord thread title (default max
     60 chars, non-empty fallback ["prigh session"]). *)
 val thread_name_of_prompt : ?max_len:int -> string -> string
+
+(** Slugs a prompt or title into a valid Discord text channel name
+    ([a-z0-9-], no leading/trailing/consecutive hyphens, default max 40 chars).
+    Falls back to [fallback] if empty. *)
+val channel_slug_of_prompt : ?max_len:int -> fallback:string -> string -> string
+
+(** Builds a category name for a user (e.g. ["prigh-<username>"]). *)
+val category_name_of_user : username:string -> user_id:string -> string
+
+(** Formats the top [limit] (default 15) sessions as a numbered Discord list,
+    marking [current_session_id] with [*(current)*]. *)
+val format_sessions_list
+  :  ?limit:int
+  -> current_session_id:string option
+  -> Prigh_rpc.Session_info.t list
+  -> string
+
+(** Resolves a 1-based index, exact session ID/path, or unique ID prefix
+    against [sessions]. *)
+val resolve_session_query
+  :  sessions:Prigh_rpc.Session_info.t list
+  -> string
+  -> Prigh_rpc.Session_info.t Or_error.t
 
 (** Parses a slash-style bot command (e.g. ["/new"], ["/model opus"],
     ["/stop"]). Returns [None] for normal prompts. *)

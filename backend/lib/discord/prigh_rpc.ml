@@ -20,6 +20,12 @@ let bool_field json name =
   | _ -> None
 ;;
 
+let int_field json name =
+  match field json name with
+  | Some (`Number s) -> Int.of_string_opt s
+  | _ -> None
+;;
+
 module State = struct
   type t =
     { session_id : string
@@ -106,6 +112,64 @@ module Model_info = struct
       Option.value (string_field json "provider") ~default:"native"
     in
     { key; id; name; provider }
+  ;;
+end
+
+module Session_info = struct
+  type t =
+    { id : string
+    ; path : string
+    ; name : string option
+    ; description : string option
+    ; first_prompt : string option
+    ; updated_at : string
+    ; message_count : int
+    ; archived : bool
+    ; running : bool
+    }
+  [@@deriving sexp_of]
+
+  let non_empty_opt = function
+    | Some s ->
+      let s = String.strip s in
+      if String.is_empty s then None else Some s
+    | None -> None
+  ;;
+
+  let display_title t =
+    let collapse s =
+      String.split_on_chars s ~on:[ '\n'; '\r'; '\t'; ' ' ]
+      |> List.filter ~f:(Fn.non String.is_empty)
+      |> String.concat ~sep:" "
+      |> fun collapsed ->
+      if String.length collapsed <= 60
+      then collapsed
+      else String.prefix collapsed 57 ^ "..."
+    in
+    match
+      Option.first_some
+        (non_empty_opt t.name)
+        (Option.first_some
+           (non_empty_opt t.description)
+           (non_empty_opt t.first_prompt))
+    with
+    | Some s -> collapse s
+    | None -> t.id
+  ;;
+
+  let of_json json =
+    let id = Option.value (string_field json "id") ~default:"" in
+    let path = Option.value (string_field json "path") ~default:id in
+    { id
+    ; path
+    ; name = non_empty_opt (string_field json "name")
+    ; description = non_empty_opt (string_field json "description")
+    ; first_prompt = non_empty_opt (string_field json "first_prompt")
+    ; updated_at = Option.value (string_field json "updated_at") ~default:""
+    ; message_count = Option.value (int_field json "message_count") ~default:0
+    ; archived = Option.value (bool_field json "archived") ~default:false
+    ; running = Option.value (bool_field json "running") ~default:false
+    }
   ;;
 end
 
@@ -387,6 +451,15 @@ let switch_session t ~path =
   Or_error.map
     (call t ~meth:"switch_session" ~params:[ "path", `String path ])
     ~f:State.of_json
+;;
+
+let list_sessions t =
+  let%map.Or_error json =
+    call ~timeout_s:20.0 t ~meth:"list_sessions" ~params:[]
+  in
+  match json with
+  | `Array items -> List.map items ~f:Session_info.of_json
+  | _ -> []
 ;;
 
 let prompt t ~text =

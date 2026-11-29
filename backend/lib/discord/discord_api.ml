@@ -22,6 +22,72 @@ let string_field json name =
   | _ -> None
 ;;
 
+let int_field json name =
+  match field json name with
+  | Some (`Number s) -> Int.of_string_opt s
+  | _ -> None
+;;
+
+module Guild = struct
+  type t =
+    { id : string
+    ; name : string
+    ; owner_id : string
+    }
+  [@@deriving sexp_of, equal]
+
+  let of_json json =
+    match
+      ( string_field json "id"
+      , string_field json "name"
+      , string_field json "owner_id" )
+    with
+    | Some id, Some name, Some owner_id -> Ok { id; name; owner_id }
+    | _ -> Or_error.error_string "Guild JSON missing id, name, or owner_id"
+  ;;
+end
+
+module Channel = struct
+  type t =
+    { id : string
+    ; name : string
+    ; kind : int
+    ; parent_id : string option
+    ; position : int
+    }
+  [@@deriving sexp_of, equal]
+
+  let of_json json =
+    match string_field json "id" with
+    | None -> Or_error.error_string "Channel JSON missing id"
+    | Some id ->
+      let name = Option.value (string_field json "name") ~default:"" in
+      let kind = Option.value (int_field json "type") ~default:0 in
+      let parent_id = string_field json "parent_id" in
+      let position = Option.value (int_field json "position") ~default:0 in
+      Ok { id; name; kind; parent_id; position }
+  ;;
+end
+
+module Permission_overwrite = struct
+  type t =
+    { id : string
+    ; kind : int
+    ; allow : string
+    ; deny : string
+    }
+  [@@deriving sexp_of, equal]
+
+  let to_json t =
+    `Object
+      [ "id", `String t.id
+      ; "type", `Number (Int.to_string t.kind)
+      ; "allow", `String t.allow
+      ; "deny", `String t.deny
+      ]
+  ;;
+end
+
 let retry_after_of_response (resp : Http_client.Response.t) body =
   let from_body =
     match Json.parse body with
@@ -156,4 +222,135 @@ let trigger_typing ~env ~token ~channel_id =
         ())
   in
   ()
+;;
+
+let get_guild ~env ~token ~guild_id =
+  let url = sprintf "%s/guilds/%s" api_base guild_id in
+  let%bind.Or_error body =
+    do_request ~env ~retries:1 (fun () ->
+      Http_client.get
+        ~env
+        ~timeout:(Time_ns.Span.of_sec 15.)
+        ~url
+        ~headers:(headers ~token)
+        ())
+  in
+  let%bind.Or_error json = Json.parse body in
+  Guild.of_json json
+;;
+
+let get_guild_channels ~env ~token ~guild_id =
+  let url = sprintf "%s/guilds/%s/channels" api_base guild_id in
+  let%bind.Or_error body =
+    do_request ~env ~retries:1 (fun () ->
+      Http_client.get
+        ~env
+        ~timeout:(Time_ns.Span.of_sec 15.)
+        ~url
+        ~headers:(headers ~token)
+        ())
+  in
+  let%bind.Or_error json = Json.parse body in
+  match json with
+  | `Array items -> List.map items ~f:Channel.of_json |> Or_error.combine_errors
+  | _ -> Or_error.error_string "Expected JSON array from /guilds/.../channels"
+;;
+
+let create_guild_channel
+      ~env
+      ~token
+      ~guild_id
+      ~name
+      ~kind
+      ?parent_id
+      ?permission_overwrites
+      ()
+  =
+  let url = sprintf "%s/guilds/%s/channels" api_base guild_id in
+  let fields =
+    [ "name", `String name; "type", `Number (Int.to_string kind) ]
+    @ Option.value_map parent_id ~default:[] ~f:(fun pid ->
+      [ "parent_id", `String pid ])
+    @ Option.value_map permission_overwrites ~default:[] ~f:(fun ows ->
+      [ ( "permission_overwrites"
+        , `Array (List.map ows ~f:Permission_overwrite.to_json) )
+      ])
+  in
+  let body = Json.to_string (`Object fields) in
+  let%bind.Or_error resp_body =
+    do_request ~env ~retries:1 (fun () ->
+      Http_client.post
+        ~env
+        ~timeout:(Time_ns.Span.of_sec 15.)
+        ~url
+        ~headers:(headers ~token)
+        ~body
+        ())
+  in
+  let%bind.Or_error json = Json.parse resp_body in
+  Channel.of_json json
+;;
+
+let delete_channel ~env ~token ~channel_id =
+  let url = sprintf "%s/channels/%s" api_base channel_id in
+  let%map.Or_error (_ : string) =
+    do_request ~env ~retries:1 (fun () ->
+      Http_client.request
+        ~env
+        ~timeout:(Time_ns.Span.of_sec 15.)
+        ~meth:`DELETE
+        ~url
+        ~headers:(headers ~token)
+        ())
+  in
+  ()
+;;
+
+let modify_channel_positions ~env ~token ~guild_id ~positions =
+  if List.is_empty positions
+  then Ok ()
+  else (
+    let url = sprintf "%s/guilds/%s/channels" api_base guild_id in
+    let body =
+      Json.to_string
+        (`Array
+            (List.map positions ~f:(fun (id, pos) ->
+               `Object
+                 [ "id", `String id; "position", `Number (Int.to_string pos) ])))
+    in
+    let%map.Or_error (_ : string) =
+      do_request ~env ~retries:1 (fun () ->
+        Http_client.request
+          ~env
+          ~timeout:(Time_ns.Span.of_sec 15.)
+          ~meth:`PATCH
+          ~url
+          ~headers:(headers ~token)
+          ~body
+          ())
+    in
+    ())
+;;
+
+let modify_channel ~env ~token ~channel_id ?name ?parent_id () =
+  let url = sprintf "%s/channels/%s" api_base channel_id in
+  let fields =
+    Option.value_map name ~default:[] ~f:(fun n -> [ "name", `String n ])
+    @ Option.value_map parent_id ~default:[] ~f:(fun pid ->
+      [ "parent_id", `String pid ])
+  in
+  let body = Json.to_string (`Object fields) in
+  let%bind.Or_error resp_body =
+    do_request ~env ~retries:1 (fun () ->
+      Http_client.request
+        ~env
+        ~timeout:(Time_ns.Span.of_sec 15.)
+        ~meth:`PATCH
+        ~url
+        ~headers:(headers ~token)
+        ~body
+        ())
+  in
+  let%bind.Or_error json = Json.parse resp_body in
+  Channel.of_json json
 ;;
