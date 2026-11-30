@@ -1380,7 +1380,7 @@ kbd {
   padding: 4px 6px 4px 12px;
   border-top: 1px solid var(--border);
 }
-.model-menu-foot > .menu-keys { padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-menu-foot > .menu-keys { padding: 0; border-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-foot-controls { display: flex; align-items: center; gap: 2px; flex: none; min-width: 0; }
 .model-access { position: relative; flex: none; }
 .model-engine .model-access-button { width: 100px; justify-content: flex-start; }
