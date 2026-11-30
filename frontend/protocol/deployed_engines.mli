@@ -41,6 +41,10 @@ module Choice : sig
   val params : t -> (string * Json.t) list
 end
 
+(** Whether the session runs prigh's own harness (the harness engine, or
+    the composer's [prigh] adapter). *)
+val is_native : Choice.t -> bool
+
 (** Every choice, in the order the backend lists its engines and adapters. *)
 val choices : t -> Choice.t list
 

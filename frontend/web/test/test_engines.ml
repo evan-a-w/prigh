@@ -151,6 +151,29 @@ let%expect_test "the new-session screen's engine chip picks the engine" =
     |}]
 ;;
 
+let%expect_test "the new-session screen's tray does not name prigh's own" =
+  let h =
+    H.create
+      ~state:(H.state_json ~fields:[ "message_count", `Number "0" ] ())
+      ()
+  in
+  H.quiet h (fun () -> hello h);
+  H.elements h ~selector:".tray-engine";
+  H.text h ~selector:".tray";
+  (* A new session still starts on any engine by name, and the model
+     menu's modes pick one through its models. *)
+  H.type_ h "/new codex";
+  H.act h Send;
+  [%expect {|
+    (/work work) (main) (Temporary)
+    (Rpc (method_ push_pref)
+     (params ((key history) (value "/new codex") (max 500))) (tag Ignore))
+    (Rpc (method_ new_session) (params ((engine composer) (adapter codex)))
+     (tag Reload_state))
+    (Focus editor)
+    |}]
+;;
+
 let%expect_test "/engine switches the adapter (set_adapter)" =
   let h = session () in
   H.type_ h "/engine";
