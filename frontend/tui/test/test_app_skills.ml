@@ -55,7 +55,7 @@ let%expect_test "/skills: a fuzzy picker; Enter puts /skill:NAME in the editor" 
        review           Review a diff  /work/.prigh/skills/revi…
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter puts /skill:NAME in th…
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter puts /skill:NAME …
     |}];
   H.keys h "rel";
   H.show h;
@@ -72,7 +72,7 @@ let%expect_test "/skills: a fuzzy picker; Enter puts /skill:NAME in the editor" 
        frontend-design  Build distinctive, production-grade UIs…
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter puts /skill:NAME in th…
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter puts /skill:NAME …
     |}];
   H.enter h;
   H.show h;
@@ -84,7 +84,7 @@ let%expect_test "/skills: a fuzzy picker; Enter puts /skill:NAME in the editor" 
       earlier answer
     ────────────────────────────────────────────────────────────
     > /skill:release ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.keys h "v1.2";
   H.enter h;
@@ -134,7 +134,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* [/skill:] without a name is the picker too. *)
   H.keys h "/skill:";
@@ -163,7 +163,7 @@ let%expect_test
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.keys h "/skills";
   H.enter h;
@@ -187,7 +187,7 @@ let%expect_test
       earlier answer
     ───────────────────────────── unknown method list_skills ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -205,7 +205,7 @@ let%expect_test "/skill: completes skill names, fetched once per session" =
       /skill:NAME [args]  run a skill, with what follows as its…
     ────────────────────────────────────────────────────────────
     > /sk▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   (* Accepting [/skill:] goes straight on to the skill names. *)
   H.key h (Key.plain Down);
@@ -226,7 +226,7 @@ let%expect_test "/skill: completes skill names, fetched once per session" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > /skill:▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}];
   H.reply h (Skills_for_autocomplete key) skills_json;
   H.show h;
@@ -241,7 +241,7 @@ let%expect_test "/skill: completes skill names, fetched once per session" =
       review           Review a diff
     ────────────────────────────────────────────────────────────
     > /skill:▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}];
   (* Typing filters without asking again. *)
   H.keys h "fr";
@@ -255,7 +255,7 @@ let%expect_test "/skill: completes skill names, fetched once per session" =
     ▸ frontend-design  Build distinctive, production-grade UIs
     ────────────────────────────────────────────────────────────
     > /skill:fr▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.key h (Key.plain Tab);
   H.keys h "make it bold";
@@ -268,7 +268,7 @@ let%expect_test "/skill: completes skill names, fetched once per session" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > /skill:frontend-design make it bold▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.enter h;
   [%expect
@@ -325,7 +325,7 @@ let%expect_test "/skill: completes skill names, fetched once per session" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > /skill:▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}];
   H.reply h (Skills_for_autocomplete "s2 backend:/work") {|{"skills":[]}|};
   H.show h;
@@ -337,7 +337,7 @@ let%expect_test "/skill: completes skill names, fetched once per session" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > /skill:▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}];
   (* None here: Enter is the picker, which says where to add them. *)
   H.enter h;
@@ -361,7 +361,7 @@ let%expect_test "/skill: completes skill names, fetched once per session" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.event h (State (state_for ~cwd:"/elsewhere" "s2"));
   H.keys h "/skill:";
@@ -457,7 +457,7 @@ let%expect_test
 
     ────────────────────────────────────────────────────────────
     > /skill:x▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -504,7 +504,7 @@ let%expect_test
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > /skill:fronted make it bold▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* While a turn runs it is a steer (or, with Alt+Enter, a follow-up); a
      failure takes it off the queue. Text typed since stays. *)
@@ -561,7 +561,7 @@ let%expect_test
       follow-up  /skill:review later
     ────────────────────────────────────────────────────────────
     > draft▏
-    deepseek-flash  $0.01  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ⠋ working · Esc aborts · Enter steers
     |}];
   H.reply_error
     h
@@ -582,7 +582,7 @@ let%expect_test
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > draft▏
-    deepseek-flash  $0.01  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ⠋ working · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -605,7 +605,7 @@ let%expect_test "skill messages render compactly; verbose shows the skill file" 
     ▌ skill frontend-design
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.ctrl 'o');
   H.show h;
@@ -626,7 +626,7 @@ let%expect_test "skill messages render compactly; verbose shows the skill file" 
     ▌ Pick a bold aesthetic direction.
     ──────────────────── view: verbose — everything is shown ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.ctrl 'o');
   H.show h;
@@ -646,7 +646,7 @@ let%expect_test "skill messages render compactly; verbose shows the skill file" 
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* Ctrl+Up jumps to them like to any user message. *)
   H.key h (Key.ctrl 'o');
@@ -670,7 +670,7 @@ let%expect_test "skill messages render compactly; verbose shows the skill file" 
     ▌ References are relative to                  ↓ bottom · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h { (Key.plain Up) with ctrl = true };
   H.show h;
@@ -691,7 +691,7 @@ let%expect_test "skill messages render compactly; verbose shows the skill file" 
                                                   ↓ bottom · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -724,7 +724,7 @@ let%expect_test "/fork lists and restores a skill message as /skill:NAME ARGS" =
     ▸* /skill:frontend-design make it bold  #2
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
     |}];
   H.enter h;
   H.show h;
@@ -746,7 +746,7 @@ let%expect_test "/fork lists and restores a skill message as /skill:NAME ARGS" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > /skill:frontend-design make it bold▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -788,7 +788,7 @@ let%expect_test
        db  needs approval  /work/.mcp.json
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  Enter approves, signs in or lists tools · Esc closes
+    DeepSeek V4.1 Flash  $0.01  Enter approves, signs in or lists tools · Esc closes
     |}];
   H.enter h;
   H.show h;
@@ -805,7 +805,7 @@ let%expect_test
     └───────────────────────────────────────────────────────────────── Esc closes ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
     |}];
   H.keys h "/mcp";
   H.enter h;
@@ -833,7 +833,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.keys h "/mcp";
   H.enter h;
@@ -867,7 +867,7 @@ let%expect_test
       earlier answer
     ───────────────────────────────────────── approving db from /work/.mcp.json… ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   (* The reply is the new list: the picker comes back with it. *)
   H.reply
@@ -892,7 +892,7 @@ let%expect_test
        db  ready, 1 tool  /work/.mcp.json
     ───────────────────────────────────────────────── approved db: ready, 1 tool ───
     >
-    deepseek-flash  think:off  Enter approves, signs in or lists tools · Esc closes
+    DeepSeek V4.1 Flash  $0.01  Enter approves, signs in or lists tools · Esc closes
     |}];
   H.esc h;
   H.mode h;
@@ -921,7 +921,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > draft▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -952,7 +952,7 @@ let%expect_test
     └───────────────────────────────────────────── Esc closes ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
     |}];
   H.keys h "/mcp";
   H.enter h;
@@ -980,7 +980,7 @@ let%expect_test
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > /mcp restart▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -1008,7 +1008,7 @@ let%expect_test "/help lists the skill and MCP commands" =
     └───────────────────────────────────────────── Esc closes ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
     |}]
 ;;
 
@@ -1068,7 +1068,7 @@ let%expect_test
     ▸  figma  needs sign-in: Enter signs in  Settings
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  Enter approves, signs in or lists tools · Esc closes
+    DeepSeek V4.1 Flash  $0.01  Enter approves, signs in or lists tools · Esc closes
     (Rpc
       (method_ mcp_signin)
       (params (
@@ -1092,7 +1092,7 @@ let%expect_test
     └───────────────────────────────────────────────────────────────── Esc closes ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
     (Rpc (method_ list_mcp) (params ()) (tag Mcp_auth_refreshed))
 
 
@@ -1109,7 +1109,7 @@ let%expect_test
       earlier answer
     ─────────────────────── MCP sign-ins changed: figma ready, 1 tool, signed in ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -1152,7 +1152,7 @@ let%expect_test "/mcp signin NAME and /mcp signout NAME" =
       earlier answer
     ──────────────────────────────────────────────────────── signed out of figma ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     (Rpc (method_ list_mcp) (params ()) (tag (Mcp_sign_in_lookup nope)))
 
 
@@ -1169,6 +1169,6 @@ let%expect_test "/mcp signin NAME and /mcp signout NAME" =
       earlier answer
     ──────────────────────── no MCP server nope; servers: figma; /mcp lists them ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;

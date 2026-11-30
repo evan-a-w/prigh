@@ -121,7 +121,7 @@ let%expect_test "/compaction shows the settings, fetching them first" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
@@ -135,7 +135,7 @@ let%expect_test "/compaction shows the settings, fetching them first" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -190,7 +190,7 @@ let%expect_test "/compaction at and model: set, completed, and a refusal" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
 
 
 
@@ -204,7 +204,7 @@ let%expect_test "/compaction at and model: set, completed, and a refusal" =
       mask   replace old tool outputs with placeholders first
     ────────────────────────────────────────────────────────────
     > /compaction ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
 
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
@@ -218,7 +218,7 @@ let%expect_test "/compaction at and model: set, completed, and a refusal" =
       deepseek/deepseek-flash     DeepSeek V4.1 Flash
     ────────────────────────────────────────────────────────────
     > /compaction model ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
 
 
 
@@ -232,7 +232,7 @@ let%expect_test "/compaction at and model: set, completed, and a refusal" =
     ▸ openai/gpt-5.5  GPT-5.5
     ────────────────────────────────────────────────────────────
     > /compaction model gpt▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     (Rpc
       (method_ set_config)
       (params ((config ((compaction_model openai/gpt-5.5)))))
@@ -250,7 +250,7 @@ let%expect_test "/compaction at and model: set, completed, and a refusal" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     (Rpc
       (method_ set_config)
       (params ((config ((compact_at_tokens 0)))))
@@ -268,7 +268,7 @@ let%expect_test "/compaction at and model: set, completed, and a refusal" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     (Rpc
       (method_ set_config)
       (params ((config ((compaction_model claude-haku)))))
@@ -286,7 +286,7 @@ let%expect_test "/compaction at and model: set, completed, and a refusal" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > /compaction model claude-haku▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -309,7 +309,7 @@ let%expect_test "/compaction with a bad argument says what to type" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > /compaction at lots▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -332,7 +332,7 @@ let%expect_test "/compaction mask: completed, set, and shown" =
       off  only summarise
     ────────────────────────────────────────────────────────────
     > /compaction mask ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     (Rpc
       (method_ set_config)
       (params ((config ((mask_observations false)))))
@@ -350,6 +350,6 @@ let%expect_test "/compaction mask: completed, set, and shown" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;

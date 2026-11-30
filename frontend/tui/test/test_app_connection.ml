@@ -52,7 +52,7 @@ let%expect_test "status line: the remote server, next to the user" =
       earlier answer
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  user:lloyd
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  user:lloyd
     |}];
   (* A spawned backend has no address to show. *)
   H.step h (Server_link (local ()));
@@ -65,7 +65,7 @@ let%expect_test "status line: the remote server, next to the user" =
       earlier answer
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  user:lloyd
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  user:lloyd
     |}]
 ;;
 
@@ -87,7 +87,7 @@ let%expect_test
       local          a backend started here, like prigh-tui -local
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > /connect ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  Tab accepts · Enter as typed · Esc hides
     |}];
   H.enter h;
   H.show h;
@@ -101,7 +101,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     ? 10.0.0.5:7777▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  user:lloyd  Enter submits · Esc cancels
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Enter submits · Esc cancels
     |}];
   (* Esc: nothing happens. *)
   H.esc h;
@@ -123,7 +123,7 @@ let%expect_test
       earlier answer
     ─────────────────────────────────────────────────────────────────── connecting to 10.0.0.5:7777… ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  user:lloyd  connecting…
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  user:lloyd  connecting…
     |}];
   (* Nothing saved, nothing connected to: an empty prompt; Enter on it does
      nothing. *)
@@ -144,7 +144,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Enter submits · Esc cancels
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Enter submits · Esc cancels
     editing
     |}]
 ;;
@@ -164,7 +164,7 @@ let%expect_test "/connect completes local, the current and the saved address" =
       local          a backend started here, like prigh-tui -local
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > /connect ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  Tab accepts · Enter as typed · Esc hides
     |}];
   H.keys h "lo";
   H.key h (Key.plain Tab);
@@ -193,7 +193,7 @@ let%expect_test "/connect: a bad address says what to type" =
     └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  user:lloyd
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  user:lloyd
     Connected
     |}]
 ;;
@@ -247,7 +247,7 @@ let%expect_test
       steer      steer on the old server
     ────────────────────────────────────────────────────────────────────────────── not connected yet ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  queued:1  to answer:1  connecting…
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  queued:1  to answer:1  connecting…
     |}];
   relinked
     h
@@ -287,7 +287,7 @@ let%expect_test
       prigh in /srv · /help · Esc aborts · Ctrl+C twice quits
     ──────────────────────────────────────────────────────────── connected to 10.0.0.6:7777 as alice ───
     > ▏
-    /srv  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.6:7777  user:alice
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.6:7777  user:alice
     Connected
     ((mode    editing)
      (queued  0)
@@ -334,7 +334,7 @@ let%expect_test
       prigh in /srv · /help · Esc aborts · Ctrl+C twice quits
     ───────────────────────────────────────────────────────────────────── connected to 10.0.0.6:7777 ───
     > ▏
-    /srv  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  server:10.0.0.6:7777
+    /srv  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.6:7777
     |}]
 ;;
 
@@ -366,7 +366,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  user:lloyd
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  user:lloyd
     Connected
     |}];
   (* An answer to an older switch is ignored. *)
@@ -428,7 +428,7 @@ let%expect_test "/connect local" =
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     ─────────────────────────────────────────────────────────────────── connected to a local backend ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   (* There is nothing to sign in to or out of. *)
   H.keys h "/signin";
@@ -445,7 +445,7 @@ let%expect_test "/connect local" =
     └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -498,7 +498,7 @@ let%expect_test "the sign-in dialog: prefilled, masked, owns the keyboard" =
     └──────────────────────────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Tab next field · Enter signs in · Esc closes
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  Tab next field · Enter signs in · Esc closes
     |}];
   (* Enter without a token asks for one. *)
   H.enter h;
@@ -522,7 +522,7 @@ let%expect_test "the sign-in dialog: prefilled, masked, owns the keyboard" =
     └──────────────────────────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Tab next field · Enter signs in · Esc closes
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  Tab next field · Enter signs in · Esc closes
     |}];
   (* Tab, Up and Down move between the fields; Ctrl+U empties one. *)
   H.key h (Key.plain Tab);
@@ -546,7 +546,7 @@ let%expect_test "the sign-in dialog: prefilled, masked, owns the keyboard" =
     └──────────────────────────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Tab next field · Enter signs in · Esc closes
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  Tab next field · Enter signs in · Esc closes
     |}];
   (* Esc closes it: nothing sent, still connected as before. *)
   H.esc h;
@@ -584,7 +584,7 @@ let%expect_test "the sign-in dialog: prefilled, masked, owns the keyboard" =
     └──────────────────────────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  connecting…
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  connecting…
     |}];
   (* Refused: the dialog stays, says why and asks for the token again. *)
   relinked
@@ -640,7 +640,7 @@ let%expect_test "the sign-in dialog: prefilled, masked, owns the keyboard" =
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     ────────────────────────────────────────────────────────────── connected to 10.0.0.5:7777 as bob ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  user:bob
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  user:bob
     Connected
     |}];
   H.keys h "/signin a b";
@@ -674,7 +674,7 @@ let%expect_test "a sign-in to a server gone meanwhile: said in the dialog" =
     └──────────────────────────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Tab next field · Enter signs in · Esc closes
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  Tab next field · Enter signs in · Esc closes
     Connected
     |}]
 ;;
@@ -865,7 +865,7 @@ let%expect_test "in the browser the platform owns the connection" =
     └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -893,7 +893,7 @@ let%expect_test
       earlier answer
     ──────────────────────────────────────────────────────────── connecting to wss://ai.example.com… ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  connecting…
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  connecting…
     |}];
   relinked
     h
@@ -929,7 +929,7 @@ let%expect_test
       prigh in /srv · /help · Esc aborts · Ctrl+C twice quits
     ───────────────────────────────────────────────────── connected to wss://ai.example.com as alice ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:wss://ai.example.com  user:alice
+    /srv  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:wss://ai.example.com
     |}];
   H.keys h "/connect ";
   H.show h;
@@ -940,7 +940,7 @@ let%expect_test
       local                    a backend started here, like prigh-tui -local
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > /connect ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  Tab accepts · Enter as typed · Esc hides
     |}];
   H.key h (Key.plain Escape);
   H.key h (Key.ctrl 'u');
@@ -963,7 +963,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:wss://ai.example.com  user:alice
+    /srv  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:wss://ai.example.com
 
 
 
@@ -977,7 +977,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:wss://ai.example.com  user:alice
+    /srv  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:wss://ai.example.com
 
 
 
@@ -991,7 +991,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:wss://ai.example.com  user:alice
+    /srv  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:wss://ai.example.com
     |}]
 ;;
 
@@ -1008,7 +1008,7 @@ let%expect_test "status line: a URL under a path, and plain ws://" =
       earlier answer
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:wss://ai.example.com/prigh
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:wss://ai.example.com/prigh
 
 
 
@@ -1022,7 +1022,7 @@ let%expect_test "status line: a URL under a path, and plain ws://" =
       earlier answer
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:ws://10.0.0.5:7790  user:lloyd
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:ws://10.0.0.5:7790
     |}]
 ;;
 
@@ -1380,7 +1380,7 @@ let%expect_test "the proxy's cookie expires: a reconnect asks, no more retries" 
     └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  user:lloyd
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  user:lloyd
     Connected
     |}]
 ;;

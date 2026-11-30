@@ -47,7 +47,7 @@ let%expect_test "Alt+M: auto-edit → smart → auto; the status line shows smar
       earlier answer
     ──────────────────────────────────────────── mode: smart ───
     > ▏
-    deepseek-flash  think:off  mode:smart  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:smart  ctx:0.1%/1.0M
     (Rpc
       (method_ set_mode)
       (params (
@@ -90,7 +90,7 @@ let%expect_test "an allowed call carries the approval model's note" =
         ok
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ⠋ running tools · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ⠋ running tools
     |}]
 ;;
 
@@ -170,7 +170,7 @@ let%expect_test "a call the approval model left to the user shows its reason" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  mode:smart  ctx:0.1%/1.0M  confirm: y/n/r
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y/n/r
     (Rpc
       (method_ tool_confirm_respond)
       (params (
@@ -239,7 +239,7 @@ let%expect_test "/approval-model shows, completes, sets, clears, and a refusal" 
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
 
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
@@ -253,7 +253,7 @@ let%expect_test "/approval-model shows, completes, sets, clears, and a refusal" 
       deepseek/deepseek-flash     DeepSeek V4.1 Flash
     ────────────────────────────────────────────────────────────
     > /approval-model ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     (Rpc
       (method_ set_config)
       (params ((config ((approval_model haiku)))))
@@ -271,7 +271,7 @@ let%expect_test "/approval-model shows, completes, sets, clears, and a refusal" 
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     (Rpc
       (method_ set_config)
       (params ((config ((approval_model null)))))
@@ -293,7 +293,7 @@ let%expect_test "/approval-model shows, completes, sets, clears, and a refusal" 
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > /approval-model claude-haku▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -329,6 +329,6 @@ let%expect_test "/session counts the judged calls and their cost" =
     └───────────────────────────────────────────── Esc closes ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
     |}]
 ;;

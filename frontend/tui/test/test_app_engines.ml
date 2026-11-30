@@ -51,13 +51,40 @@ let status h =
      |> List.last_exn)
 ;;
 
+let%expect_test "the status line names Native, Bridge and Host models" =
+  let show ?adapter ~provider id name =
+    let h = connected () in
+    let model = model_json ~provider id name in
+    let state = state_json ~model () in
+    let state =
+      Option.value_map adapter ~default:state ~f:(fun adapter ->
+        String.chop_suffix_exn state ~suffix:"}"
+        ^ sprintf {|,"engine":"composer","adapter":"%s"}|} adapter)
+    in
+    H.reply ~quiet:true h Initial_state state;
+    status h
+  in
+  show ~provider:"openai-codex" "gpt-6.2-sol" "GPT-6.2 Sol";
+  show
+    ~adapter:"backend:acp:antigravity"
+    ~provider:"backend:acp:antigravity"
+    "gemini-4-neon"
+    "gemini-4-neon";
+  show ~adapter:"codex" ~provider:"codex" "gpt-6.2-sol" "GPT-6.2-Sol";
+  [%expect {|
+    /work  GPT 6.2 Sol  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  Antigravity · Gemini 4 Neon  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  Codex · GPT 6.2 Sol  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    |}]
+;;
+
 let%expect_test "a harness session on a harness-only backend: as before" =
   let h = connected ~deployed:P.Deployed_engines.harness_only () in
   status h;
   command h "/new";
   [%expect
     {|
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     (Rpc
       (method_ new_session)
       (params ())
@@ -77,7 +104,7 @@ let%expect_test "a harness session on a harness-only backend: as before" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -88,7 +115,7 @@ let%expect_test "/new asks which engine; the session's first; Enter sends it" =
   H.show h;
   [%expect
     {|
-    /work  Codex · deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  Codex · DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
@@ -102,7 +129,7 @@ let%expect_test "/new asks which engine; the session's first; Enter sends it" =
        Claude Code    Anthropic's Claude Code CLI on the session's tool host
     ────────────────────────────────────────────────────────────────────────────────
     >
-    Codex · deepseek-flash  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
+    Codex · DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
     |}];
   H.keys h "cla";
   H.enter h;
@@ -142,7 +169,7 @@ let%expect_test "/new and /engine take the engine as an argument" =
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     ────────── no engine "gemini" here: this backend runs harness, codex, claude ───
     > ▏
-    /work  Codex · deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  Codex · DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     (Rpc (method_ set_adapter) (params ((adapter claude))) (tag Show_error))
     |}]
 ;;
@@ -167,7 +194,7 @@ let%expect_test "/engine picks among the adapters" =
        Claude Code    Anthropic's Claude Code CLI on the session's tool host
     ────────────────────────────────────────────────────────────────────────────────
     >
-    Codex · deepseek-flash  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
+    Codex · DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
     (Rpc (method_ set_adapter) (params ((adapter harness))) (tag Show_error))
     |}]
 ;;
@@ -217,7 +244,7 @@ let%expect_test "an unavailable session: the status and the prompt say why" =
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     ────────────────────────────────────────────────────────────────────────────────
     > ▏can't run here: Codex is not installed on srv: install it there (npm i -g @o…
-    Codex · deepseek-flash  unavailable  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    Codex · DeepSeek V4.1 Flash  unavailable  think:off  mode:auto  ctx:0.1%/1.0M
     (Append_history hello)
     (Rpc
       (method_ push_pref)
@@ -235,8 +262,8 @@ let%expect_test "a Codex session that reported no cost runs on a subscription" =
   status (connected ~cost_usd:0.5 ~extra:codex_engine ());
   [%expect
     {|
-    /work  Codex · deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  subscription
-    /work  Codex · deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.50
+    Codex · DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  subscription
+    /work  Codex · DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.50
     |}]
 ;;
 
@@ -278,7 +305,7 @@ let%expect_test
     ▸  loading models… @ host  Codex  ctx 200k  $10/$50 per M
     ────────────────────────────────────────────────────────────────────────────────
     >
-    Codex · deepseek-flash  Enter selects · Esc closes · Ctrl+N logged-in only
+    Codex · DeepSeek V4.1 Flash  Enter selects · Esc closes · Ctrl+N logged-in only
     (Rpc (method_ list_models) (params ()) (tag Models_catalog))
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
@@ -293,7 +320,7 @@ let%expect_test
        GPT-6.2-Max @ host   Codex  ctx 200k  $10/$50 per M
     ────────────────────────────────────────────────────────────────────────────────
     >
-    Codex · deepseek-flash  Enter selects · Esc closes · Ctrl+N logged-in only
+    Codex · DeepSeek V4.1 Flash  Enter selects · Esc closes · Ctrl+N logged-in only
     |}]
 ;;
 
@@ -415,7 +442,7 @@ let%expect_test
        loading models… @ host  Codex ◆  ctx 200k  $10/$50 per M
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  Enter selects · Esc closes · Ctrl+N logged-in only
+    DeepSeek V4.1 Flash  $0.01  Enter selects · Esc closes · Ctrl+N logged-in only
     default: Gemini 4 Neon @ bridge, thinking high
     |}]
 ;;
@@ -451,7 +478,7 @@ let%expect_test
        Antigravity           an ACP agent on the session's tool host
     ────────────────────────────────────────────────────────────────────────────────
     >
-    Codex · deepseek-flash  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
+    Codex · DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
     (Rpc (method_ set_adapter) (params ((adapter harness))) (tag Show_error))
     (Rpc
       (method_ set_adapter)
@@ -474,6 +501,6 @@ let%expect_test
        Antigravity  an ACP agent on the session's tool host
     ────────────────────────────────────────────────────────────────────────────────
     >
-    Codex · deepseek-flash  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
+    Codex · DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
     |}]
 ;;

@@ -1305,25 +1305,12 @@ module Model = struct
     | _ -> None
   ;;
 
-  (* An agent CLI's models' names: its replies are by their keys. *)
   let model_names t =
-    let external_ (model : Llm.t) =
-      let provider =
-        Option.value
-          (String.chop_prefix model.provider ~prefix:"backend:")
-          ~default:model.provider
-      in
-      String.equal provider "codex"
-      || String.equal provider "claude"
-      || String.is_prefix provider ~prefix:"acp:"
-    in
-    List.filter_map
-      [ t.state; shown_state t ]
-      ~f:(fun s -> Option.map s ~f:(fun (s : State.t) -> s.model))
-    @ t.models
-    |> List.filter ~f:external_
-    |> List.map ~f:(fun (model : Llm.t) -> model.key, model.name)
-    |> String.Map.of_alist_reduce ~f:(fun first _ -> first)
+    Llm.display_names
+      (t.models
+       @ List.filter_map
+           [ t.state; shown_state t ]
+           ~f:(fun s -> Option.map s ~f:(fun (s : State.t) -> s.model)))
   ;;
 
   let message_time t =
@@ -12004,7 +11991,10 @@ let session_value (m : Model.t) (setting : Control_setting.t) =
   | None -> ""
   | Some state ->
     (match setting with
-     | Model -> Session_engine.model_label state.engine ~model:state.model.name
+     | Model ->
+       Session_engine.model_label
+         state.engine
+         ~model:(Llm.display_name state.model)
      | Thinking -> Thinking.label (Thinking.normalize state.thinking)
      | Verbosity -> Prigh_ui.Verbosity.name m.verbosity
      | Host ->

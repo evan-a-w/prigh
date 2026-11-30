@@ -48,6 +48,69 @@ type t =
   }
 [@@deriving sexp_of, equal]
 
+let label_of_id key =
+  let parts = String.split key ~on:'/' in
+  (* Old turns may have no catalog. Split the namespace from an ID, but
+     leave text that already looks like a display name alone. *)
+  let is_slug part =
+    (not (String.is_empty part))
+    && String.for_all part ~f:(fun c ->
+      Char.is_lowercase c || Char.is_digit c || String.contains "-_.:" c)
+  in
+  if
+    (List.length parts > 1 || String.contains key '-' || String.contains key '_')
+    && List.for_all parts ~f:is_slug
+  then
+    List.last_exn parts
+    |> String.split_on_chars ~on:[ '-'; '_' ]
+    |> List.filter ~f:(Fn.non String.is_empty)
+    |> List.map ~f:(function
+      | "gpt" -> "GPT"
+      | "oss" -> "OSS"
+      | "deepseek" -> "DeepSeek"
+      | word -> String.capitalize word)
+    |> function
+    | [] -> key
+    | words -> String.concat ~sep:" " words
+  else key
+;;
+
+let display_name t =
+  if String.equal t.name t.id || String.equal t.name t.key
+  then label_of_id t.name
+  else (
+    (* The native and Codex catalogs punctuate GPT versions differently.
+       Only normalise a name that spells out the versioned ID itself. *)
+    match String.chop_prefix t.id ~prefix:"gpt-" with
+    | Some version
+      when (not (String.is_empty version))
+           && Char.is_digit version.[0]
+           && String.contains version '-'
+           && String.equal
+                (String.tr
+                   (String.lowercase t.name)
+                   ~target:' '
+                   ~replacement:'-')
+                t.id -> label_of_id t.id
+    | _ -> t.name)
+;;
+
+let display_names models =
+  let keys =
+    List.map models ~f:(fun t -> t.key, display_name t)
+    |> String.Map.of_alist_reduce ~f:(fun first _ -> first)
+  in
+  (* Native history can also carry bare IDs. Don't guess the provider if
+     two catalog entries disagree on what to call the same ID. *)
+  List.filter models ~f:(fun t -> not (String.contains t.id '/'))
+  |> List.map ~f:(fun t -> t.id, Map.find_exn keys t.key)
+  |> String.Map.of_alist_multi
+  |> Map.fold ~init:keys ~f:(fun ~key ~data names ->
+    match List.dedup_and_sort data ~compare:String.compare with
+    | [ name ] when not (Map.mem names key) -> Map.set names ~key ~data:name
+    | _ -> names)
+;;
+
 let of_json j =
   let open Or_error.Let_syntax in
   let%bind id = Json.string_field j "id" in

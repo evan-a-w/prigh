@@ -49,7 +49,7 @@ let%expect_test "a long paste is a token; it goes as a pasted text, in full" =
       earlier answer
     ──────────────────────────────────────────────────────────────────────
     > why? [Pasted text #1 +41 lines]▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.enter h;
   [%expect
@@ -242,7 +242,7 @@ let%expect_test "a paste over the limit is refused, saying what to do" =
     └──────────────────────────────────────────────────── Esc dismisses ─┘
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -347,7 +347,7 @@ let%expect_test "the transcript names pasted texts rather than showing them" =
     ▌ Pasted text #1  41 lines · 81 B  pasted
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 

@@ -53,7 +53,7 @@ let%expect_test "Alt+M cycles the mode; the status line shows it at once" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:ask  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:ask  ctx:0.1%/1.0M
     |}];
   alt_m h;
   [%expect
@@ -118,7 +118,7 @@ let%expect_test "Alt+M cycles the mode; the status line shows it at once" =
       earlier answer
     ────────────────────────────────── unknown approval mode ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -143,7 +143,7 @@ let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
        chat       a chat without the tool host: no files, comma…
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
     |}];
   H.keys h "plan";
   H.enter h;
@@ -168,7 +168,7 @@ let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:plan  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:plan  ctx:0.1%/1.0M
     |}];
   command h "/plan";
   command h "/plan on";
@@ -220,7 +220,7 @@ let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:ask  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:ask  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -242,7 +242,7 @@ let%expect_test "/mode completes every mode, in Alt+M's order" =
       chat
     ────────────────────────────────────────────────────────────
     > /mode ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}];
   H.keys h "sm";
   H.key h (Key.plain Tab);
@@ -255,7 +255,7 @@ let%expect_test "/mode completes every mode, in Alt+M's order" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > /mode smart▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -306,7 +306,7 @@ let%expect_test "the plan in the status line, /todos and /permissions" =
     └─────────────────────────────────────────────────────────────────────────── Esc closes ─┘
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes · typing goes to the editor
     |}]
 ;;
 
@@ -352,7 +352,7 @@ let%expect_test "/permissions forget N or all: smart mode judges them again" =
     └─────────────────────────────────────────────────────────────────────────── Esc closes ─┘
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes · typing goes to the editor
     --- /permissions forget 2
     (Rpc
       (method_ forget_allowed_call)
@@ -407,7 +407,7 @@ let%expect_test "the status line counts steps running in parallel" =
       earlier answer
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:ask  ctx:0.1%/1.0M  $0.01  plan 0/4: backend (+2 running)
+    DeepSeek V4.1 Flash  think:off  mode:ask  ctx:0.1%/1.0M  plan 0/4: backend (+2 running)
     |}]
 ;;
 
@@ -437,7 +437,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? draft▏
-    deepseek-flash  mode:ask  ctx:0.1%/1.0M  confirm: y/a/n/r
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y/a/n/r
     |}];
   H.keys h "a";
   [%expect
@@ -466,7 +466,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     > draft
-    deepseek-flash  ctx:0.1%/1.0M  Enter denies · Esc goes back
+    DeepSeek V4.1 Flash  mode:ask  Enter denies · Esc goes back
     |}];
   (* Esc goes back to the question, the draft kept. *)
   H.esc h;
@@ -486,7 +486,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? draft▏
-    deepseek-flash  mode:ask  ctx:0.1%/1.0M  confirm: y/n/r
+    DeepSeek V4.1 Flash  mode:ask  ctx:0.1%/1.0M  confirm: y/n/r
     |}];
   H.keys h "r";
   H.keys h "use dune";
@@ -517,7 +517,7 @@ let%expect_test
       denied bash
     ────────────────────────────────────────────────────────────
     > draft▏
-    deepseek-flash  think:off  mode:ask  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:ask  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -549,7 +549,7 @@ let%expect_test
       earlier answer
     ──────────────────────── confirmation answered elsewhere ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -580,7 +580,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  confirm: y/n/r
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y/n/r
     |}];
   H.enter h;
   [%expect
@@ -610,7 +610,7 @@ let%expect_test
       allowed computer use on laptop
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ⠋ controlling laptop
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ⠋ controlling laptop
     |}];
   H.event h (State (with_mode Auto));
   H.event h (Tool_confirm (consent "c2"));
@@ -635,7 +635,7 @@ let%expect_test
       denied computer use on laptop
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* A subagent's asks the same, saying whose. *)
   H.event
@@ -661,7 +661,7 @@ let%expect_test
     │ r  deny, saying why                                      │
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  confirm: y/n/r
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y/n/r
     |}]
 ;;
 
@@ -681,7 +681,7 @@ let%expect_test "plan mode: the status line says how to leave it" =
       earlier answer
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:plan  (/plan off or Alt+M leaves)  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:plan  (/plan off or Alt+M leaves)  ctx:0.1%/1.0M  $0.01
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
@@ -689,7 +689,7 @@ let%expect_test "plan mode: the status line says how to leave it" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:plan  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:plan  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -738,7 +738,7 @@ let%expect_test "ask_user: a dialog per question; Enter answers, Esc declines" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter accepts · Esc declines
+    DeepSeek V4.1 Flash  think:off  Enter accepts · Esc declines
     |}];
   H.key h (Key.plain Down);
   H.enter h;
@@ -765,7 +765,7 @@ let%expect_test "ask_user: a dialog per question; Enter answers, Esc declines" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter accepts · Esc declines
+    DeepSeek V4.1 Flash  think:off  Enter accepts · Esc declines
     |}];
   (* Back to the first: its answer is kept. *)
   H.key h (Key.plain Left);
@@ -790,7 +790,7 @@ let%expect_test "ask_user: a dialog per question; Enter answers, Esc declines" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter accepts · Esc declines
+    DeepSeek V4.1 Flash  think:off  Enter accepts · Esc declines
     (Rpc
       (method_ ask_user_respond)
       (params (
@@ -924,7 +924,7 @@ let%expect_test "the plan and questions in the transcript" =
         ? Ready?
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -953,7 +953,7 @@ let%expect_test "/confirm shows the mode and sets ask or auto as the default" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -992,7 +992,7 @@ let%expect_test "/confirm chat: new sessions are chats, over the approval mode" 
       chat       a chat without the tool host; leaving it retur…
     ────────────────────────────────────────────────────────────
     > /confirm ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     (Rpc
       (method_ set_config)
       (params ((config ((default_chat_mode true)))))
@@ -1014,7 +1014,7 @@ let%expect_test "/confirm chat: new sessions are chats, over the approval mode" 
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:chat  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:chat  ctx:0.1%/1.0M
     (Rpc
       (method_ set_config)
       (params ((
@@ -1048,7 +1048,7 @@ let%expect_test "job_input's confirmation says which job gets what" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  mode:ask  ctx:0.1%/1.0M  confirm: y/a/n/r
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y/a/n/r
     |}]
 ;;
 
@@ -1077,7 +1077,7 @@ let%expect_test
     └────────────────────────────────────────────────┘
     ──────────────────────────────────────────────────
     >
-    deepseek-flash  Enter denies · Esc goes back
+    DeepSeek V4.1 Flash  Enter denies · Esc goes back
     |}]
 ;;
 
@@ -1112,7 +1112,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter accepts · Esc declines
+    DeepSeek V4.1 Flash  think:off  Enter accepts · Esc declines
     |}];
   H.event h (Ask_user_done { call_id = "q1"; timed_out = true });
   H.event
@@ -1138,7 +1138,7 @@ let%expect_test
       carries on without it
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -1188,7 +1188,7 @@ let%expect_test "long choice descriptions and answers wrap in the question box" 
     └────────────────────────────────────────────────┘
     ──────────────────────────────────────────────────
     >
-    deepseek-flash  Enter accepts · Esc declines
+    DeepSeek V4.1 Flash  Enter accepts · Esc declines
 
       prigh in /work · /help · Esc aborts · Ctrl+C
       twice quits
@@ -1208,7 +1208,7 @@ let%expect_test "long choice descriptions and answers wrap in the question box" 
     └────────────────────────────────────────────────┘
     ──────────────────────────────────────────────────
     >
-    deepseek-flash  Enter accepts · Esc declines
+    DeepSeek V4.1 Flash  Enter accepts · Esc declines
     |}]
 ;;
 
@@ -1232,7 +1232,7 @@ let%expect_test "chat mode: the status line says so, without the cwd or host" =
       earlier answer
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:chat  (/chat off or Alt+M leaves)  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:chat  (/chat off or Alt+M leaves)  ctx:0.1%/1.0M  $0.01
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
@@ -1240,7 +1240,7 @@ let%expect_test "chat mode: the status line says so, without the cwd or host" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:chat  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:chat  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -1295,7 +1295,7 @@ let%expect_test "/chat toggles chat mode; leaving returns to the mode before" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:chat  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:chat  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -1330,7 +1330,7 @@ let%expect_test "no tool host: Enter offers to send the message as a chat" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? hello▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  confirm: y / n
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y / n
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
@@ -1342,7 +1342,7 @@ let%expect_test "no tool host: Enter offers to send the message as a chat" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > hello▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     (Rpc
       (method_ set_mode)
       (params (
@@ -1372,6 +1372,6 @@ let%expect_test "no tool host: Enter offers to send the message as a chat" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:chat  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:chat  ctx:0.1%/1.0M
     |}]
 ;;

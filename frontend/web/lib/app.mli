@@ -1197,8 +1197,7 @@ module Model : sig
       the main agent. *)
   val recipient : t -> Recipient.t
 
-  (** The names of the agent CLIs' models (the session's, the shown subagent's and
-      those offered), by key: their replies name them by key. *)
+  (** Names for transcript models, from the catalog and the states on show. *)
   val model_names : t -> string String.Map.t
 
   (** The subagent whose chat is on show. *)

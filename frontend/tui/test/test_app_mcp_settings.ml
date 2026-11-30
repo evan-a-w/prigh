@@ -76,7 +76,7 @@ let%expect_test "/mcp lists settings servers, disabled and overridden ones too" 
        fs   overridden by /home/u/.prigh/mcp.json  Settings
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  Enter approves, signs in or lists tools · Esc closes
+    DeepSeek V4.1 Flash  $0.01  Enter approves, signs in or lists tools · Esc closes
     |}];
   H.keys h "off";
   H.enter h;
@@ -89,7 +89,7 @@ let%expect_test "/mcp lists settings servers, disabled and overridden ones too" 
       earlier answer
     ───────────────────────────────── off is disabled; /mcp enable off starts it ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   run h "/mcp";
   H.reply ~quiet:true h Mcp_settings_for_picker settings_json;
@@ -117,7 +117,7 @@ let%expect_test "/mcp lists settings servers, disabled and overridden ones too" 
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -237,7 +237,7 @@ let%expect_test "/mcp add, remove, enable, disable change the settings" =
       earlier answer
     ────────────────────────────────────────────────────── enabled MCP server fs ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -253,7 +253,7 @@ let%expect_test "/mcp: mistakes say what to type; a refusal puts it back" =
       earlier answer
     ── give a name, then a URL or a command: /mcp add NAME URL|COMMAND [ARGS...] ───
     > /mcp add docs▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   run h {|/mcp add fs npx "unclosed|};
   H.show h;
@@ -270,7 +270,7 @@ let%expect_test "/mcp: mistakes say what to type; a refusal puts it back" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /mcp add fs npx "unclosed▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   run h "/mcp remove";
   H.show h;
@@ -283,7 +283,7 @@ let%expect_test "/mcp: mistakes say what to type; a refusal puts it back" =
     ▸ remove  NAME: remove a server from your settings
     ──────────────────────────────────────────────────── usage: /mcp remove NAME ───
     > /mcp remove▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
     |}];
   run h "/mcp frobnicate";
   H.show h;
@@ -300,7 +300,7 @@ let%expect_test "/mcp: mistakes say what to type; a refusal puts it back" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /mcp frobnicate▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.esc h;
   run h "/mcp add web https://example.com/mcp";
@@ -341,6 +341,6 @@ let%expect_test "/mcp: mistakes say what to type; a refusal puts it back" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /mcp add web https://example.com/mcp▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;

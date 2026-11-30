@@ -40,7 +40,7 @@ let%expect_test
        plan    Plan first; change nothing yet.
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter inserts the text at th…
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter inserts the text …
     |}];
   H.keys h "tst";
   H.show h;
@@ -56,7 +56,7 @@ let%expect_test
        review  Review the diff for bugs.
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter inserts the text at th…
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter inserts the text …
     |}];
   H.esc h;
   H.show h;
@@ -68,7 +68,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.keys h "/snippet";
   H.enter h;
@@ -85,7 +85,7 @@ let%expect_test
     ────────────────────────────────────────────────────────────
     > Review the diff for bugs.
       List them by severity.▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -101,7 +101,7 @@ let%expect_test "/snippet NAME inserts; an unknown name says the closest" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > Run the tests and fix failures.▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.ctrl 'u');
   command h "/snippet revew";
@@ -120,7 +120,7 @@ let%expect_test "/snippet NAME inserts; an unknown name says the closest" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -144,7 +144,7 @@ let%expect_test "/snippet with none saved, or before the config loads" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -185,7 +185,7 @@ let%expect_test "/snippet add and rm save through set_config, acknowledged" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* Without TEXT: the last prompt sent. *)
   command h "/snippet add ask";
@@ -251,7 +251,7 @@ let%expect_test "/snippet add and rm save through set_config, acknowledged" =
       earlier answer
     ─────────── config.snippets[0] ("fix") has an empty text ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -274,7 +274,7 @@ let%expect_test "/snippet add and rm: errors say what to do" =
       earlier answer
     ──────────────────────────────── usage: /snippet rm NAME ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -295,7 +295,7 @@ let%expect_test "/snippet completes names, add and rm" =
       rm      rm NAME: delete a snippet
     ────────────────────────────────────────────────────────────
     > /snippet ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}];
   H.keys h "re";
   H.show h;
@@ -311,7 +311,7 @@ let%expect_test "/snippet completes names, add and rm" =
       plan    Plan first; change nothing yet.
     ────────────────────────────────────────────────────────────
     > /snippet re▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.keys h "view more";
   H.show h;
@@ -323,7 +323,7 @@ let%expect_test "/snippet completes names, add and rm" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > /snippet review more▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -341,7 +341,7 @@ let%expect_test "#name: completes snippets fuzzily; Tab inserts their text" =
       #review  Review the diff for bugs.
     ────────────────────────────────────────────────────────────
     > please #e▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.keys h "s";
   H.show h;
@@ -354,7 +354,7 @@ let%expect_test "#name: completes snippets fuzzily; Tab inserts their text" =
     ▸ #tests  Run the tests and fix failures.
     ────────────────────────────────────────────────────────────
     > please #es▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.key h (Key.plain Tab);
   H.show h;
@@ -366,7 +366,7 @@ let%expect_test "#name: completes snippets fuzzily; Tab inserts their text" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > please Run the tests and fix failures.▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -386,7 +386,7 @@ let%expect_test "#name: Enter inserts multi-line text mid-line, cursor after it"
     ▸ #review  Review the diff for bugs.
     ────────────────────────────────────────────────────────────
     > a #rev▏b
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.enter h;
   H.show h;
@@ -399,7 +399,7 @@ let%expect_test "#name: Enter inserts multi-line text mid-line, cursor after it"
     ────────────────────────────────────────────────────────────
     > a Review the diff for bugs.
       List them by severity.▏b
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.keys h "!";
   H.show h;
@@ -412,7 +412,7 @@ let%expect_test "#name: Enter inserts multi-line text mid-line, cursor after it"
     ────────────────────────────────────────────────────────────
     > a Review the diff for bugs.
       List them by severity.!▏b
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* On a later line too. *)
   H.key h (Key.ctrl 'j');
@@ -429,7 +429,7 @@ let%expect_test "#name: Enter inserts multi-line text mid-line, cursor after it"
     > a Review the diff for bugs.
       List them by severity.!
       Plan first; change nothing yet.▏b
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* One undo step takes the insertion back. *)
   H.key h (Key.ctrl '_');
@@ -445,7 +445,7 @@ let%expect_test "#name: Enter inserts multi-line text mid-line, cursor after it"
     > a Review the diff for bugs.
       List them by severity.!
       #pl▏b
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}]
 ;;
 
@@ -461,7 +461,7 @@ let%expect_test "#: headings, issue refs and words with # type and send as is" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > #▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.keys h " Title #123 x#rev ##rev";
   H.show h;
@@ -473,7 +473,7 @@ let%expect_test "#: headings, issue refs and words with # type and send as is" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > # Title #123 x#rev ##rev▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.enter h;
   [%expect
@@ -502,7 +502,7 @@ let%expect_test "#: headings, issue refs and words with # type and send as is" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > #rev▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.enter h;
   [%expect

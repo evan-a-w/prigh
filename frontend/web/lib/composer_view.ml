@@ -256,6 +256,7 @@ let model_chip (m : App.Model.t) (state : State.t) ~fixed ~inject =
       | Some (Failed _ as status) -> Some (Harness_models.chip status)
       | Some Loading | None -> None
     in
+    let name = Llm.display_name state.model in
     button
       ~cls:
         (String.concat
@@ -268,22 +269,20 @@ let model_chip (m : App.Model.t) (state : State.t) ~fixed ~inject =
            (if fixed
             then "%s%s%s: the subagent's own, set when it started"
             else "%s%s%s: models, reasoning and access (Ctrl+L)")
-           (Session_engine.model_label state.engine ~model:state.model.name)
+           (Session_engine.model_label state.engine ~model:name)
            (at (Prigh_ui.Provider_logins.login_name m.auth state))
            (Option.value_map level ~default:"" ~f:(fun l -> ", reasoning " ^ l)))
       ~label:
         (sprintf
            "%s: %s%s%s"
            (if fixed then "The subagent's model" else "Model")
-           (Session_engine.model_label state.engine ~model:state.model.name)
+           (Session_engine.model_label state.engine ~model:name)
            (at login)
            (Option.value_map level ~default:"" ~f:(fun l -> ", " ^ l)))
       ~attrs:(if fixed then [] else menu_attrs m Model)
       ~on_click:(inject (Action.Open_chip Model))
       ([ Provider_mark.view
-           (Provider_mark.of_model
-              ~provider:state.model.provider
-              ~name:state.model.name)
+           (Provider_mark.of_model ~provider:state.model.provider ~name)
        ; (match trouble with
           | Some chip ->
             (* On the narrowest phones the error keeps the room: the engine
@@ -295,8 +294,7 @@ let model_chip (m : App.Model.t) (state : State.t) ~fixed ~inject =
                   [ Node.text (Session_engine.who state.engine ^ ": ") ]
               ; Node.text chip
               ]
-          | None ->
-            span ~cls:"chip-label" (Model_menu.short_name state.model.name))
+          | None -> span ~cls:"chip-label" (Model_menu.short_name name))
        ]
        @ Option.value_map login ~default:[] ~f:(fun l ->
          [ span

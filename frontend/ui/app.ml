@@ -1072,7 +1072,9 @@ let model_picker_value m ~logged_in_only ~query =
       sprintf
         "%s: %s"
         title
-        (P.Session_engine.model_label s.engine ~model:s.model.name)
+        (P.Session_engine.model_label
+           s.engine
+           ~model:(P.Model.display_name s.model))
     | _ -> title
   in
   Picker.create ~query ~title (harness_fixes m @ model_items m ~logged_in_only)
@@ -1129,7 +1131,7 @@ let thinking_picker m =
   in
   let title =
     Option.value_map m.state ~default:"Thinking level" ~f:(fun s ->
-      "Thinking level for " ^ s.model.name)
+      "Thinking level for " ^ P.Model.display_name s.model)
   in
   let items =
     List.map options ~f:(fun level ->

@@ -421,7 +421,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.esc h;
   delete
@@ -454,7 +454,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     (Rpc (method_ list_sessions) (params ()) (tag Sessions_cache))
     (Rpc (method_ list_sessions) (params ()) (tag Sessions_cache))
     (Rpc (method_ list_sessions) (params ()) (tag Sessions_cache))
@@ -474,7 +474,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     (Rpc
       (method_ delete_sessions)
       (params ((paths (/s/here.jsonl)) (switch_to_new true)))
@@ -539,7 +539,7 @@ let%expect_test "the move, then the list without it" =
     ▌ below's question
     ───────────────────────────────────────────────── Deleted 1 session (1000 B) ───
     > ▏
-    /work "below"  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work "below"  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.ctrl 'u');
   H.keys h "/sessions";
@@ -595,7 +595,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     (Rpc
       (method_ delete_sessions)
       (params ((paths (/s/here.jsonl /s/gone.jsonl)) (switch_to /s/next.jsonl)))
@@ -628,7 +628,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /delete here▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     (Rpc (method_ list_sessions) (params ()) (tag Sessions_cache))
     (Rpc (method_ list_sessions) (params ()) (tag Sessions_cache))
     (Rpc (method_ list_sessions) (params ()) (tag Sessions_cache))
@@ -649,7 +649,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /delete here▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -676,7 +676,7 @@ let%expect_test "/delete-archived with the current session archived" =
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     (Rpc
       (method_ delete_sessions)
       (params (
@@ -865,7 +865,7 @@ let%expect_test "/pin and /unpin: the current session, or one by name or id" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /pin nothing-like-it▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   (* A backend that cannot pin. *)
   H.key h (Key.plain Escape);
@@ -899,7 +899,7 @@ let%expect_test "/pin and /unpin: the current session, or one by name or id" =
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     ───────────────────────── this backend cannot pin sessions: update it to pin ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   (* Completions: /pin offers the unpinned (and archived), /unpin the pinned. *)
   H.key h (Key.ctrl 'u');
