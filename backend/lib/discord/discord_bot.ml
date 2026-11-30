@@ -604,12 +604,10 @@ let create_private_channel t ~guild_id ~user_id ~username ~bot_user_id ~slug =
     create_in cat_id
 ;;
 
-let handle_archive t ~channel_id ~guild_id =
+let handle_archive t ~reply ~channel_id ~guild_id =
   match guild_id with
   | None ->
-    send
-      t
-      ~channel_id
+    reply
       "`/archive` can only be used in a server session channel (DMs cannot be \
        deleted). Use `/new` or `/session` to switch sessions."
   | Some _ ->
@@ -623,9 +621,7 @@ let handle_archive t ~channel_id ~guild_id =
      with
      | Ok () -> ()
      | Error err ->
-       send
-         t
-         ~channel_id
+       reply
          (sprintf
             "Unbound session, but failed to delete channel: %s"
             (Error.to_string_hum err)))
@@ -633,20 +629,18 @@ let handle_archive t ~channel_id ~guild_id =
 
 let handle_command
       t
+      ~reply
       ~guild_id
       (ch : channel_ctx)
       (cmd : Discord_format.Command.t)
   =
   match cmd with
-  | Help -> send t ~channel_id:ch.channel_id Discord_format.help_text
-  | Archive -> handle_archive t ~channel_id:ch.channel_id ~guild_id
+  | Help -> reply Discord_format.help_text
+  | Archive -> handle_archive t ~reply ~channel_id:ch.channel_id ~guild_id
   | Init_server _ ->
-    send
-      t
-      ~channel_id:ch.channel_id
-      "`/init-server` must be run in an unbound server channel."
+    reply "`/init-server` must be run in an unbound server channel."
   | _ ->
-    let reply =
+    let response =
       Eio.Mutex.use_rw ~protect:true ch.mutex (fun () ->
         match ensure_rpc_locked t ch with
         | Error err ->
@@ -847,17 +841,18 @@ let handle_command
               | Error err ->
                 sprintf "Failed to get status: %s" (Error.to_string_hum err))))
     in
-    send t ~channel_id:ch.channel_id reply
+    reply response
 ;;
 
-let handle_bound_input t ~guild_id ~channel_id text =
+let handle_bound_input t ?reply ?(commands = true) ~guild_id ~channel_id text =
   let text = String.strip text in
   if String.is_empty text
   then ()
   else (
     let ch = get_or_create_channel t channel_id in
-    match Discord_format.parse_command text with
-    | Some cmd -> handle_command t ~guild_id ch cmd
+    let reply = Option.value reply ~default:(send t ~channel_id) in
+    match if commands then Discord_format.parse_command text else None with
+    | Some cmd -> handle_command t ~reply ~guild_id ch cmd
     | None ->
       let err_or_note =
         Eio.Mutex.use_rw ~protect:true ch.mutex (fun () ->
@@ -924,13 +919,13 @@ let handle_bound_input t ~guild_id ~channel_id text =
                       ch.running <- false;
                       Some (sprintf "Error: %s" (Error.to_string_hum err))))))
       in
-      Option.iter err_or_note ~f:(send t ~channel_id))
+      Option.iter err_or_note ~f:reply)
 ;;
 
 let open_new_private_session
       t
       ~guild_id
-      ~reply_channel_id
+      ~reply
       ~bot_user_id
       ~user_id
       ~username
@@ -947,9 +942,7 @@ let open_new_private_session
     create_private_channel t ~guild_id ~user_id ~username ~bot_user_id ~slug
   with
   | Error err ->
-    send
-      t
-      ~channel_id:reply_channel_id
+    reply
       (sprintf
          "Failed to create private session channel (does the bot have **Manage \
           Channels** permission?): %s"
@@ -977,10 +970,15 @@ let open_new_private_session
       };
     Option.iter lru_update ~f:(fun positions ->
       reorder_lru_async t ~guild_id ~positions);
-    send t ~channel_id:reply_channel_id (sprintf "Created <#%s>." new_ch.id);
+    reply (sprintf "Created <#%s>." new_ch.id);
     (match prompt with
      | Some p when not (String.is_empty (String.strip p)) ->
-       handle_bound_input t ~guild_id:(Some guild_id) ~channel_id:new_ch.id p
+       handle_bound_input
+         t
+         ~commands:false
+         ~guild_id:(Some guild_id)
+         ~channel_id:new_ch.id
+         p
      | _ ->
        let ch_ctx = get_or_create_channel t new_ch.id in
        let note =
@@ -999,7 +997,7 @@ let open_new_private_session
 let open_existing_private_session
       t
       ~guild_id
-      ~reply_channel_id
+      ~reply
       ~bot_user_id
       ~user_id
       ~username
@@ -1007,14 +1005,10 @@ let open_existing_private_session
   =
   match with_ephemeral_rpc t ~f:Prigh_rpc.list_sessions with
   | Error err ->
-    send
-      t
-      ~channel_id:reply_channel_id
-      (sprintf "Failed to list sessions: %s" (Error.to_string_hum err))
+    reply (sprintf "Failed to list sessions: %s" (Error.to_string_hum err))
   | Ok sessions ->
     (match Discord_format.resolve_session_query ~sessions query with
-     | Error err ->
-       send t ~channel_id:reply_channel_id (Error.to_string_hum err)
+     | Error err -> reply (Error.to_string_hum err)
      | Ok target ->
        (match
           Discord_store.find_channel_for_session
@@ -1025,9 +1019,7 @@ let open_existing_private_session
         with
         | Some existing_ch_id ->
           touch_and_reorder_lru t ~guild_id ~user_id ~channel_id:existing_ch_id;
-          send
-            t
-            ~channel_id:reply_channel_id
+          reply
             (sprintf
                "Session `%s` is already open in <#%s>."
                (String.prefix target.id 8)
@@ -1046,9 +1038,7 @@ let open_existing_private_session
                ~slug
            with
            | Error err ->
-             send
-               t
-               ~channel_id:reply_channel_id
+             reply
                (sprintf
                   "Failed to create private session channel: %s"
                   (Error.to_string_hum err))
@@ -1078,9 +1068,7 @@ let open_existing_private_session
                };
              Option.iter lru_update ~f:(fun positions ->
                reorder_lru_async t ~guild_id ~positions);
-             send
-               t
-               ~channel_id:reply_channel_id
+             reply
                (sprintf
                   "Opened session `%s` in <#%s>."
                   (String.prefix target.id 8)
@@ -1091,15 +1079,12 @@ let open_existing_private_session
                (sprintf "Reopened session `%s` (%s)." target.id title))))
 ;;
 
-let start_init_server t ~guild_id ~channel_id ~user_id ~force =
+let start_init_server t ~reply ~guild_id ~user_id ~force =
   match
     Discord_api.get_guild ~env:t.env ~token:t.config.discord_token ~guild_id
   with
   | Error err ->
-    send
-      t
-      ~channel_id
-      (sprintf "Failed to fetch server info: %s" (Error.to_string_hum err))
+    reply (sprintf "Failed to fetch server info: %s" (Error.to_string_hum err))
   | Ok guild ->
     (match
        Discord_api.get_guild_channels
@@ -1108,9 +1093,7 @@ let start_init_server t ~guild_id ~channel_id ~user_id ~force =
          ~guild_id
      with
      | Error err ->
-       send
-         t
-         ~channel_id
+       reply
          (sprintf
             "Failed to fetch server channels: %s"
             (Error.to_string_hum err))
@@ -1130,7 +1113,7 @@ let start_init_server t ~guild_id ~channel_id ~user_id ~force =
              ~now:(Core_unix.gettimeofday ()))
        in
        (match res with
-        | Rejected msg | Need_layer1 msg -> send t ~channel_id msg))
+        | Rejected msg | Need_layer1 msg -> reply msg))
 ;;
 
 let complete_init_server t ~guild_id ~guild_name ~channel_id =
@@ -1201,25 +1184,34 @@ let is_allowed t user_id =
   | Some set -> Set.mem set user_id
 ;;
 
-let handle_message t ~bot_user_id (msg : Discord_gateway.Message_create.t) =
+let dispatch_message
+      t
+      ?interaction_reply
+      ~bot_user_id
+      (msg : Discord_gateway.Message_create.t)
+  =
+  let reply =
+    Option.value interaction_reply ~default:(send t ~channel_id:msg.channel_id)
+  in
+  let is_interaction = Option.is_some interaction_reply in
   if msg.author_is_bot || String.equal msg.author_id bot_user_id
   then ()
   else if not (is_allowed t msg.author_id)
-  then ()
+  then (
+    if is_interaction then reply "You aren’t allowed to use this prigh bot.")
   else (
     match msg.guild_id with
     | None ->
       (* Direct message: always works without mention. *)
       (match Discord_format.parse_command msg.content with
        | Some (Init_server _) ->
-         send
-           t
-           ~channel_id:msg.channel_id
+         reply
            "`/init-server` can only be run inside a Discord server channel, \
             not in DMs."
        | _ ->
          handle_bound_input
            t
+           ~reply
            ~guild_id:None
            ~channel_id:msg.channel_id
            msg.content)
@@ -1228,23 +1220,30 @@ let handle_message t ~bot_user_id (msg : Discord_gateway.Message_create.t) =
         Discord_format.strip_mention ~bot_id:bot_user_id msg.content
       in
       let effective_text = Option.value stripped_opt ~default:msg.content in
-      (match Discord_format.parse_command effective_text with
+      let command = Discord_format.parse_command effective_text in
+      (match command with
        | Some (Init_server { force }) ->
-         start_init_server
-           t
-           ~guild_id
-           ~channel_id:msg.channel_id
-           ~user_id:msg.author_id
-           ~force
+         if
+           is_interaction
+           && Option.is_some (Discord_store.find_channel t.store msg.channel_id)
+         then
+           reply
+             "Run `/init-server` in a server channel that isn’t bound to a \
+              prigh session."
+         else start_init_server t ~reply ~guild_id ~user_id:msg.author_id ~force
+       | Some Help when is_interaction -> reply Discord_format.help_text
        | _ ->
          let init_reply =
-           Eio.Mutex.use_rw ~protect:true t.init_mutex (fun () ->
-             Init_server.handle_reply
-               t.init_server
-               ~guild_id
-               ~user_id:msg.author_id
-               ~content:effective_text
-               ~now:(Core_unix.gettimeofday ()))
+           if is_interaction
+           then Init_server.Not_pending
+           else
+             Eio.Mutex.use_rw ~protect:true t.init_mutex (fun () ->
+               Init_server.handle_reply
+                 t.init_server
+                 ~guild_id
+                 ~user_id:msg.author_id
+                 ~content:effective_text
+                 ~now:(Core_unix.gettimeofday ()))
          in
          (match init_reply with
           | Expired m | Cancelled m | Rejected m | Need_layer2 m ->
@@ -1259,13 +1258,14 @@ let handle_message t ~bot_user_id (msg : Discord_gateway.Message_create.t) =
             (match Discord_store.find_channel t.store msg.channel_id with
              | Some meta ->
                (* Bound thread or private session channel. *)
-               (match meta.owner_user_id with
-                | Some owner when not (String.equal owner msg.author_id) ->
-                  send
-                    t
-                    ~channel_id:msg.channel_id
+               (match meta.owner_user_id, command with
+                | Some owner, _ when not (String.equal owner msg.author_id) ->
+                  reply
                     "Only the owner of this private session channel can \
                      interact with it."
+                | None, Some Archive when is_interaction ->
+                  reply
+                    "`/archive` is only available in a private session channel."
                 | _ ->
                   (match meta.guild_id, meta.owner_user_id with
                    | Some gid, Some uid
@@ -1279,6 +1279,7 @@ let handle_message t ~bot_user_id (msg : Discord_gateway.Message_create.t) =
                    | _ -> ());
                   handle_bound_input
                     t
+                    ~reply
                     ~guild_id:(Some guild_id)
                     ~channel_id:msg.channel_id
                     effective_text)
@@ -1287,12 +1288,12 @@ let handle_message t ~bot_user_id (msg : Discord_gateway.Message_create.t) =
                (match Discord_store.find_guild t.store guild_id with
                 | Some _ ->
                   (* Initialized prigh server: support /new, /sessions, /session, /help, or @mention. *)
-                  (match Discord_format.parse_command effective_text with
+                  (match command with
                    | Some (New prompt) ->
                      open_new_private_session
                        t
                        ~guild_id
-                       ~reply_channel_id:msg.channel_id
+                       ~reply
                        ~bot_user_id
                        ~user_id:msg.author_id
                        ~username:msg.author_username
@@ -1300,36 +1301,33 @@ let handle_message t ~bot_user_id (msg : Discord_gateway.Message_create.t) =
                    | Some Sessions ->
                      (match with_ephemeral_rpc t ~f:Prigh_rpc.list_sessions with
                       | Error err ->
-                        send
-                          t
-                          ~channel_id:msg.channel_id
+                        reply
                           (sprintf
                              "Failed to list sessions: %s"
                              (Error.to_string_hum err))
                       | Ok sessions ->
-                        send
-                          t
-                          ~channel_id:msg.channel_id
+                        reply
                           (Discord_format.format_sessions_list
                              ~current_session_id:None
                              sessions))
                    | Some (Session None) ->
-                     send
-                       t
-                       ~channel_id:msg.channel_id
+                     reply
                        "Usage: `/session <index|id>` (run `/sessions` to see \
                         recent sessions)."
                    | Some (Session (Some query)) ->
                      open_existing_private_session
                        t
                        ~guild_id
-                       ~reply_channel_id:msg.channel_id
+                       ~reply
                        ~bot_user_id
                        ~user_id:msg.author_id
                        ~username:msg.author_username
                        ~query
-                   | Some Help ->
-                     send t ~channel_id:msg.channel_id Discord_format.help_text
+                   | Some Help -> reply Discord_format.help_text
+                   | _ when is_interaction ->
+                     reply
+                       "Run this command inside a prigh session channel or in \
+                        a DM."
                    | _ ->
                      (match stripped_opt with
                       | None -> ()
@@ -1344,11 +1342,15 @@ let handle_message t ~bot_user_id (msg : Discord_gateway.Message_create.t) =
                           open_new_private_session
                             t
                             ~guild_id
-                            ~reply_channel_id:msg.channel_id
+                            ~reply
                             ~bot_user_id
                             ~user_id:msg.author_id
                             ~username:msg.author_username
                             ~prompt:(Some prompt_text)))
+                | None when is_interaction ->
+                  reply
+                    "Mention the bot to start a session thread, or run \
+                     `/init-server` to set up private session channels."
                 | None ->
                   (* Non-initialized guild: existing @mention -> Discord thread behaviour. *)
                   (match stripped_opt with
@@ -1394,6 +1396,46 @@ let handle_message t ~bot_user_id (msg : Discord_gateway.Message_create.t) =
                        prompt_text))))))
 ;;
 
+let handle_message t ~bot_user_id msg = dispatch_message t ~bot_user_id msg
+
+let handle_interaction t ~bot_user_id (i : Discord_commands.interaction) =
+  match Discord_api.interaction_defer ~env:t.env i with
+  | Error err ->
+    t.log ("Could not acknowledge slash command: " ^ Error.to_string_hum err)
+  | Ok () ->
+    let send_reply = Discord_api.interaction_reply ~env:t.env i in
+    let replied = ref false in
+    let reply content =
+      replied := true;
+      match send_reply content with
+      | Ok () -> ()
+      | Error err ->
+        t.log ("Could not reply to slash command: " ^ Error.to_string_hum err)
+    in
+    (try
+       match i.command with
+       | None -> reply "Unknown prigh command. Try `/help`."
+       | Some content ->
+         dispatch_message
+           t
+           ~interaction_reply:reply
+           ~bot_user_id
+           { id = i.id
+           ; channel_id = i.channel_id
+           ; guild_id = i.guild_id
+           ; author_id = i.user_id
+           ; author_username = i.username
+           ; author_is_bot = false
+           ; content
+           }
+     with
+     | Eio.Cancel.Cancelled _ as exn -> raise exn
+     | _ ->
+       reply
+         "Could not finish the prigh command. Check the bot logs and try again.");
+    if not !replied then reply "Done."
+;;
+
 let run ~env ~sw ~log (config : Config.t) =
   let store = Discord_store.load ~path:config.sessions_file in
   let t =
@@ -1410,6 +1452,7 @@ let run ~env ~sw ~log (config : Config.t) =
     ; threads_mutex = Eio.Mutex.create ()
     }
   in
+  let registered = ref false in
   Discord_gateway.run
     ~env
     ~sw
@@ -1420,8 +1463,30 @@ let run ~env ~sw ~log (config : Config.t) =
         (sprintf
            "Discord bot ready (bot_user_id=%s, session_id=%s)"
            ready.bot_user_id
-           ready.session_id))
+           ready.session_id);
+      if not !registered
+      then (
+        registered := true;
+        match ready.application_id with
+        | None ->
+          log
+            "Discord READY had no application ID; slash commands were not \
+             registered"
+        | Some application_id ->
+          Fiber.fork ~sw (fun () ->
+            match
+              Discord_api.register_commands
+                ~env
+                ~token:config.discord_token
+                ~application_id
+            with
+            | Ok () -> log "Registered Discord slash commands"
+            | Error err ->
+              log
+                ("Could not register Discord slash commands: "
+                 ^ Error.to_string_hum err))))
     ~on_thread:(mark_known_thread t)
     ~on_message:(handle_message t)
+    ~on_interaction:(handle_interaction t)
     ()
 ;;

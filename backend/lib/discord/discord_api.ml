@@ -170,6 +170,87 @@ let send_message ~env ~token ~channel_id ~content =
     send_chunk ~env ~token ~channel_id chunk)
 ;;
 
+let register_commands ~env ~token ~application_id =
+  let url = sprintf "%s/applications/%s/commands" api_base application_id in
+  List.fold_result Discord_commands.definitions ~init:() ~f:(fun () command ->
+    let%map.Or_error (_ : string) =
+      do_request ~env ~retries:2 (fun () ->
+        Http_client.post
+          ~env
+          ~timeout:(Time_ns.Span.of_sec 15.)
+          ~url
+          ~headers:(headers ~token)
+          ~body:(Json.to_string command)
+          ())
+    in
+    ())
+;;
+
+let interaction_request ~env ~timeout ~meth ~url body =
+  match
+    Http_client.request
+      ~env
+      ~timeout:(Time_ns.Span.of_sec timeout)
+      ~meth
+      ~url
+      ~headers:[ "content-type", "application/json" ]
+      ~body:(Json.to_string body)
+      ()
+  with
+  | Ok ((resp : Http_client.Response.t), _)
+    when resp.status >= 200 && resp.status < 300 -> Ok ()
+  | Ok (resp, _) -> Or_error.errorf "Discord interaction HTTP %d" resp.status
+  | Error _ -> Or_error.error_string "Discord interaction connection failed"
+;;
+
+let interaction_defer ~env (i : Discord_commands.interaction) =
+  let url =
+    sprintf
+      "%s/interactions/%s/%s/callback"
+      api_base
+      i.id
+      (Uri.pct_encode ~component:`Path i.token)
+  in
+  interaction_request
+    ~env
+    ~timeout:2.5
+    ~meth:`POST
+    ~url
+    (`Object [ "type", `Number "5"; "data", `Object [ "flags", `Number "64" ] ])
+;;
+
+let interaction_reply ~env (i : Discord_commands.interaction) =
+  let base =
+    sprintf
+      "%s/webhooks/%s/%s"
+      api_base
+      i.application_id
+      (Uri.pct_encode ~component:`Path i.token)
+  in
+  let first = ref true in
+  fun content ->
+    List.fold_result
+      (Discord_format.chunk_message content)
+      ~init:()
+      ~f:(fun () content ->
+        let original = !first in
+        let meth, url =
+          if original then `PATCH, base ^ "/messages/@original" else `POST, base
+        in
+        let fields =
+          [ "content", `String content
+          ; "allowed_mentions", `Object [ "parse", `Array [] ]
+          ]
+        in
+        let fields =
+          if original then fields else ("flags", `Number "64") :: fields
+        in
+        let%map.Or_error () =
+          interaction_request ~env ~timeout:10. ~meth ~url (`Object fields)
+        in
+        first := false)
+;;
+
 let create_thread_from_message
       ~env
       ~token

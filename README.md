@@ -648,9 +648,12 @@ any model and any engine).
 
 1. Create a bot in the Discord Developer Portal, enable the **Message Content
    Intent** under **Bot → Privileged Gateway Intents**, and invite it to your
-   server (or DM it) with permissions to read messages, send messages, and
-   create public threads (plus **Manage Channels** if you want the prigh-style
-   private session categories & channels via `/init-server`).
+   server with the `bot` and `applications.commands` scopes. Grant **View
+   Channels**, **Send Messages**, and **Read Message History**; grant **Create
+   Public Threads** and **Send Messages in Threads** for threads, or **Manage
+   Channels** for private session channels via `/init-server`. Leave the
+   **Interactions Endpoint URL** unset: the bot receives commands through the
+   Gateway. You can DM the bot after joining a server it is in.
 2. Start the bot:
 
 ```
@@ -658,6 +661,18 @@ export PRIGH_DISCORD_TOKEN=...
 export PRIGH_DISCORD_ALLOW_USERS=123456789012345678   # optional comma-separated allowlist
 prigh discord -connect 127.0.0.1:7790                 # or wss://host/ws, or omit to use $PRIGH_CONNECT / saved connection
 ```
+
+From a source checkout, `./prigh` launches the TUI. Run the backend command instead:
+
+```bash
+nix develop -c bash -c 'cd backend && dune exec bin/main.exe -- discord -connect 127.0.0.1:7790'
+```
+
+The bot registers Discord slash commands on startup. They appear in the
+command picker in servers and, where applicable, in bot DMs. Command replies
+are private to the caller; session turns still appear in their session channel.
+The existing plain-text commands also work. For `/init-server`, send the two
+requested confirmations as ordinary messages.
 
 Flags: `-token` (`$PRIGH_DISCORD_TOKEN`), `-connect` (`$PRIGH_CONNECT`),
 `-auth` (`$PRIGH_TOKEN`), `-allow-users` (`$PRIGH_DISCORD_ALLOW_USERS`),

@@ -166,7 +166,7 @@ let%expect_test "discord gateway JSON codec" =
     (Ok (Invalid_session (resumable false)))
     |}];
   let ready_raw =
-    {|{"op":0,"s":1,"t":"READY","d":{"user":{"id":"999"},"session_id":"gw-sess","resume_gateway_url":"wss://resume.discord.gg"}}|}
+    {|{"op":0,"s":1,"t":"READY","d":{"user":{"id":"999"},"application":{"id":"999"},"session_id":"gw-sess","resume_gateway_url":"wss://resume.discord.gg"}}|}
   in
   (match Codec.decode_payload ready_raw with
    | Ok (Dispatch { seq; event_type = "READY"; data }) ->
@@ -190,7 +190,7 @@ let%expect_test "discord gateway JSON codec" =
     {|
     (1
      (Ok
-      ((bot_user_id 999) (session_id gw-sess)
+      ((bot_user_id 999) (application_id (999)) (session_id gw-sess)
        (resume_gateway_url (wss://resume.discord.gg)))))
     (2
      (Ok
