@@ -368,13 +368,29 @@ let connect
       ; pending_mutex = Eio.Mutex.create ()
       }
     in
+    let events = Eio.Stream.create Int.max_value in
+    (* A handler can wait for the same channel lock as a caller awaiting an
+       RPC reply. The socket reader must keep reading while it waits. *)
+    Fiber.fork_daemon ~sw (fun () ->
+      let rec deliver () =
+        match Eio.Stream.take events with
+        | Event.Disconnected _ as ev ->
+          on_event ev;
+          `Stop_daemon
+        | ev ->
+          (try on_event ev with
+           | Eio.Cancel.Cancelled _ as exn -> raise exn
+           | _ -> ());
+          deliver ()
+      in
+      deliver ());
     Fiber.fork_daemon ~sw (fun () ->
       let rec loop () =
         match Backend_socket.read_line socket with
         | None ->
           t.closed <- true;
           fail_all_pending t "prigh server disconnected";
-          on_event (Event.Disconnected "prigh server disconnected");
+          Eio.Stream.add events (Event.Disconnected "prigh server disconnected");
           `Stop_daemon
         | Some line ->
           (match Json.parse line with
@@ -382,10 +398,7 @@ let connect
            | Ok json ->
              (match string_field json "type" with
               | Some "event" ->
-                Option.iter (Event.of_json json) ~f:(fun ev ->
-                  try on_event ev with
-                  | Eio.Cancel.Cancelled _ as exn -> raise exn
-                  | _ -> ())
+                Option.iter (Event.of_json json) ~f:(Eio.Stream.add events)
               | _ ->
                 (match string_field json "id" with
                  | Some id ->
@@ -417,7 +430,7 @@ let connect
         t.closed <- true;
         let msg = Exn.to_string exn in
         fail_all_pending t msg;
-        on_event (Event.Disconnected msg);
+        Eio.Stream.add events (Event.Disconnected msg);
         `Stop_daemon);
     let hello_params =
       List.filter_opt
