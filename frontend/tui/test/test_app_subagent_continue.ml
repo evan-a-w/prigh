@@ -83,7 +83,7 @@ let%expect_test "forked subagent: out of turns, continued, done" =
         ↳ bash $ make
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:[main] 1⠋ bg
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:[main] 1⠋ bg
     |}];
   let out_of_turns =
     "subagent hit the 1-turn limit without finishing\n\
@@ -115,7 +115,7 @@ let%expect_test "forked subagent: out of turns, continued, done" =
         subagent_cancel it, or leave it]
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:[main] 1✗
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:[main] 1✗
     |}];
   (* [subagent_continue a1] *)
   H.event h (start ~continued:true);
@@ -138,7 +138,7 @@ let%expect_test "forked subagent: out of turns, continued, done" =
         subagent_cancel it, or leave it]
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:[main] 1⠋ bg
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:[main] 1⠋ bg
     |}];
   H.next_agent h;
   H.show h;
@@ -157,7 +157,7 @@ let%expect_test "forked subagent: out of turns, continued, done" =
         ok
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏Steer a1 · fix the parser (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  think:off  ctx:0.1%/1.0M  agents:main [1⠋] bg  → a1 · Esc: main agent
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  agents:main [1⠋] bg  → a1 · Esc: main agent
     |}];
   H.event h (end_ ~turns:2 ~cost_usd:0.02 ~is_error:false "parser fixed");
   H.event h (State (state ()));
@@ -177,7 +177,7 @@ let%expect_test "forked subagent: out of turns, continued, done" =
         ok
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏a1 has finished · Esc goes back to the main agent
-    deepseek-flash  ctx:0.1%/1.0M  $0.01  agents:main [1✓]  → a1 (finished) · Esc: main agent
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  agents:main [1✓]  → a1 (finished) · Esc: main agent
     |}]
 ;;
 
@@ -215,7 +215,7 @@ let%expect_test "a subagent on another host" =
 
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏Steer a1 · fix the parser (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  think:off  ctx:0.1%/1.0M  agents:main [1⠋] bg  → a1 · Esc: main agent
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  agents:main [1⠋] bg  → a1 · Esc: main agent
     ◆ subagent 1/1  claude-haiku  on laptop  ⠋ running 1 turns  "fix the parser"
 
     Subagents  (1)
@@ -223,7 +223,7 @@ let%expect_test "a subagent on another host" =
     ▸* fix the parser  a1  running  claude-haiku  on laptop
     ──────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Enter focuses · Esc closes · Ctrl+D cancels
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Enter focuses · Esc closes · Ctrl+D cancels
     |}]
 ;;
 
@@ -265,7 +265,7 @@ let%expect_test "a subagent on another engine and host" =
 
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏Steer a1 · fix the parser (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  think:off  ctx:0.1%/1.0M  agents:main [1⠋] bg  → a1 · Esc: main agent
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  agents:main [1⠋] bg  → a1 · Esc: main agent
     ◆ subagent 1/1  Codex  codex/gpt-5  on laptop  ⠋ running 1 turns  "fix the parser"
 
     Subagents  (1)
@@ -273,6 +273,6 @@ let%expect_test "a subagent on another engine and host" =
     ▸* fix the parser  a1  running  Codex  codex/gpt-5  on laptop
     ──────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Enter focuses · Esc closes · Ctrl+D cancels
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Enter focuses · Esc closes · Ctrl+D cancels
     |}]
 ;;

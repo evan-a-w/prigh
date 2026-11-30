@@ -125,7 +125,7 @@ let%expect_test
       [P1] Fix the count a.ml:2
     ────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.keys h "/verbosity verbose";
   H.enter h;
@@ -166,7 +166,7 @@ let%expect_test
       [P1] Fix the count a.ml:2
     ──────────────────────────────── view: verbose — everything is shown ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -191,7 +191,7 @@ let%expect_test "a note arriving live, before the user's text" =
     ▌ @Makefile  attached
     ────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -225,7 +225,7 @@ let%expect_test
     ▸* ⚑ Review of uncommitted changes  #3
     ────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
     |}];
   H.step ~quiet:true h (Key (Key.plain Up));
   H.step ~quiet:true h (Key (Key.plain Up));
@@ -245,7 +245,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────────────────────────────────────
     > fix the build▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -314,7 +314,7 @@ let%expect_test "plan mode notes: before a prompt, alone, before a goal" =
       planning the goal
     ────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.keys h "/fork";
   H.enter h;
@@ -352,7 +352,7 @@ let%expect_test "plan mode notes: before a prompt, alone, before a goal" =
     ▸* ◇ Plan mode off: the model was told it can change files  #2
     ────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
     |}]
 ;;
 
@@ -434,7 +434,7 @@ let%expect_test "every kind of note: groups read as one block" =
       going
     ────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -468,7 +468,7 @@ let%expect_test "/diff: the changes in colour, a path, none, not a repository" =
     └───────────────────────────────────────────────────────── Esc closes ─┘
     ─────────────────────────────────────────────── reading the changes… ───
     > ▏
-    deepseek-flash  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  ↑↓ scroll · Esc closes · typing goes to the editor
     |}];
   print_endline
     (Content.to_styled
@@ -536,7 +536,7 @@ let%expect_test "/diff: the changes in colour, a path, none, not a repository" =
       earlier answer
     ─ not a git repository: /work (git init starts one, or /cd into one) ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -583,7 +583,7 @@ let%expect_test
       earlier answer
     ──────────────── nothing to review: no changes against main in /work ───
     > /review main look at errors▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.step ~quiet:true h (Key (Key.ctrl 'u'));
   H.event h (State (state ~running:true ()));
@@ -603,7 +603,7 @@ let%expect_test
       earlier answer
     ──────────────────────── queued: it starts when the current run ends ───
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  ⠋ working · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -670,7 +670,7 @@ let%expect_test "/review alone: the files' approvals and the review comments" =
     └───────────────────────────────────────────────────────────────────── Esc closes ─┘
     ────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  think:off  ↑↓ scroll · Esc closes · typing goes to the editor
     |}]
 ;;
 
@@ -700,7 +700,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   let finish () =
     H.event h (Agent_end [ assistant "All tests pass.\nDetails follow." ])
@@ -806,7 +806,7 @@ let%expect_test
         ok
     ────────────────────────────── notifications off (/notify bell or /notify desktop turns them on) ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -877,7 +877,7 @@ let%expect_test
         components[0].data: give the chart's data
     ────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -907,6 +907,6 @@ let%expect_test "render_ui in verbose: still the placeholder, not the JSON" =
         open in prigh-web to view
     ──────────────────────────────── view: verbose — everything is shown ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;

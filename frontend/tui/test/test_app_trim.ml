@@ -80,7 +80,7 @@ let%expect_test
        reply   first answer     1 message trimmed · ~400 tokens
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
     |}];
   (* Newest first: Enter on the third question. *)
   H.enter h;
@@ -101,7 +101,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.keys h "y";
   [%expect
@@ -123,7 +123,7 @@ let%expect_test
       third answer
     ────────────── trimmed 4 messages (~38k tokens): /trim undo brings them back ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -152,7 +152,7 @@ let%expect_test "/trim before a reply: the context starts at it" =
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.keys h "y";
   [%expect
@@ -195,7 +195,7 @@ let%expect_test "/trim before a reply: the context starts at it" =
       third answer
     ───────────── trimmed 3 messages (~1.2k tokens): /trim undo brings them back ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -228,7 +228,7 @@ let%expect_test "Esc or n cancels without trimming" =
       third answer
     ────────────────────────────────────────────────────────────────── cancelled ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     (Rpc (method_ get_trim_points) (params ()) (tag Trim_points_picker))
     editing
     |}]
@@ -286,7 +286,7 @@ let%expect_test "/trim show unfolds the trimmed messages, read-only; hide folds"
       fourth answer
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   run h "/trim hide";
   H.show h;
@@ -303,7 +303,7 @@ let%expect_test "/trim show unfolds the trimmed messages, read-only; hide folds"
       fourth answer
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -331,7 +331,7 @@ let%expect_test "Ctrl+Up stops at the divider, not at trimmed messages" =
     ▌ fourth question                                                 ↓ bottom · End
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     ──── 4 messages trimmed · ~38k tokens ──── /trim show · /trim undo
 
     ▌ third question
@@ -340,7 +340,7 @@ let%expect_test "Ctrl+Up stops at the divider, not at trimmed messages" =
     ▌ fourth question                                                 ↓ bottom · End
     ───────────────────────────────────────────────────────── no earlier message ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     ──── 4 messages trimmed · ~38k tokens ──── /trim show · /trim undo
 
     ▌ third question
@@ -349,7 +349,7 @@ let%expect_test "Ctrl+Up stops at the divider, not at trimmed messages" =
     ▌ fourth question                                                 ↓ bottom · End
     ───────────────────────────────────────────────────────── no earlier message ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
 
     ▌ third question
       third answer
@@ -358,7 +358,7 @@ let%expect_test "Ctrl+Up stops at the divider, not at trimmed messages" =
       fourth answer                                                   ↓ bottom · End
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -403,7 +403,7 @@ let%expect_test "/trim undo brings them back" =
       third answer
     ─────────────────────── 4 messages (~38k tokens) back in the model's context ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -481,7 +481,7 @@ let%expect_test "/trim completes undo, show and hide" =
       hide   fold them again
     ────────────────────────────────────────────────────────────────────────────────
     > /trim ▏
-    deepseek-flash  ctx:0.1%/1.0M  $0.01  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts · Enter as typed · Esc hides
     |}]
 ;;
 
@@ -509,6 +509,6 @@ let%expect_test "a session opened with a trim starts at the divider" =
       third answer
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;

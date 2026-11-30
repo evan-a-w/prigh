@@ -73,7 +73,7 @@ let%expect_test "the session list arriving highlights ids; /switch PREFIX" =
       6cad9f6e in a code block
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
       See [magenta][underline]Fix the taskbar entry[/][dim] 6cad9f6e[/] and [magenta][underline]this one[/][dim] 0badc0de[/].
       Done in [magenta][underline]6cad9f6e[/], also [magenta][underline]6cad9f6e0123abcd[/]; not 0badc0de,
       7b1e2d3c or x6cad9f6e.

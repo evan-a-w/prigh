@@ -39,8 +39,8 @@ let%expect_test "the status line counts the reminders" =
   status h;
   [%expect
     {|
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  remind:2
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  remind:2
     |}]
 ;;
 
@@ -112,7 +112,7 @@ let%expect_test "/remind stop and /remind every add one, acknowledged by name" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  remind:2
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  remind:2
     |}]
 ;;
 
@@ -186,7 +186,7 @@ let%expect_test "/remind's mistakes say what to type, the command kept to fix" =
       earlier answer
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  remind:2
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  remind:2
     (Rpc
       (method_ add_reminder)
       (params (
@@ -226,7 +226,7 @@ let%expect_test "/remind's mistakes say what to type, the command kept to fix" =
       earlier answer
     ──────────────────────────────────────────────────────── the session is gone ───
     > /remind every 2 x▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  remind:2
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  remind:2
     |}]
 ;;
 
@@ -286,7 +286,7 @@ let%expect_test "/remind rm and /remind off, with none, and before the state" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /remind rm r1▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   let h = H.create () in
   H.step ~quiet:true h Start;
@@ -318,7 +318,7 @@ let%expect_test "/remind: a fuzzy picker; Enter shows one, Ctrl+D removes it" =
        r3  every 20 turns · Check the disk space.
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter shows it · Esc closes · Ctrl+D removes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter shows it · Esc closes · Ctrl+D removes
     |}];
   H.keys h "disk";
   H.show h;
@@ -333,7 +333,7 @@ let%expect_test "/remind: a fuzzy picker; Enter shows one, Ctrl+D removes it" =
     ▸  r3  every 20 turns · Check the disk space.
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter shows it · Esc closes · Ctrl+D removes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter shows it · Esc closes · Ctrl+D removes
     |}];
   H.enter h;
   H.show h;
@@ -345,7 +345,7 @@ let%expect_test "/remind: a fuzzy picker; Enter shows one, Ctrl+D removes it" =
       earlier answer
     ────── r3 (every 20 turns): Check the disk space. · /remind rm r3 removes it ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  remind:2
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  remind:2
     |}];
   run h "/remind";
   H.key h (Key.ctrl 'd');
@@ -427,7 +427,7 @@ let%expect_test
     {|
     picker
     editing
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
 
 
 
@@ -441,6 +441,6 @@ let%expect_test
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     ─────── no reminders yet: /remind stop TEXT or /remind every N TEXT adds one ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;

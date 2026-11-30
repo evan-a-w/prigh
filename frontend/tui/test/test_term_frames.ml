@@ -228,7 +228,7 @@ let%expect_test "startup frame matches the pure renderer" =
         earlier answer
       ────────────────────────────────────────────────────────────────────────────────
       > ▏
-      /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+      /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
       same: true
       |}];
     return ())
@@ -264,7 +264,7 @@ let%expect_test
         earlier answer
       ────────────────────────────────────────────────────────────────────────────────
       > hello▏
-      /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+      /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
       same: true
       |}];
     (* A streamed assistant reply arrives as an incoming action. *)
@@ -297,7 +297,7 @@ let%expect_test
         streamed reply
       ────────────────────────────────────────────────────────────────────────────────
       > hello▏
-      /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+      /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
       same: true
       |}];
     (* Raw ^O (ASCII '\015') goes through Key_of_event and cycles verbosity. *)
@@ -326,7 +326,7 @@ let%expect_test
         streamed reply
       ──────────────────────────────────────── view: verbose — everything is shown ───
       > hello▏
-      /work  deepseek-flash  think:off  mode:auto  view:verbose  ctx:0.1%/1.0M  $0.01
+      /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
       same: true
       |}];
     (* Alt+Enter is a raw Enter with the Meta modifier; it queues a follow-up. *)
@@ -355,7 +355,7 @@ let%expect_test
         streamed reply
       ────────────────────────────────────────────────────────────────────────────────
       > ▏
-      /work  deepseek-flash  think:off  mode:auto  view:verbose  ctx:0.1%/1.0M  $0.01
+      /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
       same: true
       |}];
     return ())
@@ -394,7 +394,7 @@ let%expect_test "bracketed paste produces the paste chip" =
         earlier answer
       ────────────────────────────────────────────────────────────────────────────────
       > [4 lines pasted]▏
-      /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+      /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
       same: true
       |}];
     return ())
@@ -428,7 +428,7 @@ let%expect_test "resize 80 -> 40 keeps the frame matching" =
         earlier answer
       ────────────────────────────────────────
       > ▏
-      deepseek-flash  think:off  ctx:0.1%/1.0M
+      DeepSeek V4.1 Flash  ctx:0.1%/1.0M
       same: true
       |}];
     return ())
@@ -500,7 +500,7 @@ let%expect_test "styled frame: markdown link, diff and autocomplete" =
       [gray]  ↕ 1–8 of 87[/]
       [gray]────────────────────────────────────────────────────────────────────────────────[/]
       [yellow][bold]> [/]/
-      [gray]deepseek-flash[/]  [gray]think:off[/]  [gray]ctx:0.1%/1.0M[/]  [yellow]Tab/Enter accept · Alt+S as typed[/]
+      [gray]DeepSeek V4.1 Flash[/]  [gray]think:off[/]  [gray]ctx:0.1%/1.0M[/]  [yellow]Tab/Enter accept · Alt+S as typed[/]
       |}];
     return ())
 ;;
@@ -529,7 +529,7 @@ let%expect_test "mouse wheel scrolls the transcript; Up walks history" =
                                                                         ↓ bottom · End
       ────────────────────────────────────────────────────────────────────────────────
       > ▏
-      /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+      /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
       same: true
       |}];
     H.wheel h `Down;
@@ -549,7 +549,7 @@ let%expect_test "mouse wheel scrolls the transcript; Up walks history" =
       ▌ line 5
       ────────────────────────────────────────────────────────────────────────────────
       > hello▏
-      /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+      /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
       same: true
       |}];
     return ())
@@ -579,7 +579,7 @@ let%expect_test
                                                                          [yellow]↓ 1 new[/][gray] · End[/]
       [gray]────────────────────────────────────────────────────────────────────────────────[/]
       [yellow][bold]>[/]
-      [gray]/work[/]  [gray]deepseek-flash[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [gray]ctx:0.1%/1.0M[/]  [gray]$0.01[/]
+      [gray]/work[/]  [gray]DeepSeek V4.1 Flash[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]ctx:0.1%/1.0M[/]  [gray]$0.01[/]
       |}];
     (* A click beside it does nothing. *)
     H.click h ~x:10 ~y:4;
@@ -609,7 +609,7 @@ let%expect_test
       ▌ below
       ────────────────────────────────────────────────────────────────────────────────
       > ▏
-      /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+      /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
       same: true
       |}];
     return ())

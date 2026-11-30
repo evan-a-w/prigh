@@ -117,7 +117,7 @@ let%expect_test "one line per action: running, done with its screenshot, failed"
     … computer click 640,312
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ⠋ running tools · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ⠋ running tools
     |}];
   H.event
     h
@@ -166,7 +166,7 @@ let%expect_test "one line per action: running, done with its screenshot, failed"
         paused until the next prompt)
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 

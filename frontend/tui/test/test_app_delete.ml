@@ -124,7 +124,7 @@ let%expect_test
        you     first question  2023-11-14 22:13  1 message · ~40 tokens
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
     |}];
   H.keys h "bash";
   H.enter h;
@@ -174,7 +174,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   (* The same state again reloads nothing. *)
   H.event h (State (state ~extra:(hidden [ deleted_json ]) ()));
@@ -319,7 +319,7 @@ let%expect_test
        you     first question  2023-11-14 22:13  7 messages trimmed · ~2.4k tokens
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
     |}];
   (* n cancels. *)
   H.keys h "first answer";
@@ -362,7 +362,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.keys h "y";
   [%expect
@@ -409,7 +409,7 @@ let%expect_test
       fourth answer
     ───────────── trimmed 6 messages (~2.3k tokens): /trim undo brings them back ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   (* /trim undo cancels the latest trim, after as well as before. *)
   run h "/trim undo";
@@ -494,7 +494,7 @@ let%expect_test "a trim before and a trim after: both dividers" =
       fourth answer
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -548,7 +548,7 @@ let%expect_test "/trim show unfolds every divider, read-only; hide folds them" =
       fourth answer
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   run h "/trim hide";
   H.show h;
@@ -570,7 +570,7 @@ let%expect_test "/trim show unfolds every divider, read-only; hide folds them" =
       fourth answer
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -614,7 +614,7 @@ let%expect_test "under /filter, both dividers stay where they were" =
       fourth answer
     ──────────────────────── filter: −user −tools — /filter all shows everything ───
     > ▏
-    deepseek-flash  think:off  mode:auto  filter: −user −tools  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  filter: −user −tools  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -657,6 +657,6 @@ let%expect_test "/rewind and /fork do not offer deleted messages" =
     ▸* second question  #1
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
     |}]
 ;;

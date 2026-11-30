@@ -46,7 +46,7 @@ let%expect_test "/instructions: a picker in the model's order, with ids" =
        Maths                     ci2 · Keep one memory note on my maths up to date.
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter shows it · Ctrl+D removes it · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter shows it · Ctrl+D removes it · Esc closes
     |}];
   H.enter h;
   H.show h;
@@ -58,7 +58,7 @@ let%expect_test "/instructions: a picker in the model's order, with ids" =
       earlier answer
     ───────── ci1: Use Australian spelling. · Ctrl+D in /instructions removes it ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -86,7 +86,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.key h (Key.char 'n');
   H.mode h;
@@ -120,7 +120,7 @@ let%expect_test
     ▸  Answer briefly.  ci2
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter shows it · Ctrl+D removes it · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter shows it · Ctrl+D removes it · Esc closes
     |}]
 ;;
 
@@ -151,7 +151,7 @@ let%expect_test "/instructions add, on, off, a bad argument, and none" =
       earlier answer
     ─────── added ci3, in the context of every session: /instructions lists them ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.esc h;
   run h "/instructions off";
@@ -185,7 +185,7 @@ let%expect_test "/instructions add, on, off, a bad argument, and none" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /instructions maybe▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.ctrl 'u');
   run h "/instructions";
@@ -207,6 +207,6 @@ let%expect_test "/instructions add, on, off, a bad argument, and none" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;

@@ -14,16 +14,18 @@ let model_name (m : App.Model.t) key =
     List.find m.models ~f:(fun (model : Llm.t) -> String.equal model.key key)
   with
   | Some model ->
+    let name = Llm.display_name model in
     if multi_mode
-    then Engine_mode.format_model ~name:model.name ~provider:model.provider
-    else model.name
+    then Engine_mode.format_model ~name ~provider:model.provider
+    else name
   | None ->
+    let name = Llm.label_of_id key in
     if multi_mode
     then (
       match String.lsplit2 key ~on:'/' with
-      | Some (provider, id) -> Engine_mode.format_model ~name:id ~provider
-      | None -> key)
-    else key
+      | Some (provider, _) -> Engine_mode.format_model ~name ~provider
+      | None -> name)
+    else name
 ;;
 
 let host_name (m : App.Model.t) id =
@@ -54,9 +56,10 @@ let model (m : App.Model.t) (config : Config.t option) ~inject =
   in
   let this =
     Option.map m.state ~f:(fun s ->
+      let name = Llm.display_name s.model in
       if s.model.supports_thinking && not (String.equal s.thinking "off")
-      then sprintf "%s · thinking %s" s.model.name (Thinking.label s.thinking)
-      else s.model.name)
+      then sprintf "%s · thinking %s" name (Thinking.label s.thinking)
+      else name)
   in
   row
     ~cls:"default-model"

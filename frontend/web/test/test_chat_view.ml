@@ -188,7 +188,7 @@ let%expect_test
         </div>
       </div>
       <div class="meta">
-        <span> claude-opus-5-5 </span>
+        <span> Claude Opus 5 5 </span>
         <span> 57.2k in </span>
         <span> 56.0k cached </span>
         <span> 345 out </span>

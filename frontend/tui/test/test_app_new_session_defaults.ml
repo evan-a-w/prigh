@@ -94,7 +94,7 @@ let%expect_test "/default-host shows, sets by name, and clears" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    /work  m  think:n/a  mode:auto  ctx:0.0%/1.0k  $0.00
+    /work  M  think:n/a  mode:auto  ctx:0.0%/1.0k  $0.00
     (Rpc
       (method_ set_config)
       (params ((config ((default_host laptop)))))
@@ -112,7 +112,7 @@ let%expect_test "/default-host shows, sets by name, and clears" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    /work  m  think:n/a  mode:auto  ctx:0.0%/1.0k  $0.00
+    /work  M  think:n/a  mode:auto  ctx:0.0%/1.0k  $0.00
     (Rpc
       (method_ set_config)
       (params ((config ((default_host null)))))
@@ -151,7 +151,7 @@ let%expect_test "/default-budget sets, and a refusal goes back to the editor" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
 
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
@@ -165,6 +165,6 @@ let%expect_test "/default-budget sets, and a refusal goes back to the editor" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > /default-budget lots▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;

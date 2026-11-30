@@ -231,7 +231,7 @@ let%expect_test "/commit -m: committed, logged; a refusal puts the command back"
       earlier answer
     ──────────────────────────────────────────────────────────────── committing… ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.reply h (retry (Committed { amend = false })) (commit_json ());
   H.show h;
@@ -244,7 +244,7 @@ let%expect_test "/commit -m: committed, logged; a refusal puts the command back"
       committed 1a2b3c4 Fix the parser on main
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   let command = "/commit -m \"Two\n\nlines\"" in
   run h command;
@@ -279,7 +279,7 @@ let%expect_test "/commit -m: committed, logged; a refusal puts the command back"
     > /commit -m "Two
 
       lines"▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -352,7 +352,7 @@ let%expect_test "/commit -a stages the tracked changes first; --amend" =
       amended 1a2b3c4 Fix the parser properly on main
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -377,7 +377,7 @@ let%expect_test "/commit and /push usage errors say what to type" =
     ▸ /commit [-a] [-m MSG|--generate]  commit the staged changes of the session's …
     ────────────────────────────────────────────────────────────────────────────────
     > /commit▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
 
 
 
@@ -393,7 +393,7 @@ let%expect_test "/commit and /push usage errors say what to type" =
       earlier answer
     ────────────────────────────── put the message after -m: /commit -m "fix it" ───
     > /commit fix it▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
 
 
 
@@ -409,7 +409,7 @@ let%expect_test "/commit and /push usage errors say what to type" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /commit -x▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
 
 
 
@@ -425,7 +425,7 @@ let%expect_test "/commit and /push usage errors say what to type" =
     ▸ /push  push the session's worktree's branch to its upstream (set to the remot…
     ─── usage: /push (it pushes the session's worktree's branch to its upstream) ───
     > /push▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
     |}]
 ;;
 
@@ -449,7 +449,7 @@ let%expect_test "/commit completes its flags" =
       --amend     replace the last commit (no message: keep its own)
     ────────────────────────────────────────────────────────────────────────────────
     > /commit ▏
-    deepseek-flash  ctx:0.1%/1.0M  $0.01  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts · Enter as typed · Esc hides
 
 
 
@@ -465,7 +465,7 @@ let%expect_test "/commit completes its flags" =
     ▸ --generate  have the model draft the message from the staged changes
     ────────────────────────────────────────────────────────────────────────────────
     > /commit -a --g▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
 
 
 
@@ -481,7 +481,7 @@ let%expect_test "/commit completes its flags" =
       earlier answer
     ────────────────────────────────────────────────────────────────────────────────
     > /commit -a --generate▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -515,7 +515,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  $0.01  drafting the commit message · Esc stops
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  drafting the commit message · Esc stops
     |}];
   H.event h (Generate_delta { gen_id = "gen-1"; delta = "Fix the \"parser\"" });
   H.event h (Generate_delta { gen_id = "gen-1"; delta = "\n\nIt read past" });
@@ -536,7 +536,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  $0.01  drafting the commit message · Esc stops
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  drafting the commit message · Esc stops
     |}];
   let message = "Fix the \"parser\"\n\nIt read past the end." in
   H.reply h (Commit_drafted "gen-1") (generated_json ~gen_id:"gen-1" message);
@@ -555,7 +555,7 @@ let%expect_test
     > /commit -m "Fix the \"parser\"
 
       It read past the end."▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.enter h;
   [%expect
@@ -629,7 +629,7 @@ let%expect_test
       earlier answer
     ──────────────────────────────────────── stopped drafting the commit message ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   (* The backend answers the cancelled request: nothing more to say. *)
   H.reply_error h (Commit_drafted "gen-1") "cancelled";
@@ -642,7 +642,7 @@ let%expect_test
       earlier answer
     ──────────────────────────────────────── stopped drafting the commit message ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   run h "/commit --generate";
   H.keys h "meanwhile";
@@ -674,7 +674,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /commit -m "Add the thing"▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.step h (Intent Undo);
   H.show h;
@@ -686,7 +686,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────────────────────────────────────────────
     > meanwhile▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.step ~quiet:true h (Intent Kill_to_start);
   run h "/commit --generate";
@@ -719,7 +719,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -745,7 +745,7 @@ let%expect_test "/push: pushed, or the backend's reason" =
       earlier answer
     ─────────────────────────────────────────────────────────────────── pushing… ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.reply
     h
@@ -761,7 +761,7 @@ let%expect_test "/push: pushed, or the backend's reason" =
       pushed main to origin
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   run h "/push";
   H.reply_error
@@ -788,7 +788,7 @@ let%expect_test "/push: pushed, or the backend's reason" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -841,7 +841,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ──────────────────────────────────────────────────────── reading the branch… ───
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  drafting… · Esc stops
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  drafting… · Esc stops
     |}];
   H.event h (Generate_delta { gen_id = "gen-1"; delta = "parser\n\nIt adds" });
   (* Typing waits for the draft, and so does Enter. *)
@@ -867,7 +867,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  drafting… · Esc stops
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  drafting… · Esc stops
     |}];
   H.reply
     h
@@ -897,7 +897,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter creates · Esc cancels
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Enter creates · Esc cancels
     |}];
   H.step h (Intent Undo);
   H.show h;
@@ -920,7 +920,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter creates · Esc cancels
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Enter creates · Esc cancels
     |}];
   H.key h (Key.ctrl 'g');
   [%expect
@@ -960,7 +960,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter creates · Esc cancels
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Enter creates · Esc cancels
     |}];
   H.esc h;
   H.show h;
@@ -972,7 +972,7 @@ let%expect_test
       earlier answer
     ──────────────────────────────────────────────────── no pull request created ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -1015,7 +1015,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ──────────────────────────────────────────────────────── reading the branch… ───
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  drafting… · Esc stops
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  drafting… · Esc stops
     |}];
   H.reply_error
     h
@@ -1043,7 +1043,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ──────────────────────────────────────────────────────── reading the branch… ───
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter creates · Esc cancels
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Enter creates · Esc cancels
     |}];
   (* Closing the form while drafting stops the draft. *)
   H.key h (Key.ctrl 'g');
@@ -1121,6 +1121,6 @@ let%expect_test "switching sessions stops the drafts" =
 
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;

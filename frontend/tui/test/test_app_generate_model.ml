@@ -85,7 +85,7 @@ let%expect_test "/generate-model shows, completes, sets, clears, and a refusal" 
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
 
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
@@ -99,7 +99,7 @@ let%expect_test "/generate-model shows, completes, sets, clears, and a refusal" 
       deepseek/deepseek-flash     DeepSeek V4.1 Flash
     ────────────────────────────────────────────────────────────
     > /generate-model ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
 
 
 
@@ -113,7 +113,7 @@ let%expect_test "/generate-model shows, completes, sets, clears, and a refusal" 
       earlier answer
     ────────────────────────────────────────────────────────────
     > /generate-model haiku▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     (Rpc
       (method_ set_config)
       (params ((config ((generate_model haiku)))))
@@ -131,7 +131,7 @@ let%expect_test "/generate-model shows, completes, sets, clears, and a refusal" 
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     (Rpc
       (method_ set_config)
       (params ((config ((generate_model null)))))
@@ -149,7 +149,7 @@ let%expect_test "/generate-model shows, completes, sets, clears, and a refusal" 
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     (Rpc
       (method_ set_config)
       (params ((config ((generate_model claude-haku)))))
@@ -167,6 +167,6 @@ let%expect_test "/generate-model shows, completes, sets, clears, and a refusal" 
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > /generate-model claude-haku▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;

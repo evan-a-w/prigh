@@ -44,7 +44,7 @@ let%expect_test
       [aborted]
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   (* The first Enter completes the command, the second runs it bare. *)
   H.keys h "/filter";
@@ -75,7 +75,7 @@ let%expect_test
      [x] Notices        errors, compactions, background reports
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Space toggles · Enter applies · Esc cancels
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Space toggles · Enter applies · Esc cancels
     |}];
   (* Thinking is the third row; tool calls the fourth. *)
   H.key h (Key.plain Down);
@@ -108,7 +108,7 @@ let%expect_test
      [x] Notices        errors, compactions, background reports
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Space toggles · Enter applies · Esc cancels
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Space toggles · Enter applies · Esc cancels
     |}];
   H.enter h;
   H.show h;
@@ -141,7 +141,7 @@ let%expect_test
       [aborted]
     ──────────────────── filter: −thinking −tools — /filter all shows everything ───
     > ▏
-    deepseek-flash  think:off  mode:auto  filter: −thinking −tools  ctx:0.1%/1.0M
+    DeepSeek V4.1 Flash  think:off  filter: −thinking −tools  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -172,7 +172,7 @@ let%expect_test "Esc leaves the filter as it was" =
       [aborted]
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -215,7 +215,7 @@ let%expect_test
       Fixed it.
     ── filter: −thinking −tools −subagents −notes — /filter all shows everything ───
     > ▏
-    deepseek-flash  filter: −thinking −tools −subagents −notes  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  filter: −thinking −tools −subagents −notes  ctx:0.1%/1.0M
     |}];
   run "/filter +tools -user";
   [%expect
@@ -247,7 +247,7 @@ let%expect_test
       Fixed it.
     ─── filter: −user −thinking −subagents −notes — /filter all shows everything ───
     > ▏
-    deepseek-flash  filter: −user −thinking −subagents −notes  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  filter: −user −thinking −subagents −notes  ctx:0.1%/1.0M
     |}];
   run "/filter +agents -notices";
   [%expect
@@ -279,7 +279,7 @@ let%expect_test
       Fixed it.
     ────────────── filter: −user −thinking −notes — /filter all shows everything ───
     > ▏
-    deepseek-flash  think:off  filter: −user −thinking −notes  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  filter: −user −thinking −notes  ctx:0.1%/1.0M
     |}];
   H.esc h;
   run "/filter all";
@@ -312,7 +312,7 @@ let%expect_test
       [aborted]
     ─────────────────────────────────────────────────── filter: everything shown ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   (* Typing completes the kinds; a word nothing completes is an error that
      says what would work. *)
@@ -340,7 +340,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -382,7 +382,7 @@ let%expect_test "each kind hidden on its own" =
       [aborted]
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  filter: −user  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  filter: −user  ctx:0.1%/1.0M  $0.01
     -- assistant
     (Rpc
       (method_ set_prefs)
@@ -411,7 +411,7 @@ let%expect_test "each kind hidden on its own" =
       [aborted]
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  filter: −assistant  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  filter: −assistant  ctx:0.1%/1.0M
     -- thinking
     (Rpc
       (method_ set_prefs)
@@ -440,7 +440,7 @@ let%expect_test "each kind hidden on its own" =
       [aborted]
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  filter: −thinking  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  filter: −thinking  ctx:0.1%/1.0M
     -- tools
     (Rpc
       (method_ set_prefs)
@@ -469,7 +469,7 @@ let%expect_test "each kind hidden on its own" =
       [aborted]
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  filter: −tools  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  filter: −tools  ctx:0.1%/1.0M  $0.01
     -- subagents
     (Rpc
       (method_ set_prefs)
@@ -498,7 +498,7 @@ let%expect_test "each kind hidden on its own" =
       [aborted]
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  filter: −subagents  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  filter: −subagents  ctx:0.1%/1.0M
     -- notes
     (Rpc
       (method_ set_prefs)
@@ -527,7 +527,7 @@ let%expect_test "each kind hidden on its own" =
       Fixed it.
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  filter: −notes  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  filter: −notes  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -556,7 +556,7 @@ let%expect_test
       [aborted]
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  filter: −thinking −tools  ctx:0.1%/1.0M
+    DeepSeek V4.1 Flash  think:off  filter: −thinking −tools  ctx:0.1%/1.0M  $0.01
     |}];
   H.event h (Prefs_changed [ { key = "tui.transcript-filter"; value = None } ]);
   H.show h;
@@ -578,7 +578,7 @@ let%expect_test
       [aborted]
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -618,7 +618,7 @@ let%expect_test
       with                                        ↓ bottom · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  filter: −user  ctx:0.1%/1.0M
+    DeepSeek V4.1 Flash  think:off  filter: −user  ctx:0.1%/1.0M
     |}];
   up ();
   H.show h;
@@ -632,7 +632,7 @@ let%expect_test
       with                                        ↓ bottom · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  filter: −user  ctx:0.1%/1.0M
+    DeepSeek V4.1 Flash  think:off  filter: −user  ctx:0.1%/1.0M
     |}];
   down ();
   H.show h;
@@ -646,7 +646,7 @@ let%expect_test
       with                                        ↓ bottom · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  filter: −user  ctx:0.1%/1.0M
+    DeepSeek V4.1 Flash  think:off  filter: −user  ctx:0.1%/1.0M
     |}]
 ;;
 

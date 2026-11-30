@@ -48,7 +48,7 @@ let%expect_test "/user-info shows the block the model is given" =
     └────────────────────────────── 1–11 of 14 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
     |}];
   run h "/user-info";
   H.reply ~quiet:true h User_info_shown lloyd;
@@ -71,7 +71,7 @@ let%expect_test "/user-info shows the block the model is given" =
     └────────────────────────────── 1–11 of 16 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
     |}]
 ;;
 
@@ -103,7 +103,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   run h "/user-info units";
   H.reply h (User_info_saved "/user-info units") lloyd;
@@ -144,7 +144,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /user-info units furlongs▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   let h = Test_app.connected ~width:80 ~height:14 () in
   run h "/user-info shoe-size 9";
@@ -162,7 +162,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /user-info shoe-size 9▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -188,7 +188,7 @@ let%expect_test "/user-info completes the fields" =
       ↕ 1–8 of 10
     ────────────────────────────────────────────────────────────────────────────────
     > /user-info ▏
-    deepseek-flash  ctx:0.1%/1.0M  $0.01  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts · Enter as typed · Esc hides
     |}]
 ;;
 
@@ -208,7 +208,7 @@ let%expect_test "/user-info clear asks first" =
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.key h (Key.char 'n');
   H.show h;
@@ -220,7 +220,7 @@ let%expect_test "/user-info clear asks first" =
       earlier answer
     ─────────────────────────────────────────── kept what you set about yourself ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   run h "/user-info clear";
   H.key h (Key.char 'y');
@@ -242,7 +242,7 @@ let%expect_test "/user-info clear asks first" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 

@@ -66,12 +66,12 @@ let%expect_test
   status h;
   [%expect
     {|
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01/$5.00
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $4.20/$5.00
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $5.01/$5.00  goal:3/20
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  goal:done  resumes 14:05
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  goal:done  resumes 16:05
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01/$5.00
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $4.20/$5.00
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $5.01/$5.00  goal:3/20
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  goal:done  resumes 14:05
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  goal:done  resumes 16:05
     |}]
 ;;
 
@@ -111,7 +111,7 @@ let%expect_test
       earlier answer
     ────────────────── budget $5.00, $0.01 spent: /budget DOLLARS changes it, /budget off removes it ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01/$5.00
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01/$5.00
     |}]
 ;;
 
@@ -162,7 +162,7 @@ let%expect_test "/goal sets, shows, clears and resumes the goal" =
     └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  goal:stopped
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  goal:stopped
     |}]
 ;;
 
@@ -198,7 +198,7 @@ let%expect_test "a refused /goal goes back into the editor" =
     └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > /goal ship it▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -230,7 +230,7 @@ let%expect_test "/resume shows, runs now or cancels the automatic resume" =
     ▸ off  never resume by themselves after a usage limit
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > /resume later▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  $0.01  resumes 14:05  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  resumes 14:05  Tab/Enter accept · Alt+S as typed
     |}]
 ;;
 
@@ -256,7 +256,7 @@ let%expect_test "completion offers the keywords, but not over a goal's text" =
       resume  make a stopped goal active again
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > /goal ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  Tab accepts · Enter as typed · Esc hides
 
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
@@ -266,7 +266,7 @@ let%expect_test "completion offers the keywords, but not over a goal's text" =
     ▸ resume  make a stopped goal active again
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > /goal re▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Tab/Enter accept · Alt+S as typed
 
 
 
@@ -276,7 +276,7 @@ let%expect_test "completion offers the keywords, but not over a goal's text" =
       earlier answer
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > /goal refactor▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
 
     ▌ earlier question
       earlier answer
@@ -286,7 +286,7 @@ let%expect_test "completion offers the keywords, but not over a goal's text" =
       off     never resume by themselves after a usage limit
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > /resume ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  Tab accepts · Enter as typed · Esc hides
 
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
@@ -296,6 +296,6 @@ let%expect_test "completion offers the keywords, but not over a goal's text" =
     ▸ off  no budget: turns start whatever the session has cost
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > /budget o▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Tab/Enter accept · Alt+S as typed
     |}]
 ;;

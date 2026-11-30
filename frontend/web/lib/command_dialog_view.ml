@@ -670,7 +670,8 @@ let session (m : App.Model.t) (s : Session_stats.t) ~inject =
       ; "Id", state.session_id
       ; "File", state.session_path
       ; "Directory", state.cwd
-      ; "Model", sprintf "%s (%s)" state.model.name state.model.key
+      ; ( "Model"
+        , sprintf "%s (%s)" (Llm.display_name state.model) state.model.key )
       ; "Thinking", state.thinking
       ]
   in

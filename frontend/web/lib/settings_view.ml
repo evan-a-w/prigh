@@ -75,8 +75,8 @@ let model_name (m : App.Model.t) key =
   match
     List.find m.models ~f:(fun (model : Llm.t) -> String.equal model.key key)
   with
-  | Some model -> model.name
-  | None -> key
+  | Some model -> Llm.display_name model
+  | None -> Llm.label_of_id key
 ;;
 
 module Compaction_command = Prigh_ui.Compaction_command

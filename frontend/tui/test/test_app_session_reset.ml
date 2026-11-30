@@ -124,7 +124,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  ctx:0.1%/1.0M  queued:2  confirm: y/n/r
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  queued:2  confirm: y/n/r
     |}];
   (* The answer goes to the new session's call. *)
   H.keys h "y";
@@ -305,6 +305,6 @@ let%expect_test
        (unnamed) ∣ 2025-06-02T11:30 ∣ 0 msgs ∣ (empty)  /other
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  to answer:2  Enter switches · Tab marks · Ctrl+D deletes
+    DeepSeek V4.1 Flash  to answer:2  Enter switches · Tab marks · Ctrl+D deletes
     |}]
 ;;

@@ -979,15 +979,10 @@ let status (m : App.Model.t) : Content.Line.t =
           (P.Session_engine.model_label
              s.engine
              ~model:
-               (let id =
-                  (* A harness's placeholder, before it listed its models. *)
-                  if String.equal s.model.id "default"
-                  then s.model.name
-                  else s.model.id
-                in
+               (let name = P.Model.display_name s.model in
                 match Provider_logins.beside_model m.auth s with
-                | Some l -> id ^ "@" ^ l
-                | None -> id))
+                | Some l -> name ^ "@" ^ l
+                | None -> name))
       ]
     in
     let after_model =
@@ -1619,7 +1614,8 @@ let sidebar (m : App.Model.t) ~width ~rows : Content.t =
       else
         ( span ~style:gray "○"
         , "idle"
-        , Option.value_map m.state ~default:"" ~f:(fun s -> s.model.id) )
+        , Option.value_map m.state ~default:"" ~f:(fun s ->
+            P.Model.display_name s.model) )
     in
     sidebar_entry
       ~width

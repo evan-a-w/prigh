@@ -120,7 +120,7 @@ let%expect_test "startup: requests state, messages and auth; renders history" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -138,7 +138,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────────────────────────
     > list the files▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.enter h;
   [%expect
@@ -172,7 +172,7 @@ let%expect_test
       first li
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  $0.01  ⠋ writing · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ⠋ writing · Esc aborts · Enter steers
     |}];
   H.event h (Message_update (unnumbered (Text_delta "ne done")));
   H.event
@@ -194,7 +194,7 @@ let%expect_test
         part
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ⠋ running tools · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ⠋ running tools
     |}];
   (* Steering while running is queued, not sent as a prompt. *)
   H.keys h "also count them";
@@ -242,7 +242,7 @@ let%expect_test
         partial
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -268,7 +268,7 @@ let%expect_test "error and aborted stop reasons are surfaced once" =
       error: HTTP 401: not logged in; use /login anthropic
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -294,7 +294,7 @@ let%expect_test "/model opens the picker; typing filters; Enter sets the model" 
     ▸* DeepSeek V4.1 Flash  deepseek/deepseek-flash ◆  ctx 1.0M…
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects
     |}];
   H.keys h "fable";
   H.show h;
@@ -310,7 +310,7 @@ let%expect_test "/model opens the picker; typing filters; Enter sets the model" 
        Claude Fable 5.1  anthropic/claude-fable-5-1  ctx 1.0M  …
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects
     |}];
   H.key h (Key.plain Down);
   H.enter h;
@@ -340,7 +340,7 @@ let%expect_test "/model opens the picker; typing filters; Enter sets the model" 
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    claude-fable-5-1  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    Claude Fable 5.1  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -396,7 +396,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.esc h;
   H.keys h "/model zzz";
@@ -414,7 +414,7 @@ let%expect_test
     ▸* DeepSeek V4.1 Flash  deepseek/deepseek-flash ◆  ctx 1.0M…
     ──────────────────── unknown model "zzz"; pick one below ───
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects
     |}];
   H.esc h;
   (* A backend rejection (e.g. from another client's catalog) also recovers via
@@ -433,7 +433,7 @@ let%expect_test
     ▸* DeepSeek V4.1 Flash  deepseek/deepseek-flash ◆  ctx 1.0M…
     ────────────────── unknown model "q"; did you mean: a, b ───
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects
     |}]
 ;;
 
@@ -459,7 +459,7 @@ let%expect_test
       max                 as much as the model allows
     ────────────────────────────────────────────────────────────
     > /thinking ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}];
   H.esc h;
   H.mode h;
@@ -484,7 +484,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  confirm: y / n
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.event
     h
@@ -504,7 +504,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────────── cancelled ───
     > ▏
-    deepseek-flash  $0.01  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ⠋ working · Esc aborts · Enter steers
     |}];
   H.mode h;
   [%expect {| editing |}];
@@ -560,7 +560,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? *************▏
-    deepseek-flash  $0.01  login: Enter answers · Esc cancels
+    DeepSeek V4.1 Flash  login: Enter answers · Esc cancels
     |}];
   H.enter h;
   [%expect
@@ -603,7 +603,7 @@ let%expect_test
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -636,7 +636,7 @@ let%expect_test
        API key         api_key
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
     |}];
   H.key h (Key.plain Down);
   H.enter h;
@@ -672,7 +672,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.event
     h
@@ -701,7 +701,7 @@ let%expect_test
       earlier answer
     ────────────────────── login to anthropic failed: denied ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -720,7 +720,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.ctrl 'c');
   H.show h;
@@ -732,7 +732,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Ctrl+C again quits
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Ctrl+C again quits
     |}];
   H.keys h "x";
   H.key h (Key.ctrl 'c');
@@ -785,7 +785,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       ↕ 1–8 of 87
     ────────────────────────────────────────────────────────────
     > /▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.key h (Key.plain Down);
   H.show h;
@@ -802,7 +802,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       ↕ 1–8 of 87
     ────────────────────────────────────────────────────────────
     > /▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.key h (Key.plain Down);
   H.show h;
@@ -819,7 +819,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       ↕ 1–8 of 87
     ────────────────────────────────────────────────────────────
     > /▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.key h (Key.plain Tab);
   H.show h;
@@ -831,7 +831,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       earlier answer
     ────────────────────────────────────────────────────────────
     > /model ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -857,7 +857,7 @@ let%expect_test
       chat
     ────────────────────────────────────────────────────────────
     > /mode ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}];
   H.keys h "fab";
   H.show h;
@@ -869,7 +869,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────────────────────────
     > /mode fab▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.plain Enter);
   [%expect {| |}]
@@ -893,7 +893,7 @@ let%expect_test "Esc closes autocomplete without abort while running" =
       ↕ 1–8 of 9
     ────────────────────────────────────────────────────────────
     > /mo▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.esc h;
   H.show h;
@@ -905,7 +905,7 @@ let%expect_test "Esc closes autocomplete without abort while running" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > /mo▏
-    deepseek-flash  $0.01  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ⠋ working · Esc aborts · Enter steers
     |}];
   H.esc h;
   [%expect {| (Rpc (method_ abort) (params ()) (tag Abort_done)) |}]
@@ -947,7 +947,7 @@ let%expect_test "@ completion is asynchronous and drops stale replies" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > @src▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.reply h (Paths_for_autocomplete "src") {|["src/","src/app.ml"]|};
   H.show h;
@@ -961,7 +961,7 @@ let%expect_test "@ completion is asynchronous and drops stale replies" =
       src/app.ml
     ────────────────────────────────────────────────────────────
     > @src▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}]
 ;;
 
@@ -1028,7 +1028,7 @@ let%expect_test "/switch fetches sessions then reopens completion" =
       (empty)               /other
     ────────────────────────────────────────────────────────────
     > /switch ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}]
 ;;
 
@@ -1053,7 +1053,7 @@ let%expect_test "/cd completes paths and submits the selected one" =
     ▸ src/
     ────────────────────────────────────────────────────────────
     > /cd sr▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.key h (Key.plain Down);
   H.key h (Key.plain Enter);
@@ -1086,7 +1086,7 @@ let%expect_test "a space after the argument closes its completion" =
     ▸ ~/projects/
     ────────────────────────────────────────────────────────────
     > /cd ~/projects▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.step h (Intent (Insert " "));
   H.show h;
@@ -1098,7 +1098,7 @@ let%expect_test "a space after the argument closes its completion" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > /cd ~/projects ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* Backspacing over the space reopens it, and so does the next character:
      paths may contain spaces. *)
@@ -1114,7 +1114,7 @@ let%expect_test "a space after the argument closes its completion" =
     ▸ ~/projects/
     ────────────────────────────────────────────────────────────
     > /cd ~/projects▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.step h (Intent (Insert " D"));
   [%expect
@@ -1136,7 +1136,7 @@ let%expect_test "a space after the argument closes its completion" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > /model deep ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -1158,7 +1158,7 @@ let%expect_test "Alt+S and Esc then Enter send what is typed, not the highlight"
     ▸ newer/
     ────────────────────────────────────────────────────────────
     > /cd new▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.key h (Key.alt (Char "s"));
   H.show h;
@@ -1185,7 +1185,7 @@ let%expect_test "Alt+S and Esc then Enter send what is typed, not the highlight"
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   popup "/cd new";
   H.esc h;
@@ -1220,7 +1220,7 @@ let%expect_test "Alt+S and Esc then Enter send what is typed, not the highlight"
     ▸ newer/
     ────────────────────────────────────────────────────────────
     ? new▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     (Rpc
       (method_ set_cwd)
       (params (
@@ -1253,7 +1253,7 @@ let%expect_test "/sessions picker switches and reloads; /logout confirms" =
        (unnamed) ∣ 2025-06-02T11:30 ∣ 0 msgs ∣ (empty)  /other
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter switches · Tab marks
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter switches
     |}];
   H.key h (Key.plain Down);
   H.enter h;
@@ -1282,7 +1282,7 @@ let%expect_test "/sessions picker switches and reloads; /logout confirms" =
     ▌ in the other session
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.keys h "/logout deepseek";
   H.enter h;
@@ -1295,7 +1295,7 @@ let%expect_test "/sessions picker switches and reloads; /logout confirms" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  confirm: y / n
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.keys h "n";
   H.mode h;
@@ -1320,7 +1320,7 @@ let%expect_test "/sessions picker switches and reloads; /logout confirms" =
     ▸  DeepSeek  api_key via auth.json
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
     |}];
   H.enter h;
   H.keys h "y";
@@ -1352,7 +1352,7 @@ let%expect_test "/name sets the name directly or prompts in a text dialog" =
       earlier answer
     ────────────────────────────────────────── session named ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.keys h "/name";
   H.enter h;
@@ -1367,7 +1367,7 @@ let%expect_test "/name sets the name directly or prompts in a text dialog" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  ctx:0.1%/1.0M  Enter submits · Esc cancels
+    DeepSeek V4.1 Flash  think:off  Enter submits · Esc cancels
     |}];
   H.keys h "renamed";
   H.enter h;
@@ -1403,7 +1403,7 @@ let%expect_test "/session prints the stats table" =
     └─────────── 1–7 of 11 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
     |}]
 ;;
 
@@ -1430,7 +1430,7 @@ let%expect_test "/trace shows the trace's summary" =
     └──────────── 1–7 of 8 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
     |}]
 ;;
 
@@ -1471,7 +1471,7 @@ let%expect_test "/sessions Ctrl+N filters named only; Ctrl+D confirms delete" =
     ▸* build fix ∣ 2025-06-01T10:00 ∣ 12 msgs ∣ fix the build p…
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter switches · Tab marks
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter switches
     |}];
   H.key h (Key.ctrl 'n');
   H.key h (Key.plain Down);
@@ -1488,7 +1488,7 @@ let%expect_test "/sessions Ctrl+N filters named only; Ctrl+D confirms delete" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  confirm: y / n
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.keys h "y";
   [%expect
@@ -1516,7 +1516,7 @@ let%expect_test "/sessions Ctrl+N filters named only; Ctrl+D confirms delete" =
     ▸* build fix ∣ 2025-06-01T10:00 ∣ 12 msgs ∣ fix the build p…
     ──────────────────────────────── Deleted 1 session (0 B) ───
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter switches · Tab marks
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter switches
     |}];
   H.esc h;
   H.mode h;
@@ -1574,7 +1574,7 @@ let%expect_test
        old spike ∣ 2025-04-02T10:00 ∣ 2 msgs ∣ another spike  /old
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
     |}];
   picker_rows h;
   [%expect
@@ -1638,7 +1638,7 @@ let%expect_test
        (unnamed) ∣ 2025-06-04T10:00 ∣ 4 msgs ∣ try a spike  /old
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
     |}]
 ;;
 
@@ -1668,7 +1668,7 @@ let%expect_test
        old spike ∣ 2025-04-02T10:00 ∣ 2 msgs ∣ another spike  /old
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  $0.01  2 marked (6.0 KB) · Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+    DeepSeek V4.1 Flash  2 marked (6.0 KB) · Enter switches · Tab marks · Ctrl+D deletes · Esc closes
     |}];
   (* Tab again unmarks. *)
   H.key h (Key.plain Up);
@@ -1693,7 +1693,7 @@ let%expect_test
     ▸✓ old spike ∣ 2025-04-02T10:00 ∣ 2 msgs ∣ another spike  /old
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  $0.01  2 marked (1.0 MB) · Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+    DeepSeek V4.1 Flash  2 marked (1.0 MB) · Enter switches · Tab marks · Ctrl+D deletes · Esc closes
     |}];
   (* The session we are in: you'd move to the next one down; Esc goes back
      to the picker, Tab unmarks it. *)
@@ -1716,7 +1716,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  confirm: y / n
 
 
 
@@ -1732,7 +1732,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.esc h;
   H.show h;
@@ -1752,7 +1752,7 @@ let%expect_test
      ✓ old spike ∣ 2025-04-02T10:00 ∣ 2 msgs ∣ another spike  /old
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  $0.01  2 marked (1.0 MB) · Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+    DeepSeek V4.1 Flash  2 marked (1.0 MB) · Enter switches · Tab marks · Ctrl+D deletes · Esc closes
     |}];
   H.key h (Key.ctrl 'd');
   H.enter h;
@@ -1780,7 +1780,7 @@ let%expect_test
      ✓ old spike ∣ 2025-04-02T10:00 ∣ 2 msgs ∣ another spike  /old
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  $0.01  2 marked (1.0 MB) · Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+    DeepSeek V4.1 Flash  2 marked (1.0 MB) · Enter switches · Tab marks · Ctrl+D deletes · Esc closes
     |}];
   H.reply
     h
@@ -1804,7 +1804,7 @@ let%expect_test
        (unnamed) ∣ 2025-06-04T10:00 ∣ 4 msgs ∣ try a spike  /old
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  $0.01  1 marked (4.0 KB) · Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+    DeepSeek V4.1 Flash  1 marked (4.0 KB) · Enter switches · Tab marks · Ctrl+D deletes · Esc closes
     |}];
   (* Without marks Ctrl+D deletes the highlighted session. *)
   H.key h (Key.plain Up);
@@ -1822,7 +1822,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.keys h "n";
   H.mode h;
@@ -1867,7 +1867,7 @@ let%expect_test
        (unnamed) ∣ 2025-06-01T10:00 ∣ 0 msgs ∣ (empty)     /tmp
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
     |}];
   H.reply_error
     h
@@ -1893,7 +1893,7 @@ let%expect_test
        old spike ∣ 2025-04-02T10:00 ∣ 2 msgs ∣ another spike  /old
     ─────────────────────────────────────────────────────────────────── no such session "/s/5.jsonl" ───
     >
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
     |}];
   (* An archived one comes back among the active. *)
   H.key h (Key.plain End);
@@ -1929,7 +1929,7 @@ let%expect_test
     ▸  (unnamed) ∣ 2025-06-04T10:00 ∣ 4 msgs ∣ try a spike  /old
     ───────────────────────────────────────────────────────────────── unarchived session "old spike" ───
     >
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
     |}]
 ;;
 
@@ -1957,7 +1957,7 @@ let%expect_test "Alt+T on a backend that cannot pin says so" =
        old spike ∣ 2025-04-02T10:00 ∣ 2 msgs ∣ another spike  /old
     ───────────────────────────────────────────── this backend cannot pin sessions: update it to pin ───
     >
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
     |}]
 ;;
 
@@ -1985,7 +1985,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.enter h;
   H.mode h;
@@ -2020,7 +2020,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.esc h;
   H.mode h;
@@ -2085,7 +2085,7 @@ let%expect_test "/archive and /unarchive: the current session, or one named" =
       old spike    archived · another spike · /old
     ────────────────────────────────────────────────────────────
     > /unarchive ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}];
   H.key h (Key.ctrl 'u');
   run h "/unarchive old spike";
@@ -2139,7 +2139,7 @@ let%expect_test "/archive and /unarchive: the current session, or one named" =
       earlier answer
     ─── "3" matches 2 sessions (3a, 3b): give more of the id ───
     > /archive 3▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* The backend's refusal says what to do. *)
   H.key h (Key.ctrl 'u');
@@ -2174,7 +2174,7 @@ let%expect_test "/archive and /unarchive: the current session, or one named" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -2198,7 +2198,7 @@ let%expect_test "/delete: by id, prefix or name, after a confirmation" =
       earlier answer
     ─────────────────────────────────────────── "3" matches 2 sessions (3a, 3b): give more of the id ───
     > /delete 3 deploy▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.ctrl 'u');
   run h "/delete 3b deploy";
@@ -2221,7 +2221,7 @@ let%expect_test "/delete: by id, prefix or name, after a confirmation" =
     └──────────────────────────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.enter h;
   [%expect
@@ -2246,7 +2246,7 @@ let%expect_test "/delete: by id, prefix or name, after a confirmation" =
       earlier answer
     ──────────────────────────────────────────────────────────────────── Deleted 2 sessions (1.0 MB) ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   run h "/delete nope";
   H.reply ~quiet:true h (Sessions_to_delete [ "nope" ]) archive_sessions_json;
@@ -2265,7 +2265,7 @@ let%expect_test "/delete: by id, prefix or name, after a confirmation" =
       earlier answer
     ─────── no session matches "nope": /sessions lists them, or Tab after the command completes them ───
     > /delete nope▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.ctrl 'u');
   (* Without arguments it picks a message to delete; /sessions picks
@@ -2297,7 +2297,7 @@ let%expect_test "/delete completes session after session" =
       old spike    archived · another spike · /old
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > /delete 1 ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  Tab accepts · Enter as typed · Esc hides
     |}]
 ;;
 
@@ -2333,7 +2333,7 @@ let%expect_test "sessions_changed with entries updates the open picker in place"
        old spike ∣ 2025-04-02T10:00 ∣ 2 msgs ∣ another spike  /old
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
     |}]
 ;;
 
@@ -2452,7 +2452,7 @@ let%expect_test
        old spike ∣ 2025-04-02T10:00 ∣ 2 msgs ∣ another spike  /old
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  $0.01  1 marked (2.0 KB) · Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+    DeepSeek V4.1 Flash  1 marked (2.0 KB) · Enter switches · Tab marks · Ctrl+D deletes · Esc closes
     |}];
   H.event h (Sessions_changed None);
   [%expect
@@ -2486,7 +2486,7 @@ let%expect_test
        old spike ∣ 2025-04-02T10:00 ∣ 2 msgs ∣ another spike  /old
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  $0.01  1 marked (2.0 KB) · Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+    DeepSeek V4.1 Flash  1 marked (2.0 KB) · Enter switches · Tab marks · Ctrl+D deletes · Esc closes
     |}]
 ;;
 
@@ -2514,7 +2514,7 @@ let%expect_test "/tree skips archived and other settings entries" =
      *   > back again
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
     |}]
 ;;
 
@@ -2539,7 +2539,7 @@ let%expect_test
     ▸* second question  #2
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
     |}];
   H.enter h;
   [%expect {| (Rpc (method_ fork) (params ((at u2))) (tag Reload_messages)) |}];
@@ -2553,7 +2553,7 @@ let%expect_test
     ────────────────────────────────────────────────────────────
     > second question
       more▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -2577,7 +2577,7 @@ let%expect_test "/rewind picks a user message, then confirms the rewind" =
     ▸* second question  #2
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
     |}];
   H.enter h;
   H.show h;
@@ -2593,7 +2593,7 @@ let%expect_test "/rewind picks a user message, then confirms the rewind" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  confirm: y / n
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.keys h "y";
   [%expect
@@ -2621,7 +2621,7 @@ let%expect_test "/tree renders branches with the active path marked" =
            ⚙ branch tool
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
     |}];
   H.key h (Key.plain Down);
   H.key h (Key.plain Down);
@@ -2655,7 +2655,7 @@ let%expect_test "/clone reloads and notices" =
     {|
     ───────────────────────────────────────── cloned session ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -2712,7 +2712,7 @@ let%expect_test "/export chooses jsonl by extension, or prompts for a path" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  ctx:0.1%/1.0M  Enter submits · Esc cancels
+    DeepSeek V4.1 Flash  think:off  Enter submits · Esc cancels
     |}];
   H.step h (Intent (Insert "out.md"));
   H.enter h;
@@ -2759,7 +2759,7 @@ let%expect_test "/import imports a path or prompts for one" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  ctx:0.1%/1.0M  Enter submits · Esc cancels
+    DeepSeek V4.1 Flash  think:off  Enter submits · Esc cancels
     |}];
   H.step h (Intent (Insert "other.jsonl"));
   H.enter h;
@@ -2808,7 +2808,7 @@ let%expect_test "/cd changes the directory or prompts for a path" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  ctx:0.1%/1.0M  Enter submits · Esc cancels
+    DeepSeek V4.1 Flash  think:off  Enter submits · Esc cancels
     |}];
   H.step h (Intent (Insert "/tmp"));
   H.enter h;
@@ -2869,7 +2869,7 @@ let%expect_test "/cd to a missing directory asks to create it; /mkdir creates" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  confirm: y / n
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   (* Esc, like n, creates nothing. *)
   H.esc h;
@@ -2882,7 +2882,7 @@ let%expect_test "/cd to a missing directory asks to create it; /mkdir creates" =
       earlier answer
     ───────────────────────────────── not created: /work/new ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.step h (Intent (Insert "/cd /work/new"));
   H.enter h;
@@ -2916,7 +2916,7 @@ let%expect_test "/cd to a missing directory asks to create it; /mkdir creates" =
       earlier answer
     ───────────────────────────────── not created: /work/new ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.step h (Intent (Insert "/cd /work/new"));
   H.enter h;
@@ -2957,7 +2957,7 @@ let%expect_test "/cd to a missing directory asks to create it; /mkdir creates" =
       earlier answer
     ───────────────────────── created /work/new; cwd changed ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* /mkdir creates without asking; without a path it prompts for one. *)
   H.step h (Intent (Insert "/mkdir /work/a/b"));
@@ -2995,7 +2995,7 @@ let%expect_test "/cd to a missing directory asks to create it; /mkdir creates" =
       earlier answer
     ───────────────────────────── /work/a: permission denied ───
     > /mkdir /work/a/b▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.step h (Intent Kill_to_start);
   H.step h (Intent (Insert "/mkdir "));
@@ -3022,7 +3022,7 @@ let%expect_test "/cd to a missing directory asks to create it; /mkdir creates" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  ctx:0.1%/1.0M  Enter submits · Esc cancels
+    DeepSeek V4.1 Flash  think:off  Enter submits · Esc cancels
     (Rpc
       (method_ list_dirs)
       (params (
@@ -3046,7 +3046,7 @@ let%expect_test "/cd to a missing directory asks to create it; /mkdir creates" =
       earlier answer
     ─────────────────────────── created /work/c; cwd changed ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -3075,7 +3075,7 @@ let%expect_test "/auth, /help, /state, /clear, unknown method errors" =
     └───────────────────────────────────────────── Esc closes ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
     |}];
   H.keys h "/clear";
   H.enter h;
@@ -3099,7 +3099,7 @@ let%expect_test "/auth, /help, /state, /clear, unknown method errors" =
     └───────── 1–11 of 422 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
     |}];
   H.key h (Key.ctrl 'l');
   H.reply_error h Show_error "unknown method \"bogus\"";
@@ -3124,7 +3124,7 @@ let%expect_test "/auth, /help, /state, /clear, unknown method errors" =
       protocol error: bad line
     ───────────────────────────────── unknown method "bogus" ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -3171,7 +3171,7 @@ let%expect_test "verbosity cycles Normal / Verbose / Quiet; /verbosity sets it" 
       all done
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.ctrl 'o');
   H.show h;
@@ -3190,7 +3190,7 @@ let%expect_test "verbosity cycles Normal / Verbose / Quiet; /verbosity sets it" 
       all done
     ──────────────────── view: verbose — everything is shown ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.ctrl 'o');
   H.show h;
@@ -3208,7 +3208,7 @@ let%expect_test "verbosity cycles Normal / Verbose / Quiet; /verbosity sets it" 
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.keys h "/verbosity normal";
   H.enter h;
@@ -3228,7 +3228,7 @@ let%expect_test "verbosity cycles Normal / Verbose / Quiet; /verbosity sets it" 
       all done
     ─────────────── view: normal — tool output is summarised ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -3279,7 +3279,7 @@ let%expect_test
       A cat.
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.ctrl 'o');
   H.show h;
@@ -3299,7 +3299,7 @@ let%expect_test
       A cat.
     ──────────────────── view: verbose — everything is shown ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.ctrl 'o');
   H.show h;
@@ -3319,7 +3319,7 @@ let%expect_test
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -3342,7 +3342,7 @@ let%expect_test
         [image: image/webp, 4 B]
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.keys h "/verbosity quiet";
   H.enter h;
@@ -3357,7 +3357,7 @@ let%expect_test
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.keys h "/rewind";
   H.enter h;
@@ -3380,7 +3380,7 @@ let%expect_test
     ▸* [image: image/gif, 14 B]  #1
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
     |}]
 ;;
 
@@ -3400,7 +3400,7 @@ let%expect_test "/verbosity with no argument opens argument completion" =
       Verbose
     ────────────────────────────────────────────────────────────
     > /verbosity ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}];
   H.key h (Key.plain Down);
   H.key h (Key.plain Down);
@@ -3414,7 +3414,7 @@ let%expect_test "/verbosity with no argument opens argument completion" =
       earlier answer
     ──────────────────── view: verbose — everything is shown ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -3452,7 +3452,7 @@ let%expect_test "quiet hides intermediate text and thinking" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -3486,7 +3486,7 @@ let%expect_test "tool error is always visible in Quiet" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -3517,7 +3517,7 @@ let%expect_test "reload pairs tool calls with their results" =
     ✓ bash $ ls  2 lines
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -3541,7 +3541,7 @@ let%expect_test "resize mid-stream re-wraps without losing lines" =
       second
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  $0.01  ⠋ writing · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ⠋ writing · Esc aborts · Enter steers
     |}];
   H.step h (Resize { width = 30; height = 8 });
   H.show h;
@@ -3554,7 +3554,7 @@ let%expect_test "resize mid-stream re-wraps without losing lines" =
       second
     ──────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M
+    DeepSeek V4.1 Flash  think:off
     |}];
   H.step h (Resize { width = 60; height = 8 });
   H.event h (Message_update (unnumbered (Text_delta " part")));
@@ -3568,7 +3568,7 @@ let%expect_test "resize mid-stream re-wraps without losing lines" =
       second part
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  $0.01  ⠋ writing · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ⠋ writing · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -3590,7 +3590,7 @@ let%expect_test "multi-line editing: Alt+J, cursor movement, history" =
     ────────────────────────────────────────────────────────────
     > f▏rst line
       second
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.plain Down);
   H.key h (Key.plain Down);
@@ -3618,7 +3618,7 @@ let%expect_test "multi-line editing: Alt+J, cursor movement, history" =
     ────────────────────────────────────────────────────────────
     > first line
       second▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.plain Down);
   H.show h;
@@ -3630,7 +3630,7 @@ let%expect_test "multi-line editing: Alt+J, cursor movement, history" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* Pasted text with newlines goes in as one insert. *)
   H.step h (Intent (Insert "a\nb\nc"));
@@ -3645,7 +3645,7 @@ let%expect_test "multi-line editing: Alt+J, cursor movement, history" =
     > a
       b
       c▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -3663,7 +3663,7 @@ let%expect_test "backend crash shows the stderr tail; Ctrl+C quits" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.step h Backend_closed;
   H.show h;
@@ -3685,7 +3685,7 @@ let%expect_test "backend crash shows the stderr tail; Ctrl+C quits" =
       warn three
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  backend gone · retry 1 in 0s
+    DeepSeek V4.1 Flash  think:off  backend gone · retry 1 in 0s
     |}];
   H.step h (Intent Model_picker);
   H.show h;
@@ -3702,7 +3702,7 @@ let%expect_test "backend crash shows the stderr tail; Ctrl+C quits" =
       warn three
     ──────────────────────────────────────── backend is gone ───
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  backend gone · retry 1 in 0s
+    DeepSeek V4.1 Flash  think:off  backend gone · retry 1 in 0s
     |}];
   H.key h (Key.ctrl 'c');
   [%expect {| Quit |}];
@@ -3760,7 +3760,7 @@ let%expect_test "abort restores queued messages" =
       steer      second
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  queued:2  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  queued:2  ⠋ working · Esc aborts · Enter steers
     |}];
   H.esc h;
   [%expect {| (Rpc (method_ abort) (params ()) (tag Abort_done)) |}];
@@ -3776,7 +3776,7 @@ let%expect_test "abort restores queued messages" =
     > first
 
       second▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  ⠋ working · Esc aborts · Enter steers
     |}];
   H.event h (Queue_update { steer = []; follow_up = [] });
   H.show h;
@@ -3790,7 +3790,7 @@ let%expect_test "abort restores queued messages" =
     > first
 
       second▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  ⠋ working · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -3829,7 +3829,7 @@ let%expect_test "scroll stays anchored while streaming" =
       line 11
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.plain Page_up);
   H.show h;
@@ -3844,7 +3844,7 @@ let%expect_test "scroll stays anchored while streaming" =
       line 6                                                                              ↓ bottom · End
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   stream 12 10;
   H.show h;
@@ -3859,7 +3859,7 @@ let%expect_test "scroll stays anchored while streaming" =
       line 6                                                                          ↓ new output · End
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   H.show h;
   [%expect
@@ -3873,7 +3873,7 @@ let%expect_test "scroll stays anchored while streaming" =
       line 6                                                                          ↓ new output · End
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.plain End);
   H.show h;
@@ -3888,7 +3888,7 @@ let%expect_test "scroll stays anchored while streaming" =
       line 21
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -3914,7 +3914,7 @@ let%expect_test "page_down past the bottom returns to follow" =
       line 14                                                                             ↓ bottom · End
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.plain Page_up);
   H.show h;
@@ -3929,7 +3929,7 @@ let%expect_test "page_down past the bottom returns to follow" =
       line 9                                                                              ↓ bottom · End
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.plain Page_down);
   H.show h;
@@ -3944,7 +3944,7 @@ let%expect_test "page_down past the bottom returns to follow" =
       line 14                                                                             ↓ bottom · End
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.plain Page_down);
   H.show h;
@@ -3959,7 +3959,7 @@ let%expect_test "page_down past the bottom returns to follow" =
       line 19
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -3989,7 +3989,7 @@ let%expect_test
       line 14                                                                        ↓ bottom · Ctrl+End
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > draft▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.plain Home);
   H.show h;
@@ -4004,7 +4004,7 @@ let%expect_test
       line 14                                                                        ↓ bottom · Ctrl+End
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏raft
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -4039,7 +4039,7 @@ let%expect_test "abort restore is singular, prepends, and tolerates no field" =
     > queued
 
       draft▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  ⠋ working · Esc aborts · Enter steers
     |}];
   H.reply h Abort_done {|{}|};
   H.show h;
@@ -4053,7 +4053,7 @@ let%expect_test "abort restore is singular, prepends, and tolerates no field" =
     > queued
 
       draft▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  ⠋ working · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -4141,7 +4141,7 @@ let%expect_test
       started it
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  agents:[main] 1⠋ bg
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:[main] 1⠋ bg
     |}];
   print_s [%sexp (App.Model.agents_running h.model : bool)];
   [%expect {| true |}];
@@ -4182,7 +4182,7 @@ let%expect_test
     … bash $ ls -R
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏Steer a1 · index the repo (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  agents:main [1⠋] bg  → a1 · Esc: main agent
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  agents:main [1⠋] bg  → a1 · Esc: main agent
     |}];
   H.next_agent h;
   (* Ctrl+D in the picker cancels the highlighted running agent. *)
@@ -4208,7 +4208,7 @@ let%expect_test
     ▸  index the repo  a1  running  claude-haiku
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  agents:[main] 1⠋ bg  Enter focuses · Esc closes · Ctrl+D cancels
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  agents:[main] 1⠋ bg  Enter focuses · Esc closes · Ctrl+D cancels
     (Rpc
       (method_ cancel_subagent)
       (params ((agent_id a1)))
@@ -4255,7 +4255,7 @@ let%expect_test
       it was cancelled
     ───────────────────────────────────────────────────────────────────── subagent a1 is not running ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  agents:[main] 1✗
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:[main] 1✗
     |}];
   (* Delivered and finished: the next prompt drops it. *)
   H.keys h "next";
@@ -4291,7 +4291,7 @@ let%expect_test
       it was cancelled
     ───────────────────────────────────────────────────────────────────────── no subagents to cancel ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -4318,7 +4318,7 @@ let%expect_test "delivered reports reload compactly; unseen agents still show" =
         [subagent: 1 turns, 1 in / 1 out tokens, $0.0000]
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:[main] 1⠋ bg
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:[main] 1⠋ bg
     |}]
 ;;
 
@@ -4354,7 +4354,7 @@ let%expect_test
 
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏Steer a1 · index the repo (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  think:off  ctx:0.1%/1.0M  agents:main [1⠋] 2✓ bg  → a1 · Esc: main agent
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  agents:main [1⠋] 2✓ bg  → a1 · Esc: main agent
     |}];
   H.reply
     h
@@ -4378,7 +4378,7 @@ let%expect_test
       indexing src/
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏Steer a1 · index the repo (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  think:off  ctx:0.1%/1.0M  agents:main [1⠋] 2✓ bg  → a1 · Esc: main agent
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  agents:main [1⠋] 2✓ bg  → a1 · Esc: main agent
     |}];
   (* Its live events now land in the loaded transcript. *)
   H.event h (Subagent { call_id = "c1"; agent_id = "a1"; event = Turn_start });
@@ -4396,7 +4396,7 @@ let%expect_test
       indexing src/
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏Steer a1 · index the repo (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  think:off  ctx:0.1%/1.0M  agents:main [1⠋] 2✓ bg  → a1 · Esc: main agent
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  agents:main [1⠋] 2✓ bg  → a1 · Esc: main agent
     |}];
   H.esc h;
   H.keys h "/agents";
@@ -4411,7 +4411,7 @@ let%expect_test
        run tests       a2  done 2 turns $0.00  claude-haiku
     ──────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Enter focuses · Esc closes · Ctrl+D cancels
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Enter focuses · Esc closes · Ctrl+D cancels
     |}]
 ;;
 
@@ -4553,7 +4553,7 @@ let%expect_test "two parallel subagents: strip, live tails, focus cycling, Esc" 
         all tests pass
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ⠋ running tools · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ⠋ running tools · Esc aborts · Enter steers
     |}];
   H.next_agent h;
   H.show h;
@@ -4576,7 +4576,7 @@ let%expect_test "two parallel subagents: strip, live tails, focus cycling, Esc" 
     … bash $ grep -r auth src
     ────────────────────────────────────────────────────────────────────────────────
     > ▏Steer c1 · Find auth code (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  ctx:0.1%/1.0M  $0.01  ⠋ running tools · → c1 · Esc: main agent
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ⠋ running tools · → c1 · Esc: main agent
     |}];
   H.next_agent h;
   H.show h;
@@ -4599,7 +4599,7 @@ let%expect_test "two parallel subagents: strip, live tails, focus cycling, Esc" 
       all tests pass
     ────────────────────────────────────────────────────────────────────────────────
     > ▏c2 has finished · Esc goes back to the main agent
-    deepseek-flash  think:off  ⠋ running tools · → c2 (finished) · Esc: main agent
+    DeepSeek V4.1 Flash  $0.01  ⠋ running tools · → c2 (finished) · Esc: main agent
     |}];
   H.next_agent h;
   H.show h;
@@ -4617,7 +4617,7 @@ let%expect_test "two parallel subagents: strip, live tails, focus cycling, Esc" 
         all tests pass
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ⠋ running tools · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ⠋ running tools · Esc aborts · Enter steers
     |}];
   H.focus_agent h 1;
   H.focus_agent h 2;
@@ -4641,7 +4641,7 @@ let%expect_test "two parallel subagents: strip, live tails, focus cycling, Esc" 
       all tests pass
     ────────────────────────────────────────────────────────────────────────────────
     > ▏c2 has finished · Esc goes back to the main agent
-    deepseek-flash  think:off  ⠋ running tools · → c2 (finished) · Esc: main agent
+    DeepSeek V4.1 Flash  $0.01  ⠋ running tools · → c2 (finished) · Esc: main agent
     |}];
   H.esc h;
   H.show h;
@@ -4659,7 +4659,7 @@ let%expect_test "two parallel subagents: strip, live tails, focus cycling, Esc" 
         all tests pass
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ⠋ running tools · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ⠋ running tools · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -4728,7 +4728,7 @@ let%expect_test "verbosity applies inside an agent view" =
         line 7
     ──────────────────────────────────────────────────────────────────────
     > ▏Steer c1 · audit (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  think:off  ⠋ running tools · → c1 · Esc: main agent
+    DeepSeek V4.1 Flash  $0.01  ⠋ running tools · → c1 · Esc: main agent
     |}];
   H.key h (Key.ctrl 'o');
   H.show h;
@@ -4749,7 +4749,7 @@ let%expect_test "verbosity applies inside an agent view" =
         line 7
     ────────────────────────────── view: verbose — everything is shown ───
     > ▏Steer c1 · audit (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  think:off  ⠋ running tools · → c1 · Esc: main agent
+    DeepSeek V4.1 Flash  $0.01  ⠋ running tools · → c1 · Esc: main agent
     |}]
 ;;
 
@@ -4811,7 +4811,7 @@ let%expect_test "/agents picker lists task, status and model; Enter focuses" =
        run tests  c2  done 3 turns $0.02  claude-sonnet
     ──────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  Enter focuses · Esc closes · Ctrl+D cancels
+    DeepSeek V4.1 Flash  Enter focuses · Esc closes · Ctrl+D cancels
     |}];
   H.enter h;
   H.show h;
@@ -4832,7 +4832,7 @@ let%expect_test "/agents picker lists task, status and model; Enter focuses" =
 
     ──────────────────────────────────────────────────────────────────────
     > ▏Steer c1 · find auth (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  ctx:0.1%/1.0M  ⠋ working · → c1 · Esc: main agent
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ⠋ working · → c1 · Esc: main agent
     |}]
 ;;
 
@@ -4874,7 +4874,7 @@ let%expect_test "new user prompt clears finished agents" =
       earlier answer
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  agents:[main] 1✓
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  agents:[main] 1✓
     |}];
   H.keys h "next task";
   H.enter h;
@@ -4899,7 +4899,7 @@ let%expect_test "new user prompt clears finished agents" =
       earlier answer
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -4948,7 +4948,7 @@ let%expect_test "session reload drops subagent transcripts and focus" =
 
     ──────────────────────────────────────────────────────────────────────
     > ▏c1 has finished · Esc goes back to the main agent
-    deepseek-flash  $0.01  ⠋ working · → c1 (finished) · Esc: main agent
+    DeepSeek V4.1 Flash  ⠋ working · → c1 (finished) · Esc: main agent
     |}];
   H.reply h Reload_messages {|{}|};
   H.reply
@@ -4970,7 +4970,7 @@ let%expect_test "session reload drops subagent transcripts and focus" =
         report
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  ⠋ working · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -5080,7 +5080,7 @@ let%expect_test "nested subagent events recurse into the parent's children" =
         inner done
     ──────────────────────────────────────────────────────────────────────
     > ▏Steer p · outer task (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  ctx:0.1%/1.0M  ⠋ working · → p · Esc: main agent
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ⠋ working · → p · Esc: main agent
     |}]
 ;;
 
@@ -5113,7 +5113,7 @@ let%expect_test "Alt+Enter queues a follow-up; queued block and status" =
       follow-up  after this
     ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  queued:1  ⠋ working · Esc aborts · Enter steers
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  queued:1  ⠋ working · Esc aborts · Enter steers
     |}];
   H.keys h "and more";
   H.key h (Key.alt Enter);
@@ -5144,7 +5144,7 @@ let%expect_test "Alt+Enter queues a follow-up; queued block and status" =
       follow-up  and more
     ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  queued:2  ⠋ working · Esc aborts · Enter steers
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  queued:2  ⠋ working · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -5183,7 +5183,7 @@ let%expect_test "Alt+Up dequeues the last queued message into the editor" =
     > queued text
 
       draft▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  queued:1  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  queued:1  ⠋ working · Esc aborts · Enter steers
     |}];
   H.event h (Queue_update { steer = []; follow_up = [] });
   H.key h (Key.alt Key.Code.Up);
@@ -5200,7 +5200,7 @@ let%expect_test "Alt+Up dequeues the last queued message into the editor" =
     > queued text
 
       draft▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  ⠋ working · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -5242,7 +5242,7 @@ let%expect_test "inline bash: !cmd adds to context, !!cmd does not" =
         b.ml
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   H.keys h "!!pwd";
   H.enter h;
@@ -5288,7 +5288,7 @@ let%expect_test "inline bash: !cmd adds to context, !!cmd does not" =
     └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > !echo hi▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  ⠋ running tools · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  ⠋ running tools · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -5304,7 +5304,7 @@ let%expect_test "bracketed paste renders a chip until the cursor enters it" =
       earlier answer
     ────────────────────────────────────────────────────────────────────────────────
     > [4 lines pasted]▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.plain Up);
   H.show h;
@@ -5319,7 +5319,7 @@ let%expect_test "bracketed paste renders a chip until the cursor enters it" =
       two
       thre▏
       four
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -5381,7 +5381,7 @@ let%expect_test "history loads at start and is appended on submit" =
       earlier answer
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > old two▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.ctrl 'c');
   H.keys h "fresh prompt";
@@ -5415,7 +5415,7 @@ let%expect_test "Ctrl+G edits externally and the reply replaces the prompt" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > from the editor▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -5501,7 +5501,7 @@ let%expect_test "Ctrl+Z suspends; Ctrl+R completes a path; Ctrl+L picks a model"
       src/app.ml
     ────────────────────────────────────────────────────────────
     > @sr▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.key h (Key.ctrl 'l');
   [%expect
@@ -5520,7 +5520,7 @@ let%expect_test "Ctrl+Z suspends; Ctrl+R completes a path; Ctrl+L picks a model"
     ▸* DeepSeek V4.1 Flash  deepseek/deepseek-flash ◆  ctx 1.0M…
     ────────────────────────────────────────────────────────────
     > @sr
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects
     |}]
 ;;
 
@@ -5637,7 +5637,7 @@ let%expect_test "/scoped-models: multi-select toggle, Ctrl+A, Ctrl+X, save" =
      [x] DeepSeek V4.1 Flash  DeepSeek V4.1 Flash
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Space toggle · Ctrl+A all
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Space toggle
     |}];
   H.keys h " ";
   H.show h;
@@ -5653,7 +5653,7 @@ let%expect_test "/scoped-models: multi-select toggle, Ctrl+A, Ctrl+X, save" =
      [x] DeepSeek V4.1 Flash  DeepSeek V4.1 Flash
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Space toggle · Ctrl+A all
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Space toggle
     |}];
   H.key h (Key.ctrl 'a');
   H.show h;
@@ -5669,7 +5669,7 @@ let%expect_test "/scoped-models: multi-select toggle, Ctrl+A, Ctrl+X, save" =
      [x] DeepSeek V4.1 Flash  DeepSeek V4.1 Flash
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Space toggle · Ctrl+A all
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Space toggle
     |}];
   H.key h (Key.ctrl 'x');
   H.show h;
@@ -5685,7 +5685,7 @@ let%expect_test "/scoped-models: multi-select toggle, Ctrl+A, Ctrl+X, save" =
      [ ] DeepSeek V4.1 Flash  DeepSeek V4.1 Flash
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Space toggle · Ctrl+A all
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Space toggle
     |}];
   H.key h (Key.ctrl 'a');
   H.enter h;
@@ -5715,7 +5715,7 @@ let%expect_test "/scoped-models: multi-select toggle, Ctrl+A, Ctrl+X, save" =
       earlier answer
     ──────────────────────────────── scoped models saved (4) ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -5767,7 +5767,7 @@ let%expect_test "Ctrl+P cycles the scoped models and wraps; Alt+P goes back" =
       earlier answer
     ─── model: openai/gpt-5.5 (not logged in; /login openai) ───
     > ▏
-    /work  gpt-5.5  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  GPT-5.5  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -5789,7 +5789,7 @@ let%expect_test "Ctrl+P with one scoped model notices instead of switching" =
       earlier answer
     ──────────────────────────────── only one model in scope ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -5829,7 +5829,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────── thinking: off ───
     > ▏
-    claude-opus-4-6  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    Claude Opus 4.6  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.reply
     ~quiet:true
@@ -5849,7 +5849,7 @@ let%expect_test
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     ─────────────────────────── thinking: n/a for this model ───
     > ▏
-    /work  gpt-5.5  think:n/a  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  GPT-5.5  think:n/a  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -5917,10 +5917,10 @@ let%expect_test
        });
   print_endline (Content.Line.to_plain (Render.status h.model));
   [%expect
-    {| claude-fable-5-1  think:high  mode:auto  view:normal  ctx:42%/145k  $0.12  queued:1  agents:[main] 1⠋ 2✓ bg |}];
+    {| Claude Fable 5.1  think:high  mode:auto  view:normal  ctx:42%/145k  $0.12  queued:1  agents:[main] 1⠋ 2✓ bg |}];
   H.step ~quiet:true h (Resize { width = 40; height = 20 });
   print_endline (Content.Line.to_plain (Render.status h.model));
-  [%expect {| claude-fable-5-1  ctx:42%/145k  queued:1 |}]
+  [%expect {| Claude Fable 5.1  ctx:42%/145k  queued:1 |}]
 ;;
 
 let%expect_test "status context percentage is green/yellow/red" =
@@ -5996,7 +5996,7 @@ let%expect_test "/model Ctrl+N filters to logged-in models; scoped mark" =
     ▸* DeepSeek V4.1 Flash  deepseek/deepseek-flash  ctx 1.0M  …
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects
     |}];
   H.key h (Key.ctrl 'n');
   H.show h;
@@ -6011,7 +6011,7 @@ let%expect_test "/model Ctrl+N filters to logged-in models; scoped mark" =
     ▸* DeepSeek V4.1 Flash  deepseek/deepseek-flash  ctx 1.0M  …
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects
     |}]
 ;;
 
@@ -6050,7 +6050,7 @@ let%expect_test "login dialog is a bordered block with url, progress and prompt"
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? *********▏
-    deepseek-flash  $0.01  login: Enter answers · Esc cancels
+    DeepSeek V4.1 Flash  login: Enter answers · Esc cancels
     |}]
 ;;
 
@@ -6070,7 +6070,7 @@ let%expect_test "confirm dialog is a bordered block" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  confirm: y / n
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}]
 ;;
 
@@ -6087,7 +6087,7 @@ let%expect_test "search: Ctrl+F, type, n, N, Esc" =
     / ▏
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  search: type to find · Esc closes
+    DeepSeek V4.1 Flash  search: type to find · Esc closes
     |}];
   H.keys h "earlier";
   H.show h;
@@ -6099,7 +6099,7 @@ let%expect_test "search: Ctrl+F, type, n, N, Esc" =
     / earlier▏
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  search 1/2 · ↓↑ next/prev · Esc closes
+    DeepSeek V4.1 Flash  search 1/2 · ↓↑ next/prev · Esc closes
     |}];
   H.key h (Key.plain Down);
   H.show h;
@@ -6111,7 +6111,7 @@ let%expect_test "search: Ctrl+F, type, n, N, Esc" =
     / earlier▏
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  search 2/2 · ↓↑ next/prev · Esc closes
+    DeepSeek V4.1 Flash  search 2/2 · ↓↑ next/prev · Esc closes
     |}];
   H.key h (Key.plain Up);
   H.show h;
@@ -6123,7 +6123,7 @@ let%expect_test "search: Ctrl+F, type, n, N, Esc" =
     / earlier▏
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  search 1/2 · ↓↑ next/prev · Esc closes
+    DeepSeek V4.1 Flash  search 1/2 · ↓↑ next/prev · Esc closes
     |}];
   H.esc h;
   H.mode h;
@@ -6142,7 +6142,7 @@ let%expect_test "search: Ctrl+F, type, n, N, Esc" =
       earlier answer                              ↓ bottom · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -6165,7 +6165,7 @@ let%expect_test "Ctrl+Up / Ctrl+Down jump between user messages at height 8" =
       third answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   let ctrl_up = { (Key.plain Up) with ctrl = true } in
   let ctrl_down = { (Key.plain Down) with ctrl = true } in
@@ -6180,7 +6180,7 @@ let%expect_test "Ctrl+Up / Ctrl+Down jump between user messages at height 8" =
       second answer                               ↓ bottom · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h ctrl_up;
   H.show h;
@@ -6193,7 +6193,7 @@ let%expect_test "Ctrl+Up / Ctrl+Down jump between user messages at height 8" =
       second answer                               ↓ bottom · End
     ───────────────────────────────────── no earlier message ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h ctrl_down;
   H.show h;
@@ -6206,7 +6206,7 @@ let%expect_test "Ctrl+Up / Ctrl+Down jump between user messages at height 8" =
       third answer                                ↓ bottom · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h ctrl_down;
   H.show h;
@@ -6219,7 +6219,7 @@ let%expect_test "Ctrl+Up / Ctrl+Down jump between user messages at height 8" =
       third answer                                ↓ bottom · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h ctrl_down;
   H.show h;
@@ -6232,7 +6232,7 @@ let%expect_test "Ctrl+Up / Ctrl+Down jump between user messages at height 8" =
       third answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* Past the last user message the viewport returns to Follow: a new notice is
      visible at the bottom instead of counted as hidden new lines. *)
@@ -6247,7 +6247,7 @@ let%expect_test "Ctrl+Up / Ctrl+Down jump between user messages at height 8" =
       tail notice
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -6265,7 +6265,7 @@ let%expect_test "masking old tool outputs is a notice" =
       (about 5934 tokens)
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -6307,7 +6307,7 @@ let%expect_test "bash result at Normal shows the head and tail" =
         line 20
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -6329,7 +6329,7 @@ let%expect_test "/hotkeys prints the keys half of /help" =
     └────────── 1–7 of 110 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
     |}]
 ;;
 
@@ -6349,7 +6349,7 @@ let%expect_test "/help model prints one command's usage" =
     └───────────────────────────────────────────── Esc closes ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
     |}]
 ;;
 
@@ -6370,7 +6370,7 @@ let%expect_test "/help with an unknown command suggests the closest name" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > /help modle▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -6400,7 +6400,7 @@ let%expect_test "tool confirm: allow, deny, queue and Esc-abort" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  confirm: y/n/r
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y/n/r
     |}];
   H.keys h "y";
   [%expect
@@ -6447,7 +6447,7 @@ let%expect_test "tool confirm: allow, deny, queue and Esc-abort" =
       denied bash
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  $0.01  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ⠋ working · Esc aborts · Enter steers
     |}];
   let h = connected () in
   H.event h (State (state ~running:true ()));
@@ -6504,7 +6504,7 @@ let%expect_test "tool confirm: allow, deny, queue and Esc-abort" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  ctx:0.1%/1.0M  to answer:3  confirm: y/n/r
+    DeepSeek V4.1 Flash  think:off  to answer:3  confirm: y/n/r
     |}];
   H.keys h "y";
   H.show h;
@@ -6527,7 +6527,7 @@ let%expect_test "tool confirm: allow, deny, queue and Esc-abort" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  ctx:0.1%/1.0M  to answer:2  confirm: y/n/r
+    DeepSeek V4.1 Flash  think:off  to answer:2  confirm: y/n/r
     |}];
   H.keys h "y";
   H.show h;
@@ -6550,7 +6550,7 @@ let%expect_test "tool confirm: allow, deny, queue and Esc-abort" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  ctx:0.1%/1.0M  to answer:1  confirm: y/n/r
+    DeepSeek V4.1 Flash  think:off  to answer:1  confirm: y/n/r
     |}];
   H.keys h "n";
   [%expect
@@ -6576,7 +6576,7 @@ let%expect_test "tool confirm: allow, deny, queue and Esc-abort" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  confirm: y/n/r
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y/n/r
     |}];
   H.keys h "y";
   [%expect
@@ -6669,7 +6669,7 @@ let%expect_test "/change_default saves the model and thinking level" =
       earlier answer
     ──────── default: deepseek/deepseek-flash, thinking high ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     (Rpc
       (method_ set_config)
       (params ((
@@ -6713,7 +6713,7 @@ let%expect_test "/confirm on saves confirm_tools through set_config" =
       earlier answer
     ─────────────────────────────────── tool confirmation on ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.keys h "/confirm";
   H.esc h;
@@ -6732,7 +6732,7 @@ let%expect_test "/confirm on saves confirm_tools through set_config" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* Without the config loaded, only confirm_tools is sent: the backend keeps
      the rest. *)
@@ -6761,7 +6761,7 @@ let%expect_test "/confirm on saves confirm_tools through set_config" =
       earlier answer
     ────────────────────────────────── tool confirmation off ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -6796,7 +6796,7 @@ let%expect_test "bash timeout is merged into the tool line" =
         partial output
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -6828,7 +6828,7 @@ let%expect_test "resize keeps the confirm dialog and picker within the width" =
     └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  confirm: y/n/r
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  confirm: y/n/r
     |}];
   H.step h (Resize { width = 40; height = 16 });
   H.show h;
@@ -6847,7 +6847,7 @@ let%expect_test "resize keeps the confirm dialog and picker within the width" =
     └──────────────────────────────────────┘
     ────────────────────────────────────────
     ? ▏
-    deepseek-flash  $0.01  confirm: y/n/r
+    DeepSeek V4.1 Flash  confirm: y/n/r
     |}];
   let h = connected ~width:120 ~height:16 () in
   H.keys h "/sessions";
@@ -6872,7 +6872,7 @@ let%expect_test "resize keeps the confirm dialog and picker within the width" =
        (unnamed) ∣ 2025-06-02T11:30 ∣ 0 msgs ∣ (empty)               /other
     ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
     |}];
   H.step h (Resize { width = 40; height = 16 });
   H.show h;
@@ -6889,7 +6889,7 @@ let%expect_test "resize keeps the confirm dialog and picker within the width" =
        (unnamed) ∣ 2025-06-02T11:30 ∣ 0 msg…
     ────────────────────────────────────────
     >
-    deepseek-flash  think:off  ctx:0.1%/1.0M
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -6920,7 +6920,7 @@ let%expect_test "resize 120->40 mid-stream keeps every line" =
       delta 6 with several words that wrap at forty columns
     ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  ⠋ writing · Esc aborts · Enter steers
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  ⠋ writing · Esc aborts · Enter steers
     |}];
   H.step h (Resize { width = 40; height = 12 });
   H.show h;
@@ -6937,7 +6937,7 @@ let%expect_test "resize 120->40 mid-stream keeps every line" =
       at forty columns
     ────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -6984,7 +6984,7 @@ let%expect_test "login end to end includes a prompt_cancelled" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? *************▏
-    deepseek-flash  $0.01  login: Enter answers · Esc cancels
+    DeepSeek V4.1 Flash  login: Enter answers · Esc cancels
     |}];
   H.event h (Auth (Prompt_cancelled { id = "p1" }));
   H.mode h;
@@ -6998,7 +6998,7 @@ let%expect_test "login end to end includes a prompt_cancelled" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.event h (Auth (Progress "exchanging code"));
   H.event
@@ -7028,7 +7028,7 @@ let%expect_test "login end to end includes a prompt_cancelled" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -7108,7 +7108,7 @@ let%expect_test "stderr lines are dim notices at Verbose only" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.keys h "/verbosity verbose";
   H.enter h;
@@ -7122,7 +7122,7 @@ let%expect_test "stderr lines are dim notices at Verbose only" =
       backend: warning from backend
     ──────────────────── view: verbose — everything is shown ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -7139,7 +7139,7 @@ let%expect_test "wide characters keep the editor cursor column" =
       earlier answer
     ────────────────────────────────────────
     > 日本語▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M
     |}];
   H.key h (Key.plain Home);
   H.key h (Key.plain Right);
@@ -7153,7 +7153,7 @@ let%expect_test "wide characters keep the editor cursor column" =
       earlier answer
     ────────────────────────────────────────
     > 日▏本語
-    deepseek-flash  think:off  ctx:0.1%/1.0M
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M
     |}];
   H.key h (Key.plain End);
   H.step h (Intent (Insert "🐹!"));
@@ -7167,7 +7167,7 @@ let%expect_test "wide characters keep the editor cursor column" =
       earlier answer
     ────────────────────────────────────────
     > 日本語🐹!▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M
     |}];
   H.enter h;
   H.event h (Message_start (user "日本語🐹 wide"));
@@ -7199,7 +7199,7 @@ let%expect_test "wide characters keep the editor cursor column" =
       emoji 🐹 and 日本語
     ────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -7216,7 +7216,7 @@ let%expect_test "editing intents: cursor, word, kill, yank, undo, delete" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > one two thre▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.plain Right);
   H.key h (Key.alt (Char "b"));
@@ -7229,7 +7229,7 @@ let%expect_test "editing intents: cursor, word, kill, yank, undo, delete" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > one two ▏hree
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.alt (Char "f"));
   H.show h;
@@ -7241,7 +7241,7 @@ let%expect_test "editing intents: cursor, word, kill, yank, undo, delete" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > one two three▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.alt (Char "d"));
   H.show h;
@@ -7253,7 +7253,7 @@ let%expect_test "editing intents: cursor, word, kill, yank, undo, delete" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > one two three▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.ctrl 'k');
   H.key h (Key.ctrl 'u');
@@ -7268,7 +7268,7 @@ let%expect_test "editing intents: cursor, word, kill, yank, undo, delete" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > one two three▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.alt (Char "y"));
   H.key h (Key.ctrl '_');
@@ -7283,7 +7283,7 @@ let%expect_test "editing intents: cursor, word, kill, yank, undo, delete" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -7299,7 +7299,7 @@ let%expect_test "Alt+M cycles the mode; the status line shows it at once" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:ask  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:ask  ctx:0.1%/1.0M
     |}];
   H.key h (Key.alt (Char "m"));
   [%expect
@@ -7364,7 +7364,7 @@ let%expect_test "Alt+M cycles the mode; the status line shows it at once" =
       earlier answer
     ────────────────────────────────── unknown approval mode ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -7399,7 +7399,7 @@ let%expect_test "Alt+N: the snippet picker inserts at the cursor" =
        tests   run the tests
     ────────────────────────────────────────────────────────────
     > Please
-    deepseek-flash  ctx:0.1%/1.0M  Enter inserts the text at th…
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter inserts the text …
 
 
 
@@ -7411,7 +7411,7 @@ let%expect_test "Alt+N: the snippet picker inserts at the cursor" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > Please review the diff▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -7482,7 +7482,7 @@ let%expect_test
         all tests pass
     ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  agents:[main] 1⠋ 2✓  jobs:1  ⠋ running tools · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  agents:[main] 1⠋ 2✓  jobs:1  ⠋ running tools · Esc aborts · Enter steers
     |}];
   H.key h (Key.alt (Char "l"));
   H.show h;
@@ -7503,7 +7503,7 @@ let%expect_test
      Alt+L hides · ⇧Tab focuses │     all tests pass
     ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  agents:[main] 1⠋ 2✓  jobs:1  ⠋ running tools · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  agents:[main] 1⠋ 2✓  jobs:1  ⠋ running tools · Esc aborts · Enter steers
     |}];
   (* Focusing an agent highlights it in the sidebar too. *)
   H.focus_agent h 1;
@@ -7525,7 +7525,7 @@ let%expect_test
      Alt+L hides · ⇧Tab focuses │
     ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏Steer c1 · find all auth code in the rep… (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:main [1⠋] 2✓  jobs:1  ⠋ running tools · → c1 · Esc: main agent
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  agents:main [1⠋] 2✓  jobs:1  ⠋ running tools · → c1 · Esc: main agent
     |}];
   (* The choice holds for the run. *)
   H.step ~quiet:true h (Resize { width = 150; height = 16 });
@@ -7547,7 +7547,7 @@ let%expect_test
      Alt+L hides · ⇧Tab focuses │
     ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏Steer c1 · find all auth code in the rep… (Enter: steer, Alt+Enter: follow-up)
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  agents:main [1⠋] 2✓  jobs:1  ⠋ running tools · → c1 · Esc: main agent
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:main [1⠋] 2✓  jobs:1  ⠋ running tools · → c1 · Esc: main agent
     |}];
   H.key h (Key.alt (Char "l"));
   H.show h;
@@ -7568,7 +7568,7 @@ let%expect_test
 
     ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏Steer c1 · find all auth code in the rep… (Enter: steer, Alt+Enter: follow-up)
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  agents:main [1⠋] 2✓  jobs:1  ⠋ running tools · → c1 · Esc: main agent
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:main [1⠋] 2✓  jobs:1  ⠋ running tools · → c1 · Esc: main agent
     |}]
 ;;
 
@@ -7590,7 +7590,7 @@ let%expect_test "sidebar: hidden below 120 columns, where nothing else changes" 
         all tests pass
     ──────────────────────────────────────────────────────────── sidebar on: it shows at 120 columns and more (now 119) ───
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  agents:[main] 1⠋ 2✓  jobs:1  ⠋ running tools · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  agents:[main] 1⠋ 2✓  jobs:1  ⠋ running tools · Esc aborts · Enter steers
     |}];
   H.key h (Key.alt (Char "l"));
   H.show h;
@@ -7607,7 +7607,7 @@ let%expect_test "sidebar: hidden below 120 columns, where nothing else changes" 
         all tests pass
     ─────────────────────────────────────────────────────────────────────────────────────────────────────── sidebar off ───
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  agents:[main] 1⠋ 2✓  jobs:1  ⠋ running tools · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  agents:[main] 1⠋ 2✓  jobs:1  ⠋ running tools · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -7821,7 +7821,7 @@ let%expect_test
     └──────────────────────────────────────────────────── Esc dismisses ─┘
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  $0.01  backend gone · retry 9 in 60s
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  backend gone · retry 9 in 60s
     |}];
   (* The user cuts the wait short; the pending attempt 9 becomes stale. *)
   H.keys h "/retry-backend-connection";
@@ -7862,7 +7862,7 @@ let%expect_test
     ▌ earlier question
     ─────────────────────────────────────── reconnected to the backend ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.keys h "/retry-backend-connection";
   H.enter h;
@@ -7874,7 +7874,7 @@ let%expect_test
     ▌ earlier question
     ───────────────────────────────────────────── backend is connected ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   (* A later disconnection starts a fresh backoff. *)
   H.step h Backend_closed;
@@ -7964,7 +7964,7 @@ let%expect_test
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     ─────────────────────────────────────── reconnected to the backend ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   (* The next disconnection resumes the new session as usual. *)
   H.step h Backend_closed;
@@ -7998,7 +7998,7 @@ let%expect_test
     ▌ message 7
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.step h (Intent Scroll_up);
   H.show h;
@@ -8012,7 +8012,7 @@ let%expect_test
                                                   ↓ bottom · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.step h (Intent Scroll_up);
   print_s [%sexp (h.model.viewport : Viewport.t)];
@@ -8040,7 +8040,7 @@ let%expect_test
     ▌ message 7
     ────────────────────────────────────────────────────────────
     > newer prompt▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -8097,7 +8097,7 @@ let%expect_test "~ in the cwd shown is the active tool host's home, not ours" =
       earlier answer
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    ~/d  m  think:n/a  mode:auto  view:normal  ctx:0.0%/1.0k  $0.00
+    ~/d  M  think:n/a  mode:auto  view:normal  ctx:0.0%/1.0k  $0.00
     |}]
 ;;
 
@@ -8137,7 +8137,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────────────┘
     ──────────────────────────────────────────────────────────────────────
     ? /work▏
-    m  think:n/a  mode:auto  ctx:0.0%/1.0k  Enter submits · Esc cancels
+    M  think:n/a  mode:auto  ctx:0.0%/1.0k  Enter submits · Esc cancels
     |}];
   (* Directories complete on the host being switched to: Tab asks, Tab again
      accepts and drills down, Enter submits the text. *)
@@ -8164,7 +8164,7 @@ let%expect_test
     ▸ /work/
     ──────────────────────────────────────────────────────────────────────
     ? /work▏
-    m  think:n/a  ctx:0.0%/1.0k  $0.00  Tab/Enter accept · Alt+S as typed
+    M  think:n/a  ctx:0.0%/1.0k  $0.00  Tab/Enter accept · Alt+S as typed
     |}];
   H.key h (Key.plain Tab);
   [%expect
@@ -8191,7 +8191,7 @@ let%expect_test
     ▸ /work/src/
     ──────────────────────────────────────────────────────────────────────
     ? /work/s▏
-    m  think:n/a  ctx:0.0%/1.0k  $0.00  Tab/Enter accept · Alt+S as typed
+    M  think:n/a  ctx:0.0%/1.0k  $0.00  Tab/Enter accept · Alt+S as typed
     |}];
   H.enter h;
   [%expect
@@ -8230,7 +8230,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────────────┘
     ──────────────────────────────────────────────────────────────────────
     ? ▏
-    /work  m  think:n/a  mode:auto  ctx:0.0%/1.0k  $0.00  confirm: y / n
+    /work  M  think:n/a  mode:auto  ctx:0.0%/1.0k  $0.00  confirm: y / n
     (Rpc
       (method_ set_active_host)
       (params (
@@ -8253,7 +8253,7 @@ let%expect_test
       earlier answer
     ──────────────────────────── created /work/src; tool host switched ───
     > ▏
-    /work  m  think:n/a  mode:auto  view:normal  ctx:0.0%/1.0k  $0.00
+    /work  M  think:n/a  mode:auto  view:normal  ctx:0.0%/1.0k  $0.00
     |}];
   (* The picker route ends in the same prompt; Esc abandons it. *)
   H.keys h "/host";
@@ -8276,7 +8276,7 @@ let%expect_test
     └────────────────────────────────────────────────────────────────────┘
     ──────────────────────────────────────────────────────────────────────
     ? /work▏
-    m  think:n/a  mode:auto  ctx:0.0%/1.0k  Enter submits · Esc cancels
+    M  think:n/a  mode:auto  ctx:0.0%/1.0k  Enter submits · Esc cancels
     |}];
   H.esc h;
   H.mode h;
@@ -8297,7 +8297,7 @@ let%expect_test
       earlier answer
     ────────────────── unknown host "nope"; one of: srv, laptop (here) ───
     > ▏
-    /work  m  think:n/a  mode:auto  view:normal  ctx:0.0%/1.0k  $0.00
+    /work  M  think:n/a  mode:auto  view:normal  ctx:0.0%/1.0k  $0.00
     |}]
 ;;
 
@@ -8342,7 +8342,7 @@ let%expect_test
     ▸* laptop (here)  /home/me
     ──────────────────────────────────────────────────────────────────────
     >
-    m  think:n/a  mode:auto  ctx:0.0%/1.0k  Enter selects · Esc closes
+    M  think:n/a  mode:auto  ctx:0.0%/1.0k  Enter selects · Esc closes
     |}];
   H.step h Backend_closed;
   H.reply h (Reconnect 1) {|{"client_id":"client-2","host_id":"host-abc"}|};
@@ -8376,7 +8376,7 @@ let%expect_test
     ▸* laptop (here)  /home/me
     ──────────────────────────────────────────────────────────────────────
     >
-    m  think:n/a  mode:auto  ctx:0.0%/1.0k  Enter selects · Esc closes
+    M  think:n/a  mode:auto  ctx:0.0%/1.0k  Enter selects · Esc closes
     |}]
 ;;
 
@@ -8410,9 +8410,9 @@ let%expect_test "the status line names a disconnected host" =
   show "";
   [%expect
     {|
-    [gray]/home/me[/]  [gray]m[/]  [gray]think:n/a[/]  [gray]mode:auto[/]  [gray]ctx:0.0%/1.0k[/]  [gray]$0.00[/]  [yellow]tools:desktop[/]
-    [gray]m[/]  [gray]think:n/a[/]  [gray]mode:auto[/]  [gray]ctx:0.0%/1.0k[/]  [gray]$0.00[/]  [red]tools:desktop ⊘ offline[/]
-    [gray]m[/]  [gray]think:n/a[/]  [gray]ctx:0.0%/1.0k[/]  [red]tools:host-0123456789abcdef ⊘ offline[/]
+    [gray]/home/me[/]  [gray]M[/]  [gray]think:n/a[/]  [gray]mode:auto[/]  [gray]ctx:0.0%/1.0k[/]  [gray]$0.00[/]  [yellow]tools:desktop[/]
+    [gray]M[/]  [gray]think:n/a[/]  [gray]mode:auto[/]  [gray]ctx:0.0%/1.0k[/]  [gray]$0.00[/]  [red]tools:desktop ⊘ offline[/]
+    [gray]M[/]  [gray]think:n/a[/]  [gray]ctx:0.0%/1.0k[/]  [red]tools:host-0123456789abcdef ⊘ offline[/]
     |}]
 ;;
 
@@ -8451,7 +8451,7 @@ let%expect_test "the host picker shows which session other frontends are in" =
     ▸* pi (in 9876)           /pi
     ──────────────────────────────────────────────────────────────────────
     >
-    m  think:n/a  mode:auto  ctx:0.0%/1.0k  Enter selects · Esc closes
+    M  think:n/a  mode:auto  ctx:0.0%/1.0k  Enter selects · Esc closes
     |}];
   H.esc h;
   H.keys h "/host desktop";
@@ -8467,7 +8467,7 @@ let%expect_test "the host picker shows which session other frontends are in" =
     └────────────────────────────────────────────────────────────────────┘
     ──────────────────────────────────────────────────────────────────────
     ? /work▏
-    m  think:n/a  mode:auto  ctx:0.0%/1.0k  Enter submits · Esc cancels
+    M  think:n/a  mode:auto  ctx:0.0%/1.0k  Enter submits · Esc cancels
     |}]
 ;;
 
@@ -8494,7 +8494,7 @@ let%expect_test
       DeepSeek V4.1 Flash  deepseek/deepseek-flash
     ────────────────────────────────────────────────────────────
     > /model ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}];
   (* Nothing typed, nothing chosen: Enter runs /model, which is the picker. *)
   H.enter h;
@@ -8514,7 +8514,7 @@ let%expect_test
     ▸* DeepSeek V4.1 Flash  deepseek/deepseek-flash ◆  ctx 1.0M…
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects
     |}];
   H.esc h;
   (* Down means the highlight was chosen on purpose. *)
@@ -8533,7 +8533,7 @@ let%expect_test
       DeepSeek V4.1 Flash  deepseek/deepseek-flash
     ────────────────────────────────────────────────────────────
     > /model ▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.enter h;
   [%expect
@@ -8565,7 +8565,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────────────────────────
     > /model anthropic/claude-fable-5▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* The same rule sends /cd to its prompt rather than into the first directory. *)
   H.key h (Key.ctrl 'u');
@@ -8589,7 +8589,7 @@ let%expect_test
     ▸ src/
     ────────────────────────────────────────────────────────────
     > /cd ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}];
   H.enter h;
   H.mode h;
@@ -8629,7 +8629,7 @@ let%expect_test
       earlier answer
     ───────────────────────── model: deepseek/deepseek-flash ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -8652,7 +8652,7 @@ let%expect_test "the scoped mark only appears when the scope is a real subset" =
     ▸* DeepSeek V4.1 Flash  deepseek/deepseek-flash ◆  ctx 1.0M…
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects
     |}];
   H.esc h;
   (* Nobody logged in: every model is in scope, so no row is marked. *)
@@ -8671,7 +8671,7 @@ let%expect_test "the scoped mark only appears when the scope is a real subset" =
     ▸* DeepSeek V4.1 Flash  deepseek/deepseek-flash  ctx 1.0M  …
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects
     |}]
 ;;
 
@@ -8708,7 +8708,7 @@ let%expect_test
       no matches
     ──────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  Enter selects · Esc closes · Ctrl+N logged-in only
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects · Esc closes
     |}];
   H.key h (Key.ctrl 'u');
   H.show h;
@@ -8725,7 +8725,7 @@ let%expect_test
        Model 06  anthropic/m-06  ctx 1.0M  $10/$50 per M  not logged in
     ──────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  Enter selects · Esc closes · Ctrl+N logged-in only
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects · Esc closes
     |}];
   H.key h (Key.plain Page_down);
   H.key h (Key.plain Page_down);
@@ -8743,7 +8743,7 @@ let%expect_test
        Model 17  anthropic/m-17  ctx 1.0M  $10/$50 per M  not logged in
     ──────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  Enter selects · Esc closes · Ctrl+N logged-in only
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects · Esc closes
     |}]
 ;;
 
@@ -8766,7 +8766,7 @@ let%expect_test
       ↕ 1–8 of 87
     ────────────────────────────────────────────────────────────
     > /▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.key h (Key.plain End);
   H.show h;
@@ -8783,7 +8783,7 @@ let%expect_test
       ↕ 1–8 of 87
     ────────────────────────────────────────────────────────────
     > /▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.keys h "qu";
   H.enter h;
@@ -8829,7 +8829,7 @@ let%expect_test "Ctrl+C while a turn runs aborts it first; the next press quits"
       earlier answer
     ─────────────────────────── aborting; Ctrl+C again quits ───
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Ctrl+C again quits
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Ctrl+C again quits
     |}];
   (* Any other key forgets the pending quit. *)
   H.keys h "x";
@@ -8843,7 +8843,7 @@ let%expect_test "Ctrl+C while a turn runs aborts it first; the next press quits"
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  $0.01  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ⠋ working · Esc aborts · Enter steers
     |}];
   H.key h (Key.ctrl 'c');
   [%expect {| (Rpc (method_ abort) (params ()) (tag Abort_done)) |}];
@@ -8869,7 +8869,7 @@ let%expect_test
     ▌ line 3                                      ↓ bottom · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.esc h;
   H.show h;
@@ -8882,7 +8882,7 @@ let%expect_test
     ▌ line 5
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.event h (State (state ~running:true ()));
   H.key h (Key.plain Page_up);
@@ -8916,7 +8916,7 @@ let%expect_test
     ▌ line 3                                      ↓ bottom · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* A message arriving below is counted; text still streaming is "new
      output" until its message is complete. *)
@@ -8931,7 +8931,7 @@ let%expect_test
     ▌ line 3                                       ↓ 1 new · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.event h (Message_start (Assistant partial));
   H.event h (Message_update (unnumbered (Text_delta "streaming")));
@@ -8945,7 +8945,7 @@ let%expect_test
     ▌ line 3                                       ↓ 1 new · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.event h (Message_end (assistant "streaming"));
   H.event h (Tool_start (tool_call ~name:"bash" "c1"));
@@ -8959,7 +8959,7 @@ let%expect_test
     ▌ line 3                                       ↓ 2 new · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.event
     h
@@ -8977,7 +8977,7 @@ let%expect_test
     ▌ line 3                                       ↓ 3 new · End
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* With text in the editor End moves its cursor: the hint says Ctrl+End. *)
   H.keys h "draft";
@@ -8991,7 +8991,7 @@ let%expect_test
     ▌ line 3                                  ↓ 3 new · Ctrl+End
     ────────────────────────────────────────────────────────────
     > draft▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.click h ~row:0 ~col:0;
   H.click h ~row:5 ~col:59;
@@ -9007,7 +9007,7 @@ let%expect_test
         ok
     ────────────────────────────────────────────────────────────
     > draft▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* Following again: what arrives next shows at the bottom. *)
   H.event h (Message_start (user "after the click"));
@@ -9022,7 +9022,7 @@ let%expect_test
     ▌ after the click
     ────────────────────────────────────────────────────────────
     > draft▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.key h (Key.plain Page_up);
   H.key h { (Key.plain End) with ctrl = true };
@@ -9051,7 +9051,7 @@ let%expect_test
     {|
      Agents                     │   prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     ▌○ main                 idle│
-       deepseek-flash           │ ▌ earlier question
+       DeepSeek V4.1 Flash      │ ▌ earlier question
                                 │   earlier answer
                                 │
                                 │ ▌ line 0
@@ -9068,7 +9068,7 @@ let%expect_test
      Alt+L hides · ⇧Tab focuses │   ↕ 1–8 of 87
     ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > /▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  Tab/Enter accept · Alt+S as typed
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  Tab/Enter accept · Alt+S as typed
     |}];
   H.click h ~row:7 ~col:109;
   H.click h ~row:8 ~col:129;
@@ -9102,7 +9102,7 @@ let%expect_test
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.esc h;
   H.keys h "/thinking on";
@@ -9124,7 +9124,7 @@ let%expect_test
       max                 as much as the model allows
     ────────────────────────────────────────────────────────────
     > /thinking ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}];
   H.esc h;
   H.key h (Key.ctrl 'u');
@@ -9139,7 +9139,7 @@ let%expect_test
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:default  mode:auto  ctx:0.1%/1.0M
+    DeepSeek V4.1 Flash  think:default  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -9164,7 +9164,7 @@ let%expect_test
        max                 as much as the model allows
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
     |}]
 ;;
 
@@ -9246,7 +9246,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  user:lloyd
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  user:lloyd
     |}];
   (* Narrow screens drop it before the more useful parts. *)
   H.step h (Resize { width = 50; height = 12 });
@@ -9260,7 +9260,7 @@ let%expect_test
       earlier answer
     ──────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M
     |}];
   H.step h (Resize { width = 80; height = 12 });
   H.step ~quiet:true h Backend_closed;
@@ -9303,7 +9303,7 @@ let%expect_test
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     ───────────────────────────────────────────────── reconnected to the backend ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.keys h "/signout";
   H.enter h;
@@ -9356,7 +9356,7 @@ let%expect_test
       earlier answer
     ────────────────────────── started job j1; /jobs shows it, and its exit is reported to the agent ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  jobs:1 ⠋
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  jobs:1 ⠋
     true
     |}];
   (* The picker lists id, state, elapsed time and the last line; Ctrl+D kills
@@ -9385,7 +9385,7 @@ let%expect_test
        docker build .  j2  exited 0  3s
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  ctx:0.1%/1.0M  jobs:1 ⠋  Enter shows output · Esc closes · Ctrl+D kills
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  jobs:1 ⠋  Enter shows output · Esc closes · Ctrl+D kills
     (Rpc
       (method_ kill_job)
       (params ((job_id j1)))
@@ -9441,7 +9441,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  jobs:1 ⠋
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  jobs:1 ⠋
     |}];
   (* The exit report reaches the idle agent and renders compactly. *)
   H.event h (State (state ~running:true ()));
@@ -9471,7 +9471,7 @@ let%expect_test
       the tests were killed
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -9497,7 +9497,7 @@ let%expect_test
     ▌ [job board] what is on it?
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -9533,7 +9533,7 @@ let%expect_test "/setusr: lists users, acts as one, reconnects as them" =
     └───────────────────────────────────────────────────────────────── Esc closes ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
     (Rpc (method_ set_user) (params ((user a))) (tag User_switched))
     |}];
   H.reply
@@ -9563,7 +9563,7 @@ let%expect_test "/setusr: lists users, acts as one, reconnects as them" =
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     ──────────────────────────────────────────────────────────────── acting as a ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  user:s as a
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  user:s as a
     (a)
     |}];
   (* A reconnect asks to act as a again. *)
@@ -9607,7 +9607,7 @@ let%expect_test "/setusr: lists users, acts as one, reconnects as them" =
 
     ────────────────────────────────────────────────────── usage: /setusr [user] ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  user:s
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  user:s
     |}]
 ;;
 
@@ -9643,7 +9643,7 @@ let%expect_test
        Forgejo: another host…          Forgejo or Gitea on any …
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
     |}];
   H.keys h "custom";
   H.enter h;
@@ -9684,7 +9684,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? AI Proxy▏
-    deepseek-flash  $0.01  login: Enter answers · Esc cancels
+    DeepSeek V4.1 Flash  login: Enter answers · Esc cancels
     |}];
   (* The prefilled answer is edited, not retyped. *)
   H.key h (Key.ctrl 'a');
@@ -9726,7 +9726,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? http://gpu:3000/v1▏
-    deepseek-flash  $0.01  login: Enter answers · Esc cancels
+    DeepSeek V4.1 Flash  login: Enter answers · Esc cancels
     (Rpc
       (method_ auth_respond)
       (params (
@@ -9761,7 +9761,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  $0.01  login: Enter answers · Esc cancels
+    DeepSeek V4.1 Flash  login: Enter answers · Esc cancels
     (Rpc
       (method_ auth_respond)
       (params (
@@ -9807,7 +9807,7 @@ let%expect_test
       earlier answer
     ────────── model set to aiproxy/gpt-4o; /model to change ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   H.keys h "/model";
   H.esc h;
@@ -9824,7 +9824,7 @@ let%expect_test
     ▸  gpt-4o  aiproxy/gpt-4o  ctx 128k  price unknown
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects
     |}]
 ;;
 
@@ -9887,7 +9887,7 @@ let%expect_test
     └─────────────────────────────────────────────────────────────────────────── Esc closes ─┘
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes · typing goes to the editor
     |}]
 ;;
 
@@ -9912,7 +9912,7 @@ let%expect_test
       || String.is_prefix plain ~prefix:"~/proj"
     then print_endline (Content.to_styled [ line ]));
   [%expect
-    {| [gray]~/proj "refactor"[/]  [gray]deepseek-flash[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]ctx:0.1%/1.0M[/]  [gray]$0.01[/] |}]
+    {| |}]
 ;;
 
 let%expect_test
@@ -9945,15 +9945,15 @@ let%expect_test
   status ();
   [%expect
     {|
-    [gray]/work[/]  [gray]m[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [gray]ctx:0.8%/200k[/]  [gray]$0.01[/]
-    [gray]/work[/]  [gray]m[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [yellow]ctx:60%/200k[/]  [gray]$0.01[/]
-    [gray]/work[/]  [gray]m[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [red]ctx:85%/200k[/]  [gray]$0.01[/]
-    [gray]/work[/]  [gray]m[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]ctx:0.0%/200k[/]  [gray]$0.01[/]  [yellow]⠋ working · Esc aborts · Enter steers[/]
+    [gray]/work[/]  [gray]M[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [gray]ctx:0.8%/200k[/]  [gray]$0.01[/]
+    [gray]/work[/]  [gray]M[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [yellow]ctx:60%/200k[/]  [gray]$0.01[/]
+    [gray]/work[/]  [gray]M[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [red]ctx:85%/200k[/]  [gray]$0.01[/]
+    [gray]/work[/]  [gray]M[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]ctx:0.0%/200k[/]  [gray]$0.01[/]  [yellow]⠋ working · Esc aborts · Enter steers[/]
     (Rpc (method_ set_thinking) (params ((thinking default))) (tag Show_error))
     (Rpc (method_ list_models) (params ()) (tag (Models_for_picker "")))
-    [gray]/work[/]  [gray]m[/]  [gray]think:default[/]  [gray]mode:auto[/]  [gray]ctx:0.0%/200k[/]  [gray]$0.01[/]  [yellow]⠋ working · Esc aborts · Enter steers[/]
+    [gray]/work[/]  [gray]M[/]  [gray]think:default[/]  [gray]mode:auto[/]  [gray]ctx:0.0%/200k[/]  [gray]$0.01[/]  [yellow]⠋ working · Esc aborts · Enter steers[/]
     (Rpc (method_ abort) (params ()) (tag Abort_done))
-    [gray]/work[/]  [gray]m[/]  [gray]think:default[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [gray]ctx:0.0%/200k[/]  [gray]$0.01[/]  [red]backend gone · retry 1 in 0s[/]
+    [gray]/work[/]  [gray]M[/]  [gray]think:default[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [gray]ctx:0.0%/200k[/]  [gray]$0.01[/]  [red]backend gone · retry 1 in 0s[/]
     |}];
   (* Without a known window, the tokens are shown instead. *)
   let model = model_json ~context_window:0 "m" "M" in
@@ -9964,14 +9964,14 @@ let%expect_test
     (state_json ~model ~context_tokens:1500 ());
   print_endline (Content.Line.to_plain (Render.status h.model));
   [%expect
-    {| /work  m  think:off  mode:auto  view:normal  ctx:1.5k  $0.01  backend gone · retry 1 in 0s |}]
+    {| /work  M  think:off  mode:auto  view:normal  ctx:1.5k  $0.01  backend gone · retry 1 in 0s |}]
 ;;
 
 let%expect_test "a mode hint that does not fit is cut short, not hidden" =
   let h = connected ~width:50 () in
   H.event h (State (state ~running:true ()));
   print_endline (Content.Line.to_plain (Render.status h.model));
-  [%expect {| deepseek-flash  ctx:0.1%/1.0M  ⠋ working |}]
+  [%expect {| DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ⠋ working |}]
 ;;
 
 let%expect_test
@@ -9990,7 +9990,7 @@ let%expect_test
       earlier answer
     ─────────── unknown command /modle (back in the editor); did you mean /mode? ───
     > /modle gpt▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.ctrl 'u');
   (* Nothing close: the text is kept, so a long prompt starting with / is not
@@ -10006,7 +10006,7 @@ let%expect_test
       earlier answer
     ─ unknown command /usr/bin/env (back in the editor); Tab or / lists commands ───
     > /usr/bin/env is missing on the box▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.ctrl 'u');
   H.keys h "/help thnking";
@@ -10020,7 +10020,7 @@ let%expect_test
       earlier answer
     ───── unknown command /thnking (back in the editor); did you mean /thinking? ───
     > /help thnking▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -10066,7 +10066,7 @@ let%expect_test
       earlier answer
     ──── no session "nope"; /sessions lists them, or Tab after /switch completes ───
     > /switch nope▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.ctrl 'u');
   H.keys h "/cd /nope";
@@ -10128,7 +10128,7 @@ let%expect_test
       earlier answer
     ──────────────── not a directory: /nope; Tab after /cd completes directories ───
     > /cd /nope▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   (* Success behaves as the wrapped tag. *)
   H.key h (Key.ctrl 'u');
@@ -10149,7 +10149,7 @@ let%expect_test
       earlier answer
     ──────────────────────────────────────────────────────────────── cwd changed ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -10180,7 +10180,7 @@ let%expect_test "a shell command during a turn stays in the editor" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > !make test▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  ⠋ working · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -10214,7 +10214,7 @@ let%expect_test "/agents cancel: errors say what exists" =
       earlier answer
     ────────────── no subagent 3; /agents lists them (1–1), Ctrl+D there cancels ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:[main] 1⠋ bg
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  agents:[main] 1⠋ bg
     |}]
 ;;
 
@@ -10284,7 +10284,7 @@ let%expect_test
       +1 more
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  queued:4  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  ⠋ working · Esc aborts · Enter steers
     |}];
   (* The steer is delivered: it shows in the transcript and leaves the block. *)
   H.event h (Message_start (user "a"));
@@ -10304,7 +10304,7 @@ let%expect_test
       follow-up  d
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  queued:3  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  ⠋ working · Esc aborts · Enter steers
     |}];
   (* Alt+Up pops the newest. *)
   H.key h (Key.alt Key.Code.Up);
@@ -10329,7 +10329,7 @@ let%expect_test
       follow-up  c
     ────────────────────────────────────────────────────────────────────────────────
     > d▏
-    deepseek-flash  ctx:0.1%/1.0M  queued:2  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  ⠋ working · Esc aborts · Enter steers
     |}];
   (* Switching sessions forgets the old session's queue. *)
   H.reply ~quiet:true h Reload_messages "{}";
@@ -10352,7 +10352,7 @@ let%expect_test
       earlier answer
     ───────────────────────────────────────────────────────────── nothing queued ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.event h (State (state ~running:true ()));
   (* Queued by another frontend: listed all the same. *)
@@ -10375,7 +10375,7 @@ let%expect_test
        second line  follows up after the turn
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  $0.01  Enter edits · Esc closes · Ctrl+D removes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter edits · Esc closes · Ctrl+D removes
     |}];
   (* Ctrl+D removes the highlighted one. *)
   H.key h (Key.plain Down);
@@ -10406,7 +10406,7 @@ let%expect_test
       follow-up  second line
     ────────────────────────────────────────────── removed from the queue: first ───
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  queued:2  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  ⠋ working · Esc aborts · Enter steers
     |}];
   (* Enter pulls one back into the editor. *)
   run h "/queue";
@@ -10436,7 +10436,7 @@ let%expect_test
     ────────────────────────────────────────────────────────────────────────────────
     > second
       line▏
-    deepseek-flash  ctx:0.1%/1.0M  queued:1  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  ⠋ working · Esc aborts · Enter steers
     |}];
   (* Delivered or removed meanwhile: the backend says so. *)
   let h = connected ~width:80 ~height:16 () in
@@ -10474,7 +10474,7 @@ let%expect_test
       earlier answer
     ────── that message is no longer queued: it was delivered or removed already ───
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  ⠋ working · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -10522,7 +10522,7 @@ let%expect_test
     ▌ go
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  $0.01  ⠋ waiting for the model · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  ⠋ waiting for the model · Esc aborts · Enter steers
 
     ▌ earlier question
       earlier answer
@@ -10530,15 +10530,7 @@ let%expect_test
     ▌ go
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  ⠋ thinking · Esc aborts · Enter steers
-    ▌ earlier question
-      earlier answer
-
-    ▌ go
-      retrying in 2s (attempt 2/6): overloaded_error: Overloaded
-    ────────────────────────────────────────────────────────────────────────────────────────────────────
-    > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  retry:2/6  ⠋ retrying in 2s · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  ⠋ thinking · Esc aborts · Enter steers
     ▌ earlier question
       earlier answer
 
@@ -10546,7 +10538,15 @@ let%expect_test
       retrying in 2s (attempt 2/6): overloaded_error: Overloaded
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  $0.01  retry:2/6  ⠋ waiting for the model (attempt 2/6) · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  retry:2/6  ⠋ retrying in 2s · Esc aborts · Enter steers
+    ▌ earlier question
+      earlier answer
+
+    ▌ go
+      retrying in 2s (attempt 2/6): overloaded_error: Overloaded
+    ────────────────────────────────────────────────────────────────────────────────────────────────────
+    > ▏
+    DeepSeek V4.1 Flash  retry:2/6  ⠋ waiting for the model (attempt 2/6) · Esc aborts · Enter steers
       earlier answer
 
     ▌ go
@@ -10554,15 +10554,7 @@ let%expect_test
       A reply.
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  ⠋ writing · Esc aborts · Enter steers
-
-    ▌ go
-      retrying in 2s (attempt 2/6): overloaded_error: Overloaded
-      A reply.
-    … bash
-    ────────────────────────────────────────────────────────────────────────────────────────────────────
-    > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  ⠋ running tools · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  ⠋ writing · Esc aborts · Enter steers
 
     ▌ go
       retrying in 2s (attempt 2/6): overloaded_error: Overloaded
@@ -10570,7 +10562,15 @@ let%expect_test
     … bash
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  ⠋ running tools · Esc aborts · Enter steers
+
+    ▌ go
+      retrying in 2s (attempt 2/6): overloaded_error: Overloaded
+      A reply.
+    … bash
+    ────────────────────────────────────────────────────────────────────────────────────────────────────
+    > ▏
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  ⠋ working · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -10613,7 +10613,7 @@ let%expect_test
     ▌ go
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  $0.01  ⠋ starting Claude Code · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  ⠋ starting Claude Code · Esc aborts · Enter steers
     waiting for Claude Code
     waiting for Claude Code
     writing
@@ -10625,7 +10625,7 @@ let%expect_test
     … bash
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  ⠋ waiting for Claude Code · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  ⠋ waiting for Claude Code · Esc aborts · Enter steers
     (idle)
     |}]
 ;;

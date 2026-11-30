@@ -38,7 +38,7 @@ let%expect_test "status line names the login when the provider has several" =
       earlier answer
     ────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  gpt-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  GPT-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   let h = connected ~account:"work" () in
   H.show h;
@@ -51,7 +51,7 @@ let%expect_test "status line names the login when the provider has several" =
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     ────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  gpt-5.5@Work  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  GPT-5.5@Work  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -85,10 +85,10 @@ let%expect_test "status line: @LABEL only when the provider has several logins" 
   status ~auth:logins_json (cli "Work");
   [%expect
     {|
-    /work  gpt-5.5  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
-    /work  Codex · gpt-5.5  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
-    /work  gpt-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
-    /work  Codex · gpt-5.5@Work  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  GPT-5.5  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  Codex · GPT-5.5  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  GPT-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  Codex · GPT-5.5@Work  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -112,7 +112,7 @@ let%expect_test "/accounts picks a login, then what to do with it" =
        Add a DeepSeek login  another account, under a label you choose
     ────────────────────────────────────────────────────────────────────────
     >
-    gpt-5.5@Personal  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
+    GPT-5.5@Personal  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
     |}];
   H.keys h "work";
   H.enter h;
@@ -130,7 +130,7 @@ let%expect_test "/accounts picks a login, then what to do with it" =
        Log out                    deletes the stored credential
     ────────────────────────────────────────────────────────────────────────
     >
-    gpt-5.5@Personal  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
+    GPT-5.5@Personal  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
     |}];
   H.enter h;
   [%expect
@@ -234,7 +234,7 @@ let%expect_test "/accounts subcommands" =
       earlier answer
     ───────────────────────────────── ChatGPT: Personal is first already ───
     > /accounts up personal▏
-    /work  gpt-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  GPT-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Prigh_ui.Key.ctrl 'c');
   run "/accounts default hobby";
@@ -247,7 +247,7 @@ let%expect_test "/accounts subcommands" =
       earlier answer
     ───────────────────────────── no login "hobby"; /accounts lists them ───
     > /accounts default hobby▏
-    /work  gpt-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  GPT-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Prigh_ui.Key.ctrl 'c');
   run "/accounts rename work";
@@ -260,7 +260,7 @@ let%expect_test "/accounts subcommands" =
       earlier answer
     ────────────── /accounts rename ACCOUNT to LABEL: type the new label ───
     > /accounts rename work▏
-    /work  gpt-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  GPT-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -300,7 +300,7 @@ let%expect_test "/login as, /logout PROVIDER@LABEL, /model MODEL@LABEL" =
     └──────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────
     ? ▏
-    gpt-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  confirm: y / n
+    GPT-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  confirm: y / n
     |}];
   H.keys h "y";
   [%expect
@@ -334,7 +334,7 @@ let%expect_test "/login as, /logout PROVIDER@LABEL, /model MODEL@LABEL" =
     └────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────
     > /model gpt-5.5@nope▏
-    /work  gpt-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  GPT-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -370,7 +370,7 @@ let%expect_test "a pinned login carries over to the provider's other models" =
        The provider's default  follows /accounts default
     ────────────────────────────────────────────────────────────────────────
     >
-    gpt-5.5@Work  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
+    GPT-5.5@Work  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
     |}];
   H.keys h "default";
   H.enter h;
@@ -415,7 +415,7 @@ let%expect_test "sharing a login, and one shared with the user" =
        Stop sharing with bob      their sessions on it go back to their def…
     ────────────────────────────────────────────────────────────────────────
     >
-    gpt-5.5@Personal  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
+    GPT-5.5@Personal  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
     |}];
   H.keys h "Share";
   H.enter h;
@@ -440,7 +440,7 @@ let%expect_test "sharing a login, and one shared with the user" =
        carol  pick to share: they never see its key
     ────────────────────────────────────────────────────────────────────────
     >
-    gpt-5.5@Personal  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
+    GPT-5.5@Personal  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
     |}];
   H.keys h "car";
   H.enter h;
@@ -474,7 +474,7 @@ let%expect_test "sharing a login, and one shared with the user" =
       earlier answer
     ───────────── ChatGPT: Work is not shared with carol: it is with bob ───
     > /accounts unshare work from carol▏
-    /work  gpt-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  GPT-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Prigh_ui.Key.ctrl 'c');
   (* Dave's: use it, take over at limits, hide; not share or rename. *)
@@ -493,7 +493,7 @@ let%expect_test "sharing a login, and one shared with the user" =
        Hide                       out of your pickers; dave still shares it
     ────────────────────────────────────────────────────────────────────────
     >
-    gpt-5.5@Personal  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
+    GPT-5.5@Personal  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
     |}];
   H.key h (Prigh_ui.Key.plain Escape);
   run "/accounts share team with bob";
@@ -506,7 +506,7 @@ let%expect_test "sharing a login, and one shared with the user" =
       earlier answer
     ──────── ChatGPT: Team (from dave) is dave's: only they can share it ───
     > /accounts share team with bob▏
-    /work  gpt-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  GPT-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Prigh_ui.Key.ctrl 'c');
   run "/logout openai@Team";
@@ -588,7 +588,7 @@ let%expect_test "/accounts and /usage show each login's usage" =
        Add a DeepSeek login  another account, under a label you choose
     ────────────────────────────────────────────────────────────────────────
     >
-    gpt-5.5@Personal  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
+    GPT-5.5@Personal  think:off  ctx:0.1%/1.0M  Enter selects · Esc closes
     |}];
   H.esc h;
   H.keys h "/usage";
@@ -611,7 +611,7 @@ let%expect_test "/accounts and /usage show each login's usage" =
     └─────────────────────── 1–7 of 16 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
     ───────────────────────────────────────── reading the logins' usage… ───
     > ▏
-    gpt-5.5@Personal  ↑↓ scroll · Esc closes · typing goes to the editor
+    GPT-5.5@Personal  ↑↓ scroll · Esc closes · typing goes to the editor
     |}];
   H.key h (Prigh_ui.Key.plain Page_down);
   H.show h;
@@ -628,7 +628,7 @@ let%expect_test "/accounts and /usage show each login's usage" =
     └────────────────────── 8–14 of 16 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
     ────────────────────────────────────────────────────────────────────────
     > ▏
-    gpt-5.5@Personal  ↑↓ scroll · Esc closes · typing goes to the editor
+    GPT-5.5@Personal  ↑↓ scroll · Esc closes · typing goes to the editor
     |}]
 ;;
 
@@ -662,6 +662,6 @@ let%expect_test "a composer session on an agent CLI has no prigh login" =
     └────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  Codex · gpt-5.5  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  Codex · GPT-5.5  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
