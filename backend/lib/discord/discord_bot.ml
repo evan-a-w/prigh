@@ -403,15 +403,14 @@ let handle_rpc_event t (ch : channel_ctx) (ev : Prigh_rpc.Event.t) =
         then fallback_turn
         else String.concat ~sep:"\n\n" texts |> String.strip)
     in
-    if not (String.is_empty reply)
-    then Fiber.fork ~sw:t.sw (fun () -> send t ~channel_id:ch.channel_id reply)
+    if not (String.is_empty reply) then send t ~channel_id:ch.channel_id reply
   | Approval_request { call_id; agent_id; name; summary } ->
     Eio.Mutex.use_rw ~protect:true ch.mutex (fun () ->
       ch.pending_approval <- Some { call_id; agent_id });
     let msg =
       sprintf "Approval needed for `%s`: %s\nReply `yes` or `no`." name summary
     in
-    Fiber.fork ~sw:t.sw (fun () -> send t ~channel_id:ch.channel_id msg)
+    send t ~channel_id:ch.channel_id msg
   | Question { call_id; questions } ->
     Eio.Mutex.use_rw ~protect:true ch.mutex (fun () ->
       ch.pending_question <- Some { call_id });
@@ -422,21 +421,22 @@ let handle_rpc_event t (ch : channel_ctx) (ev : Prigh_rpc.Event.t) =
         "Question from prigh:\n"
         ^ String.concat ~sep:"\n" (List.map qs ~f:(fun q -> "- " ^ q))
     in
-    Fiber.fork ~sw:t.sw (fun () -> send t ~channel_id:ch.channel_id body)
+    send t ~channel_id:ch.channel_id body
   | State state ->
     Eio.Mutex.use_rw ~protect:true ch.mutex (fun () ->
       if not (String.is_empty state.session_id)
       then ch.session_id <- Some state.session_id;
       ch.running <- state.running)
-  | Error msg ->
-    Fiber.fork ~sw:t.sw (fun () ->
-      send t ~channel_id:ch.channel_id (sprintf "Error: %s" msg))
+  | Error msg -> send t ~channel_id:ch.channel_id (sprintf "Error: %s" msg)
   | Disconnected _ ->
     Eio.Mutex.use_rw ~protect:true ch.mutex (fun () ->
-      ch.rpc <- None;
-      ch.running <- false;
-      ch.pending_approval <- None;
-      ch.pending_question <- None)
+      if
+        not (Option.exists ch.rpc ~f:(fun rpc -> not (Prigh_rpc.is_closed rpc)))
+      then (
+        ch.rpc <- None;
+        ch.running <- false;
+        ch.pending_approval <- None;
+        ch.pending_question <- None))
 ;;
 
 let ensure_rpc_locked t (ch : channel_ctx) =

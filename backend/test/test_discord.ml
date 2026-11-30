@@ -1,5 +1,91 @@
 open! Core
 open Prigh
+module Json = Jsonaf
+
+let%expect_test
+    "RPC replies bypass blocked event delivery without reordering events"
+  =
+  Eio_main.run (fun env ->
+    Eio.Switch.run (fun sw ->
+      let listener =
+        Eio.Net.listen
+          ~sw
+          ~backlog:1
+          (Eio.Stdenv.net env)
+          (`Tcp (Eio.Net.Ipaddr.V4.loopback, 0))
+      in
+      let port =
+        match Eio.Net.listening_addr listener with
+        | `Tcp (_, port) -> port
+        | `Unix _ -> assert false
+      in
+      let release, resolve_release = Eio.Promise.create () in
+      let events = Eio.Stream.create 3 in
+      Eio.Fiber.fork_daemon ~sw (fun () ->
+        let flow, _ = Eio.Net.accept ~sw listener in
+        let reader = Eio.Buf_read.of_flow flow ~max_size:4096 in
+        List.iter [ "hello"; "prompt"; "steer" ] ~f:(fun meth ->
+          let request = Json.of_string (Eio.Buf_read.line reader) in
+          let get key =
+            match request with
+            | `Object fields ->
+              List.Assoc.find_exn fields ~equal:String.equal key
+            | _ -> assert false
+          in
+          (match get "method" with
+           | `String actual when String.equal actual meth -> ()
+           | _ ->
+             failwithf
+               "expected RPC %s, got %s"
+               meth
+               (Json.to_string request)
+               ());
+          let event =
+            `Object
+              [ "type", `String "event"
+              ; "event", `String "message_update"
+              ; ( "delta"
+                , `Object [ "type", `String "text_delta"; "text", `String meth ]
+                )
+              ]
+          in
+          let reply = `Object [ "id", get "id"; "ok", `True ] in
+          Eio.Flow.copy_string
+            (Json.to_string event ^ "\n" ^ Json.to_string reply ^ "\n")
+            flow);
+        `Stop_daemon);
+      Eio.Time.with_timeout_exn (Eio.Stdenv.clock env) 2. (fun () ->
+        let rpc =
+          Prigh_rpc.connect
+            ~env
+            ~sw
+            ~address:
+              (Backend_address.parse (sprintf "127.0.0.1:%d" port)
+               |> Or_error.ok_exn)
+            ~credentials:{ token = None; user = None }
+            ~on_event:(function
+              | Text_delta text ->
+                Eio.Promise.await release;
+                Eio.Stream.add events text
+              | _ -> ())
+          |> Or_error.ok_exn
+        in
+        Prigh_rpc.prompt rpc ~text:"test" |> Or_error.ok_exn;
+        Prigh_rpc.steer rpc ~text:"test" |> Or_error.ok_exn;
+        print_endline "hello, prompt and steer acknowledged";
+        Eio.Promise.resolve resolve_release ();
+        for _ = 1 to 3 do
+          print_endline (Eio.Stream.take events)
+        done;
+        Prigh_rpc.close rpc)));
+  [%expect
+    {|
+    hello, prompt and steer acknowledged
+    hello
+    prompt
+    steer
+    |}]
+;;
 
 let%expect_test "chunk_message preserves newlines and code fences within limit" =
   let short = "Hello world" in
