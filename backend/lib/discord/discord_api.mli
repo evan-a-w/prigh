@@ -1,6 +1,24 @@
 open! Core
 open! Import
 
+val register_commands
+  :  env:Env.t
+  -> token:string
+  -> application_id:string
+  -> unit Or_error.t
+
+val interaction_defer
+  :  env:Env.t
+  -> Discord_commands.interaction
+  -> unit Or_error.t
+
+(** Replies are private to the invoking user, including extra chunks. *)
+val interaction_reply
+  :  env:Env.t
+  -> Discord_commands.interaction
+  -> string
+  -> unit Or_error.t
+
 (** Minimal Discord REST API v10 client over {!Http_client}. *)
 
 val api_base : string

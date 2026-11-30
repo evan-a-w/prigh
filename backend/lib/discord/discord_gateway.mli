@@ -10,6 +10,7 @@ val default_intents : int
 module Ready : sig
   type t =
     { bot_user_id : string
+    ; application_id : string option
     ; session_id : string
     ; resume_gateway_url : string option
     }
@@ -69,5 +70,6 @@ val run
   -> on_ready:(Ready.t -> unit)
   -> on_thread:(string -> unit)
   -> on_message:(bot_user_id:string -> Message_create.t -> unit)
+  -> on_interaction:(bot_user_id:string -> Discord_commands.interaction -> unit)
   -> unit
   -> unit

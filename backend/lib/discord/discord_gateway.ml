@@ -6,6 +6,7 @@ let default_intents = 37377
 module Ready = struct
   type t =
     { bot_user_id : string
+    ; application_id : string option
     ; session_id : string
     ; resume_gateway_url : string option
     }
@@ -145,7 +146,11 @@ module Codec = struct
     match string_field user "id", string_field data "session_id" with
     | Some bot_user_id, Some session_id ->
       let resume_gateway_url = string_field data "resume_gateway_url" in
-      Ok { Ready.bot_user_id; session_id; resume_gateway_url }
+      let application_id =
+        Option.bind (field data "application") ~f:(fun app ->
+          string_field app "id")
+      in
+      Ok { Ready.bot_user_id; application_id; session_id; resume_gateway_url }
     | _ -> Or_error.error_string "READY missing user.id or session_id"
   ;;
 
@@ -243,6 +248,7 @@ let run
       ~on_ready
       ~on_thread
       ~on_message
+      ~on_interaction
       ()
   =
   let clock = Eio.Stdenv.clock env in
@@ -380,6 +386,16 @@ let run
                        (sprintf
                           "Failed to parse MESSAGE_CREATE: %s"
                           (Error.to_string_hum err)))
+                | "INTERACTION_CREATE" ->
+                  (match
+                     Discord_commands.interaction data, state.bot_user_id
+                   with
+                   | Some interaction, Some bot_user_id ->
+                     Fiber.fork ~sw (fun () ->
+                       try on_interaction ~bot_user_id interaction with
+                       | Eio.Cancel.Cancelled _ as exn -> raise exn
+                       | _ -> log "Error handling Discord slash command")
+                   | _ -> ())
                 | _ -> ());
                read_loop ()
              | Ok (Unknown _) -> read_loop ())
