@@ -535,6 +535,12 @@ impl Backend for Portal {
         Ok(())
     }
 
+    fn move_relative(&mut self, dx: f64, dy: f64) -> Result<(), String> {
+        self.notify("NotifyPointerMotion", &(&self.session, Options::new(), dx, dy))?;
+        self.pending = None;
+        Ok(())
+    }
+
     fn button(&mut self, button: Button, down: bool) -> Result<(), String> {
         self.notify("NotifyPointerButton", &(&self.session, Options::new(), button.evdev() as i32, down as u32))
     }

@@ -56,6 +56,8 @@ const HID_EVENT_TAP: u32 = 0;
 const SCROLL_UNIT_LINE: u32 = 1;
 const MOUSE_EVENT_CLICK_STATE: u32 = 1;
 const MOUSE_EVENT_BUTTON_NUMBER: u32 = 3;
+const MOUSE_EVENT_DELTA_X: u32 = 4;
+const MOUSE_EVENT_DELTA_Y: u32 = 5;
 const IMAGE_ALPHA_PREMULTIPLIED_LAST: u32 = 1;
 const BITMAP_BYTE_ORDER_32_BIG: u32 = 4 << 12;
 
@@ -566,6 +568,36 @@ impl Backend for Macos {
         let button = self.held_buttons.first().copied().unwrap_or(Button::Left);
         self.mouse(quartz::move_event(&self.held_buttons), CGPoint { x: px, y: py }, button, None)?;
         self.last_sent = Some(((px, py), Instant::now()));
+        Ok(())
+    }
+
+    fn move_relative(&mut self, dx: f64, dy: f64) -> Result<(), String> {
+        self.check_input()?;
+        let at = match self.last_sent {
+            Some(((px, py), t)) if t.elapsed() < Duration::from_millis(200) => CGPoint { x: px, y: py },
+            _ => self.pointer_points(),
+        };
+        let s = self.display.scale().max(1.0);
+        let min_x = self.display.origin.0;
+        let max_x = self.display.origin.0 + (self.display.points.0 - 1.0).max(0.0);
+        let min_y = self.display.origin.1;
+        let max_y = self.display.origin.1 + (self.display.points.1 - 1.0).max(0.0);
+        let next = CGPoint {
+            x: (at.x + dx / s).clamp(min_x, max_x),
+            y: (at.y + dy / s).clamp(min_y, max_y),
+        };
+        let button = self.held_buttons.first().copied().unwrap_or(Button::Left);
+        let kind = quartz::move_event(&self.held_buttons);
+        let event = unsafe { CGEventCreateMouseEvent(self.source, kind, next, quartz::button_number(button)) };
+        if !event.is_null() {
+            unsafe {
+                CGEventSetIntegerValueField(event, MOUSE_EVENT_BUTTON_NUMBER, quartz::button_number(button) as i64);
+                CGEventSetIntegerValueField(event, MOUSE_EVENT_DELTA_X, dx.round() as i64);
+                CGEventSetIntegerValueField(event, MOUSE_EVENT_DELTA_Y, dy.round() as i64);
+            }
+        }
+        self.post(event, self.flags())?;
+        self.last_sent = Some(((next.x, next.y), Instant::now()));
         Ok(())
     }
 

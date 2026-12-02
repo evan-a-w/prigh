@@ -248,6 +248,7 @@ let anthropic_of_action (action : Computer_action.t) =
     in
     name, coordinate at @ modifiers keys
   | Move p -> "mouse_move", coordinate (Some p)
+  | Move_relative _ -> "screenshot", []
   | Drag { path; button = _; keys } ->
     ( "left_click_drag"
     , (match path, List.last path with
@@ -431,7 +432,8 @@ let openai_of_action (action : Computer_action.t) =
   in
   let fields =
     match action with
-    | Screenshot | Cursor_position | Zoom _ -> [ "type", `String "screenshot" ]
+    | Screenshot | Cursor_position | Zoom _ | Move_relative _ ->
+      [ "type", `String "screenshot" ]
     | Click { at = p; button; count; keys = k } ->
       if count >= 2
       then [ "type", `String "double_click" ] @ at p @ keys k

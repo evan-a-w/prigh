@@ -570,6 +570,10 @@ impl Backend for Windows {
         self.send(&[mouse(nx, ny, 0, MOUSEEVENTF_MOVE.0 | MOUSEEVENTF_ABSOLUTE.0 | MOUSEEVENTF_VIRTUALDESK.0)])
     }
 
+    fn move_relative(&mut self, dx: f64, dy: f64) -> Result<(), String> {
+        self.send(&[mouse(dx.round() as i32, dy.round() as i32, 0, MOUSEEVENTF_MOVE.0)])
+    }
+
     fn button(&mut self, button: Button, down: bool) -> Result<(), String> {
         self.check_uipi(self.at_cursor(), "clicks")?;
         let (flags, data) = win_input::button_flags(button, down);

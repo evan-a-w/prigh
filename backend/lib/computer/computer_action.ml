@@ -56,6 +56,11 @@ type t =
       ; keys : string option
       }
   | Move of Point.t
+  | Move_relative of
+      { dx : int
+      ; dy : int
+      ; steps : int option
+      }
   | Drag of
       { path : Point.t list
       ; button : Button.t
@@ -90,6 +95,7 @@ let names =
   [ "screenshot"
   ; "click"
   ; "move"
+  ; "move_relative"
   ; "drag"
   ; "mouse_down"
   ; "mouse_up"
@@ -208,6 +214,36 @@ let of_json json =
   | "move" ->
     let%bind p = point () in
     Ok (Move p)
+  | "move_relative" ->
+    let delta name =
+      match find name with
+      | None | Some `Null ->
+        fail "needs %S (relative pixels: +dx right, +dy down)" name
+      | Some (`Number _ as n) ->
+        (match
+           Option.bind (number_of n) ~f:(fun f ->
+             if Float.is_finite f then Float.iround_nearest f else None)
+         with
+         | Some i -> Ok i
+         | None -> fail "%S must be a finite number (pixels)" name)
+      | Some _ -> fail "%S must be a number (pixels)" name
+    in
+    let%bind dx = delta "dx" in
+    let%bind dy = delta "dy" in
+    let%bind steps =
+      match find "steps" with
+      | None | Some `Null -> Ok None
+      | Some n ->
+        (match
+           Option.bind (number_of n) ~f:(fun f ->
+             if Float.is_finite f && Float.is_integer f
+             then Float.iround_nearest f
+             else None)
+         with
+         | Some s when s >= 1 && s <= 200 -> Ok (Some s)
+         | _ -> fail "\"steps\" must be a whole number from 1 to 200")
+    in
+    Ok (Move_relative { dx; dy; steps })
   | "drag" ->
     let%bind path =
       match find "path" with
@@ -301,6 +337,9 @@ let to_json t =
       @ [ "count", int count ]
       @ keys k
     | Move p -> [ "action", `String "move" ] @ at (Some p)
+    | Move_relative { dx; dy; steps } ->
+      [ "action", `String "move_relative"; "dx", int dx; "dy", int dy ]
+      @ Option.value_map steps ~default:[] ~f:(fun s -> [ "steps", int s ])
     | Drag { path; button = b; keys = k } ->
       [ "action", `String "drag"
       ; "path", `Array (List.map path ~f:Point.to_json)
@@ -364,6 +403,13 @@ let describe t =
     in
     with_keys keys (button_prefix button ^ click) ^ at p
   | Move p -> "move " ^ Point.to_string p
+  | Move_relative { dx; dy; steps } ->
+    let signed n = if n > 0 then sprintf "+%d" n else Int.to_string n in
+    let suffix =
+      Option.value_map steps ~default:"" ~f:(fun s ->
+        sprintf " (%d %s)" s (if s = 1 then "step" else "steps"))
+    in
+    sprintf "move relative (%s, %s)%s" (signed dx) (signed dy) suffix
   | Drag { path; button; keys } ->
     with_keys keys (button_prefix button ^ "drag ")
     ^ String.concat ~sep:" → " (List.map path ~f:Point.to_string)
@@ -402,8 +448,14 @@ let point = function
   | Scroll { at; _ } -> at
   | Move p -> Some p
   | Drag { path; _ } -> List.last path
-  | Screenshot | Cursor_position | Type _ | Key _ | Hold_key _ | Wait _ | Zoom _
-    -> None
+  | Screenshot
+  | Cursor_position
+  | Move_relative _
+  | Type _
+  | Key _
+  | Hold_key _
+  | Wait _
+  | Zoom _ -> None
 ;;
 
 let takes_screenshot = function
@@ -464,8 +516,21 @@ let parameters =
           ; ( "dx"
             , prop
                 "integer"
-                "scroll: wheel notches to the right (negative: left)" )
-          ; "dy", prop "integer" "scroll: wheel notches down (negative: up)"
+                "scroll: wheel notches to the right (negative: left); \
+                 move_relative: horizontal relative delta in pixels (positive: \
+                 right, negative: left)" )
+          ; ( "dy"
+            , prop
+                "integer"
+                "scroll: wheel notches down (negative: up); move_relative: \
+                 vertical relative delta in pixels (positive: down, negative: \
+                 up)" )
+          ; ( "steps"
+            , prop
+                "integer"
+                "move_relative: optional number of sub-steps (1 to 200) to \
+                 split the motion into; omitted auto-splits large deltas \
+                 smoothly" )
           ; "text", prop "string" "type: the text to type (any Unicode)"
           ; ( "combo"
             , prop

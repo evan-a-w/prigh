@@ -54,6 +54,7 @@ pub enum Action {
     Screenshot,
     Click { at: Option<Point>, button: Button, count: u32, keys: Option<Combo> },
     Move { at: Point },
+    MoveRelative { dx: i32, dy: i32, steps: Option<u32> },
     Drag { path: Vec<Point>, button: Button, keys: Option<Combo> },
     MouseDown { at: Option<Point>, button: Button },
     MouseUp { at: Option<Point>, button: Button },
@@ -67,7 +68,7 @@ pub enum Action {
 }
 
 const ACTIONS: &str =
-    "screenshot, click, move, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position";
+    "screenshot, click, move, move_relative, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position";
 
 fn int(v: &Value, what: &str) -> Result<i64, String> {
     match v.as_f64() {
@@ -138,6 +139,27 @@ impl Action {
                 Action::Click { at: point("x", "y")?, button: button()?, count, keys: keys()? }
             }
             "move" => Action::Move { at: required_point()? },
+            "move_relative" => {
+                let delta = |k: &str| -> Result<i32, String> {
+                    let v = get(k)
+                        .ok_or_else(|| format!("move_relative needs {k} (relative pixels: +dx right, +dy down)"))?;
+                    let n = int(v, k)?;
+                    i32::try_from(n).map_err(|_| format!("{k} is out of range, got {n}"))
+                };
+                let dx = delta("dx")?;
+                let dy = delta("dy")?;
+                let steps = match get("steps") {
+                    None => None,
+                    Some(v) => {
+                        let s = int(v, "steps")?;
+                        if !(1..=200).contains(&s) {
+                            return Err(format!("steps must be between 1 and 200, got {s}"));
+                        }
+                        Some(s as u32)
+                    }
+                };
+                Action::MoveRelative { dx, dy, steps }
+            }
             "drag" => {
                 let path = get("path")
                     .and_then(Value::as_array)
@@ -234,6 +256,23 @@ mod tests {
         );
         assert_eq!(p(json!({"action":"click","count":4})), "error: count must be 1, 2 or 3, got 4");
         assert_eq!(p(json!({"action":"move"})), "error: move needs x and y (in the screenshot's pixels)");
+        assert_eq!(
+            p(json!({"action":"move_relative","dx":120,"dy":-30})),
+            "MoveRelative { dx: 120, dy: -30, steps: None }"
+        );
+        assert_eq!(
+            p(json!({"action":"move_relative","dx":12.6,"dy":-3.4,"steps":10})),
+            "MoveRelative { dx: 13, dy: -3, steps: Some(10) }"
+        );
+        assert_eq!(
+            p(json!({"action":"move_relative","dx":0,"dy":0,"steps":null})),
+            "MoveRelative { dx: 0, dy: 0, steps: None }"
+        );
+        assert!(p(json!({"action":"move_relative","dx":10})).contains("needs dy"));
+        assert!(p(json!({"action":"move_relative","dy":10})).contains("needs dx"));
+        assert!(p(json!({"action":"move_relative","dx":10,"dy":10,"steps":0})).contains("between 1 and 200"));
+        assert!(p(json!({"action":"move_relative","dx":10,"dy":10,"steps":201})).contains("between 1 and 200"));
+        assert!(p(json!({"action":"move_relative","dx":"fast","dy":0})).contains("dx must be a number"));
         assert!(p(json!({"action":"drag","path":[[1,2]]})).contains("at least two points"));
         assert_eq!(
             p(json!({"action":"drag","path":[[1,2],[3,4.6]]})),
