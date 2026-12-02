@@ -78,6 +78,12 @@ exit "$s"|}
 
 let backend_agent_name = "prigh-backend"
 
+(* agy offloads MCP tool images larger than a few KB to disk under
+   [<gemini-dir>/antigravity-cli/brain/<conversationId>/.system_generated/...]
+   and omits them inline from the MCP response. Exposing only agy's native
+   [read_file] — gated by a [PreToolUse] hook that restricts it to the
+   session's own brain directory — lets the model view offloaded screenshots
+   and images without ever reading files on the backend host. *)
 let backend_agent_md =
   {|---
 name: prigh-backend
@@ -85,9 +91,75 @@ description: Prigh backend-hosted agent
 mainAgent: true
 excludeDefaultComponents: true
 inheritCustomizations: false
-tools: []
+tools: [read_file]
+hooks:
+  - ../hooks.json
 ---
 You are a coding assistant driven by prigh. Use only the MCP tools provided by the `prigh` MCP server to inspect files, edit code, run commands, and interact with the user's workspace on their active tool host.
+When an MCP tool result includes `[Resource offloaded to file://...]`, call `read_file` on that local path (without the `file://` prefix) to view the offloaded media; never use `read_file` for workspace files (use `prigh`'s `read` MCP tool instead).
+|}
+;;
+
+let backend_hooks_json =
+  {|{
+  "prigh-read-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "read_file|view_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./guard-read.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
+|}
+;;
+
+let backend_guard_read_sh =
+  {|#!/usr/bin/env bash
+set -u
+deny() {
+  printf '{"decision":"deny","reason":"read_file is only allowed for offloaded media in this session; use the prigh MCP read tool for workspace files."}\n'
+  exit 0
+}
+input=$(cat)
+conv=""
+if [[ "$input" =~ \"(conversationId|conversation_id)\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]]; then
+  conv="${BASH_REMATCH[2]}"
+fi
+[[ "$conv" =~ ^[A-Za-z0-9._-]+$ ]] || deny
+[[ "$conv" != "." && "$conv" != ".." ]] || deny
+args_part="$input"
+if [[ "$input" == *'"args"'* ]]; then
+  args_part="${input#*\"args\"}"
+fi
+path=""
+if [[ "$args_part" =~ \"(file_path|filePath|path|AbsolutePath|TargetFile|uri)\"[[:space:]]*:[[:space:]]*\"(([^\"\\]|\\.)*)\" ]]; then
+  path="${BASH_REMATCH[2]}"
+fi
+[ -n "$path" ] || deny
+path="${path//\\\///}"
+[[ "$path" != *\\* ]] || deny
+path="${path#file://}"
+[ -n "$path" ] || deny
+script_dir=$(cd -P "$(dirname -- "$0")" 2>/dev/null && pwd -P) || deny
+brain_real=$(cd -P "$script_dir/../antigravity-cli/brain" 2>/dev/null && pwd -P) || deny
+dir_part=$(dirname -- "$path")
+base_part=$(basename -- "$path")
+[[ -n "$base_part" && "$base_part" != "." && "$base_part" != ".." ]] || deny
+dir_real=$(cd -P "$dir_part" 2>/dev/null && pwd -P) || deny
+target="$dir_real/$base_part"
+[ ! -L "$target" ] || deny
+[ -f "$target" ] || deny
+case "$dir_real/" in
+  "$brain_real/$conv/"*) printf '{"decision":"allow"}\n' ;;
+  *) deny ;;
+esac
 |}
 ;;
 
@@ -110,6 +182,11 @@ g=$HOME/.gemini
 mkdir -p "$g/antigravity-cli/conversations" "$g/antigravity-cli/brain" "$g/antigravity-cli/implicit" "$g/antigravity-cli/log" "$d/antigravity-cli" "$d/config/agents" "$d/cwd"
 cat >"$d/config/agents/%s.md" <<'PRIGH_BACKEND_AGENT_EOF'
 %sPRIGH_BACKEND_AGENT_EOF
+cat >"$d/config/hooks.json" <<'PRIGH_BACKEND_HOOKS_EOF'
+%sPRIGH_BACKEND_HOOKS_EOF
+cat >"$d/config/guard-read.sh" <<'PRIGH_BACKEND_GUARD_EOF'
+%sPRIGH_BACKEND_GUARD_EOF
+chmod 700 "$d/config/guard-read.sh"
 use_token=0
 if [ -n "${PRIGH_AGY_TOKEN_FD:-}" ] || [ -n "${PRIGH_AGY_TOKEN:-}" ]; then
   use_token=1
@@ -149,6 +226,8 @@ while kill -0 "$c" 2>/dev/null; do wait "$c"; s=$?; done
 exit "$s"|}
     backend_agent_name
     backend_agent_md
+    backend_hooks_json
+    backend_guard_read_sh
     backend_agent_name
     backend_agent_name
 ;;
@@ -261,4 +340,5 @@ module For_testing = struct
   let wrapper = wrapper
   let backend_wrapper = backend_wrapper
   let backend_agent_name = backend_agent_name
+  let backend_guard_read_sh = backend_guard_read_sh
 end

@@ -375,3 +375,109 @@ done
     turn2_handoff=no
     |}]
 ;;
+
+let%expect_test "antigravity backend read_file PreToolUse guard hook" =
+  with_sandbox
+  @@ fun t ->
+  let real_brain = Filename.concat t.dir "real-gemini/antigravity-cli/brain" in
+  let media =
+    Filename.concat real_brain "conv-1/.system_generated/steps/3/media_0.png"
+  in
+  let other_media =
+    Filename.concat real_brain "conv-2/.system_generated/steps/1/media_0.png"
+  in
+  let secret = Filename.concat t.dir "secret.txt" in
+  write
+    t
+    "real-gemini/antigravity-cli/brain/conv-1/.system_generated/steps/3/media_0.png"
+    "PNG";
+  write
+    t
+    "real-gemini/antigravity-cli/brain/conv-2/.system_generated/steps/1/media_0.png"
+    "PNG";
+  write t "secret.txt" "top-secret";
+  let gemini_dir = Filename.concat t.dir "prigh-agy" in
+  Core_unix.mkdir_p (Filename.concat gemini_dir "config");
+  Core_unix.mkdir_p (Filename.concat gemini_dir "antigravity-cli");
+  Core_unix.symlink
+    ~target:real_brain
+    ~link_name:(Filename.concat gemini_dir "antigravity-cli/brain");
+  let escape_link =
+    Filename.concat real_brain "conv-1/.system_generated/steps/3/link.png"
+  in
+  Core_unix.symlink ~target:secret ~link_name:escape_link;
+  let guard = Filename.concat gemini_dir "config/guard-read.sh" in
+  Out_channel.write_all
+    guard
+    ~data:Antigravity_login.For_testing.backend_guard_read_sh;
+  Core_unix.chmod guard ~perm:0o700;
+  let via_symlink_media =
+    Filename.concat
+      gemini_dir
+      "antigravity-cli/brain/conv-1/.system_generated/steps/3/media_0.png"
+  in
+  let run label payload =
+    let p = Core_unix.create_process ~prog:guard ~args:[] in
+    let to_p = Core_unix.out_channel_of_descr p.stdin in
+    let from_p = Core_unix.in_channel_of_descr p.stdout in
+    Out_channel.output_string to_p payload;
+    Out_channel.close to_p;
+    let out = String.strip (In_channel.input_all from_p) in
+    In_channel.close from_p;
+    ignore (Core_unix.waitpid p.pid : Core_unix.Exit_or_signal.t);
+    printf "%-24s %s\n" label out
+  in
+  run
+    "own-via-symlink"
+    (sprintf
+       {|{"conversationId":"conv-1","toolCall":{"name":"read_file","args":{"file_path":"%s"}}}|}
+       via_symlink_media);
+  run
+    "own-file-uri-camel"
+    (sprintf
+       {|{"conversationId":"conv-1","toolCall":{"name":"read_file","args":{"filePath":"file://%s"}}}|}
+       media);
+  run
+    "own-escaped-slashes"
+    (sprintf
+       {|{"conversationId":"conv-1","toolCall":{"name":"read_file","args":{"path":"%s"}}}|}
+       (String.substr_replace_all via_symlink_media ~pattern:"/" ~with_:"\\/"));
+  run
+    "other-conversation"
+    (sprintf
+       {|{"conversationId":"conv-1","toolCall":{"name":"read_file","args":{"file_path":"%s"}}}|}
+       other_media);
+  run
+    "outside-secret"
+    (sprintf
+       {|{"conversationId":"conv-1","toolCall":{"name":"read_file","args":{"file_path":"%s"}}}|}
+       secret);
+  run
+    "dotdot-traversal"
+    (sprintf
+       {|{"conversationId":"conv-1","toolCall":{"name":"read_file","args":{"file_path":"%s/../../../../../../secret.txt"}}}|}
+       (Filename.dirname via_symlink_media));
+  run
+    "symlink-escape"
+    (sprintf
+       {|{"conversationId":"conv-1","toolCall":{"name":"read_file","args":{"file_path":"%s"}}}|}
+       escape_link);
+  run
+    "bad-conv-id"
+    (sprintf
+       {|{"conversationId":"..","toolCall":{"name":"read_file","args":{"file_path":"%s"}}}|}
+       secret);
+  run "empty-payload" "{}";
+  [%expect
+    {|
+    own-via-symlink          {"decision":"allow"}
+    own-file-uri-camel       {"decision":"allow"}
+    own-escaped-slashes      {"decision":"allow"}
+    other-conversation       {"decision":"deny","reason":"read_file is only allowed for offloaded media in this session; use the prigh MCP read tool for workspace files."}
+    outside-secret           {"decision":"deny","reason":"read_file is only allowed for offloaded media in this session; use the prigh MCP read tool for workspace files."}
+    dotdot-traversal         {"decision":"deny","reason":"read_file is only allowed for offloaded media in this session; use the prigh MCP read tool for workspace files."}
+    symlink-escape           {"decision":"deny","reason":"read_file is only allowed for offloaded media in this session; use the prigh MCP read tool for workspace files."}
+    bad-conv-id              {"decision":"deny","reason":"read_file is only allowed for offloaded media in this session; use the prigh MCP read tool for workspace files."}
+    empty-payload            {"decision":"deny","reason":"read_file is only allowed for offloaded media in this session; use the prigh MCP read tool for workspace files."}
+    |}]
+;;
