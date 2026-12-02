@@ -14,6 +14,7 @@
 
 use crate::action::Button;
 use crate::backend::{draw_pointer, Backend, Screen};
+use crate::keybind::Keybind;
 use crate::keysym::{xkb_name, Keysym};
 use crate::win_input::{self, Key, TextEvent, VirtualDesk};
 use image::RgbaImage;
@@ -53,9 +54,9 @@ use windows::Win32::UI::HiDpi::{
     GetDpiForMonitor, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, MDT_EFFECTIVE_DPI,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    MapVirtualKeyW, SendInput, VkKeyScanW, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS,
-    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_MOVE,
-    MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
+    GetAsyncKeyState, MapVirtualKeyW, SendInput, VkKeyScanW, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
+    KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOUSEEVENTF_ABSOLUTE,
+    MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowTextW, GetWindowThreadProcessId,
@@ -301,6 +302,8 @@ pub struct Windows {
     dxgi_failed: Option<(Instant, String)>,
     /// The helper's own integrity level, to tell what UIPI blocks.
     integrity: u32,
+    /// Baseline VK key state for physical keyboard takeover detection.
+    baseline_vks: [bool; 256],
 }
 
 impl Windows {
@@ -333,7 +336,9 @@ impl Windows {
                 duplication: None,
                 dxgi_failed: None,
                 integrity: integrity(GetCurrentProcess()).unwrap_or(0x2000),
+                baseline_vks: [false; 256],
             };
+            w.reset_input_monitor();
             w.open_duplication();
             w.screen.detail = match &w.dxgi_failed {
                 None => "DXGI desktop duplication".into(),
@@ -560,5 +565,56 @@ impl Backend for Windows {
         unsafe { GetCursorPos(&mut p) }
             .map_err(|e| input_desktop().err().unwrap_or_else(|| format!("GetCursorPos: {e}")))?;
         Ok(Some((p.x - self.origin.0, p.y - self.origin.1)))
+    }
+
+    fn cursor_tolerance(&self) -> i32 {
+        (self.screen.scale.ceil() as i32).max(2)
+    }
+
+    fn poll_keybind(&mut self, keybind: &Keybind) -> bool {
+        keybind.matches_windows(|vk| unsafe { (GetAsyncKeyState(vk as i32) as u16) & 0x8000 != 0 })
+    }
+
+    fn poll_user_key(&mut self, held: &[Keysym]) -> bool {
+        let mut ignored = [false; 256];
+        for vk in 0x08..=0xfe_usize {
+            let down = unsafe { (GetAsyncKeyState(vk as i32) as u16) & 0x8000 != 0 };
+            if !down {
+                self.baseline_vks[vk] = false;
+            }
+            ignored[vk] = self.baseline_vks[vk];
+        }
+        for &k in held {
+            if let Some(Key::Vk { vk, .. }) = win_input::key_of_keysym(k) {
+                let v = vk as usize;
+                if v < ignored.len() {
+                    ignored[v] = true;
+                }
+                match vk {
+                    0xa0 | 0xa1 => ignored[win_input::VK_SHIFT as usize] = true,
+                    0xa2 | 0xa3 => ignored[win_input::VK_CONTROL as usize] = true,
+                    0xa4 | 0xa5 => ignored[win_input::VK_MENU as usize] = true,
+                    _ => {}
+                }
+            }
+        }
+        for vk in 0x08..=0xfe_usize {
+            if !ignored[vk] && unsafe { (GetAsyncKeyState(vk as i32) as u16) & 0x8000 != 0 } {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn reset_input_monitor(&mut self) {
+        for vk in 0x08..=0xfe_usize {
+            self.baseline_vks[vk] = unsafe { (GetAsyncKeyState(vk as i32) as u16) & 0x8000 != 0 };
+        }
+    }
+
+    fn sync(&mut self) -> Result<(), String> {
+        // Yield briefly so SendInput events settle before GetCursorPos / capture.
+        std::thread::sleep(Duration::from_millis(10));
+        Ok(())
     }
 }

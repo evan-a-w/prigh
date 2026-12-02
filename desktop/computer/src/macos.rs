@@ -14,6 +14,7 @@
 
 use crate::action::Button;
 use crate::backend::{draw_pointer, Backend, Screen};
+use crate::keybind::Keybind;
 use crate::keysym::Keysym;
 use crate::quartz::{self, Clicks, Display, TextEvent};
 use block2::RcBlock;
@@ -90,6 +91,7 @@ extern "C" {
 
     fn CGEventSourceCreate(state: i32) -> *mut c_void;
     fn CGEventSourceSetLocalEventsSuppressionInterval(source: *mut c_void, seconds: f64);
+    fn CGEventSourceKeyState(state: i32, key: u16) -> bool;
     fn CGEventCreate(source: *mut c_void) -> CGEventRef;
     fn CGEventGetLocation(event: CGEventRef) -> CGPoint;
     fn CGEventCreateMouseEvent(source: *mut c_void, kind: u32, at: CGPoint, button: u32) -> CGEventRef;
@@ -302,6 +304,11 @@ pub struct Macos {
     held_keys: Vec<Keysym>,
     held_buttons: Vec<Button>,
     clicks: Clicks,
+    /// Last pointer target sent by `move_to` (global points) and when, used by
+    /// `button()` when fresh to avoid the `CGEventPost` -> `CGEventGetLocation` race.
+    last_sent: Option<((f64, f64), Instant)>,
+    /// Baseline key state for physical keyboard takeover detection.
+    baseline_keys: [bool; 128],
     may_post: bool,
     asked_screen: bool,
 }
@@ -334,6 +341,10 @@ impl Macos {
                 missing.join(", ")
             ));
         }
+        let mut baseline_keys = [false; 128];
+        for (code, slot) in baseline_keys.iter_mut().enumerate() {
+            *slot = unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, code as u16) };
+        }
         Ok(Macos {
             display_id,
             display,
@@ -349,6 +360,8 @@ impl Macos {
             held_keys: Vec::new(),
             held_buttons: Vec::new(),
             clicks: Clicks::default(),
+            last_sent: None,
+            baseline_keys,
             may_post: false,
             asked_screen: false,
         })
@@ -505,12 +518,17 @@ impl Backend for Macos {
         self.check_input()?;
         let (px, py) = self.display.to_points(x, y);
         let button = self.held_buttons.first().copied().unwrap_or(Button::Left);
-        self.mouse(quartz::move_event(&self.held_buttons), CGPoint { x: px, y: py }, button, None)
+        self.mouse(quartz::move_event(&self.held_buttons), CGPoint { x: px, y: py }, button, None)?;
+        self.last_sent = Some(((px, py), Instant::now()));
+        Ok(())
     }
 
     fn button(&mut self, button: Button, down: bool) -> Result<(), String> {
         self.check_input()?;
-        let at = self.pointer_points();
+        let at = match self.last_sent {
+            Some(((px, py), t)) if t.elapsed() < Duration::from_millis(200) => CGPoint { x: px, y: py },
+            _ => self.pointer_points(),
+        };
         let now = Instant::now();
         let count = if down {
             self.clicks.press(button, self.display.to_pixels(at.x, at.y), now)
@@ -580,6 +598,45 @@ impl Backend for Macos {
     fn cursor(&mut self) -> Result<Option<(i32, i32)>, String> {
         let p = self.pointer_points();
         Ok(Some(self.display.to_pixels(p.x, p.y)))
+    }
+
+    fn cursor_tolerance(&self) -> i32 {
+        (self.screen.scale.ceil() as i32).max(2)
+    }
+
+    fn poll_keybind(&mut self, keybind: &Keybind) -> bool {
+        keybind.matches_macos(|code| unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, code) })
+    }
+
+    fn poll_user_key(&mut self, held: &[Keysym]) -> bool {
+        let mut ignored = [false; 128];
+        for (code, slot) in self.baseline_keys.iter_mut().enumerate() {
+            let down = unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, code as u16) };
+            if !down {
+                *slot = false;
+            }
+            ignored[code] = *slot;
+        }
+        for &k in held.iter().chain(self.held_keys.iter()) {
+            if let Some(key) = quartz::key(k) {
+                if (key.code as usize) < ignored.len() {
+                    ignored[key.code as usize] = true;
+                }
+            }
+        }
+        for code in 0..128u16 {
+            if !ignored[code as usize] && unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, code) } {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn reset_input_monitor(&mut self) {
+        self.last_sent = None;
+        for (code, slot) in self.baseline_keys.iter_mut().enumerate() {
+            *slot = unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, code as u16) };
+        }
     }
 
     fn sync(&mut self) -> Result<(), String> {

@@ -303,6 +303,7 @@ capture Stream {{ node_id: 42, position: Some((0, 0)), size: Some((640, 400)) }}
         format: Format::Png,
         settle: Duration::ZERO,
         watch: Duration::from_secs(30),
+        ..Config::default()
     };
     let mut d = Driver::new(Box::new(portal), config);
     assert_eq!(

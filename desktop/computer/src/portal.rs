@@ -12,7 +12,9 @@
 
 use crate::action::Button;
 use crate::backend::{draw_pointer, Backend, Screen};
+use crate::keybind::Keybind;
 use crate::keysym::{of_char, Keysym};
+use crate::linux_input::LinuxInputMonitor;
 use image::RgbaImage;
 use std::collections::HashMap;
 use std::os::fd::OwnedFd;
@@ -238,6 +240,7 @@ pub struct Portal {
     /// Where the helper last sent the pointer, for the drawn arrow when
     /// there is no metadata.
     sent: Option<(i32, i32)>,
+    input_monitor: LinuxInputMonitor,
 }
 
 pub struct Connect {
@@ -378,7 +381,17 @@ impl Portal {
             _ => 1.0,
         };
         let screen = Screen { backend: "portal", detail: c.detail, output: None, width, height, scale };
-        Ok(Portal { conn, session, stream, capture, cursor_mode, screen, pending: None, sent: None })
+        Ok(Portal {
+            conn,
+            session,
+            stream,
+            capture,
+            cursor_mode,
+            screen,
+            pending: None,
+            sent: None,
+            input_monitor: LinuxInputMonitor::new(),
+        })
     }
 
     fn notify<B>(&self, method: &str, body: &B) -> Result<(), String>
@@ -478,14 +491,31 @@ impl Backend for Portal {
             return Ok(None);
         }
         let seen = self.capture.cursor();
+        let tol = self.cursor_tolerance();
         if let Some((target, at)) = self.pending {
-            let caught_up = seen.is_some_and(|(x, y)| (x - target.0).abs() <= 2 && (y - target.1).abs() <= 2);
+            let caught_up = seen.is_some_and(|(x, y)| (x - target.0).abs() <= tol && (y - target.1).abs() <= tol);
             if !caught_up && at.elapsed() < CATCH_UP {
                 return Ok(Some(target));
             }
             self.pending = None;
         }
         Ok(seen)
+    }
+
+    fn cursor_tolerance(&self) -> i32 {
+        (self.screen.scale.ceil() as i32).max(2)
+    }
+
+    fn poll_keybind(&mut self, keybind: &Keybind) -> bool {
+        self.input_monitor.poll_keybind(keybind)
+    }
+
+    fn poll_user_key(&mut self, held: &[Keysym]) -> bool {
+        self.input_monitor.poll_user_key(held)
+    }
+
+    fn reset_input_monitor(&mut self) {
+        self.input_monitor.reset();
     }
 
     fn sync(&mut self) -> Result<(), String> {

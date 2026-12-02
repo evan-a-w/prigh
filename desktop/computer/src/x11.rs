@@ -8,7 +8,9 @@
 
 use crate::action::Button;
 use crate::backend::{draw_pointer, Backend, Screen};
+use crate::keybind::Keybind;
 use crate::keysym::{of_char, Keysym};
+use crate::linux_input::{x11_keymap_has_user_key, x11_keymap_matches_keybind};
 use image::RgbaImage;
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::ConnectionExt as _;
@@ -37,6 +39,11 @@ pub struct X11 {
     /// Spare keycodes, and the keysym each was given (0: none yet).
     spare: Vec<(u8, u32)>,
     next_spare: usize,
+    /// Keycodes currently held down by this backend (for `release_all` and
+    /// excluding synthetic keys from `poll_user_key`).
+    held_keycodes: Vec<u8>,
+    /// Baseline `XQueryKeymap` bitmask from connect / last reset.
+    baseline_keymap: [u8; 32],
 }
 
 fn err<E: std::fmt::Display>(what: &'static str) -> impl Fn(E) -> String {
@@ -91,6 +98,12 @@ impl X11 {
             .filter(|i| map[i * per_keycode..(i + 1) * per_keycode].iter().all(|k| *k == 0))
             .map(|i| (min_keycode + i as u8, 0))
             .collect();
+        let baseline_keymap = conn
+            .query_keymap()
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|r| r.keys)
+            .unwrap_or([0u8; 32]);
         Ok(X11 {
             conn,
             root,
@@ -102,6 +115,8 @@ impl X11 {
             map,
             spare,
             next_spare: 0,
+            held_keycodes: Vec::new(),
+            baseline_keymap,
         })
     }
 
@@ -210,6 +225,19 @@ impl Backend for X11 {
         for k in keys {
             let code = self.keycode(*k)?;
             self.fake(if down { KEY_PRESS } else { KEY_RELEASE }, code, 0, 0)?;
+            if down {
+                self.held_keycodes.push(code);
+            } else if let Some(i) = self.held_keycodes.iter().rposition(|&c| c == code) {
+                self.held_keycodes.remove(i);
+            }
+        }
+        self.sync()
+    }
+
+    fn release_all(&mut self) -> Result<(), String> {
+        let codes: Vec<u8> = self.held_keycodes.drain(..).rev().collect();
+        for code in codes {
+            let _ = self.fake(KEY_RELEASE, code, 0, 0);
         }
         self.sync()
     }
@@ -228,6 +256,32 @@ impl Backend for X11 {
         let r =
             self.conn.query_pointer(self.root).map_err(err("QueryPointer"))?.reply().map_err(err("QueryPointer"))?;
         Ok(Some((r.root_x as i32 - self.origin.0, r.root_y as i32 - self.origin.1)))
+    }
+
+    fn poll_keybind(&mut self, keybind: &Keybind) -> bool {
+        let Ok(cookie) = self.conn.query_keymap() else { return false };
+        let Ok(reply) = cookie.reply() else { return false };
+        x11_keymap_matches_keybind(&reply.keys, self.min_keycode, self.per_keycode, &self.map, keybind)
+    }
+
+    fn poll_user_key(&mut self, held: &[Keysym]) -> bool {
+        let Ok(cookie) = self.conn.query_keymap() else { return false };
+        let Ok(reply) = cookie.reply() else { return false };
+        x11_keymap_has_user_key(
+            &reply.keys,
+            &mut self.baseline_keymap,
+            self.min_keycode,
+            self.per_keycode,
+            &self.map,
+            held,
+            &self.held_keycodes,
+        )
+    }
+
+    fn reset_input_monitor(&mut self) {
+        if let Some(reply) = self.conn.query_keymap().ok().and_then(|c| c.reply().ok()) {
+            self.baseline_keymap = reply.keys;
+        }
     }
 
     fn sync(&mut self) -> Result<(), String> {

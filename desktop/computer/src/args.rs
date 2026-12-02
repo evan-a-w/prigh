@@ -2,10 +2,11 @@
 
 use crate::detect::Kind;
 use crate::driver::{Config, Format};
+use crate::keybind::Keybind;
 use std::time::Duration;
 
 pub const USAGE: &str = "usage: prigh-computer [--backend auto|wlroots|portal|x11|macos|windows|fake] [--max-long-side N] [--max-pixels N] \
-[--format png|jpeg] [--settle-ms N] [--watch-seconds N] [--fake-size WxH] [--probe]
+[--format png|jpeg] [--settle-ms N] [--watch-seconds N] [--stop-on-input true|false] [--stop-keybind KEYBIND|none] [--fake-size WxH] [--probe]
 JSON lines on stdin and stdout: {\"id\":1,\"op\":\"info\"}, {\"id\":2,\"op\":\"act\",\"action\":{\"action\":\"screenshot\"}}";
 
 #[derive(Debug, Clone)]
@@ -44,8 +45,41 @@ pub fn parse(args: &[String], env_backend: Option<&str>) -> Result<Args, String>
                     other => return Err(format!("--format {other:?}: use png or jpeg")),
                 }
             }
-            "--settle-ms" => out.config.settle = Duration::from_millis(number(flag, &value()?)?),
-            "--watch-seconds" => out.config.watch = Duration::from_secs_f64(number(flag, &value()?)?),
+            "--settle-ms" => {
+                let raw = value()?;
+                let ms: f64 = number(flag, &raw)?;
+                if !ms.is_finite() || ms < 0.0 || ms > u64::MAX as f64 {
+                    return Err(format!("--settle-ms {raw:?}: expected a finite non-negative number"));
+                }
+                let secs = ms / 1000.0;
+                out.config.settle = Duration::try_from_secs_f64(secs)
+                    .map_err(|_| format!("--settle-ms {raw:?}: duration out of range"))?;
+            }
+            "--watch-seconds" => {
+                let raw = value()?;
+                let secs: f64 = number(flag, &raw)?;
+                if !secs.is_finite() || secs < 0.0 {
+                    return Err(format!("--watch-seconds {raw:?}: expected a finite non-negative number"));
+                }
+                out.config.watch = Duration::try_from_secs_f64(secs)
+                    .map_err(|_| format!("--watch-seconds {raw:?}: duration out of range"))?;
+            }
+            "--stop-on-input" => {
+                let raw = value()?;
+                out.config.stop_on_input = match raw.to_ascii_lowercase().as_str() {
+                    "true" | "1" | "yes" => true,
+                    "false" | "0" | "no" => false,
+                    _ => return Err(format!("--stop-on-input {raw:?}: expected true or false")),
+                };
+            }
+            "--stop-keybind" => {
+                let raw = value()?;
+                if raw.trim().is_empty() || raw.eq_ignore_ascii_case("none") || raw.eq_ignore_ascii_case("off") {
+                    out.config.stop_keybind = None;
+                } else {
+                    out.config.stop_keybind = Some(Keybind::parse(&raw)?);
+                }
+            }
             "--fake-size" => {
                 let v = value()?;
                 out.fake_size = v
@@ -94,5 +128,23 @@ mod tests {
         assert!(p(&["--bogus"], None).unwrap_err().starts_with("unknown argument"));
         assert!(p(&["--format"], None).unwrap_err().contains("needs a value"));
         assert!(p(&[], Some("mac")).unwrap_err().starts_with("$PRIGH_COMPUTER_BACKEND"));
+        // watch-seconds and settle-ms reject negative, NaN, inf and huge values without panicking
+        assert!(p(&["--watch-seconds", "-1"], None).is_err());
+        assert!(p(&["--watch-seconds", "NaN"], None).is_err());
+        assert!(p(&["--watch-seconds", "inf"], None).is_err());
+        assert!(p(&["--watch-seconds", "-inf"], None).is_err());
+        assert!(p(&["--watch-seconds", "1e300"], None).is_err());
+        assert_eq!(p(&["--watch-seconds", "0"], None).unwrap().config.watch, Duration::ZERO);
+        assert_eq!(p(&["--watch-seconds", "12.5"], None).unwrap().config.watch, Duration::from_millis(12500));
+        assert!(p(&["--settle-ms", "-5"], None).is_err());
+        assert!(p(&["--settle-ms", "NaN"], None).is_err());
+        assert!(p(&["--settle-ms", "inf"], None).is_err());
+        assert_eq!(p(&["--settle-ms", "250"], None).unwrap().config.settle, Duration::from_millis(250));
+        // stop-on-input and stop-keybind
+        let a = p(&["--stop-on-input", "false", "--stop-keybind", "Alt+F12"], None).unwrap();
+        assert!(!a.config.stop_on_input);
+        assert_eq!(a.config.stop_keybind.unwrap().display(), "Alt+F12");
+        let a = p(&["--stop-keybind", "none"], None).unwrap();
+        assert_eq!(a.config.stop_keybind, None);
     }
 }

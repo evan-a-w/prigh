@@ -12,8 +12,10 @@
 
 use crate::action::Button;
 use crate::backend::{Backend, Screen};
+use crate::keybind::Keybind;
 use crate::keymap::{Event, Keyboard};
 use crate::keysym::{of_char, Keysym};
+use crate::linux_input::LinuxInputMonitor;
 use crate::xkb;
 use image::RgbaImage;
 use serde_json::Value;
@@ -247,6 +249,7 @@ pub struct Wlroots {
     keyboard_state: Keyboard,
     start: Instant,
     hyprland: Option<PathBuf>,
+    input_monitor: LinuxInputMonitor,
 }
 
 impl Wlroots {
@@ -279,8 +282,9 @@ impl Wlroots {
             return Err("the compositor has no outputs (no screen to control)".into());
         }
         let hyprland = hyprland_socket();
-        let (detail, focused) = if let Some(socket) = &hyprland {
-            ("Hyprland".to_string(), hyprland_ipc(socket, "j/monitors").ok().as_ref().and_then(focused_name))
+        let hypr_monitors = hyprland.as_ref().and_then(|s| hyprland_ipc(s, "j/monitors").ok());
+        let (detail, focused) = if hyprland.is_some() {
+            ("Hyprland".to_string(), hypr_monitors.as_ref().and_then(focused_name))
         } else if std::env::var("SWAYSOCK").is_ok() {
             ("sway".to_string(), sway(3).ok().as_ref().and_then(focused_name))
         } else {
@@ -290,6 +294,15 @@ impl Wlroots {
             .and_then(|name| state.outputs.iter().position(|(_, i)| i.name.as_deref() == Some(name.as_str())))
             .unwrap_or(0);
         let (output, info) = state.outputs[index].clone();
+        let hypr_scale = hypr_monitors.as_ref().and_then(|ms| {
+            let name = info.name.as_deref()?;
+            ms.as_array()?
+                .iter()
+                .find(|m| m["name"].as_str() == Some(name))?
+                .get("scale")?
+                .as_f64()
+                .filter(|s| s.is_finite() && *s > 0.0)
+        });
         let pointer = if pointers.version() >= 2 {
             pointers.create_virtual_pointer_with_output(Some(&seat), Some(&output), &qh, ())
         } else {
@@ -311,11 +324,12 @@ impl Wlroots {
                 output: info.name.clone(),
                 width: info.width.max(1) as u32,
                 height: info.height.max(1) as u32,
-                scale: info.scale.max(1) as f64,
+                scale: hypr_scale.unwrap_or_else(|| info.scale.max(1) as f64),
             },
             keyboard_state: Keyboard::new(&layout(hyprland.as_ref()))?,
             start: Instant::now(),
             hyprland,
+            input_monitor: LinuxInputMonitor::new(),
         };
         me.send_keys()?;
         // The real size is what screencopy gives (a rotated output's too).
@@ -483,7 +497,24 @@ impl Backend for Wlroots {
         Ok(Some((x.round() as i32, y.round() as i32)))
     }
 
+    fn cursor_tolerance(&self) -> i32 {
+        (self.screen.scale.ceil() as i32).max(2)
+    }
+
+    fn poll_keybind(&mut self, keybind: &Keybind) -> bool {
+        self.input_monitor.poll_keybind(keybind)
+    }
+
+    fn poll_user_key(&mut self, held: &[Keysym]) -> bool {
+        self.input_monitor.poll_user_key(held)
+    }
+
+    fn reset_input_monitor(&mut self) {
+        self.input_monitor.reset();
+    }
+
     fn sync(&mut self) -> Result<(), String> {
+        self.flush()?;
         self.queue.roundtrip(&mut self.state).map(|_| ()).map_err(|e| format!("Wayland: {e}"))
     }
 }

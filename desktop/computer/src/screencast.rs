@@ -218,8 +218,11 @@ struct State {
     ready: Option<mpsc::Sender<Result<(u32, u32), String>>>,
 }
 
-/// The cursor metadata's position, if this buffer has some.
-unsafe fn cursor_of(buf: *mut spa::sys::spa_buffer) -> Option<(i32, i32)> {
+/// Cursor metadata update extracted from a PipeWire buffer:
+/// - `None`: this buffer carried no `SPA_META_Cursor` metadata (keep previous state)
+/// - `Some(Some((x, y)))`: pointer tip position (`position + hotspot`) on screen
+/// - `Some(None)`: `c.id == 0`, cursor is off-screen / hidden (clear previous state)
+unsafe fn cursor_of(buf: *mut spa::sys::spa_buffer) -> Option<Option<(i32, i32)>> {
     let b = &*buf;
     for i in 0..b.n_metas as usize {
         let m = &*b.metas.add(i);
@@ -229,7 +232,9 @@ unsafe fn cursor_of(buf: *mut spa::sys::spa_buffer) -> Option<(i32, i32)> {
         {
             let c = &*(m.data as *const spa::sys::spa_meta_cursor);
             if c.id != 0 {
-                return Some((c.position.x, c.position.y));
+                return Some(Some((c.position.x + c.hotspot.x, c.position.y + c.hotspot.y)));
+            } else {
+                return Some(None);
             }
         }
     }
@@ -340,8 +345,8 @@ fn run(
                     }
                     unsafe {
                         let buf = (*b).buffer;
-                        if let Some(p) = cursor_of(buf) {
-                            shared.lock().unwrap().cursor = Some(p);
+                        if let Some(update) = cursor_of(buf) {
+                            shared.lock().unwrap().cursor = update;
                         }
                         if has_frame(buf) {
                             if !st.held.is_null() {
@@ -412,5 +417,57 @@ mod tests {
         assert!(enum_format().is_ok());
         assert_eq!(buffer_params(true).unwrap().len(), 2);
         assert_eq!(buffer_params(false).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn cursor_meta_includes_hotspot_and_clears_when_hidden() {
+        let eval = |cur: Option<spa::sys::spa_meta_cursor>| {
+            let mut cur_val = cur.unwrap_or(spa::sys::spa_meta_cursor {
+                id: 0,
+                flags: 0,
+                position: spa::sys::spa_point { x: 0, y: 0 },
+                hotspot: spa::sys::spa_point { x: 0, y: 0 },
+                bitmap_offset: 0,
+            });
+            let mut meta = spa::sys::spa_meta {
+                type_: spa::sys::SPA_META_Cursor,
+                size: std::mem::size_of::<spa::sys::spa_meta_cursor>() as u32,
+                data: (&mut cur_val as *mut spa::sys::spa_meta_cursor).cast(),
+            };
+            let mut buf = spa::sys::spa_buffer {
+                n_metas: if cur.is_some() { 1 } else { 0 },
+                n_datas: 0,
+                metas: &mut meta,
+                datas: std::ptr::null_mut(),
+            };
+            unsafe { cursor_of(&mut buf) }
+        };
+
+        // Non-zero hotspot (e.g. I-beam / hand cursor) is added to position
+        assert_eq!(
+            eval(Some(spa::sys::spa_meta_cursor {
+                id: 1,
+                flags: 0,
+                position: spa::sys::spa_point { x: 100, y: 200 },
+                hotspot: spa::sys::spa_point { x: 12, y: 16 },
+                bitmap_offset: 0,
+            })),
+            Some(Some((112, 216)))
+        );
+
+        // id == 0 means cursor moved off-screen / hidden -> clear instead of keeping stale coords
+        assert_eq!(
+            eval(Some(spa::sys::spa_meta_cursor {
+                id: 0,
+                flags: 0,
+                position: spa::sys::spa_point { x: 100, y: 200 },
+                hotspot: spa::sys::spa_point { x: 12, y: 16 },
+                bitmap_offset: 0,
+            })),
+            Some(None)
+        );
+
+        // No cursor metadata in buffer -> leave state untouched
+        assert_eq!(eval(None), None);
     }
 }

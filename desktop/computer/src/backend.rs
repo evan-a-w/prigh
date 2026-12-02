@@ -5,6 +5,7 @@
 //! implements this trait and joins [crate::detect].
 
 use crate::action::Button;
+use crate::keybind::Keybind;
 use crate::keysym::Keysym;
 use image::RgbaImage;
 
@@ -45,6 +46,28 @@ pub trait Backend {
     /// Where the pointer is now, if this desktop can tell: the kill switch
     /// compares it with where the helper left it.
     fn cursor(&mut self) -> Result<Option<(i32, i32)>, String>;
+
+    /// Pixel tolerance when comparing the pointer's reported position against
+    /// where the helper moved it (scale-aware on HiDPI backends so fractional
+    /// or logical-pixel rounding does not trigger false takeovers).
+    fn cursor_tolerance(&self) -> i32 {
+        2
+    }
+
+    /// Returns `true` if the user pressed `keybind` (non-blocking check).
+    fn poll_keybind(&mut self, _keybind: &Keybind) -> bool {
+        false
+    }
+
+    /// Returns `true` if a non-synthetic physical key was pressed by the user,
+    /// ignoring keys currently held by the driver (`held`).
+    fn poll_user_key(&mut self, _held: &[Keysym]) -> bool {
+        false
+    }
+
+    /// Resets any input-monitor baseline (draining queued events / updating
+    /// held-key baseline between turns).
+    fn reset_input_monitor(&mut self) {}
 
     /// Makes sure everything sent so far has been processed.
     fn sync(&mut self) -> Result<(), String> {
