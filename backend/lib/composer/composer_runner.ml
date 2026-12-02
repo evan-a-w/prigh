@@ -700,6 +700,23 @@ let live_now
 let live t s input ~starting =
   Option.iter t.warming ~f:(fun (w : Warming.t) ->
     Turn_timings.phase "warming_up" (fun () -> Promise.await w.done_));
+  let (module A) = t.adapter in
+  Option.iter t.injected ~f:(fun injected ->
+    if
+      Injected_tools.set_tools injected (selected_injected_tools t s)
+      && A.on_backend
+      && String.is_prefix A.id ~prefix:"backend:acp:"
+    then (
+      (* Harnesses like agy acp cache MCP tools/list at session/load rather
+         than re-querying on notifications/tools/list_changed: drop the live
+         handle (keeping t.thread_id) so live_now re-attaches with the
+         updated MCP toolset. *)
+      match t.live with
+      | Some (Live ((module L), a)) ->
+        L.stop a;
+        t.live <- None;
+        t.live_cwd <- None
+      | None -> ()));
   live_now t s input ~starting
 ;;
 
@@ -985,9 +1002,6 @@ let rec run_turn
     Cancellation.cancel turn_cancel;
     `Stop_daemon);
   t.services <- Some s;
-  Option.iter t.injected ~f:(fun injected ->
-    ignore
-      (Injected_tools.set_tools injected (selected_injected_tools t s) : bool));
   t.cancel <- turn_cancel;
   t.run_cancel <- cancel;
   Hashtbl.clear t.injected_results;
