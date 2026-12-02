@@ -50,8 +50,131 @@ type t =
   ; generate_model : string option
   ; naming_model : string option
   ; approval_model : string option
+  ; computer_stop_on_input : bool
+  ; computer_stop_keybind : string option
+  ; computer_monitor : string option
   }
 [@@deriving sexp_of, equal]
+
+let default_computer_stop_keybind = "Ctrl+Shift+Escape"
+
+let parse_stop_key token =
+  let lower = String.lowercase token in
+  if String.length lower = 1
+  then (
+    let c = lower.[0] in
+    if Char.is_lowercase c
+    then Some (String.of_char (Char.uppercase c))
+    else if Char.is_digit c
+    then Some (String.of_char c)
+    else None)
+  else (
+    match String.chop_prefix lower ~prefix:"f" with
+    | Some rest
+      when (not (String.is_empty rest)) && String.for_all rest ~f:Char.is_digit
+      ->
+      (match Int.of_string_opt rest with
+       | Some n when n >= 1 && n <= 12 -> Some (sprintf "F%d" n)
+       | _ -> None)
+    | _ ->
+      (match lower with
+       | "escape" | "esc" -> Some "Escape"
+       | "space" | "spacebar" -> Some "Space"
+       | "tab" -> Some "Tab"
+       | "enter" | "return" -> Some "Enter"
+       | "backspace" | "bksp" -> Some "Backspace"
+       | "pause" -> Some "Pause"
+       | "break" -> Some "Break"
+       | "end" -> Some "End"
+       | "home" -> Some "Home"
+       | "delete" | "del" -> Some "Delete"
+       | "insert" | "ins" -> Some "Insert"
+       | "scrolllock" | "scroll_lock" -> Some "ScrollLock"
+       | _ -> None))
+;;
+
+let validate_computer_stop_keybind s =
+  let trimmed = String.strip s in
+  if String.is_empty trimmed
+  then
+    Or_error.error_string
+      "Empty keybind: type one like Ctrl+Shift+Escape or Alt+F12, or leave it \
+       blank to disable."
+  else (
+    let ctrl = ref false in
+    let shift = ref false in
+    let alt = ref false in
+    let super = ref false in
+    let key = ref None in
+    let rec parse_tokens = function
+      | [] ->
+        (match !key with
+         | None ->
+           Or_error.errorf
+             "“%s” needs a key after the modifiers (e.g. Ctrl+Shift+Escape)."
+             trimmed
+         | Some key ->
+           let parts =
+             List.filter_opt
+               [ Option.some_if !ctrl "Ctrl"
+               ; Option.some_if !shift "Shift"
+               ; Option.some_if !alt "Alt"
+               ; Option.some_if !super "Super"
+               ; Some key
+               ]
+           in
+           Ok (String.concat ~sep:"+" parts))
+      | raw :: rest ->
+        let tok = String.strip raw in
+        if String.is_empty tok
+        then Or_error.errorf "“%s” has an empty key name around '+'." trimmed
+        else (
+          match String.lowercase tok with
+          | "ctrl" | "control" ->
+            if !ctrl
+            then Or_error.errorf "“%s” repeats Ctrl." trimmed
+            else (
+              ctrl := true;
+              parse_tokens rest)
+          | "shift" ->
+            if !shift
+            then Or_error.errorf "“%s” repeats Shift." trimmed
+            else (
+              shift := true;
+              parse_tokens rest)
+          | "alt" | "option" | "opt" ->
+            if !alt
+            then Or_error.errorf "“%s” repeats Alt." trimmed
+            else (
+              alt := true;
+              parse_tokens rest)
+          | "super" | "meta" | "cmd" | "command" | "win" | "windows" ->
+            if !super
+            then Or_error.errorf "“%s” repeats Super." trimmed
+            else (
+              super := true;
+              parse_tokens rest)
+          | _ ->
+            (match parse_stop_key tok with
+             | None ->
+               Or_error.errorf
+                 "Unknown key “%s”: use modifiers (Ctrl, Shift, Alt, Super) \
+                  and a key (A–Z, 0–9, Escape, F1–F12, Space, Tab, Enter, \
+                  Backspace, Pause, Break, End, Home, Delete, Insert, \
+                  ScrollLock)."
+                 tok
+             | Some parsed ->
+               if Option.is_some !key
+               then
+                 Or_error.errorf
+                   "“%s” can only have one non-modifier key."
+                   trimmed
+               else (
+                 key := Some parsed;
+                 parse_tokens rest)))
+    in
+    parse_tokens (String.split trimmed ~on:'+'))
+;;
 
 let default =
   { scoped_models = []
@@ -75,6 +198,9 @@ let default =
   ; generate_model = None
   ; naming_model = None
   ; approval_model = None
+  ; computer_stop_on_input = true
+  ; computer_stop_keybind = Some default_computer_stop_keybind
+  ; computer_monitor = None
   }
 ;;
 
@@ -163,6 +289,36 @@ let of_json j =
   let%bind generate_model = optional_string "generate_model" in
   let%bind naming_model = optional_string "naming_model" in
   let%bind approval_model = optional_string "approval_model" in
+  let%bind computer_stop_on_input =
+    match Json.field j "computer_stop_on_input" with
+    | None | Some `Null -> Ok default.computer_stop_on_input
+    | Some `True -> Ok true
+    | Some `False -> Ok false
+    | Some _ -> Or_error.error_string "computer_stop_on_input must be a boolean"
+  in
+  let%bind computer_stop_keybind =
+    match j with
+    | `Object fields ->
+      (match
+         List.Assoc.find fields ~equal:String.equal "computer_stop_keybind"
+       with
+       | None -> Ok default.computer_stop_keybind
+       | Some `Null -> Ok None
+       | Some (`String s) when String.is_empty (String.strip s) -> Ok None
+       | Some (`String s) -> Ok (Some (String.strip s))
+       | Some _ ->
+         Or_error.error_string "computer_stop_keybind must be a string or null")
+    | _ -> Ok default.computer_stop_keybind
+  in
+  let%bind computer_monitor =
+    match Json.field j "computer_monitor" with
+    | None | Some `Null -> Ok None
+    | Some (`String s) ->
+      let trimmed = String.strip s in
+      Ok (Option.some_if (not (String.is_empty trimmed)) trimmed)
+    | Some _ ->
+      Or_error.error_string "computer_monitor must be a string or null"
+  in
   let%map snippets = Json.optional_list_field j "snippets" ~f:Snippet.of_json in
   { scoped_models
   ; approval_mode
@@ -185,6 +341,9 @@ let of_json j =
   ; generate_model
   ; naming_model
   ; approval_model
+  ; computer_stop_on_input
+  ; computer_stop_keybind
+  ; computer_monitor
   }
 ;;
 
@@ -216,5 +375,9 @@ let to_json t =
     ; "generate_model", optional t.generate_model
     ; "naming_model", optional t.naming_model
     ; "approval_model", optional t.approval_model
+    ; ( "computer_stop_on_input"
+      , if t.computer_stop_on_input then `True else `False )
+    ; "computer_stop_keybind", optional t.computer_stop_keybind
+    ; "computer_monitor", optional t.computer_monitor
     ]
 ;;

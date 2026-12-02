@@ -32,8 +32,19 @@ val log : t -> string list
 val crash : t -> unit
 
 (** The user moves the pointer: the next action is refused as interrupted
-    (the kill switch). *)
+    (the kill switch), unless [stop_on_input] is false. *)
 val user_move : t -> x:int -> y:int -> unit
+
+(** The user presses a keybind: the next action is refused as interrupted if
+    it matches the helper's configured [stop_keybind]. *)
+val user_keybind : t -> string -> unit
+
+(** Current [stop_on_input] and [stop_keybind] configured on this fake, and
+    how many [{"op":"reset"}] requests it has received. *)
+val stop_on_input : t -> bool
+
+val stop_keybind : t -> string option
+val reset_count : t -> int
 
 (** A grey PNG of that size: what the fake's screenshots are. *)
 val png : width:int -> height:int -> string

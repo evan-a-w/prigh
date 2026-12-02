@@ -5581,7 +5581,10 @@ let%expect_test
       (mask_observations true)
       (generate_model ())
       (naming_model   ())
-      (approval_model ())))
+      (approval_model ())
+      (computer_stop_on_input true)
+      (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ())))
     ((
       (scoped_models (deepseek/deepseek-flash))
       (approval_mode     Auto)
@@ -5606,7 +5609,10 @@ let%expect_test
       (mask_observations true)
       (generate_model ())
       (naming_model   ())
-      (approval_model ())))
+      (approval_model ())
+      (computer_stop_on_input true)
+      (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ())))
     |}]
 ;;
 
@@ -6651,7 +6657,10 @@ let%expect_test "/change_default saves the model and thinking level" =
       (mask_observations true)
       (generate_model ())
       (naming_model   ())
-      (approval_model ())))
+      (approval_model ())
+      (computer_stop_on_input true)
+      (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ())))
 
 
 

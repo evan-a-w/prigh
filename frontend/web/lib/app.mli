@@ -674,6 +674,19 @@ module Action : sig
     | Archive_after_input of string (** the settings page's "Archive after" *)
     | Archive_after_commit
     (** applies it (leaving the field; Enter accepts) *)
+    | Set_computer_stop_on_input of bool
+    (** the settings page's "Stop on mouse or keyboard input" *)
+    | Computer_stop_keybind_input of string
+    (** the settings page's "Stop keybind" *)
+    | Computer_stop_keybind_commit
+    (** applies it (leaving the field; Enter accepts) *)
+    | Computer_stop_keybind_reset
+    (** restores the default stop keybind (Ctrl+Shift+Escape) *)
+    | Computer_monitor_input of string (** the settings page's "Monitor" *)
+    | Computer_monitor_commit
+    (** applies it (leaving the field; Enter accepts) *)
+    | Set_computer_monitor of string option
+    (** sets the computer-use monitor ([None] for Auto) *)
     | Set_default of New_default.t
     (** the settings' New sessions: saves a default, for new sessions only *)
     | Pick_default of New_default.Picker.t
@@ -1119,6 +1132,10 @@ module Model : sig
     ; mcp : Mcp_page.t (** the settings page's MCP servers *)
     ; compact_at : Compact_at.t (** the settings page's "Compact at" *)
     ; archive_after : Archive_after.t (** the settings page's "Archive after" *)
+    ; computer_keybind : Computer_keybind.t
+      (** the settings page's "Stop keybind" *)
+    ; computer_monitor_draft : string option
+      (** the settings page's "Monitor" field while editing *)
     ; default_fields : Default_fields.t
       (** the settings page's New sessions fields *)
     ; switched_off : Switched_off.t

@@ -234,7 +234,10 @@ let%expect_test
       (mask_observations true)
       (generate_model ())
       (naming_model   ())
-      (approval_model ())))
+      (approval_model ())
+      (computer_stop_on_input true)
+      (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ())))
     |}]
 ;;
 

@@ -11,8 +11,8 @@ end
 
 type t =
   { info : Computer_info.t
-  ; start : unit -> Transport.t
-  ; mutable running : Transport.t option
+  ; start : ?monitor:string -> unit -> Transport.t
+  ; mutable running : (Transport.t * string option) option
   ; mutex : Eio.Mutex.t
   ; mutable next_id : int
   }
@@ -124,8 +124,20 @@ let terminate ~clock ~grace child =
     Eio.Process.await child
 ;;
 
-let spawn ?(grace = default_grace) ?(on_exit = ignore) ~env ~sw () =
+let normalize_monitor = function
+  | None -> None
+  | Some m ->
+    let trimmed = String.strip m in
+    Option.some_if (not (String.is_empty trimmed)) trimmed
+;;
+
+let spawn ?(grace = default_grace) ?(on_exit = ignore) ?monitor ~env ~sw () =
   let prog = program () in
+  let monitor_args =
+    match normalize_monitor monitor with
+    | Some m -> [ "--monitor"; m ]
+    | None -> []
+  in
   let started, set_started = Promise.create () in
   let stop_requested, request_stop = Promise.create () in
   let stop () = ignore (Promise.try_resolve request_stop () : bool) in
@@ -142,7 +154,7 @@ let spawn ?(grace = default_grace) ?(on_exit = ignore) ~env ~sw () =
           (Eio.Stdenv.process_mgr env)
           ~stdin:stdin_r
           ~stdout:stdout_w
-          (prog :: extra_args ())
+          (prog :: (extra_args () @ monitor_args))
       with
       | exception exn -> Promise.resolve set_started (Error exn)
       | child ->
@@ -178,7 +190,8 @@ let spawn ?(grace = default_grace) ?(on_exit = ignore) ~env ~sw () =
 ;;
 
 let enable ~env ~sw =
-  Or_error.map (probe ~env) ~f:(fun info -> create info ~start:(spawn ~env ~sw))
+  Or_error.map (probe ~env) ~f:(fun info ->
+    create info ~start:(fun ?monitor () -> spawn ?monitor ~env ~sw ()))
 ;;
 
 let info t = t.info
@@ -189,12 +202,12 @@ let interrupted (result : Tool_result.t) =
 ;;
 
 let stop t =
-  Option.iter t.running ~f:(fun transport -> transport.kill ());
+  Option.iter t.running ~f:(fun (transport, _) -> transport.kill ());
   t.running <- None
 ;;
 
 (* One request and its reply, starting the helper if needed. *)
-let request t ~cancel json =
+let request t ~monitor ~cancel json =
   let id = t.next_id in
   t.next_id <- id + 1;
   let line =
@@ -205,13 +218,13 @@ let request t ~cancel json =
   in
   let attempt () =
     let started () =
-      let transport = t.start () in
-      t.running <- Some transport;
+      let transport = t.start ?monitor () in
+      t.running <- Some (transport, monitor);
       transport
     in
     let transport =
       match t.running with
-      | Some transport -> transport
+      | Some (transport, _) -> transport
       | None -> started ()
     in
     (* A helper that died since the last action never saw this one: send it
@@ -299,21 +312,89 @@ let result_of_reply action reply =
      | _ -> Tool_result.error error)
 ;;
 
-let run t ~cancel arguments =
+let reset_locked t =
+  match t.running with
+  | None -> ()
+  | Some (transport, _) ->
+    let id = t.next_id in
+    t.next_id <- id + 1;
+    let line =
+      Json.to_string
+        (`Object [ "id", `Number (Int.to_string id); "op", `String "reset" ])
+    in
+    let rec await_reply () =
+      match transport.receive () with
+      | None -> stop t
+      | Some line ->
+        (match Json.parse line with
+         | Ok json when Option.equal Int.equal (int_field json "id") (Some id)
+           -> ()
+         | Ok _ | Error _ -> await_reply ())
+    in
+    (match transport.send line with
+     | () ->
+       (try await_reply () with
+        | Eio.Cancel.Cancelled _ as exn -> raise exn
+        | _ -> stop t)
+     | exception (Eio.Cancel.Cancelled _ as exn) -> raise exn
+     | exception _ -> stop t)
+;;
+
+let reset t = Eio.Mutex.use_ro t.mutex (fun () -> reset_locked t)
+
+let run
+      ?stop_on_input
+      ?stop_keybind
+      ?monitor
+      ?(reset = false)
+      t
+      ~cancel
+      arguments
+  =
   match Computer_action.of_json arguments with
   | Error e -> Tool_result.error (Error.to_string_hum e)
   | Ok action ->
+    let fields =
+      [ "op", `String "act"; "action", Computer_action.to_json action ]
+      @ Option.value_map stop_on_input ~default:[] ~f:(fun b ->
+        [ ("stop_on_input", if b then `True else `False) ])
+      @ Option.value_map stop_keybind ~default:[] ~f:(fun kb ->
+        [ ( "stop_keybind"
+          , Option.value_map kb ~default:`Null ~f:(fun s -> `String s) )
+        ])
+    in
     Eio.Mutex.use_ro t.mutex (fun () ->
-      match
-        request
-          t
-          ~cancel
-          (`Object
-              [ "op", `String "act"; "action", Computer_action.to_json action ])
-      with
-      | Ok reply -> result_of_reply action reply
-      | Error "[cancelled]" -> Tool_result.error "[cancelled]"
-      | Error message ->
-        Tool_result.error
-          (sprintf "%s: the next action starts it again" message))
+      let spawn_monitor =
+        match monitor with
+        | Some desired ->
+          let desired = normalize_monitor desired in
+          (match t.running with
+           | Some (_, active)
+             when not (Option.equal String.equal active desired) -> stop t
+           | Some _ | None -> ());
+          desired
+        | None ->
+          (match t.running with
+           | Some (_, active) -> active
+           | None -> None)
+      in
+      let cancelled_in_reset =
+        if reset && Option.is_some t.running
+        then (
+          match Cancellation.protect cancel ~f:(fun () -> reset_locked t) with
+          | None ->
+            stop t;
+            true
+          | Some () -> false)
+        else false
+      in
+      if cancelled_in_reset
+      then Tool_result.error "[cancelled]"
+      else (
+        match request t ~monitor:spawn_monitor ~cancel (`Object fields) with
+        | Ok reply -> result_of_reply action reply
+        | Error "[cancelled]" -> Tool_result.error "[cancelled]"
+        | Error message ->
+          Tool_result.error
+            (sprintf "%s: the next action starts it again" message)))
 ;;

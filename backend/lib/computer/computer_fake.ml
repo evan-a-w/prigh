@@ -7,6 +7,10 @@ type t =
   ; max_pixels : int
   ; mutable cursor : int * int
   ; mutable left_at : int * int (** where this helper last put the pointer *)
+  ; mutable stop_on_input : bool
+  ; mutable stop_keybind : string option
+  ; mutable pending_keybind : string option
+  ; mutable resets : int
   ; log : string Queue.t
   ; replies : string Queue.t
   ; mutable crash : unit -> unit (** kills the latest transport *)
@@ -33,11 +37,16 @@ let create
       ; scale = 1.
       ; scaled_width
       ; scaled_height
+      ; monitors = []
       }
   ; max_long_side
   ; max_pixels
   ; cursor = center
   ; left_at = center
+  ; stop_on_input = true
+  ; stop_keybind = Some Config.default_computer_stop_keybind
+  ; pending_keybind = None
+  ; resets = 0
   ; log = Queue.create ()
   ; replies = Queue.create ()
   ; crash = ignore
@@ -47,6 +56,10 @@ let create
 let info t = t.info
 let log t = Queue.to_list t.log
 let user_move t ~x ~y = t.cursor <- x, y
+let user_keybind t kb = t.pending_keybind <- Some kb
+let stop_on_input t = t.stop_on_input
+let stop_keybind t = t.stop_keybind
+let reset_count t = t.resets
 
 (* PNG: CRC-32 over chunks, zlib with stored (uncompressed) blocks. *)
 let crc_table =
@@ -245,25 +258,92 @@ let handle t json =
       ; ("interrupted", if interrupted then `True else `False)
       ]
   in
+  let apply_config () =
+    let prev = t.stop_on_input in
+    let next_stop_on_input =
+      match field "stop_on_input" with
+      | None -> Ok t.stop_on_input
+      | Some `True -> Ok true
+      | Some `False -> Ok false
+      | Some _ -> Error "stop_on_input must be a boolean"
+    in
+    let next_stop_keybind =
+      match field "stop_keybind" with
+      | None -> Ok t.stop_keybind
+      | Some `Null -> Ok None
+      | Some (`String s) when String.is_empty (String.strip s) -> Ok None
+      | Some (`String s) ->
+        Config.validate_computer_stop_keybind s
+        |> Result.map ~f:Option.some
+        |> Result.map_error ~f:Error.to_string_hum
+      | Some _ -> Error "stop_keybind must be a keybind string or null"
+    in
+    match next_stop_on_input, next_stop_keybind with
+    | Ok stop_on_input, Ok stop_keybind ->
+      t.stop_on_input <- stop_on_input;
+      t.stop_keybind <- stop_keybind;
+      if (not prev) && stop_on_input then t.left_at <- t.cursor;
+      Ok ()
+    | Error e, _ | _, Error e -> Error e
+  in
   let reply =
     match field "op" with
     | Some (`String "info") ->
       `Object [ "ok", `True; "info", Computer_info.to_json t.info ]
+    | Some (`String "reset") ->
+      t.resets <- t.resets + 1;
+      t.left_at <- t.cursor;
+      t.pending_keybind <- None;
+      `Object [ "ok", `True ]
+    | Some (`String "configure") ->
+      (match apply_config () with
+       | Error e -> error e
+       | Ok () ->
+         `Object
+           [ "ok", `True
+           ; ("stop_on_input", if t.stop_on_input then `True else `False)
+           ; ( "stop_keybind"
+             , Option.value_map t.stop_keybind ~default:`Null ~f:(fun s ->
+                 `String s) )
+           ])
     | Some (`String "act") ->
-      if not ([%equal: int * int] t.cursor t.left_at)
-      then (
-        t.left_at <- t.cursor;
-        error
-          ~interrupted:true
-          "you moved the mouse: stopped (computer use paused until the next \
-           prompt)")
-      else (
-        match
-          Computer_action.of_json (Option.value (field "action") ~default:`Null)
-        with
-        | Ok action -> act t action
-        | Error e -> error (Error.to_string_hum e))
-    | _ -> error "unknown op: use info or act"
+      (match apply_config () with
+       | Error e -> error e
+       | Ok () ->
+         let keybind_hit =
+           match t.pending_keybind, t.stop_keybind with
+           | Some pressed, Some configured ->
+             let norm s =
+               Config.validate_computer_stop_keybind s |> Result.ok
+             in
+             if Option.equal String.equal (norm pressed) (norm configured)
+             then Some configured
+             else None
+           | _ -> None
+         in
+         t.pending_keybind <- None;
+         (match keybind_hit with
+          | Some kb ->
+            t.left_at <- t.cursor;
+            error
+              ~interrupted:true
+              (sprintf "computer use stopped by keybind (%s)" kb)
+          | None ->
+            if t.stop_on_input && not ([%equal: int * int] t.cursor t.left_at)
+            then (
+              t.left_at <- t.cursor;
+              error
+                ~interrupted:true
+                "you moved the mouse: stopped (computer use paused until the \
+                 next prompt)")
+            else (
+              match
+                Computer_action.of_json
+                  (Option.value (field "action") ~default:`Null)
+              with
+              | Ok action -> act t action
+              | Error e -> error (Error.to_string_hum e))))
+    | _ -> error "unknown op: use info, configure, reset or act"
   in
   let reply =
     match reply, field "id" with

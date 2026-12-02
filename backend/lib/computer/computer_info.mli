@@ -1,6 +1,21 @@
 open! Core
 open! Import
 
+(** One monitor / output exposed by a computer-use backend. *)
+module Monitor : sig
+  type t =
+    { name : string
+    ; width : int
+    ; height : int
+    ; scale : float
+    ; primary : bool
+    }
+  [@@deriving sexp_of, equal]
+
+  val of_json : Json.t -> t Or_error.t
+  val to_json : t -> Json.t
+end
+
 (** What a tool host with computer use enabled says about the screen it
     controls ([prigh-computer --probe], [hello]'s [computer]): the helper's
     backend, the controlled output's real size in pixels and the size of the
@@ -15,11 +30,13 @@ type t =
   ; scale : float (** the output's HiDPI scale factor *)
   ; scaled_width : int
   ; scaled_height : int
+  ; monitors : Monitor.t list
+    (** all monitors / outputs known to this backend (empty if not reported) *)
   }
 [@@deriving sexp_of, equal]
 
 (** Lenient: unknown fields are ignored, [detail] and [output] may be
-    missing, [scale] defaults to 1. *)
+    missing, [scale] defaults to 1, [monitors] defaults to []. *)
 val of_json : Json.t -> t Or_error.t
 
 val to_json : t -> Json.t
