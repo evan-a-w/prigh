@@ -454,6 +454,12 @@ impl Backend for Wlroots {
         self.pointer_frame()
     }
 
+    fn move_relative(&mut self, dx: f64, dy: f64) -> Result<(), String> {
+        let t = self.time();
+        self.pointer.motion(t, dx, dy);
+        self.pointer_frame()
+    }
+
     fn button(&mut self, button: Button, down: bool) -> Result<(), String> {
         let t = self.time();
         let state = if down { wl_pointer_state::Pressed } else { wl_pointer_state::Released };

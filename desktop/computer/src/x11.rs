@@ -231,6 +231,13 @@ impl Backend for X11 {
         self.sync()
     }
 
+    fn move_relative(&mut self, dx: f64, dy: f64) -> Result<(), String> {
+        let rx = dx.round().clamp(i16::MIN as f64, i16::MAX as f64) as i16;
+        let ry = dy.round().clamp(i16::MIN as f64, i16::MAX as f64) as i16;
+        self.fake(MOTION, 1, rx, ry)?;
+        self.sync()
+    }
+
     fn button(&mut self, button: Button, down: bool) -> Result<(), String> {
         self.fake(if down { BUTTON_PRESS } else { BUTTON_RELEASE }, button.x11(), 0, 0)?;
         self.sync()

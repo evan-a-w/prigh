@@ -107,6 +107,9 @@ pub trait Backend {
     fn capture(&mut self) -> Result<RgbaImage, String>;
 
     fn move_to(&mut self, x: i32, y: i32) -> Result<(), String>;
+    /// Relative pointer motion delta in pixels (+dx right, +dy down), for
+    /// pointer-locked apps (e.g. 3D games) that ignore absolute moves.
+    fn move_relative(&mut self, dx: f64, dy: f64) -> Result<(), String>;
     fn button(&mut self, button: Button, down: bool) -> Result<(), String>;
     /// Wheel notches: +dy down, +dx right.
     fn scroll(&mut self, dx: i32, dy: i32) -> Result<(), String>;

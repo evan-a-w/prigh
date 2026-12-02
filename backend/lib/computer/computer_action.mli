@@ -45,6 +45,11 @@ type t =
       ; keys : string option (** modifiers held, e.g. ["ctrl+shift"] *)
       }
   | Move of Point.t
+  | Move_relative of
+      { dx : int (** horizontal relative delta in pixels, positive right *)
+      ; dy : int (** vertical relative delta in pixels, positive down *)
+      ; steps : int option (** optional sub-steps (1 to 200) *)
+      }
   | Drag of
       { path : Point.t list (** at least two points *)
       ; button : Button.t
@@ -82,9 +87,10 @@ val of_json : Json.t -> t Or_error.t
 (** The canonical JSON (defaults filled in), what the helper is sent. *)
 val to_json : t -> Json.t
 
-(** "click (640, 312)", "double-click (1, 2)", "type “hello”", "key
-    ctrl+shift+t", "scroll ↓3 at (640, 312)", "drag (1, 2) → (3, 4)",
-    "screenshot", "zoom [0, 0, 100, 50]", "wait 2s", "cursor position" *)
+(** "click (640, 312)", "double-click (1, 2)", "move relative (+120, -30)",
+    "type “hello”", "key ctrl+shift+t", "scroll ↓3 at (640, 312)", "drag (1, 2)
+    → (3, 4)", "screenshot", "zoom [0, 0, 100, 50]", "wait 2s", "cursor
+    position" *)
 val describe : t -> string
 
 (** The point it acts on (the last of a drag), if any. *)

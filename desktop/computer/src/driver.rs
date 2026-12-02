@@ -122,6 +122,38 @@ fn resized(img: RgbaImage, w: u32, h: u32) -> RgbaImage {
     }
 }
 
+/// Computes the number of sub-steps for a relative move.
+/// When `steps` is `None`, auto-splits large deltas smoothly (~18 px per step,
+/// capped at 60 steps, at least 1 step).
+pub(crate) fn relative_steps(dx: i32, dy: i32, steps: Option<u32>) -> u32 {
+    if let Some(s) = steps {
+        return s.clamp(1, 200);
+    }
+    let dist = (dx as f64).hypot(dy as f64);
+    if dist <= 18.0 {
+        1
+    } else {
+        (dist / 18.0).ceil().clamp(1.0, 60.0) as u32
+    }
+}
+
+/// Splits `(dx, dy)` into `n` integer sub-step deltas whose exact sum equals
+/// `(dx, dy)`, distributing remainders evenly across the steps.
+pub(crate) fn split_relative_deltas(dx: i32, dy: i32, steps: u32) -> Vec<(i32, i32)> {
+    let n = steps.max(1) as i64;
+    let mut out = Vec::with_capacity(n as usize);
+    let mut prev_x = 0i64;
+    let mut prev_y = 0i64;
+    for i in 1..=n {
+        let next_x = (dx as i64 * i) / n;
+        let next_y = (dy as i64 * i) / n;
+        out.push(((next_x - prev_x) as i32, (next_y - prev_y) as i32));
+        prev_x = next_x;
+        prev_y = next_y;
+    }
+    out
+}
+
 impl Driver {
     pub fn new(backend: Box<dyn Backend>, config: Config) -> Driver {
         Driver { backend, config, left_at: None, held_keys: Vec::new() }
@@ -248,6 +280,14 @@ impl Driver {
             self.left_at = Some((p, Instant::now()));
         } else if let Ok(Some(p)) = self.backend.cursor() {
             self.left_at = Some((p, Instant::now()));
+        }
+    }
+
+    /// Refreshes `left_at` from the backend's current cursor position.
+    fn watch(&mut self) {
+        match self.backend.cursor() {
+            Ok(Some(p)) => self.left_at = Some((p, Instant::now())),
+            _ => self.left_at = None,
         }
     }
 
@@ -387,6 +427,26 @@ impl Driver {
                 let r = self.at(Some(*at))?;
                 (format!("moved to {}", show(*at)), r)
             }
+            Action::MoveRelative { dx, dy, steps } => {
+                // Pointer-locked apps (e.g. 3D games) hold or re-center the
+                // cursor while reading relative deltas, so disarm position
+                // drift checks during the motion.
+                self.left_at = None;
+                let n = relative_steps(*dx, *dy, *steps);
+                let deltas = split_relative_deltas(*dx, *dy, n);
+                for (i, (sx, sy)) in deltas.into_iter().enumerate() {
+                    if i > 0 {
+                        self.sleep_checking(Duration::from_millis(6))?;
+                    }
+                    self.backend.move_relative(sx as f64, sy as f64)?;
+                }
+                let steps_note = match steps {
+                    Some(s) => format!(" in {s} {}", if *s == 1 { "step" } else { "steps" }),
+                    None if n > 1 => format!(" in {n} steps"),
+                    None => String::new(),
+                };
+                (format!("moved relative ({dx:+}, {dy:+}){steps_note}"), None)
+            }
             Action::Click { at, button, count, keys } => {
                 let r = self.at(*at)?;
                 let keys = keys.as_ref().map(|k| k.keys.clone());
@@ -479,6 +539,14 @@ impl Driver {
                 Action::Wait { .. } => {}
                 Action::Zoom { region } => shot = Some(self.zoom(*region)?),
                 Action::Screenshot | Action::CursorPosition => shot = Some(self.screenshot()?),
+                Action::MoveRelative { .. } => {
+                    // Keep left_at = None while settling so pointer-locked apps
+                    // re-centering the cursor do not false-trigger mouse takeover,
+                    // then refresh left_at from the settled cursor position.
+                    self.sleep_checking(self.config.settle)?;
+                    self.watch();
+                    shot = Some(self.screenshot()?);
+                }
                 _ => {
                     self.sleep_checking(self.config.settle)?;
                     shot = Some(self.screenshot()?);
@@ -695,7 +763,7 @@ mod tests {
             r#"{"cursor":{"x":100,"y":60},"id":10,"ok":true,"screenshot":{"data":"…","height":100,"mime_type":"image/png","width":160},"text":"zoomed into [0, 0, 80, 50]"}"#,
             r#"{"cursor":{"x":100,"y":60},"id":11,"ok":true,"screenshot":{"data":"…","height":200,"mime_type":"image/png","width":320},"text":"cursor position"}"#,
             r#"{"error":"(320, 0) is off the screen: x must be within 0..319 and y within 0..199 (the screenshot's size)","id":12,"interrupted":false,"ok":false}"#,
-            r#"{"error":"unknown action \"fly\": use one of screenshot, click, move, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position","id":13,"interrupted":false,"ok":false}"#,
+            r#"{"error":"unknown action \"fly\": use one of screenshot, click, move, move_relative, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position","id":13,"interrupted":false,"ok":false}"#,
             r#"{"error":"unknown op \"nope\": use info, act, configure or reset","id":14,"interrupted":false,"ok":false}"#,
             r#"{"error":"not JSON (expected ident at line 1 column 2): send one object per line, like {\"id\":1,\"op\":\"info\"}","id":null,"interrupted":false,"ok":false}"#,
             r#"{"id":15,"log":["move 320,200","button left down","button left up","move 20,40","key Control_L down","button right down","button right up","button right down","button right up","key Control_L up","text hello wö","text rld","key Control_L+Shift_L+t down","key t+Shift_L+Control_L up","key Return down","key Return up","move 10,10","scroll 0,3","move 0,0","button left down","move 100,100","move 200,120","button left up"],"ok":true}"#,
@@ -901,5 +969,103 @@ mod tests {
 
         let err = Fake::new(800, 600, Some("no-such-monitor")).err().unwrap();
         assert!(err.contains("fake-1") && err.contains("fake-2"), "{err}");
+    }
+
+    #[test]
+    fn move_relative_step_splitting_exact_sum() {
+        // Auto steps
+        assert_eq!(relative_steps(0, 0, None), 1);
+        assert_eq!(relative_steps(10, -5, None), 1);
+        assert_eq!(relative_steps(18, 0, None), 1);
+        assert_eq!(relative_steps(36, 0, None), 2);
+        assert_eq!(relative_steps(100, 0, None), 6);
+        assert_eq!(relative_steps(5000, 5000, None), 60);
+        // Explicit steps clamped/respected
+        assert_eq!(relative_steps(100, 0, Some(1)), 1);
+        assert_eq!(relative_steps(100, 0, Some(15)), 15);
+        assert_eq!(relative_steps(100, 0, Some(200)), 200);
+
+        // Exact sums & even remainder distribution for various signs/remainders
+        for &(dx, dy, n) in &[
+            (0, 0, 1),
+            (10, -7, 3),
+            (-10, 7, 3),
+            (10, 0, 4),
+            (-10, 0, 4),
+            (1, -1, 5),
+            (360, -123, 17),
+            (-1000, 999, 60),
+        ] {
+            let parts = split_relative_deltas(dx, dy, n);
+            assert_eq!(parts.len(), n as usize);
+            let sum_x: i32 = parts.iter().map(|p| p.0).sum();
+            let sum_y: i32 = parts.iter().map(|p| p.1).sum();
+            assert_eq!((sum_x, sum_y), (dx, dy), "failed for ({dx}, {dy}) in {n} steps: {parts:?}");
+            // Each step differs by at most 1 from average
+            let avg_x = dx / n as i32;
+            let avg_y = dy / n as i32;
+            for (sx, sy) in &parts {
+                assert!((sx - avg_x).abs() <= 1, "uneven x step {sx} for {dx}/{n}");
+                assert!((sy - avg_y).abs() <= 1, "uneven y step {sy} for {dy}/{n}");
+            }
+        }
+    }
+
+    #[test]
+    fn move_relative_driver_execution_and_watch() {
+        let mut d = driver();
+        // Fake starts at (320, 200) on 640x400 (scaled 320x200).
+        let reply = ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move_relative","dx":100,"dy":-40,"steps":4}}"#);
+        assert!(reply.contains(r#""ok":true"#), "{reply}");
+        assert!(reply.contains(r#""screenshot":{"data":"…""#), "{reply}");
+        assert!(reply.contains(r#""text":"moved relative (+100, -40) in 4 steps""#), "{reply}");
+        // Cursor moved from (320, 200) -> (420, 160), scaled (210, 80)
+        assert!(reply.contains(r#""cursor":{"x":210,"y":80}"#), "{reply}");
+        // left_at was refreshed from cursor after move_relative
+        assert_eq!(d.left_at.unwrap().0, (420, 160));
+        // Verify Fake recorded 4 relative steps summing to (100, -40)
+        let log = d.backend.as_fake().unwrap().log.clone();
+        assert_eq!(
+            log,
+            vec![
+                "move_relative(25, -10)",
+                "move_relative(25, -10)",
+                "move_relative(25, -10)",
+                "move_relative(25, -10)",
+            ]
+        );
+
+        // Next move_relative succeeds without false takeover, and moving mouse
+        // afterwards DOES trigger takeover because watch() re-armed left_at.
+        let reply2 = ask(&mut d, r#"{"id":2,"op":"act","action":{"action":"move_relative","dx":-20,"dy":10}}"#);
+        assert!(reply2.contains(r#""ok":true"#), "{reply2}");
+        assert_eq!(d.left_at.unwrap().0, (400, 170));
+
+        ask(&mut d, r#"{"id":3,"op":"fake_user_move","x":10,"y":10}"#);
+        assert_eq!(
+            ask(&mut d, r#"{"id":4,"op":"act","action":{"action":"move_relative","dx":5,"dy":0}}"#),
+            r#"{"error":"you moved the mouse: stopped (computer use paused until the next prompt)","id":4,"interrupted":true,"ok":false}"#
+        );
+    }
+
+    #[test]
+    fn move_relative_respects_stop_keybind_and_non_zero_settle() {
+        let mut d = driver();
+        d.config.settle = Duration::from_millis(5);
+        // Move to arm left_at first, then run move_relative with non-zero settle:
+        // cursor moves during relative motion and must NOT false-trigger takeover during settle.
+        assert!(ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move","x":50,"y":50}}"#).contains(r#""ok":true"#));
+        assert!(
+            ask(&mut d, r#"{"id":2,"op":"act","action":{"action":"move_relative","dx":60,"dy":-20,"steps":3}}"#)
+                .contains(r#""ok":true"#)
+        );
+        // Trigger stop keybind before move_relative -> interrupted immediately, no motion sent.
+        d.backend.as_fake().unwrap().log.clear();
+        ask(&mut d, r#"{"id":3,"op":"fake_keybind","keybind":"Ctrl+Shift+Escape"}"#);
+        assert_eq!(
+            ask(&mut d, r#"{"id":4,"op":"act","action":{"action":"move_relative","dx":50,"dy":0,"steps":5}}"#),
+            r#"{"error":"computer use stopped by keybind (Ctrl+Shift+Escape)","id":4,"interrupted":true,"ok":false}"#
+        );
+        assert!(!d.backend.as_fake().unwrap().log.iter().any(|e| e.starts_with("move_relative")));
     }
 }

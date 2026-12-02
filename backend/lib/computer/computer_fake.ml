@@ -190,6 +190,19 @@ let act t (action : Computer_action.t) =
     | Move p ->
       move_to p;
       Some (full ()), ""
+    | Move_relative { dx; dy; steps } ->
+      let x, y = t.cursor in
+      let nx =
+        Int.clamp_exn (x + dx) ~min:0 ~max:(Int.max 0 (t.info.width - 1))
+      in
+      let ny =
+        Int.clamp_exn (y + dy) ~min:0 ~max:(Int.max 0 (t.info.height - 1))
+      in
+      t.cursor <- nx, ny;
+      (match steps with
+       | None -> record "move_relative %d,%d" dx dy
+       | Some s -> record "move_relative %d,%d steps=%d" dx dy s);
+      Some (full ()), ""
     | Drag { path; button = b; keys = k } ->
       move_to (List.hd_exn path);
       record "%s down%s" (button b) (keys k);

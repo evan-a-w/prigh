@@ -130,6 +130,16 @@ impl Backend for Fake {
         Ok(())
     }
 
+    fn move_relative(&mut self, dx: f64, dy: f64) -> Result<(), String> {
+        let rx = dx.round() as i32;
+        let ry = dy.round() as i32;
+        let max_x = self.width.saturating_sub(1) as i32;
+        let max_y = self.height.saturating_sub(1) as i32;
+        self.pointer = ((self.pointer.0 + rx).clamp(0, max_x), (self.pointer.1 + ry).clamp(0, max_y));
+        self.log.push(format!("move_relative({rx}, {ry})"));
+        Ok(())
+    }
+
     fn button(&mut self, button: Button, down: bool) -> Result<(), String> {
         if down {
             self.marks.push(self.pointer);
@@ -207,5 +217,26 @@ impl Backend for Fake {
 
     fn as_fake(&mut self) -> Option<&mut Fake> {
         Some(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn move_relative_clamps_and_logs() {
+        let mut fake = Fake::new(100, 80, None).unwrap();
+        assert_eq!(fake.cursor().unwrap(), Some((50, 40)));
+        fake.move_relative(20.4, -10.6).unwrap();
+        assert_eq!(fake.cursor().unwrap(), Some((70, 29)));
+        fake.move_relative(500.0, -500.0).unwrap();
+        assert_eq!(fake.cursor().unwrap(), Some((99, 0)));
+        fake.move_relative(-500.0, 500.0).unwrap();
+        assert_eq!(fake.cursor().unwrap(), Some((0, 79)));
+        assert_eq!(
+            fake.log,
+            vec!["move_relative(20, -11)", "move_relative(500, -500)", "move_relative(-500, 500)"]
+        );
     }
 }

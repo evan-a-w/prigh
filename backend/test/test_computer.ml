@@ -22,6 +22,9 @@ let%expect_test "actions: parsed, described, canonical" =
     ; {|{"action":"click","x":1,"y":2,"button":"right","count":2,"keys":"ctrl"}|}
     ; {|{"action":"click"}|}
     ; {|{"action":"move","x":3,"y":4}|}
+    ; {|{"action":"move_relative","dx":120,"dy":-30}|}
+    ; {|{"action":"move_relative","dx":12.6,"dy":-3.4,"steps":10}|}
+    ; {|{"action":"move_relative","dx":0,"dy":5,"steps":1}|}
     ; {|{"action":"drag","path":[[1,2],[3,4]],"keys":"shift"}|}
     ; {|{"action":"mouse_down","x":5,"y":6}|}
     ; {|{"action":"mouse_up","button":"middle"}|}
@@ -41,6 +44,9 @@ let%expect_test "actions: parsed, described, canonical" =
     ctrl+right double-click (1, 2) -> {"action":"click","x":1,"y":2,"button":"right","count":2,"keys":"ctrl"}
     click -> {"action":"click","button":"left","count":1}
     move (3, 4) -> {"action":"move","x":3,"y":4}
+    move relative (+120, -30) -> {"action":"move_relative","dx":120,"dy":-30}
+    move relative (+13, -3) (10 steps) -> {"action":"move_relative","dx":13,"dy":-3,"steps":10}
+    move relative (0, +5) (1 step) -> {"action":"move_relative","dx":0,"dy":5,"steps":1}
     shift+drag (1, 2) → (3, 4) -> {"action":"drag","path":[[1,2],[3,4]],"button":"left","keys":"shift"}
     mouse down (5, 6) -> {"action":"mouse_down","x":5,"y":6,"button":"left"}
     middle mouse up -> {"action":"mouse_up","button":"middle"}
@@ -66,6 +72,12 @@ let%expect_test "actions: errors say what to send" =
     ; {|{"action":"click","x":1,"y":2,"button":"top"}|}
     ; {|{"action":"click","x":1,"y":2,"count":4}|}
     ; {|{"action":"move"}|}
+    ; {|{"action":"move_relative","dx":10}|}
+    ; {|{"action":"move_relative","dy":10}|}
+    ; {|{"action":"move_relative","dx":"fast","dy":0}|}
+    ; {|{"action":"move_relative","dx":10,"dy":20,"steps":0}|}
+    ; {|{"action":"move_relative","dx":10,"dy":20,"steps":201}|}
+    ; {|{"action":"move_relative","dx":10,"dy":20,"steps":2.5}|}
     ; {|{"action":"drag","path":[[1,2]]}|}
     ; {|{"action":"scroll","x":1,"y":2}|}
     ; {|{"action":"type"}|}
@@ -80,13 +92,19 @@ let%expect_test "actions: errors say what to send" =
   [%expect
     {|
     error: the arguments must be an object with "action"
-    error: missing "action": one of screenshot, click, move, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
-    error: unknown action "clik": use one of screenshot, click, move, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
+    error: missing "action": one of screenshot, click, move, move_relative, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
+    error: unknown action "clik": use one of screenshot, click, move, move_relative, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
     error: click: give both "x" and "y" (or neither, for where the pointer is)
     error: click: "x" must be a coordinate, 0 or more
     error: click: "button" must be one of left, right, middle, back, forward, not "top"
     error: click: "count" must be 1, 2 (double-click) or 3 (triple-click)
     error: move: needs "x" and "y" (in the screenshot's coordinates)
+    error: move_relative: needs "dy" (relative pixels: +dx right, +dy down)
+    error: move_relative: needs "dx" (relative pixels: +dx right, +dy down)
+    error: move_relative: "dx" must be a number (pixels)
+    error: move_relative: "steps" must be a whole number from 1 to 200
+    error: move_relative: "steps" must be a whole number from 1 to 200
+    error: move_relative: "steps" must be a whole number from 1 to 200
     error: drag: needs "path": at least two points [[x, y], [x, y], ...]
     error: scroll: give "dy" (notches, positive down) or "dx" (positive right)
     error: type: needs "text": the text to type
@@ -767,12 +785,12 @@ let%expect_test
     allowed control of desk
     --- request
       sees a1: click (640, 312) → (1280, 624) on the screen | cursor at (640, 312) | screenshot 1280×800 <screenshot>
-      sees a2: unknown action "bogus": use one of screenshot, click, move, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
+      sees a2: unknown action "bogus": use one of screenshot, click, move, move_relative, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
       sees a3: Not executed: an earlier computer action in this turn failed.
     assistant:
     --- request
       sees a1: click (640, 312) → (1280, 624) on the screen | cursor at (640, 312) | screenshot 1280×800 <screenshot>
-      sees a2: unknown action "bogus": use one of screenshot, click, move, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
+      sees a2: unknown action "bogus": use one of screenshot, click, move, move_relative, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
       sees a3: Not executed: an earlier computer action in this turn failed.
       sees o1: OpenAI safety checks acknowledged: malicious_instructions: Careful | type “ok” | cursor at (640, 312) | screenshot 1280×800 <screenshot>
     assistant: done
@@ -1042,5 +1060,74 @@ let%expect_test
     kill#3
     spawn#4 monitor=auto
     send#4 op=act
+    |}]
+;;
+
+let%expect_test
+    "move_relative: schema, Tool_computer.spec, and Computer_fake execution"
+  =
+  Eio_main.run
+  @@ fun _env ->
+  let spec = Tool_computer.tool.spec in
+  printf
+    "spec mentions move_relative: %b\n"
+    (String.is_substring spec.description ~substring:"move_relative");
+  let props =
+    match Json.member "properties" spec.parameters with
+    | Some (`Object p) -> p
+    | _ -> assert false
+  in
+  let has_enum_move_relative =
+    match List.Assoc.find props ~equal:String.equal "action" with
+    | Some action_schema ->
+      (match Json.member "enum" action_schema with
+       | Some (`Array items) ->
+         List.exists items ~f:(function
+           | `String "move_relative" -> true
+           | _ -> false)
+       | _ -> false)
+    | None -> false
+  in
+  printf "schema enum has move_relative: %b\n" has_enum_move_relative;
+  printf
+    "schema has steps prop: %b\n"
+    (Option.is_some (List.Assoc.find props ~equal:String.equal "steps"));
+  (* Fake starts at center (1280, 800) on 2560x1600 (scaled 1280x800). *)
+  let fake = Computer_fake.create () in
+  let helper =
+    Computer_helper.create
+      (Computer_fake.info fake)
+      ~start:(fun ?monitor:_ () -> Computer_fake.transport fake)
+  in
+  let cancel = Cancellation.create () in
+  let run json =
+    let r = Computer_helper.run helper ~cancel (Json.of_string json) in
+    printf
+      "error=%b images=%d text=%s\n"
+      r.is_error
+      (List.length r.images)
+      r.text
+  in
+  run {|{"action":"move_relative","dx":200,"dy":-100}|};
+  run {|{"action":"move_relative","dx":5000,"dy":-5000,"steps":12}|};
+  run {|{"action":"move_relative","dx":-5000,"dy":5000,"steps":1}|};
+  List.iter (Computer_fake.log fake) ~f:(printf "log: %s\n");
+  [%expect
+    {|
+    spec mentions move_relative: true
+    schema enum has move_relative: true
+    schema has steps prop: true
+    error=false images=1 text=move relative (+200, -100)
+    cursor at (740, 350)
+    screenshot 1280×800
+    error=false images=1 text=move relative (+5000, -5000) (12 steps)
+    cursor at (1280, 0)
+    screenshot 1280×800
+    error=false images=1 text=move relative (-5000, +5000) (1 step)
+    cursor at (0, 800)
+    screenshot 1280×800
+    log: move_relative 200,-100
+    log: move_relative 5000,-5000 steps=12
+    log: move_relative -5000,5000 steps=1
     |}]
 ;;

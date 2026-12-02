@@ -202,6 +202,12 @@ fn serve(address: &str, fake: Shared) {
                     f.cursor = Some(((x * 2.0) as i32, (y * 2.0) as i32));
                     conn.reply(&hdr, &()).unwrap();
                 }
+                "NotifyPointerMotion" => {
+                    let (_, _, dx, dy): (OwnedObjectPath, HashMap<String, OwnedValue>, f64, f64) =
+                        body.deserialize().unwrap();
+                    f.log.push(format!("motion_relative {dx},{dy}"));
+                    conn.reply(&hdr, &()).unwrap();
+                }
                 "NotifyPointerButton" => {
                     let (_, _, b, s): (OwnedObjectPath, HashMap<String, OwnedValue>, i32, u32) =
                         body.deserialize().unwrap();
@@ -317,13 +323,15 @@ capture Stream {{ node_id: 42, position: Some((0, 0)), size: Some((640, 400)) }}
         act(&mut d, r#"{"action":"type","text":"Hé→"}"#),
         act(&mut d, r#"{"action":"key","combo":"ctrl+a"}"#),
         act(&mut d, r#"{"action":"scroll","dy":-2,"dx":1}"#),
+        act(&mut d, r#"{"action":"move_relative","dx":30,"dy":-10,"steps":2}"#),
     ];
     assert_eq!(
         replies.join("\n"),
         r#"{"cursor":{"x":320,"y":100},"ok":true,"real":{"x":640,"y":200},"text":"clicked left at (320, 100)"}
 {"cursor":{"x":320,"y":100},"ok":true,"text":"typed 3 characters"}
 {"cursor":{"x":320,"y":100},"ok":true,"text":"pressed ctrl+a"}
-{"cursor":{"x":320,"y":100},"ok":true,"text":"scrolled 1,-2"}"#
+{"cursor":{"x":320,"y":100},"ok":true,"text":"scrolled 1,-2"}
+{"cursor":{"x":320,"y":100},"ok":true,"text":"moved relative (+30, -10) in 2 steps"}"#
     );
     // motion is in the stream's logical coordinates: half the frame's
     assert_eq!(
@@ -342,7 +350,9 @@ keysym 0x61 1
 keysym 0x61 0
 keysym 0xffe3 0
 axis 0 -2
-axis 1 1"
+axis 1 1
+motion_relative 15,-5
+motion_relative 15,-5"
     );
 
     // the user takes the pointer: the kill switch sees it in the metadata
