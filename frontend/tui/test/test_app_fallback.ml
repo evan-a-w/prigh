@@ -236,7 +236,10 @@ let%expect_test
       (naming_model          ())
       (approval_model        ())
       (memory_note_max_bytes ())
-      (memory_max_notes      ())))
+      (memory_max_notes      ())
+      (computer_stop_on_input true)
+      (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ())))
     |}]
 ;;
 

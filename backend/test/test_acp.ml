@@ -588,8 +588,9 @@ let computer_host (h : H.t) ~sw =
   let env = h.sandbox.env in
   let fake = Computer_fake.create () in
   let helper =
-    Computer_helper.create (Computer_fake.info fake) ~start:(fun () ->
-      Computer_fake.transport fake)
+    Computer_helper.create
+      (Computer_fake.info fake)
+      ~start:(fun ?monitor:_ () -> Computer_fake.transport fake)
   in
   let worker = ref None in
   let client =

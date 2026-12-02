@@ -557,9 +557,10 @@ let%expect_test "save_as_default applies to new agents, not saved sessions" =
      (snippets ()) (auto_background_seconds 30) (generate_model ())
      (mask_observations true) (computer_screenshots 3)
      (computer_screenshots_max 8) (computer_native true)
-     (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
-     (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
-     (trace Default))
+     (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
+     (computer_monitor ()) (compact_at_tokens 200000) (compaction_model ())
+     (naming_model ()) (approval_model ()) (memory_note_max_bytes ())
+     (memory_max_notes ()) (trace Default))
     {
       "scoped_models": [
         "a"
@@ -585,6 +586,9 @@ let%expect_test "save_as_default applies to new agents, not saved sessions" =
       "computer_screenshots": 3,
       "computer_screenshots_max": 8,
       "computer_native": true,
+      "computer_stop_on_input": true,
+      "computer_stop_keybind": "Ctrl+Shift+Escape",
+      "computer_monitor": null,
       "compact_at_tokens": 200000,
       "compaction_model": null,
       "naming_model": null,

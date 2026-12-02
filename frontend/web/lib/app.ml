@@ -542,6 +542,13 @@ module Action = struct
     | Compact_at_commit
     | Archive_after_input of string
     | Archive_after_commit
+    | Set_computer_stop_on_input of bool
+    | Computer_stop_keybind_input of string
+    | Computer_stop_keybind_commit
+    | Computer_stop_keybind_reset
+    | Computer_monitor_input of string
+    | Computer_monitor_commit
+    | Set_computer_monitor of string option
     | Set_default of New_default.t
     | Pick_default of New_default.Picker.t
     | Default_field_input of Default_fields.Which.t * string
@@ -877,6 +884,8 @@ module Model = struct
     ; mcp : Mcp_page.t
     ; compact_at : Compact_at.t
     ; archive_after : Archive_after.t
+    ; computer_keybind : Computer_keybind.t
+    ; computer_monitor_draft : string option
     ; default_fields : Default_fields.t
     ; switched_off : Switched_off.t
     ; settings_section : Settings_section.t
@@ -992,6 +1001,8 @@ module Model = struct
         ; mcp
         ; compact_at
         ; archive_after
+        ; computer_keybind
+        ; computer_monitor_draft
         ; default_fields
         ; switched_off
         ; settings_section
@@ -1101,6 +1112,8 @@ module Model = struct
     && phys_equal mcp b.mcp
     && phys_equal compact_at b.compact_at
     && phys_equal archive_after b.archive_after
+    && phys_equal computer_keybind b.computer_keybind
+    && phys_equal computer_monitor_draft b.computer_monitor_draft
     && phys_equal default_fields b.default_fields
     && phys_equal switched_off b.switched_off
     && phys_equal settings_section b.settings_section
@@ -1488,6 +1501,8 @@ let init =
   ; mcp = Mcp_page.empty
   ; compact_at = Compact_at.empty
   ; archive_after = Archive_after.empty
+  ; computer_keybind = Computer_keybind.empty
+  ; computer_monitor_draft = None
   ; default_fields = Default_fields.empty
   ; switched_off = Switched_off.empty
   ; settings_section = Appearance
@@ -2572,6 +2587,8 @@ let open_settings ?(fetch = true) ?section (m : Model.t) =
       { m with
         compact_at = Compact_at.empty
       ; archive_after = Archive_after.empty
+      ; computer_keybind = Computer_keybind.empty
+      ; computer_monitor_draft = None
       ; default_fields = Default_fields.empty
       ; memory_limits = Memory_limits.empty
       ; settings_section
@@ -5369,6 +5386,71 @@ let commit_memory_limit (m : Model.t) field =
   | memory_limits, None -> { m with memory_limits }, []
 ;;
 
+let set_computer_stop_on_input (m : Model.t) on =
+  with_config m ~f:(fun config ->
+    if Bool.equal config.computer_stop_on_input on
+    then m, []
+    else
+      save_config
+        m
+        { config with computer_stop_on_input = on }
+        ~fields:[ "computer_stop_on_input" ]
+        ~notice:
+          (if on
+           then "Computer use stops on mouse or keyboard input"
+           else "Computer use keeps running on mouse or keyboard input"))
+;;
+
+let set_computer_stop_keybind (m : Model.t) keybind =
+  with_config m ~f:(fun config ->
+    let m = { m with computer_keybind = Computer_keybind.empty } in
+    if Option.equal String.equal config.computer_stop_keybind keybind
+    then m, []
+    else
+      save_config
+        m
+        { config with computer_stop_keybind = keybind }
+        ~fields:[ "computer_stop_keybind" ]
+        ~notice:
+          (match keybind with
+           | Some kb -> sprintf "Computer use stop keybind: %s" kb
+           | None -> "Computer use stop keybind disabled"))
+;;
+
+let commit_computer_stop_keybind (m : Model.t) =
+  match Computer_keybind.commit m.computer_keybind with
+  | computer_keybind, Unchanged -> { m with computer_keybind }, []
+  | computer_keybind, Set keybind ->
+    set_computer_stop_keybind { m with computer_keybind } keybind
+;;
+
+let set_computer_monitor (m : Model.t) monitor =
+  let monitor =
+    Option.bind monitor ~f:(fun s ->
+      let trimmed = String.strip s in
+      Option.some_if (not (String.is_empty trimmed)) trimmed)
+  in
+  with_config m ~f:(fun config ->
+    let m = { m with computer_monitor_draft = None } in
+    if Option.equal String.equal config.computer_monitor monitor
+    then m, []
+    else
+      save_config
+        m
+        { config with computer_monitor = monitor }
+        ~fields:[ "computer_monitor" ]
+        ~notice:
+          (match monitor with
+           | Some name -> sprintf "Computer use monitor: %s" name
+           | None -> "Computer use monitor: Auto"))
+;;
+
+let commit_computer_monitor (m : Model.t) =
+  match m.computer_monitor_draft with
+  | None -> m, []
+  | Some raw -> set_computer_monitor m (Some raw)
+;;
+
 (* On: what it was before it was switched off, else its default. Whatever
    was typed in its field goes. *)
 let switch_number (m : Model.t) (key : Switched_off.Key.t) on =
@@ -5850,6 +5932,8 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
     ; config = None
     ; compact_at = Compact_at.empty
     ; archive_after = Archive_after.empty
+    ; computer_keybind = Computer_keybind.empty
+    ; computer_monitor_draft = None
     ; default_fields = Default_fields.empty
     ; switched_off = Switched_off.empty
     }
@@ -12003,6 +12087,9 @@ let setting_opener (m : Model.t) (setting : Control_setting.t) =
   | Budget
   | Archive_after
   | Notifications
+  | Computer_stop_on_input
+  | Computer_stop_keybind
+  | Computer_monitor
   | Providers
   | Compact_at
   | Mask
@@ -12133,6 +12220,12 @@ let config_value (m : Model.t) (config : Config.t) (setting : Control_setting.t)
       (if Float.(config.archive_after_days <= 0.)
        then "never"
        else sprintf "%g days" config.archive_after_days)
+  | Computer_stop_on_input ->
+    Some (if config.computer_stop_on_input then "on" else "off")
+  | Computer_stop_keybind ->
+    Some (Option.value config.computer_stop_keybind ~default:"off")
+  | Computer_monitor ->
+    Some (Option.value config.computer_monitor ~default:"auto")
   | _ -> None
 ;;
 
@@ -12472,6 +12565,13 @@ let dialog_accept (m : Model.t) =
       ~f:(fun (m, cmds) field ->
         let m, more = commit_memory_limit m field in
         m, cmds @ more)
+  | Some Settings
+    when settings_showing m Sessions
+         && Option.is_some (Computer_keybind.draft m.computer_keybind) ->
+    commit_computer_stop_keybind m
+  | Some Settings
+    when settings_showing m Sessions && Option.is_some m.computer_monitor_draft
+    -> commit_computer_monitor m
   | Some
       ( Help
       | Hotkeys
@@ -12966,6 +13066,19 @@ let update_connected (m : Model.t) (action : Action.t) =
   | Archive_after_input text ->
     { m with archive_after = Archive_after.input m.archive_after text }, []
   | Archive_after_commit -> commit_archive_after m
+  | Set_computer_stop_on_input on -> set_computer_stop_on_input m on
+  | Computer_stop_keybind_input text ->
+    ( { m with
+        computer_keybind = Computer_keybind.input m.computer_keybind text
+      }
+    , [] )
+  | Computer_stop_keybind_commit -> commit_computer_stop_keybind m
+  | Computer_stop_keybind_reset ->
+    set_computer_stop_keybind m Config.default.computer_stop_keybind
+  | Computer_monitor_input text ->
+    { m with computer_monitor_draft = Some text }, []
+  | Computer_monitor_commit -> commit_computer_monitor m
+  | Set_computer_monitor monitor -> set_computer_monitor m monitor
   | Set_default change -> set_default m change
   | Pick_default which -> pick_default m which
   | Default_field_input (which, text) ->

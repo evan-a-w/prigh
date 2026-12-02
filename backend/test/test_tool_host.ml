@@ -669,8 +669,9 @@ let%expect_test "stdio worker: the computer tool, off and on" =
   ignore (Worker.read_line off : string option);
   let fake = Computer_fake.create () in
   let computer =
-    Computer_helper.create (Computer_fake.info fake) ~start:(fun () ->
-      Computer_fake.transport fake)
+    Computer_helper.create
+      (Computer_fake.info fake)
+      ~start:(fun ?monitor:_ () -> Computer_fake.transport fake)
   in
   let on = Worker.start t ~sw ~computer in
   screenshot_once on;
@@ -704,8 +705,9 @@ let%expect_test "network tool host: hello says it runs the computer tool" =
   let listener = Listener.start t ~sw h.server in
   let fake = Computer_fake.create () in
   let computer =
-    Computer_helper.create (Computer_fake.info fake) ~start:(fun () ->
-      Computer_fake.transport fake)
+    Computer_helper.create
+      (Computer_fake.info fake)
+      ~start:(fun ?monitor:_ () -> Computer_fake.transport fake)
   in
   let host =
     Host.start
@@ -723,7 +725,7 @@ let%expect_test "network tool host: hello says it runs the computer tool" =
   [%expect
     {|
     connected to 127.0.0.1:PORT as client-2
-    active=backend hosts=(((id backend)(name <host>)(cwd $DIR)(session_id())(session_name())(home $HOME)(git_location))((id host-box)(name box)(cwd $DIR/host)(session_id(<id>))(session_name())(home $HOME)(exec_input)(git_location)(computer((backend fake)(detail())(platform linux)(output(FAKE-1))(width 2560)(height 1600)(scale 1)(scaled_width 1280)(scaled_height 800)))))
+    active=backend hosts=(((id backend)(name <host>)(cwd $DIR)(session_id())(session_name())(home $HOME)(git_location))((id host-box)(name box)(cwd $DIR/host)(session_id(<id>))(session_name())(home $HOME)(exec_input)(git_location)(computer((backend fake)(detail())(platform linux)(output(FAKE-1))(width 2560)(height 1600)(scale 1)(scaled_width 1280)(scaled_height 800)(monitors())))))
     {"type":"response","id":"r","ok":true,"result":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"},{"id":"host-box","name":"box","cwd":"$DIR/host","session_id":"<id>","session_name":null,"home":"$HOME","computer":{"backend":"fake","platform":"linux","output":"FAKE-1","width":2560,"height":1600,"scale":1,"scaled_width":1280,"scaled_height":800}}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"chat_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}
     |}]
 ;;

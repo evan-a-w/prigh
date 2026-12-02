@@ -28,6 +28,9 @@ type t =
   | Code_font
   | Archive_after
   | Notifications
+  | Computer_stop_on_input
+  | Computer_stop_keybind
+  | Computer_monitor
   | Providers
   | Drafting_model
   | Approval_model

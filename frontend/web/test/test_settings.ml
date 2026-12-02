@@ -357,9 +357,13 @@ let%expect_test "the names of the settings' controls" =
     [switch] button "Archive sessions after" -- Archive only by hand (/auto-archive off)
     button "Allow" -- Ask the browser to allow notifications (/notify on)
     [switch] button "Notifications" -- Turn notifications off (/notify off)
+    [switch] button "Stop on mouse or keyboard input" -- Keep computer use running while you use your machine
+    button "Reset stop keybind" -- Reset to Ctrl+Shift+Escape
+    button "Reset monitor" -- Reset to Auto (focused / primary)
     [group] div "Archive sessions after"
     [switch] button "Archive sessions after" -- Archive only by hand (/auto-archive off)
     [switch] button "Notifications" -- Turn notifications off (/notify off)
+    [switch] button "Stop on mouse or keyboard input" -- Keep computer use running while you use your machine
     -- New sessions
     button "New sessions' model: The backend's choice" -- Choose the model new sessions start with
     button "This session\226\128\153s" -- Start new sessions with Claude Opus 5.5 · thinking provider's default, its thinking level too (/change_default)

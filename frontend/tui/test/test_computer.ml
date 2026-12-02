@@ -177,7 +177,7 @@ let%expect_test "protocol: a host offering computer use says what it controls" =
     | Error e -> print_s [%sexp (e : Error.t)]
   in
   host
-    {|{"id":"host-1","name":"laptop","cwd":"/w","session_id":null,"session_name":null,"computer":{"backend":"wlroots","detail":"Hyprland","platform":"linux","output":"DP-1","width":2560,"height":1440,"scale":2.0,"scaled_width":1280,"scaled_height":720}}|};
+    {|{"id":"host-1","name":"laptop","cwd":"/w","session_id":null,"session_name":null,"computer":{"backend":"wlroots","detail":"Hyprland","platform":"linux","output":"DP-1","width":2560,"height":1440,"scale":2.0,"scaled_width":1280,"scaled_height":720,"monitors":[{"name":"DP-1","width":2560,"height":1440,"scale":2.0,"primary":true},{"name":"HDMI-A-1","width":1920,"height":1080,"scale":1.0,"primary":false}]}}|};
   (* Without it, and from a newer host with fields missing. *)
   host {|{"id":"host-1","name":"laptop","cwd":"/w"}|};
   host
@@ -193,7 +193,18 @@ let%expect_test "protocol: a host offering computer use says what it controls" =
       (height        1440)
       (scaled_width  1280)
       (scaled_height 720)
-      (scale         2)))
+      (scale         2)
+      (monitors (
+        ((name    DP-1)
+         (width   2560)
+         (height  1440)
+         (scale   2)
+         (primary true))
+        ((name    HDMI-A-1)
+         (width   1920)
+         (height  1080)
+         (scale   1)
+         (primary false))))))
     ()
     ((
       (backend x11)
@@ -203,7 +214,8 @@ let%expect_test "protocol: a host offering computer use says what it controls" =
       (height        0)
       (scaled_width  0)
       (scaled_height 0)
-      (scale         1)))
+      (scale         1)
+      (monitors ())))
     ()
     |}]
 ;;

@@ -48,6 +48,9 @@ type t =
   ; computer_screenshots : int
   ; computer_screenshots_max : int
   ; computer_native : bool
+  ; computer_stop_on_input : bool
+  ; computer_stop_keybind : string option
+  ; computer_monitor : string option
   ; compact_at_tokens : int
   ; compaction_model : string option
   ; naming_model : string option
@@ -59,6 +62,129 @@ type t =
 [@@deriving sexp_of]
 
 let default_worktrees_dir = "~/.prigh/worktrees"
+let default_computer_stop_keybind = "Ctrl+Shift+Escape"
+
+let parse_stop_key token =
+  let lower = String.lowercase token in
+  if String.length lower = 1
+  then (
+    let c = lower.[0] in
+    if Char.is_lowercase c
+    then Some (String.of_char (Char.uppercase c))
+    else if Char.is_digit c
+    then Some (String.of_char c)
+    else None)
+  else (
+    match String.chop_prefix lower ~prefix:"f" with
+    | Some rest
+      when (not (String.is_empty rest)) && String.for_all rest ~f:Char.is_digit
+      ->
+      (match Int.of_string_opt rest with
+       | Some n when n >= 1 && n <= 12 -> Some (sprintf "F%d" n)
+       | _ -> None)
+    | _ ->
+      (match lower with
+       | "escape" | "esc" -> Some "Escape"
+       | "space" | "spacebar" -> Some "Space"
+       | "tab" -> Some "Tab"
+       | "enter" | "return" -> Some "Enter"
+       | "backspace" | "bksp" -> Some "Backspace"
+       | "pause" -> Some "Pause"
+       | "break" -> Some "Break"
+       | "end" -> Some "End"
+       | "home" -> Some "Home"
+       | "delete" | "del" -> Some "Delete"
+       | "insert" | "ins" -> Some "Insert"
+       | "scrolllock" | "scroll_lock" -> Some "ScrollLock"
+       | _ -> None))
+;;
+
+let validate_computer_stop_keybind s =
+  let trimmed = String.strip s in
+  if String.is_empty trimmed
+  then
+    Or_error.error_string
+      "empty keybind: expected something like \"Ctrl+Shift+Escape\" or \
+       \"Alt+F12\""
+  else (
+    let ctrl = ref false in
+    let shift = ref false in
+    let alt = ref false in
+    let super = ref false in
+    let key = ref None in
+    let rec parse_tokens = function
+      | [] ->
+        (match !key with
+         | None ->
+           Or_error.errorf
+             "invalid keybind %S: missing non-modifier key (e.g. \
+              \"Ctrl+Shift+Escape\")"
+             s
+         | Some key ->
+           let parts =
+             List.filter_opt
+               [ Option.some_if !ctrl "Ctrl"
+               ; Option.some_if !shift "Shift"
+               ; Option.some_if !alt "Alt"
+               ; Option.some_if !super "Super"
+               ; Some key
+               ]
+           in
+           Ok (String.concat ~sep:"+" parts))
+      | raw :: rest ->
+        let tok = String.strip raw in
+        if String.is_empty tok
+        then Or_error.errorf "invalid keybind %S: empty key name around '+'" s
+        else (
+          match String.lowercase tok with
+          | "ctrl" | "control" ->
+            if !ctrl
+            then Or_error.errorf "invalid keybind %S: duplicate Ctrl modifier" s
+            else (
+              ctrl := true;
+              parse_tokens rest)
+          | "shift" ->
+            if !shift
+            then
+              Or_error.errorf "invalid keybind %S: duplicate Shift modifier" s
+            else (
+              shift := true;
+              parse_tokens rest)
+          | "alt" | "option" | "opt" ->
+            if !alt
+            then Or_error.errorf "invalid keybind %S: duplicate Alt modifier" s
+            else (
+              alt := true;
+              parse_tokens rest)
+          | "super" | "meta" | "cmd" | "command" | "win" | "windows" ->
+            if !super
+            then
+              Or_error.errorf "invalid keybind %S: duplicate Super modifier" s
+            else (
+              super := true;
+              parse_tokens rest)
+          | _ ->
+            (match parse_stop_key tok with
+             | None ->
+               Or_error.errorf
+                 "unknown key %S in keybind %S: use modifiers (Ctrl, Shift, \
+                  Alt, Super) and a key (A-Z, 0-9, Escape, F1-F12, Space, Tab, \
+                  Enter, Backspace, Pause, Break, End, Home, Delete, Insert, \
+                  ScrollLock)"
+                 tok
+                 s
+             | Some parsed ->
+               if Option.is_some !key
+               then
+                 Or_error.errorf
+                   "invalid keybind %S: expected only one non-modifier key"
+                   s
+               else (
+                 key := Some parsed;
+                 parse_tokens rest)))
+    in
+    parse_tokens (String.split trimmed ~on:'+'))
+;;
 
 let default =
   { scoped_models = []
@@ -84,6 +210,9 @@ let default =
   ; computer_screenshots = 3
   ; computer_screenshots_max = 8
   ; computer_native = true
+  ; computer_stop_on_input = true
+  ; computer_stop_keybind = Some default_computer_stop_keybind
+  ; computer_monitor = None
   ; compact_at_tokens = 200_000
   ; compaction_model = None
   ; naming_model = None
@@ -151,6 +280,11 @@ let to_json t =
     ; ( "computer_screenshots_max"
       , `Number (Int.to_string t.computer_screenshots_max) )
     ; ("computer_native", if t.computer_native then `True else `False)
+    ; ( "computer_stop_on_input"
+      , if t.computer_stop_on_input then `True else `False )
+    ; ( "computer_stop_keybind"
+      , option (fun s -> `String s) t.computer_stop_keybind )
+    ; "computer_monitor", option (fun s -> `String s) t.computer_monitor
     ; "compact_at_tokens", `Number (Int.to_string t.compact_at_tokens)
     ; "compaction_model", option (fun s -> `String s) t.compaction_model
     ; "naming_model", option (fun s -> `String s) t.naming_model
@@ -434,6 +568,41 @@ let of_json json =
           "config.computer_native must be a boolean (false: always use prigh's \
            own computer tool, not the model's built-in one)"
     in
+    let%bind computer_stop_on_input =
+      match find "computer_stop_on_input" with
+      | None | Some `Null -> Ok default.computer_stop_on_input
+      | Some `True -> Ok true
+      | Some `False -> Ok false
+      | Some _ ->
+        Or_error.error_string
+          "config.computer_stop_on_input must be a boolean (true: stop \
+           computer use on mouse or keyboard input)"
+    in
+    let%bind computer_stop_keybind =
+      match find "computer_stop_keybind" with
+      | None -> Ok default.computer_stop_keybind
+      | Some `Null -> Ok None
+      | Some (`String s) when String.is_empty (String.strip s) -> Ok None
+      | Some (`String s) ->
+        validate_computer_stop_keybind s
+        |> Or_error.map ~f:Option.some
+        |> Or_error.tag ~tag:"config.computer_stop_keybind"
+      | Some _ ->
+        Or_error.error_string
+          "config.computer_stop_keybind must be a keybind string (e.g. \
+           \"Ctrl+Shift+Escape\") or null to disable"
+    in
+    let%bind computer_monitor =
+      match find "computer_monitor" with
+      | None | Some `Null -> Ok None
+      | Some (`String s) ->
+        let trimmed = String.strip s in
+        Ok (Option.some_if (not (String.is_empty trimmed)) trimmed)
+      | Some _ ->
+        Or_error.error_string
+          "config.computer_monitor must be a monitor name, 1-based index, \
+           \"ask\", or null for auto"
+    in
     let%bind snippets =
       Snippet.list_of_json (Option.value (find "snippets") ~default:`Null)
     in
@@ -486,6 +655,9 @@ let of_json json =
     ; computer_screenshots
     ; computer_screenshots_max
     ; computer_native
+    ; computer_stop_on_input
+    ; computer_stop_keybind
+    ; computer_monitor
     ; compact_at_tokens
     ; compaction_model
     ; naming_model

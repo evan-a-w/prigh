@@ -5583,7 +5583,10 @@ let%expect_test
       (naming_model          ())
       (approval_model        ())
       (memory_note_max_bytes ())
-      (memory_max_notes      ())))
+      (memory_max_notes      ())
+      (computer_stop_on_input true)
+      (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ())))
     ((
       (scoped_models (deepseek/deepseek-flash))
       (approval_mode     Auto)
@@ -5610,7 +5613,10 @@ let%expect_test
       (naming_model          ())
       (approval_model        ())
       (memory_note_max_bytes ())
-      (memory_max_notes      ())))
+      (memory_max_notes      ())
+      (computer_stop_on_input true)
+      (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ())))
     |}]
 ;;
 
@@ -6657,7 +6663,10 @@ let%expect_test "/change_default saves the model and thinking level" =
       (naming_model          ())
       (approval_model        ())
       (memory_note_max_bytes ())
-      (memory_max_notes      ())))
+      (memory_max_notes      ())
+      (computer_stop_on_input true)
+      (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ())))
 
 
 

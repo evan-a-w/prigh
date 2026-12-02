@@ -43,11 +43,92 @@ let spec ?native () =
   }
 ;;
 
+let stop_on_input_arg = "_computer_stop_on_input"
+let stop_keybind_arg = "_computer_stop_keybind"
+let monitor_arg = "_computer_monitor"
+let reset_arg = "_computer_reset"
+
+let is_internal_arg key =
+  String.equal key stop_on_input_arg
+  || String.equal key stop_keybind_arg
+  || String.equal key monitor_arg
+  || String.equal key reset_arg
+;;
+
+let with_config ~stop_on_input ~stop_keybind ~monitor ~reset arguments =
+  match arguments with
+  | `Object fields ->
+    let fields =
+      List.filter fields ~f:(fun (key, _) -> not (is_internal_arg key))
+    in
+    let extra =
+      [ (stop_on_input_arg, if stop_on_input then `True else `False)
+      ; ( stop_keybind_arg
+        , Option.value_map stop_keybind ~default:`Null ~f:(fun s -> `String s) )
+      ; ( monitor_arg
+        , Option.value_map monitor ~default:`Null ~f:(fun s -> `String s) )
+      ]
+      @ if reset then [ reset_arg, `True ] else []
+    in
+    `Object (extra @ fields)
+  | other -> other
+;;
+
+let extract_internal arguments =
+  match arguments with
+  | `Object fields ->
+    let find key = List.Assoc.find fields ~equal:String.equal key in
+    let stop_on_input =
+      match find stop_on_input_arg with
+      | Some `True -> Some true
+      | Some `False -> Some false
+      | _ -> None
+    in
+    let stop_keybind =
+      match find stop_keybind_arg with
+      | None -> None
+      | Some `Null -> Some None
+      | Some (`String s) -> Some (Some s)
+      | Some _ -> None
+    in
+    let monitor =
+      match find monitor_arg with
+      | None -> None
+      | Some `Null -> Some None
+      | Some (`String s) ->
+        let trimmed = String.strip s in
+        Some (Option.some_if (not (String.is_empty trimmed)) trimmed)
+      | Some _ -> None
+    in
+    let reset =
+      match find reset_arg with
+      | Some `True -> true
+      | _ -> false
+    in
+    let clean =
+      `Object
+        (List.filter fields ~f:(fun (key, _) -> not (is_internal_arg key)))
+    in
+    stop_on_input, stop_keybind, monitor, reset, clean
+  | other -> None, None, None, false, other
+;;
+
 let execute helper ~cancel arguments =
+  let stop_on_input, stop_keybind, monitor, reset, arguments =
+    extract_internal arguments
+  in
   let result : Tool_result.t =
     match helper with
     | None -> Tool_result.error off_error
-    | Some helper -> Computer_helper.run helper ~cancel arguments
+    | Some helper ->
+      Computer_helper.run
+        ?stop_on_input
+        ?stop_keybind
+        ?monitor
+        ~reset
+        helper
+        ~cancel
+        arguments
   in
   match Computer_native.safety_checks arguments with
   | [] -> result

@@ -29,8 +29,9 @@ let with_agent
   Option.iter config ~f:(fun json -> write t ".prigh/config.json" json);
   let fake = Computer_fake.create () in
   let helper =
-    Computer_helper.create (Computer_fake.info fake) ~start:(fun () ->
-      Computer_fake.transport fake)
+    Computer_helper.create
+      (Computer_fake.info fake)
+      ~start:(fun ?monitor:_ () -> Computer_fake.transport fake)
   in
   let subagent =
     Tool_subagent.create

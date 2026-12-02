@@ -19,6 +19,7 @@ let computer_spec =
      ; scaled_width = 1280
      ; scaled_height = 800
      ; scale = 2.
+     ; monitors = []
      })
     .spec
 ;;
@@ -134,6 +135,7 @@ let%expect_test "the tool is offered natively only with [computer_native]" =
        ; scaled_width = 100
        ; scaled_height = 100
        ; scale = 1.
+       ; monitors = []
        })
       .spec;
   [%expect

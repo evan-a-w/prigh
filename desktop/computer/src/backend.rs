@@ -5,8 +5,20 @@
 //! implements this trait and joins [crate::detect].
 
 use crate::action::Button;
+use crate::keybind::Keybind;
 use crate::keysym::Keysym;
 use image::RgbaImage;
+use serde::Serialize;
+
+/// One monitor / output exposed by a backend.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MonitorInfo {
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub scale: f64,
+    pub primary: bool,
+}
 
 /// What the backend controls, as `info` reports it.
 #[derive(Debug, Clone, PartialEq)]
@@ -21,6 +33,71 @@ pub struct Screen {
     pub height: u32,
     /// The compositor's HiDPI scale factor for the output (1.0 without one).
     pub scale: f64,
+    /// All monitors / outputs known to this backend.
+    pub monitors: Vec<MonitorInfo>,
+}
+
+fn format_monitors(monitors: &[MonitorInfo]) -> String {
+    monitors
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            let idx = i + 1;
+            let primary = if m.primary { ", primary" } else { "" };
+            format!("{idx}: {} ({}x{}{primary})", m.name, m.width, m.height)
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Resolves a monitor selector (`None`, `"auto"`, `"primary"`, `"default"`,
+/// exact monitor name, 1-based index, `"display <id>"` / raw display id, or
+/// unambiguous case-insensitive substring) to an index into `monitors`.
+pub fn select_monitor_index(monitors: &[MonitorInfo], requested: Option<&str>) -> Result<usize, String> {
+    if monitors.is_empty() {
+        return Err("no monitors available".into());
+    }
+    let primary = monitors.iter().position(|m| m.primary).unwrap_or(0);
+    let req = requested.map(str::trim).unwrap_or("");
+    if req.is_empty()
+        || req.eq_ignore_ascii_case("auto")
+        || req.eq_ignore_ascii_case("primary")
+        || req.eq_ignore_ascii_case("default")
+    {
+        return Ok(primary);
+    }
+    if let Some(i) = monitors.iter().position(|m| m.name.eq_ignore_ascii_case(req)) {
+        return Ok(i);
+    }
+    if let Ok(n) = req.parse::<usize>() {
+        if n >= 1 && n <= monitors.len() {
+            return Ok(n - 1);
+        }
+    }
+    let display_name = format!("display {req}");
+    if let Some(i) = monitors.iter().position(|m| m.name.eq_ignore_ascii_case(&display_name)) {
+        return Ok(i);
+    }
+    if !req.chars().all(|c| c.is_ascii_digit()) {
+        let needle = req.to_ascii_lowercase();
+        let matches: Vec<usize> = monitors
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.name.to_ascii_lowercase().contains(&needle))
+            .map(|(i, _)| i)
+            .collect();
+        match matches.len() {
+            1 => return Ok(matches[0]),
+            n if n > 1 => {
+                return Err(format!(
+                    "monitor {req:?} is ambiguous; available monitors: {}",
+                    format_monitors(monitors)
+                ));
+            }
+            _ => {}
+        }
+    }
+    Err(format!("monitor {req:?} not found; available monitors: {}", format_monitors(monitors)))
 }
 
 pub trait Backend {
@@ -45,6 +122,28 @@ pub trait Backend {
     /// Where the pointer is now, if this desktop can tell: the kill switch
     /// compares it with where the helper left it.
     fn cursor(&mut self) -> Result<Option<(i32, i32)>, String>;
+
+    /// Pixel tolerance when comparing the pointer's reported position against
+    /// where the helper moved it (scale-aware on HiDPI backends so fractional
+    /// or logical-pixel rounding does not trigger false takeovers).
+    fn cursor_tolerance(&self) -> i32 {
+        2
+    }
+
+    /// Returns `true` if the user pressed `keybind` (non-blocking check).
+    fn poll_keybind(&mut self, _keybind: &Keybind) -> bool {
+        false
+    }
+
+    /// Returns `true` if a non-synthetic physical key was pressed by the user,
+    /// ignoring keys currently held by the driver (`held`).
+    fn poll_user_key(&mut self, _held: &[Keysym]) -> bool {
+        false
+    }
+
+    /// Resets any input-monitor baseline (draining queued events / updating
+    /// held-key baseline between turns).
+    fn reset_input_monitor(&mut self) {}
 
     /// Makes sure everything sent so far has been processed.
     fn sync(&mut self) -> Result<(), String> {
@@ -91,5 +190,90 @@ pub fn draw_pointer(img: &mut RgbaImage, x: i32, y: i32) {
                 img.put_pixel(px as u32, py as u32, image::Rgba(colour));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mon(name: &str, w: u32, h: u32, primary: bool) -> MonitorInfo {
+        MonitorInfo { name: name.into(), width: w, height: h, scale: 1.0, primary }
+    }
+
+    #[test]
+    fn select_monitor_defaults_and_matches() {
+        let monitors = vec![
+            mon("DP-1", 2560, 1440, false),
+            mon("HDMI-A-1", 1920, 1080, true),
+            mon("DP-2", 3840, 2160, false),
+        ];
+
+        // Defaults select primary (index 1)
+        assert_eq!(select_monitor_index(&monitors, None), Ok(1));
+        assert_eq!(select_monitor_index(&monitors, Some("")), Ok(1));
+        assert_eq!(select_monitor_index(&monitors, Some("   ")), Ok(1));
+        assert_eq!(select_monitor_index(&monitors, Some("auto")), Ok(1));
+        assert_eq!(select_monitor_index(&monitors, Some("AUTO")), Ok(1));
+        assert_eq!(select_monitor_index(&monitors, Some("primary")), Ok(1));
+        assert_eq!(select_monitor_index(&monitors, Some("default")), Ok(1));
+
+        // Exact & case-insensitive name match
+        assert_eq!(select_monitor_index(&monitors, Some("DP-1")), Ok(0));
+        assert_eq!(select_monitor_index(&monitors, Some("dp-1")), Ok(0));
+        assert_eq!(select_monitor_index(&monitors, Some("hdmi-a-1")), Ok(1));
+        assert_eq!(select_monitor_index(&monitors, Some(" DP-2 ")), Ok(2));
+
+        // 1-based index
+        assert_eq!(select_monitor_index(&monitors, Some("1")), Ok(0));
+        assert_eq!(select_monitor_index(&monitors, Some("2")), Ok(1));
+        assert_eq!(select_monitor_index(&monitors, Some("3")), Ok(2));
+
+        // Unambiguous substring
+        assert_eq!(select_monitor_index(&monitors, Some("hdmi")), Ok(1));
+
+        // Ambiguous substring lists available monitors
+        let err = select_monitor_index(&monitors, Some("DP")).unwrap_err();
+        assert!(err.contains("ambiguous"), "{err}");
+        assert!(err.contains("DP-1"), "{err}");
+        assert!(err.contains("HDMI-A-1"), "{err}");
+        assert!(err.contains("DP-2"), "{err}");
+
+        // Invalid name / out-of-range index lists available monitors
+        let err = select_monitor_index(&monitors, Some("VGA-1")).unwrap_err();
+        assert!(err.contains("not found"), "{err}");
+        assert!(err.contains("DP-1"), "{err}");
+        assert!(err.contains("HDMI-A-1"), "{err}");
+
+        let err = select_monitor_index(&monitors, Some("0")).unwrap_err();
+        assert!(err.contains("not found"), "{err}");
+        let err = select_monitor_index(&monitors, Some("4")).unwrap_err();
+        assert!(err.contains("not found"), "{err}");
+    }
+
+    #[test]
+    fn select_monitor_no_primary_falls_back_to_first() {
+        let monitors = vec![mon("eDP-1", 1920, 1200, false), mon("DP-1", 2560, 1440, false)];
+        assert_eq!(select_monitor_index(&monitors, None), Ok(0));
+        assert_eq!(select_monitor_index(&monitors, Some("primary")), Ok(0));
+        assert!(select_monitor_index(&[], None).is_err());
+    }
+
+    #[test]
+    fn select_monitor_macos_display_ids() {
+        let monitors = vec![
+            mon("display 69733248", 3024, 1964, true),
+            mon("display 72491234", 3840, 2160, false),
+        ];
+        assert_eq!(select_monitor_index(&monitors, Some("1")), Ok(0));
+        assert_eq!(select_monitor_index(&monitors, Some("2")), Ok(1));
+        assert_eq!(select_monitor_index(&monitors, Some("display 72491234")), Ok(1));
+        assert_eq!(select_monitor_index(&monitors, Some("DISPLAY 69733248")), Ok(0));
+        assert_eq!(select_monitor_index(&monitors, Some("72491234")), Ok(1));
+        // Out-of-range index "3" must NOT substring-match "display 69733248"
+        let err = select_monitor_index(&monitors, Some("3")).unwrap_err();
+        assert!(err.contains("not found"), "{err}");
+        assert!(err.contains("display 69733248"), "{err}");
+        assert!(err.contains("display 72491234"), "{err}");
     }
 }

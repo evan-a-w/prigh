@@ -8,6 +8,7 @@
 
 use crate::action::{Action, Button, Point};
 use crate::backend::Backend;
+use crate::keybind::Keybind;
 use crate::keysym::Keysym;
 use crate::scale::{Limits, Mapping};
 use base64::Engine;
@@ -30,6 +31,12 @@ pub struct Config {
     /// as the user taking over (rather than the user working between the
     /// agent's turns).
     pub watch: Duration,
+    /// When `true`, moving the mouse or pressing a physical key stops computer use.
+    /// When `false`, only `stop_keybind` stops it.
+    pub stop_on_input: bool,
+    /// Emergency stop keybind (e.g. `"Ctrl+Shift+Escape"`), active regardless
+    /// of `stop_on_input`. `None` disables the keybind.
+    pub stop_keybind: Option<Keybind>,
 }
 
 impl Default for Config {
@@ -39,11 +46,14 @@ impl Default for Config {
             format: Format::Png,
             settle: Duration::from_millis(300),
             watch: Duration::from_secs(30),
+            stop_on_input: true,
+            stop_keybind: Some(Keybind::default_stop()),
         }
     }
 }
 
 pub const INTERRUPTED: &str = "you moved the mouse: stopped (computer use paused until the next prompt)";
+pub const KEY_INTERRUPTED: &str = "you pressed a key: stopped (computer use paused until the next prompt)";
 
 /// Set when the helper is told to stop (a signal): the action in hand stops
 /// at its next step, letting go of what it holds.
@@ -51,7 +61,7 @@ pub static STOPPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 
 enum Failure {
     Error(String),
-    Interrupted,
+    Interrupted(String),
 }
 
 impl From<String> for Failure {
@@ -67,6 +77,8 @@ pub struct Driver {
     config: Config,
     /// Where the helper last put the pointer (real pixels), and when.
     left_at: Option<((i32, i32), Instant)>,
+    /// Keysyms currently held down by the driver (ignored by user-key checks).
+    held_keys: Vec<Keysym>,
 }
 
 /// The base64 image with its size, as `screenshot` in a reply.
@@ -112,7 +124,44 @@ fn resized(img: RgbaImage, w: u32, h: u32) -> RgbaImage {
 
 impl Driver {
     pub fn new(backend: Box<dyn Backend>, config: Config) -> Driver {
-        Driver { backend, config, left_at: None }
+        Driver { backend, config, left_at: None, held_keys: Vec::new() }
+    }
+
+    /// Disarms the pointer watch and resets the backend's input monitor
+    /// baseline (called between turns/prompts so user activity between turns
+    /// never false-positives).
+    pub fn reset(&mut self) {
+        self.left_at = None;
+        self.backend.reset_input_monitor();
+    }
+
+    fn apply_config_fields(&mut self, obj: &Map<String, Value>) -> Result<(), String> {
+        let prev_stop_on_input = self.config.stop_on_input;
+        let mut next_stop_on_input = self.config.stop_on_input;
+        let mut next_stop_keybind = self.config.stop_keybind;
+
+        if let Some(v) = obj.get("stop_on_input") {
+            next_stop_on_input = v
+                .as_bool()
+                .ok_or_else(|| format!("stop_on_input must be a boolean, got {v}"))?;
+        }
+        if let Some(v) = obj.get("stop_keybind") {
+            next_stop_keybind = match v {
+                Value::Null => None,
+                Value::String(s) if s.trim().is_empty() => None,
+                Value::String(s) => Some(Keybind::parse(s)?),
+                other => return Err(format!("stop_keybind must be a keybind string or null, got {other}")),
+            };
+        }
+
+        self.config.stop_on_input = next_stop_on_input;
+        self.config.stop_keybind = next_stop_keybind;
+        if !prev_stop_on_input && next_stop_on_input {
+            // Re-enabling takeover detection: start from a clean baseline so
+            // input while it was disabled does not retroactively trigger.
+            self.reset();
+        }
+        Ok(())
     }
 
     fn mapping(&self) -> Mapping {
@@ -133,32 +182,62 @@ impl Driver {
             "scale": s.scale,
             "scaled_width": m.scaled_w,
             "scaled_height": m.scaled_h,
+            "monitors": s.monitors,
         })
     }
 
-    /// Fails with [Failure::Interrupted] when the pointer is not where the
-    /// helper left it (recently), and when the helper is [STOPPING].
+    /// Fails with [Failure::Interrupted] when the stop keybind was pressed,
+    /// or (when `stop_on_input` is `true`) when the user moved the pointer or
+    /// pressed a physical key, and fails with [Failure::Error] when [STOPPING].
     fn check(&mut self) -> R<()> {
         if STOPPING.load(std::sync::atomic::Ordering::Relaxed) {
             return Err(Failure::Error("the helper was stopped".into()));
         }
-        let Some((left, at)) = self.left_at else { return Ok(()) };
-        if at.elapsed() > self.config.watch {
-            self.left_at = None;
+        if let Some(kb) = self.config.stop_keybind {
+            if self.backend.poll_keybind(&kb) {
+                self.left_at = None;
+                return Err(Failure::Interrupted(format!("computer use stopped by keybind ({})", kb.display())));
+            }
+        }
+        if !self.config.stop_on_input {
             return Ok(());
         }
-        if let Some((x, y)) = self.backend.cursor()? {
-            if (x - left.0).abs() > 2 || (y - left.1).abs() > 2 {
+        if let Some((left, at)) = self.left_at {
+            if at.elapsed() > self.config.watch {
                 self.left_at = None;
-                return Err(Failure::Interrupted);
+            } else if let Some((x, y)) = self.backend.cursor()? {
+                let tol = self.backend.cursor_tolerance().max(0);
+                if (x - left.0).abs() > tol || (y - left.1).abs() > tol {
+                    self.left_at = None;
+                    return Err(Failure::Interrupted(INTERRUPTED.to_string()));
+                }
             }
+        }
+        if self.backend.poll_user_key(&self.held_keys) {
+            self.left_at = None;
+            return Err(Failure::Interrupted(KEY_INTERRUPTED.to_string()));
         }
         Ok(())
     }
 
     fn move_real(&mut self, x: i32, y: i32) -> R<()> {
         self.backend.move_to(x, y)?;
-        self.left_at = Some(((x, y), Instant::now()));
+        self.backend.sync()?;
+        let pos = match self.backend.cursor()? {
+            Some(actual) => {
+                // Accept actual cursor position when close to requested target
+                // (accounts for HiDPI/fractional scale truncation or clamping
+                // without adopting a stale pre-move location on async backends).
+                let grace = (self.backend.cursor_tolerance() * 2).max(8);
+                if (actual.0 - x).abs() <= grace && (actual.1 - y).abs() <= grace {
+                    actual
+                } else {
+                    (x, y)
+                }
+            }
+            None => (x, y),
+        };
+        self.left_at = Some((pos, Instant::now()));
         Ok(())
     }
 
@@ -170,6 +249,23 @@ impl Driver {
         } else if let Ok(Some(p)) = self.backend.cursor() {
             self.left_at = Some((p, Instant::now()));
         }
+    }
+
+    fn press_keys(&mut self, keys: &[Keysym]) -> R<()> {
+        for &k in keys {
+            self.held_keys.push(k);
+        }
+        self.backend.keys(keys, true)?;
+        Ok(())
+    }
+
+    fn release_keys(&mut self, keys: &[Keysym]) -> Result<(), String> {
+        for &k in keys {
+            if let Some(i) = self.held_keys.iter().rposition(|h| *h == k) {
+                self.held_keys.remove(i);
+            }
+        }
+        self.backend.keys(keys, false)
     }
 
     fn to_real(&self, p: Point) -> R<(i32, i32)> {
@@ -189,13 +285,13 @@ impl Driver {
 
     fn with_keys<T>(&mut self, keys: Option<&[Keysym]>, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
         if let Some(k) = keys {
-            self.backend.keys(k, true)?;
+            self.press_keys(k)?;
         }
         let result = f(self);
         if let Some(k) = keys {
             let mut rev = k.to_vec();
             rev.reverse();
-            let released = self.backend.keys(&rev, false);
+            let released = self.release_keys(&rev);
             if result.is_ok() {
                 released?;
             }
@@ -208,6 +304,9 @@ impl Driver {
         while Instant::now() < end {
             std::thread::sleep((end - Instant::now()).min(Duration::from_millis(100)));
             self.check()?;
+            if let Some((p, _)) = self.left_at {
+                self.left_at = Some((p, Instant::now()));
+            }
         }
         Ok(())
     }
@@ -261,13 +360,27 @@ impl Driver {
         let fmt_at = |p: Option<Point>| p.map(|p| format!(" at {}", show(p))).unwrap_or_default();
         self.check()?;
         Ok(match action {
-            Action::Screenshot => ("screenshot".into(), None),
-            Action::CursorPosition => ("cursor position".into(), None),
+            Action::Screenshot => {
+                if self.left_at.is_some() {
+                    self.touch();
+                }
+                ("screenshot".into(), None)
+            }
+            Action::CursorPosition => {
+                if self.left_at.is_some() {
+                    self.touch();
+                }
+                ("cursor position".into(), None)
+            }
             Action::Wait { seconds } => {
-                std::thread::sleep(Duration::from_secs_f64(*seconds));
+                self.sleep_checking(Duration::from_secs_f64(*seconds))?;
+                self.touch();
                 (format!("waited {seconds}s"), None)
             }
             Action::Zoom { region } => {
+                if self.left_at.is_some() {
+                    self.touch();
+                }
                 (format!("zoomed into [{}, {}, {}, {}]", region.0, region.1, region.2, region.3), None)
             }
             Action::Move { at } => {
@@ -334,21 +447,21 @@ impl Driver {
                     if i > 0 {
                         self.check()?;
                     }
-                    self.backend.keys(&c.keys, true)?;
+                    self.press_keys(&c.keys)?;
                     let mut rev = c.keys.clone();
                     rev.reverse();
-                    self.backend.keys(&rev, false)?;
+                    self.release_keys(&rev)?;
                 }
                 self.touch();
                 (format!("pressed {}", combos.iter().map(|c| c.text.as_str()).collect::<Vec<_>>().join(" ")), None)
             }
             Action::HoldKey { combo, duration } => {
-                self.backend.keys(&combo.keys, true)?;
+                self.press_keys(&combo.keys)?;
                 self.touch();
                 let held = self.sleep_checking(Duration::from_secs_f64(*duration));
                 let mut rev = combo.keys.clone();
                 rev.reverse();
-                let released = self.backend.keys(&rev, false);
+                let released = self.release_keys(&rev);
                 held?;
                 released?;
                 (format!("held {} for {duration}s", combo.text), None)
@@ -367,7 +480,7 @@ impl Driver {
                 Action::Zoom { region } => shot = Some(self.zoom(*region)?),
                 Action::Screenshot | Action::CursorPosition => shot = Some(self.screenshot()?),
                 _ => {
-                    std::thread::sleep(self.config.settle);
+                    self.sleep_checking(self.config.settle)?;
                     shot = Some(self.screenshot()?);
                 }
             }
@@ -397,9 +510,13 @@ impl Driver {
             Ok(()) => out,
             Err(f) => {
                 let _ = self.backend.release_all().and_then(|()| self.backend.sync());
+                self.held_keys.clear();
                 let (error, interrupted) = match f {
                     Failure::Error(e) => (e, false),
-                    Failure::Interrupted => (INTERRUPTED.to_string(), true),
+                    Failure::Interrupted(msg) => {
+                        self.backend.reset_input_monitor();
+                        (msg, true)
+                    }
                 };
                 let mut m = Map::new();
                 m.insert("ok".into(), json!(false));
@@ -420,34 +537,82 @@ impl Driver {
         };
         let id = req.get("id").cloned().unwrap_or(Value::Null);
         let fail = |e: String| json!({"id": id, "ok": false, "error": e, "interrupted": false});
-        let mut body = match req.get("op").and_then(Value::as_str) {
+        let Some(obj) = req.as_object() else {
+            return fail("request must be a JSON object".into());
+        };
+        let mut body = match obj.get("op").and_then(Value::as_str) {
             Some("info") => {
                 let mut m = Map::new();
                 m.insert("ok".into(), json!(true));
                 m.insert("info".into(), self.info());
                 m
             }
-            Some("act") => match req.get("action").map(Action::parse) {
-                None => return fail("act needs \"action\": {\"action\":\"screenshot\"}, ...".into()),
-                Some(Err(e)) => return fail(e),
-                Some(Ok(action)) => self.act(&action),
-            },
-            Some(op @ ("fake_log" | "fake_user_move")) => {
+            Some("configure") => {
+                if let Err(e) = self.apply_config_fields(obj) {
+                    return fail(e);
+                }
+                let mut m = Map::new();
+                m.insert("ok".into(), json!(true));
+                m.insert("stop_on_input".into(), json!(self.config.stop_on_input));
+                m.insert(
+                    "stop_keybind".into(),
+                    match self.config.stop_keybind {
+                        Some(kb) => json!(kb.display()),
+                        None => Value::Null,
+                    },
+                );
+                m
+            }
+            Some("reset") => {
+                self.reset();
+                let mut m = Map::new();
+                m.insert("ok".into(), json!(true));
+                m
+            }
+            Some("act") => {
+                if let Err(e) = self.apply_config_fields(obj) {
+                    return fail(e);
+                }
+                match obj.get("action").map(Action::parse) {
+                    None => return fail("act needs \"action\": {\"action\":\"screenshot\"}, ...".into()),
+                    Some(Err(e)) => return fail(e),
+                    Some(Ok(action)) => self.act(&action),
+                }
+            }
+            Some(op @ ("fake_log" | "fake_user_move" | "fake_user_key" | "fake_keybind")) => {
                 let Some(fake) = self.backend.as_fake() else {
                     return fail(format!("{op} is only for --backend fake"));
                 };
                 let mut m = Map::new();
                 m.insert("ok".into(), json!(true));
-                if op == "fake_log" {
-                    m.insert("log".into(), json!(fake.log));
-                } else {
-                    let coord = |k: &str| req.get(k).and_then(Value::as_i64).unwrap_or(0) as i32;
-                    fake.user_move(coord("x"), coord("y"));
+                match op {
+                    "fake_log" => {
+                        m.insert("log".into(), json!(fake.log));
+                    }
+                    "fake_user_move" => {
+                        let coord = |k: &str| obj.get(k).and_then(Value::as_i64).unwrap_or(0) as i32;
+                        fake.user_move(coord("x"), coord("y"));
+                    }
+                    "fake_user_key" => {
+                        fake.user_key();
+                    }
+                    "fake_keybind" => {
+                        let kb = match obj.get("keybind") {
+                            None | Some(Value::Null) => None,
+                            Some(Value::String(s)) => match Keybind::parse(s) {
+                                Ok(kb) => Some(kb),
+                                Err(e) => return fail(e),
+                            },
+                            Some(other) => return fail(format!("keybind must be a string, got {other}")),
+                        };
+                        fake.trigger_keybind(kb);
+                    }
+                    _ => unreachable!(),
                 }
                 m
             }
-            Some(other) => return fail(format!("unknown op {other:?}: use info or act")),
-            None => return fail("\"op\" is missing: info or act".into()),
+            Some(other) => return fail(format!("unknown op {other:?}: use info, act, configure or reset")),
+            None => return fail("\"op\" is missing: info, act, configure or reset".into()),
         };
         body.insert("id".into(), id);
         Value::Object(body)
@@ -471,8 +636,9 @@ mod tests {
             format: Format::Png,
             settle: Duration::ZERO,
             watch: Duration::from_secs(30),
+            ..Config::default()
         };
-        Driver::new(Box::new(Fake::new(640, 400)), config)
+        Driver::new(Box::new(Fake::new(640, 400, None).unwrap()), config)
     }
 
     /// The reply without the image data, which is checked apart.
@@ -517,7 +683,7 @@ mod tests {
         let out: Vec<String> =
             lines.iter().map(|l| ask(&mut d, l).replace(&platform, "\"platform\":\"linux\"")).collect();
         let expected = [
-            r#"{"id":1,"info":{"backend":"fake","detail":"in-memory framebuffer","height":400,"output":"FAKE-1","platform":"linux","scale":1.0,"scaled_height":200,"scaled_width":320,"width":640},"ok":true}"#,
+            r#"{"id":1,"info":{"backend":"fake","detail":"in-memory framebuffer","height":400,"monitors":[{"height":400,"name":"fake-1","primary":true,"scale":1.0,"width":640},{"height":400,"name":"fake-2","primary":false,"scale":1.0,"width":640}],"output":"fake-1","platform":"linux","scale":1.0,"scaled_height":200,"scaled_width":320,"width":640},"ok":true}"#,
             r#"{"cursor":{"x":160,"y":100},"id":2,"ok":true,"screenshot":{"data":"…","height":200,"mime_type":"image/png","width":320},"text":"screenshot"}"#,
             r#"{"cursor":{"x":160,"y":100},"id":3,"ok":true,"real":{"x":320,"y":200},"screenshot":{"data":"…","height":200,"mime_type":"image/png","width":320},"text":"clicked left at (160, 100)"}"#,
             r#"{"cursor":{"x":10,"y":20},"id":4,"ok":true,"real":{"x":20,"y":40},"screenshot":{"data":"…","height":200,"mime_type":"image/png","width":320},"text":"double-clicked right at (10, 20)"}"#,
@@ -530,7 +696,7 @@ mod tests {
             r#"{"cursor":{"x":100,"y":60},"id":11,"ok":true,"screenshot":{"data":"…","height":200,"mime_type":"image/png","width":320},"text":"cursor position"}"#,
             r#"{"error":"(320, 0) is off the screen: x must be within 0..319 and y within 0..199 (the screenshot's size)","id":12,"interrupted":false,"ok":false}"#,
             r#"{"error":"unknown action \"fly\": use one of screenshot, click, move, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position","id":13,"interrupted":false,"ok":false}"#,
-            r#"{"error":"unknown op \"nope\": use info or act","id":14,"interrupted":false,"ok":false}"#,
+            r#"{"error":"unknown op \"nope\": use info, act, configure or reset","id":14,"interrupted":false,"ok":false}"#,
             r#"{"error":"not JSON (expected ident at line 1 column 2): send one object per line, like {\"id\":1,\"op\":\"info\"}","id":null,"interrupted":false,"ok":false}"#,
             r#"{"id":15,"log":["move 320,200","button left down","button left up","move 20,40","key Control_L down","button right down","button right up","button right down","button right up","key Control_L up","text hello wö","text rld","key Control_L+Shift_L+t down","key t+Shift_L+Control_L up","key Return down","key Return up","move 10,10","scroll 0,3","move 0,0","button left down","move 100,100","move 200,120","button left up"],"ok":true}"#,
         ];
@@ -590,5 +756,150 @@ mod tests {
         let mut d = driver();
         d.config.format = Format::Jpeg;
         assert!(ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"screenshot"}}"#).contains("image/jpeg"));
+    }
+
+    #[test]
+    fn stop_on_input_key_and_keybind() {
+        let mut d = driver();
+        // Default: stop_on_input = true, stop_keybind = Ctrl+Shift+Escape
+        assert!(ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move","x":100,"y":100}}"#).contains(r#""ok":true"#));
+        // Physical key press interrupts when stop_on_input is true
+        assert_eq!(ask(&mut d, r#"{"id":2,"op":"fake_user_key"}"#), r#"{"id":2,"ok":true}"#);
+        assert_eq!(
+            ask(&mut d, r#"{"id":3,"op":"act","action":{"action":"type","text":"hi"}}"#),
+            r#"{"error":"you pressed a key: stopped (computer use paused until the next prompt)","id":3,"interrupted":true,"ok":false}"#
+        );
+        // Keybind interrupts with its display string even when stop_on_input is true
+        assert_eq!(
+            ask(&mut d, r#"{"id":4,"op":"fake_keybind","keybind":"Ctrl+Shift+Escape"}"#),
+            r#"{"id":4,"ok":true}"#
+        );
+        assert_eq!(
+            ask(&mut d, r#"{"id":5,"op":"act","action":{"action":"screenshot"}}"#),
+            r#"{"error":"computer use stopped by keybind (Ctrl+Shift+Escape)","id":5,"interrupted":true,"ok":false}"#
+        );
+    }
+
+    #[test]
+    fn stop_on_input_false_only_stops_on_keybind() {
+        let mut d = driver();
+        assert_eq!(
+            ask(&mut d, r#"{"id":1,"op":"configure","stop_on_input":false,"stop_keybind":"alt+f12"}"#),
+            r#"{"id":1,"ok":true,"stop_keybind":"Alt+F12","stop_on_input":false}"#
+        );
+        assert!(ask(&mut d, r#"{"id":2,"op":"act","action":{"action":"move","x":100,"y":100}}"#).contains(r#""ok":true"#));
+        // Moving the mouse does NOT interrupt
+        ask(&mut d, r#"{"id":3,"op":"fake_user_move","x":5,"y":5}"#);
+        assert!(ask(&mut d, r#"{"id":4,"op":"act","action":{"action":"type","text":"a"}}"#).contains(r#""ok":true"#));
+        // Pressing a regular key does NOT interrupt
+        ask(&mut d, r#"{"id":5,"op":"fake_user_key"}"#);
+        assert!(ask(&mut d, r#"{"id":6,"op":"act","action":{"action":"type","text":"b"}}"#).contains(r#""ok":true"#));
+        // Pressing a DIFFERENT keybind does NOT interrupt
+        ask(&mut d, r#"{"id":7,"op":"fake_keybind","keybind":"Ctrl+Shift+Escape"}"#);
+        assert!(ask(&mut d, r#"{"id":8,"op":"act","action":{"action":"type","text":"c"}}"#).contains(r#""ok":true"#));
+        // Pressing the configured stop_keybind DOES interrupt!
+        ask(&mut d, r#"{"id":9,"op":"fake_keybind","keybind":"Alt+F12"}"#);
+        assert_eq!(
+            ask(&mut d, r#"{"id":10,"op":"act","action":{"action":"type","text":"d"}}"#),
+            r#"{"error":"computer use stopped by keybind (Alt+F12)","id":10,"interrupted":true,"ok":false}"#
+        );
+        // Disabling stop_keybind with null
+        assert_eq!(
+            ask(&mut d, r#"{"id":11,"op":"configure","stop_keybind":null}"#),
+            r#"{"id":11,"ok":true,"stop_keybind":null,"stop_on_input":false}"#
+        );
+        ask(&mut d, r#"{"id":12,"op":"fake_keybind","keybind":"Alt+F12"}"#);
+        assert!(ask(&mut d, r#"{"id":13,"op":"act","action":{"action":"screenshot"}}"#).contains(r#""ok":true"#));
+        // Invalid keybind rejected
+        assert!(ask(&mut d, r#"{"id":14,"op":"configure","stop_keybind":"Ctrl+Bogus"}"#).contains(r#""ok":false"#));
+        // Inline config override on act
+        assert!(ask(
+            &mut d,
+            r#"{"id":15,"op":"act","stop_keybind":"Super+Escape","action":{"action":"screenshot"}}"#
+        )
+        .contains(r#""ok":true"#));
+        ask(&mut d, r#"{"id":16,"op":"fake_keybind","keybind":"Super+Escape"}"#);
+        assert_eq!(
+            ask(&mut d, r#"{"id":17,"op":"act","action":{"action":"screenshot"}}"#),
+            r#"{"error":"computer use stopped by keybind (Super+Escape)","id":17,"interrupted":true,"ok":false}"#
+        );
+    }
+
+    #[test]
+    fn reset_disarms_between_turns() {
+        let mut d = driver();
+        assert!(ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move","x":100,"y":100}}"#).contains(r#""ok":true"#));
+        // User moves mouse and presses a key between turns
+        ask(&mut d, r#"{"id":2,"op":"fake_user_move","x":10,"y":10}"#);
+        ask(&mut d, r#"{"id":3,"op":"fake_user_key"}"#);
+        // Reset before the next turn disarms left_at and clears pending input
+        assert_eq!(ask(&mut d, r#"{"id":4,"op":"reset"}"#), r#"{"id":4,"ok":true}"#);
+        assert!(ask(&mut d, r#"{"id":5,"op":"act","action":{"action":"type","text":"ok"}}"#).contains(r#""ok":true"#));
+    }
+
+    #[test]
+    fn hidpi_rounding_does_not_false_positive() {
+        let mut d = driver();
+        {
+            let fake = d.backend.as_fake().unwrap();
+            fake.scale = 2.5;
+            // Compositor rounds cursor position by 3px on move_to
+            fake.cursor_offset = (-3, 2);
+        }
+        assert!(ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move","x":100,"y":100}}"#).contains(r#""ok":true"#));
+        // Next action must NOT false-positive because move_real recorded actual cursor position
+        assert!(ask(&mut d, r#"{"id":2,"op":"act","action":{"action":"type","text":"hi"}}"#).contains(r#""ok":true"#));
+    }
+
+    #[test]
+    fn observation_refreshes_watch_only_when_armed() {
+        let mut d = driver();
+        // Before any input action, screenshot does NOT arm left_at
+        assert!(ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"screenshot"}}"#).contains(r#""ok":true"#));
+        assert!(d.left_at.is_none());
+        ask(&mut d, r#"{"id":2,"op":"fake_user_move","x":5,"y":5}"#);
+        assert!(ask(&mut d, r#"{"id":3,"op":"act","action":{"action":"screenshot"}}"#).contains(r#""ok":true"#));
+        // Once armed, screenshot refreshes left_at timestamp
+        assert!(ask(&mut d, r#"{"id":4,"op":"act","action":{"action":"move","x":50,"y":50}}"#).contains(r#""ok":true"#));
+        let t1 = d.left_at.unwrap().1;
+        std::thread::sleep(Duration::from_millis(5));
+        assert!(ask(&mut d, r#"{"id":5,"op":"act","action":{"action":"screenshot"}}"#).contains(r#""ok":true"#));
+        let t2 = d.left_at.unwrap().1;
+        assert!(t2 > t1);
+    }
+
+    #[test]
+    fn wait_keeps_watch_alive_and_checks_interrupts() {
+        let mut d = driver();
+        // Watch window of 80ms, wait for 150ms: sleep_checking refreshes left_at so watch does not expire
+        d.config.watch = Duration::from_millis(80);
+        assert!(ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move","x":50,"y":50}}"#).contains(r#""ok":true"#));
+        assert!(ask(&mut d, r#"{"id":2,"op":"act","action":{"action":"wait","seconds":0.15}}"#).contains(r#""ok":true"#));
+        // Watch is still armed right after Wait! Moving the mouse now interrupts.
+        ask(&mut d, r#"{"id":3,"op":"fake_user_move","x":10,"y":10}"#);
+        assert_eq!(
+            ask(&mut d, r#"{"id":4,"op":"act","action":{"action":"type","text":"nope"}}"#),
+            r#"{"error":"you moved the mouse: stopped (computer use paused until the next prompt)","id":4,"interrupted":true,"ok":false}"#
+        );
+    }
+
+    #[test]
+    fn info_reports_monitors_and_fake_selects_monitor() {
+        let fake = Fake::new(800, 600, Some("fake-2")).unwrap();
+        let d = Driver::new(Box::new(fake), Config::default());
+        let info = d.info();
+        assert_eq!(info["output"], json!("fake-2"));
+        let monitors = info["monitors"].as_array().unwrap();
+        assert_eq!(monitors.len(), 2);
+        assert_eq!(monitors[0]["name"], json!("fake-1"));
+        assert_eq!(monitors[0]["primary"], json!(true));
+        assert_eq!(monitors[1]["name"], json!("fake-2"));
+        assert_eq!(monitors[1]["primary"], json!(false));
+
+        let fake_by_idx = Fake::new(800, 600, Some("2")).unwrap();
+        assert_eq!(fake_by_idx.screen().output.as_deref(), Some("fake-2"));
+
+        let err = Fake::new(800, 600, Some("no-such-monitor")).err().unwrap();
+        assert!(err.contains("fake-1") && err.contains("fake-2"), "{err}");
     }
 }

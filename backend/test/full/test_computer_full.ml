@@ -9,9 +9,11 @@ let%expect_test "helper: actions through the protocol, respawn, kill switch" =
   let fake = Computer_fake.create () in
   let starts = ref 0 in
   let helper =
-    Computer_helper.create (Computer_fake.info fake) ~start:(fun () ->
-      incr starts;
-      Computer_fake.transport fake)
+    Computer_helper.create
+      (Computer_fake.info fake)
+      ~start:(fun ?monitor:_ () ->
+        incr starts;
+        Computer_fake.transport fake)
   in
   let run json =
     printf "> %s\n" json;

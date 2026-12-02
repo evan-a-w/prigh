@@ -68,9 +68,26 @@ type t =
     (** maximum length of a single memory note in bytes; [None]: backend default (2000) *)
   ; memory_max_notes : int option
     (** maximum number of memory notes kept in total; [None]: backend default (200) *)
+  ; computer_stop_on_input : bool
+    (** stop computer use if the user moves the mouse or presses a key
+        (default true) *)
+  ; computer_stop_keybind : string option
+    (** global keybind that always stops computer use, even when
+        [computer_stop_on_input] is false (default [Some "Ctrl+Shift+Escape"];
+        [None] disables the keybind) *)
+  ; computer_monitor : string option
+    (** monitor for computer use: output name, 1-based index, ["ask"], or
+        [None] for auto (default [None]) *)
   }
 [@@deriving sexp_of, equal]
 
 val default : t
+val default_computer_stop_keybind : string
+
+(** Validates and canonicalises a computer-use stop keybind string (matching
+    [desktop/computer/src/keybind.rs]), e.g. ["ctrl+shift+esc"] ->
+    [Ok "Ctrl+Shift+Escape"]. *)
+val validate_computer_stop_keybind : string -> string Or_error.t
+
 val of_json : Json.t -> t Or_error.t
 val to_json : t -> Json.t

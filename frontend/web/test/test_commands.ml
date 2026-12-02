@@ -407,7 +407,9 @@ let%expect_test "/scoped-models, Ctrl+P and Alt+P" =
       (worktrees_dir ()) (archive_after_days 7) (notify bell) (snippets ())
       (compact_at_tokens 200000) (compaction_model ()) (mask_observations true)
       (generate_model ()) (naming_model ()) (approval_model ())
-      (memory_note_max_bytes ()) (memory_max_notes ())))
+      (memory_note_max_bytes ()) (memory_max_notes ())
+      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ())))
     |}]
 ;;
 

@@ -20,9 +20,10 @@ let%expect_test "a missing file yields the default" =
       (snippets ()) (auto_background_seconds 30) (generate_model ())
       (mask_observations true) (computer_screenshots 3)
       (computer_screenshots_max 8) (computer_native true)
-      (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
-      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
-      (trace Default)))
+      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ()) (compact_at_tokens 200000) (compaction_model ())
+      (naming_model ()) (approval_model ()) (memory_note_max_bytes ())
+      (memory_max_notes ()) (trace Default)))
     |}]
 ;;
 
@@ -54,6 +55,9 @@ let%expect_test "save then load round trips" =
     ; computer_screenshots = 5
     ; computer_screenshots_max = 10
     ; computer_native = false
+    ; computer_stop_on_input = false
+    ; computer_stop_keybind = Some "Alt+F12"
+    ; computer_monitor = Some "DP-1"
     ; compact_at_tokens = 150_000
     ; compaction_model = Some "anthropic/claude-haiku-4-5"
     ; naming_model = Some "anthropic/claude-haiku-4-5"
@@ -100,6 +104,9 @@ let%expect_test "save then load round trips" =
       "computer_screenshots": 5,
       "computer_screenshots_max": 10,
       "computer_native": false,
+      "computer_stop_on_input": false,
+      "computer_stop_keybind": "Alt+F12",
+      "computer_monitor": "DP-1",
       "compact_at_tokens": 150000,
       "compaction_model": "anthropic/claude-haiku-4-5",
       "naming_model": "anthropic/claude-haiku-4-5",
@@ -122,8 +129,9 @@ let%expect_test "save then load round trips" =
                              \nBe brief."))))
       (auto_background_seconds 30) (generate_model ()) (mask_observations true)
       (computer_screenshots 5) (computer_screenshots_max 10)
-      (computer_native false) (compact_at_tokens 150000)
-      (compaction_model (anthropic/claude-haiku-4-5))
+      (computer_native false) (computer_stop_on_input false)
+      (computer_stop_keybind (Alt+F12)) (computer_monitor (DP-1))
+      (compact_at_tokens 150000) (compaction_model (anthropic/claude-haiku-4-5))
       (naming_model (anthropic/claude-haiku-4-5))
       (approval_model (anthropic/claude-haiku-4-5))
       (memory_note_max_bytes (4000)) (memory_max_notes (500)) (trace Detailed)))
@@ -150,9 +158,10 @@ let%expect_test "unknown fields are ignored" =
       (snippets ()) (auto_background_seconds 30) (generate_model ())
       (mask_observations true) (computer_screenshots 3)
       (computer_screenshots_max 8) (computer_native true)
-      (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
-      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
-      (trace Default)))
+      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ()) (compact_at_tokens 200000) (compaction_model ())
+      (naming_model ()) (approval_model ()) (memory_note_max_bytes ())
+      (memory_max_notes ()) (trace Default)))
     |}]
 ;;
 
@@ -210,7 +219,7 @@ let%expect_test
     {|
     config.confirm_tools must be a boolean (in $DIR/.prigh/config.json); prigh ignores the file's settings until it is fixed
     unknown setting "providrs" in $DIR/.prigh/config.json is ignored; did you mean "providers"?
-    unknown setting "colour" in $DIR/.prigh/config.json is ignored (known: providers, forges, adapters, confirm_tools, scoped_models, approval_mode, default_chat_mode, permissions, default_model, default_thinking, fallback_models, default_cwd, default_host, worktrees_dir, max_budget_usd, goal_max_continuations, resume_on_limit_reset, ask_user_timeout_seconds, archive_after_days, notify, snippets, auto_background_seconds, generate_model, mask_observations, computer_screenshots, computer_screenshots_max, computer_native, compact_at_tokens, compaction_model, naming_model, approval_model, memory_note_max_bytes, memory_max_notes, trace)
+    unknown setting "colour" in $DIR/.prigh/config.json is ignored (known: providers, forges, adapters, confirm_tools, scoped_models, approval_mode, default_chat_mode, permissions, default_model, default_thinking, fallback_models, default_cwd, default_host, worktrees_dir, max_budget_usd, goal_max_continuations, resume_on_limit_reset, ask_user_timeout_seconds, archive_after_days, notify, snippets, auto_background_seconds, generate_model, mask_observations, computer_screenshots, computer_screenshots_max, computer_native, computer_stop_on_input, computer_stop_keybind, computer_monitor, compact_at_tokens, compaction_model, naming_model, approval_model, memory_note_max_bytes, memory_max_notes, trace)
     |}];
   show {|{"archive_after_days": "a week"}|};
   show {|{"archive_after_days": -1}|};
@@ -250,9 +259,10 @@ let%expect_test "null defaults are unset" =
       (snippets ()) (auto_background_seconds 30) (generate_model ())
       (mask_observations true) (computer_screenshots 3)
       (computer_screenshots_max 8) (computer_native true)
-      (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
-      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
-      (trace Default)))
+      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ()) (compact_at_tokens 200000) (compaction_model ())
+      (naming_model ()) (approval_model ()) (memory_note_max_bytes ())
+      (memory_max_notes ()) (trace Default)))
     (Ok
      ((scoped_models ()) (approval_mode Auto) (default_chat_mode false)
       (permissions ((allow ()) (ask ()) (deny ())))
@@ -264,9 +274,10 @@ let%expect_test "null defaults are unset" =
       (snippets ()) (auto_background_seconds 30) (generate_model ())
       (mask_observations true) (computer_screenshots 3)
       (computer_screenshots_max 8) (computer_native true)
-      (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
-      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
-      (trace Default)))
+      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ()) (compact_at_tokens 200000) (compaction_model ())
+      (naming_model ()) (approval_model ()) (memory_note_max_bytes ())
+      (memory_max_notes ()) (trace Default)))
     |}]
 ;;
 
@@ -319,7 +330,8 @@ let%expect_test "a leftover reminders setting says where reminders went" =
      max_budget_usd goal_max_continuations resume_on_limit_reset
      ask_user_timeout_seconds archive_after_days snippets auto_background_seconds
      generate_model mask_observations computer_screenshots
-     computer_screenshots_max computer_native compact_at_tokens compaction_model
+     computer_screenshots_max computer_native computer_stop_on_input
+     computer_stop_keybind computer_monitor compact_at_tokens compaction_model
      naming_model approval_model memory_note_max_bytes memory_max_notes trace)
     |}]
 ;;
@@ -349,7 +361,8 @@ let%expect_test
      max_budget_usd goal_max_continuations resume_on_limit_reset
      ask_user_timeout_seconds archive_after_days snippets auto_background_seconds
      generate_model mask_observations computer_screenshots
-     computer_screenshots_max computer_native compact_at_tokens compaction_model
+     computer_screenshots_max computer_native computer_stop_on_input
+     computer_stop_keybind computer_monitor compact_at_tokens compaction_model
      naming_model approval_model memory_note_max_bytes memory_max_notes trace)
     |}]
 ;;
@@ -466,5 +479,149 @@ let%expect_test "memory limits: positive whole numbers or null" =
      "config.memory_max_notes must be a positive whole number of notes (or null: default)")
     (Error
      "config.memory_max_notes must be a positive whole number of notes (or null: default)")
+    |}]
+;;
+
+let%expect_test
+    "computer_stop_on_input and computer_stop_keybind: parsing, validation and \
+     round-trip"
+  =
+  List.iter
+    [ {|{}|}
+    ; {|{"computer_stop_on_input": false, "computer_stop_keybind": null}|}
+    ; {|{"computer_stop_keybind": ""}|}
+    ; {|{"computer_stop_keybind": "   "}|}
+    ; {|{"computer_stop_keybind": "ctrl+shift+esc"}|}
+    ; {|{"computer_stop_keybind": "Alt+F12"}|}
+    ; {|{"computer_stop_keybind": "F12"}|}
+    ; {|{"computer_stop_keybind": "Escape"}|}
+    ; {|{"computer_stop_keybind": "cmd+opt+x"}|}
+    ; {|{"computer_stop_keybind": "scroll_lock"}|}
+    ; {|{"computer_stop_on_input": "yes"}|}
+    ; {|{"computer_stop_keybind": 42}|}
+    ; {|{"computer_stop_keybind": "Ctrl"}|}
+    ; {|{"computer_stop_keybind": "Ctrl+Shift"}|}
+    ; {|{"computer_stop_keybind": "Ctrl+"}|}
+    ; {|{"computer_stop_keybind": "+Escape"}|}
+    ; {|{"computer_stop_keybind": "Ctrl++Escape"}|}
+    ; {|{"computer_stop_keybind": "A+B"}|}
+    ; {|{"computer_stop_keybind": "Ctrl+Ctrl+A"}|}
+    ; {|{"computer_stop_keybind": "Alt+Option+F1"}|}
+    ; {|{"computer_stop_keybind": "F0"}|}
+    ; {|{"computer_stop_keybind": "F13"}|}
+    ; {|{"computer_stop_keybind": "Ctrl+Bogus"}|}
+    ]
+    ~f:(fun json ->
+      print_s
+        [%sexp
+          (Or_error.map
+             (Config.of_json (Jsonaf.of_string json))
+             ~f:(fun c -> c.computer_stop_on_input, c.computer_stop_keybind)
+           : (bool * string option) Or_error.t)]);
+  with_sandbox
+  @@ fun t ->
+  let disabled =
+    { Config.default with
+      computer_stop_on_input = false
+    ; computer_stop_keybind = None
+    }
+  in
+  Or_error.ok_exn (Config.save ~home:t.dir disabled);
+  let loaded = Or_error.ok_exn (Config.load ~home:t.dir) in
+  print_s
+    [%sexp
+      (( loaded.computer_stop_on_input
+       , loaded.computer_stop_keybind
+       , Jsonaf.member
+           "computer_stop_keybind"
+           (Jsonaf.of_string (In_channel.read_all (config_path t))) )
+       : bool * string option * Jsonaf.t option)];
+  [%expect
+    {|
+    (Ok (true (Ctrl+Shift+Escape)))
+    (Ok (false ()))
+    (Ok (true ()))
+    (Ok (true ()))
+    (Ok (true (Ctrl+Shift+Escape)))
+    (Ok (true (Alt+F12)))
+    (Ok (true (F12)))
+    (Ok (true (Escape)))
+    (Ok (true (Alt+Super+X)))
+    (Ok (true (ScrollLock)))
+    (Error
+     "config.computer_stop_on_input must be a boolean (true: stop computer use on mouse or keyboard input)")
+    (Error
+     "config.computer_stop_keybind must be a keybind string (e.g. \"Ctrl+Shift+Escape\") or null to disable")
+    (Error
+     (config.computer_stop_keybind
+      "invalid keybind \"Ctrl\": missing non-modifier key (e.g. \"Ctrl+Shift+Escape\")"))
+    (Error
+     (config.computer_stop_keybind
+      "invalid keybind \"Ctrl+Shift\": missing non-modifier key (e.g. \"Ctrl+Shift+Escape\")"))
+    (Error
+     (config.computer_stop_keybind
+      "invalid keybind \"Ctrl+\": empty key name around '+'"))
+    (Error
+     (config.computer_stop_keybind
+      "invalid keybind \"+Escape\": empty key name around '+'"))
+    (Error
+     (config.computer_stop_keybind
+      "invalid keybind \"Ctrl++Escape\": empty key name around '+'"))
+    (Error
+     (config.computer_stop_keybind
+      "invalid keybind \"A+B\": expected only one non-modifier key"))
+    (Error
+     (config.computer_stop_keybind
+      "invalid keybind \"Ctrl+Ctrl+A\": duplicate Ctrl modifier"))
+    (Error
+     (config.computer_stop_keybind
+      "invalid keybind \"Alt+Option+F1\": duplicate Alt modifier"))
+    (Error
+     (config.computer_stop_keybind
+      "unknown key \"F0\" in keybind \"F0\": use modifiers (Ctrl, Shift, Alt, Super) and a key (A-Z, 0-9, Escape, F1-F12, Space, Tab, Enter, Backspace, Pause, Break, End, Home, Delete, Insert, ScrollLock)"))
+    (Error
+     (config.computer_stop_keybind
+      "unknown key \"F13\" in keybind \"F13\": use modifiers (Ctrl, Shift, Alt, Super) and a key (A-Z, 0-9, Escape, F1-F12, Space, Tab, Enter, Backspace, Pause, Break, End, Home, Delete, Insert, ScrollLock)"))
+    (Error
+     (config.computer_stop_keybind
+      "unknown key \"Bogus\" in keybind \"Ctrl+Bogus\": use modifiers (Ctrl, Shift, Alt, Super) and a key (A-Z, 0-9, Escape, F1-F12, Space, Tab, Enter, Backspace, Pause, Break, End, Home, Delete, Insert, ScrollLock)"))
+    (false () (Null))
+    |}]
+;;
+
+let%expect_test "config: computer_monitor parsing, trimming, and round-trip" =
+  with_sandbox
+  @@ fun t ->
+  let check raw =
+    match Jsonaf.parse raw |> Or_error.bind ~f:Config.of_json with
+    | Ok c -> print_s [%sexp (Ok c.computer_monitor : string option Or_error.t)]
+    | Error e -> print_s [%sexp (Error e : string option Or_error.t)]
+  in
+  check {|{}|};
+  check {|{"computer_monitor":null}|};
+  check {|{"computer_monitor":""}|};
+  check {|{"computer_monitor":"   "}|};
+  check {|{"computer_monitor":" DP-1 "}|};
+  check {|{"computer_monitor":"2"}|};
+  check {|{"computer_monitor":"ask"}|};
+  check {|{"computer_monitor":"display 69733248"}|};
+  check {|{"computer_monitor":2}|};
+  let saved = { Config.default with computer_monitor = Some "HDMI-A-1" } in
+  Or_error.ok_exn (Config.save ~home:t.dir saved);
+  let loaded = Or_error.ok_exn (Config.load ~home:t.dir) in
+  print_s [%sexp (loaded.computer_monitor : string option)];
+  [%expect
+    {|
+    (Ok ())
+    (Ok ())
+    (Ok ())
+    (Ok ())
+    (Ok (DP-1))
+    (Ok (2))
+    (Ok (ask))
+    (Ok ("display 69733248"))
+    (Error
+     "config.computer_monitor must be a monitor name, 1-based index, \"ask\", or null for auto")
+    (HDMI-A-1)
     |}]
 ;;

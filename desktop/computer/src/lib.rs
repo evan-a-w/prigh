@@ -8,9 +8,12 @@ pub mod backend;
 pub mod detect;
 pub mod driver;
 pub mod fake;
+pub mod keybind;
 #[cfg(target_os = "linux")]
 pub mod keymap;
 pub mod keysym;
+#[cfg(target_os = "linux")]
+pub mod linux_input;
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(target_os = "linux")]
