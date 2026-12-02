@@ -4,12 +4,14 @@
 //! kill switch.
 
 use crate::action::Button;
-use crate::backend::{draw_pointer, Backend, Screen};
+use crate::backend::{draw_pointer, select_monitor_index, Backend, MonitorInfo, Screen};
 use crate::keybind::Keybind;
 use crate::keysym::{xkb_name, Keysym};
 use image::{Rgba, RgbaImage};
 
 pub struct Fake {
+    output: String,
+    monitors: Vec<MonitorInfo>,
     width: u32,
     height: u32,
     pub scale: f64,
@@ -32,8 +34,16 @@ pub struct Fake {
 }
 
 impl Fake {
-    pub fn new(width: u32, height: u32) -> Fake {
-        Fake {
+    pub fn new(width: u32, height: u32, monitor: Option<&str>) -> Result<Fake, String> {
+        let monitors = vec![
+            MonitorInfo { name: "fake-1".into(), width, height, scale: 1.0, primary: true },
+            MonitorInfo { name: "fake-2".into(), width, height, scale: 1.0, primary: false },
+        ];
+        let idx = select_monitor_index(&monitors, monitor)?;
+        let output = monitors[idx].name.clone();
+        Ok(Fake {
+            output,
+            monitors,
             width,
             height,
             scale: 1.0,
@@ -45,7 +55,7 @@ impl Fake {
             refuse: None,
             pending_user_key: false,
             pending_keybind: None,
-        }
+        })
     }
 
     pub fn user_move(&mut self, x: i32, y: i32) {
@@ -69,13 +79,25 @@ impl Fake {
 
 impl Backend for Fake {
     fn screen(&self) -> Screen {
+        let monitors = self
+            .monitors
+            .iter()
+            .map(|m| {
+                let mut m = m.clone();
+                if m.name == self.output {
+                    m.scale = self.scale;
+                }
+                m
+            })
+            .collect();
         Screen {
             backend: "fake",
             detail: "in-memory framebuffer".into(),
-            output: Some("FAKE-1".into()),
+            output: Some(self.output.clone()),
             width: self.width,
             height: self.height,
             scale: self.scale,
+            monitors,
         }
     }
 

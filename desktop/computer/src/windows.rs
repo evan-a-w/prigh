@@ -13,14 +13,14 @@
 //! [crate::win_input], tested on every platform.
 
 use crate::action::Button;
-use crate::backend::{draw_pointer, Backend, Screen};
+use crate::backend::{draw_pointer, select_monitor_index, Backend, MonitorInfo, Screen};
 use crate::keybind::Keybind;
 use crate::keysym::{xkb_name, Keysym};
 use crate::win_input::{self, Key, TextEvent, VirtualDesk};
 use image::RgbaImage;
 use std::time::{Duration, Instant};
-use windows::core::Interface;
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HMODULE, HWND, POINT, RECT};
+use windows::core::{Interface, BOOL};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HMODULE, HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_UNKNOWN;
 use windows::Win32::Graphics::Direct3D11::{
     D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D, D3D11_CPU_ACCESS_READ,
@@ -35,9 +35,9 @@ use windows::Win32::Graphics::Dxgi::{
     DXGI_OUTDUPL_FRAME_INFO,
 };
 use windows::Win32::Graphics::Gdi::{
-    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, GetMonitorInfoW,
-    MonitorFromPoint, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS,
-    HMONITOR, MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTOPRIMARY, SRCCOPY,
+    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, EnumDisplayMonitors, GetDC, GetDIBits,
+    GetMonitorInfoW, MonitorFromPoint, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT,
+    DIB_RGB_COLORS, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTOPRIMARY, SRCCOPY,
 };
 use windows::Win32::Security::{
     GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TokenIntegrityLevel, TOKEN_MANDATORY_LABEL,
@@ -60,7 +60,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowTextW, GetWindowThreadProcessId,
-    WindowFromPoint, GA_ROOT, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    WindowFromPoint, GA_ROOT, MONITORINFOF_PRIMARY, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN,
 };
 
 /// How long after DXGI failed to try it again (it fails for good in an RDP
@@ -306,32 +307,82 @@ pub struct Windows {
     baseline_vks: [bool; 256],
 }
 
+struct EnumeratedMonitor {
+    handle: HMONITOR,
+    origin: (i32, i32),
+    info: MonitorInfo,
+}
+
+fn read_monitor(monitor: HMONITOR) -> Option<EnumeratedMonitor> {
+    unsafe {
+        let mut info = MONITORINFOEXW::default();
+        info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+        if !GetMonitorInfoW(monitor, &mut info as *mut MONITORINFOEXW as *mut MONITORINFO).as_bool() {
+            return None;
+        }
+        let RECT { left, top, right, bottom } = info.monitorInfo.rcMonitor;
+        let width = (right - left).max(1) as u32;
+        let height = (bottom - top).max(1) as u32;
+        let (mut dpi_x, mut dpi_y) = (96, 96);
+        let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y);
+        let name = wide_to_string(&info.szDevice).trim_start_matches(r"\\.\").to_string();
+        let primary = (info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY) != 0;
+        Some(EnumeratedMonitor {
+            handle: monitor,
+            origin: (left, top),
+            info: MonitorInfo { name, width, height, scale: dpi_x as f64 / 96.0, primary },
+        })
+    }
+}
+
+fn enumerate_monitors() -> Vec<EnumeratedMonitor> {
+    unsafe extern "system" fn callback(monitor: HMONITOR, _hdc: HDC, _rect: *mut RECT, data: LPARAM) -> BOOL {
+        let list = &mut *(data.0 as *mut Vec<EnumeratedMonitor>);
+        if let Some(m) = read_monitor(monitor) {
+            list.push(m);
+        }
+        BOOL(1)
+    }
+
+    let mut list: Vec<EnumeratedMonitor> = Vec::new();
+    unsafe {
+        let _ = EnumDisplayMonitors(None, None, Some(callback), LPARAM(&mut list as *mut Vec<EnumeratedMonitor> as isize));
+    }
+    list
+}
+
 impl Windows {
-    pub fn connect() -> Result<Windows, String> {
+    pub fn connect(monitor: Option<&str>) -> Result<Windows, String> {
         unsafe {
             // fails when already set (a manifest, an earlier call): fine
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             input_desktop()?;
-            let monitor = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
-            let mut info = MONITORINFOEXW::default();
-            info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
-            if !GetMonitorInfoW(monitor, &mut info as *mut MONITORINFOEXW as *mut MONITORINFO).as_bool() {
-                return Err("cannot read the primary monitor's size (GetMonitorInfo failed)".into());
+            let mut enumerated = enumerate_monitors();
+            if enumerated.is_empty() {
+                let primary = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
+                let m = read_monitor(primary)
+                    .ok_or_else(|| "cannot read the primary monitor's size (GetMonitorInfo failed)".to_string())?;
+                enumerated.push(m);
             }
-            let RECT { left, top, right, bottom } = info.monitorInfo.rcMonitor;
-            let (width, height) = ((right - left) as u32, (bottom - top) as u32);
-            let (mut dpi_x, mut dpi_y) = (96, 96);
-            let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y);
+            for (idx, m) in enumerated.iter_mut().enumerate() {
+                if m.info.name.is_empty() {
+                    m.info.name = format!("DISPLAY{}", idx + 1);
+                }
+            }
+            let monitors: Vec<MonitorInfo> = enumerated.iter().map(|m| m.info.clone()).collect();
+            let idx = select_monitor_index(&monitors, monitor)?;
+            let chosen = &enumerated[idx];
             let mut w = Windows {
-                monitor,
-                origin: (left, top),
+                monitor: chosen.handle,
+                origin: chosen.origin,
                 screen: Screen {
                     backend: "windows",
                     detail: String::new(),
-                    output: Some(wide_to_string(&info.szDevice).trim_start_matches(r"\\.\").to_string()),
-                    width,
-                    height,
-                    scale: dpi_x as f64 / 96.0,
+                    output: Some(chosen.info.name.clone()),
+                    width: chosen.info.width,
+                    height: chosen.info.height,
+                    scale: chosen.info.scale,
+                    monitors,
                 },
                 duplication: None,
                 dxgi_failed: None,

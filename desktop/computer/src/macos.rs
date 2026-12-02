@@ -13,7 +13,7 @@
 //! this is only the calls.
 
 use crate::action::Button;
-use crate::backend::{draw_pointer, Backend, Screen};
+use crate::backend::{draw_pointer, select_monitor_index, Backend, MonitorInfo, Screen};
 use crate::keybind::Keybind;
 use crate::keysym::Keysym;
 use crate::quartz::{self, Clicks, Display, TextEvent};
@@ -80,6 +80,7 @@ extern "C" {
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
     fn CGMainDisplayID() -> u32;
+    fn CGGetActiveDisplayList(max_displays: u32, active_displays: *mut u32, display_count: *mut u32) -> i32;
     fn CGDisplayBounds(display: u32) -> CGRect;
     fn CGDisplayCopyDisplayMode(display: u32) -> *mut c_void;
     fn CGDisplayModeGetPixelWidth(mode: *mut c_void) -> usize;
@@ -231,7 +232,7 @@ fn sck_capture(display: u32, w: usize, h: usize) -> Result<Option<CGImageRef>, S
                 found = Some(d);
             }
         }
-        let display = found.ok_or("ScreenCaptureKit does not list the main display")?;
+        let display = found.ok_or_else(|| format!("ScreenCaptureKit does not list display {display}"))?;
         let empty: Retained<AnyObject> = msg_send![class(c"NSArray")?, array];
         let filter: Allocated<AnyObject> = msg_send![class(c"SCContentFilter")?, alloc];
         let filter: Retained<AnyObject> = msg_send![filter, initWithDisplay: &*display, excludingWindows: &*empty];
@@ -314,11 +315,25 @@ pub struct Macos {
 }
 
 impl Macos {
-    pub fn connect() -> Result<Macos, String> {
+    pub fn connect(monitor: Option<&str>) -> Result<Macos, String> {
         // Also connects to the window server, which ScreenCaptureKit needs
         // before its first call in a process that is not an app.
-        let display_id = unsafe { CGMainDisplayID() };
-        let display = Self::measure(display_id)?;
+        let main_id = unsafe { CGMainDisplayID() };
+        let mut enumerated = Self::active_displays(main_id);
+        if enumerated.is_empty() {
+            let display = Self::measure(main_id)?;
+            let info = MonitorInfo {
+                name: format!("display {main_id}"),
+                width: display.pixels.0,
+                height: display.pixels.1,
+                scale: display.scale(),
+                primary: true,
+            };
+            enumerated.push((main_id, display, info));
+        }
+        let monitors: Vec<MonitorInfo> = enumerated.iter().map(|(_, _, m)| m.clone()).collect();
+        let idx = select_monitor_index(&monitors, monitor)?;
+        let (display_id, display) = (enumerated[idx].0, enumerated[idx].1);
         let source = unsafe { CGEventSourceCreate(HID_SYSTEM_STATE) };
         if source.is_null() {
             return Err("macOS made no event source for input".into());
@@ -355,6 +370,7 @@ impl Macos {
                 width: display.pixels.0,
                 height: display.pixels.1,
                 scale: display.scale(),
+                monitors,
             },
             source,
             held_keys: Vec::new(),
@@ -365,6 +381,36 @@ impl Macos {
             may_post: false,
             asked_screen: false,
         })
+    }
+
+    fn active_displays(main_id: u32) -> Vec<(u32, Display, MonitorInfo)> {
+        let mut count: u32 = 0;
+        let raw_ids = if unsafe { CGGetActiveDisplayList(0, std::ptr::null_mut(), &mut count) } == 0 && count > 0 {
+            let mut ids = vec![0u32; count as usize];
+            let mut actual: u32 = 0;
+            if unsafe { CGGetActiveDisplayList(count, ids.as_mut_ptr(), &mut actual) } == 0 && actual > 0 {
+                ids.truncate(actual as usize);
+                ids
+            } else {
+                vec![main_id]
+            }
+        } else {
+            vec![main_id]
+        };
+        let mut out = Vec::new();
+        for id in raw_ids {
+            if let Ok(display) = Self::measure(id) {
+                let info = MonitorInfo {
+                    name: format!("display {id}"),
+                    width: display.pixels.0,
+                    height: display.pixels.1,
+                    scale: display.scale(),
+                    primary: id == main_id,
+                };
+                out.push((id, display, info));
+            }
+        }
+        out
     }
 
     fn version() -> String {

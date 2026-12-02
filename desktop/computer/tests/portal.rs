@@ -249,12 +249,14 @@ impl Capture for FakeCapture {
     }
 }
 
-fn connect(address: &str, fake: &Shared, tokens: &std::path::Path) -> Result<Portal, String> {
+fn connect(address: &str, fake: &Shared, tokens: &std::path::Path, monitor: Option<&str>) -> Result<Portal, String> {
     let opened = fake.clone();
     let f2 = fake.clone();
+    let token_path = TokenStore::path_for_monitor(tokens, monitor);
     Portal::connect(Connect {
         conn: portal::bus(Some(address))?,
-        tokens: Some(TokenStore { path: tokens.to_path_buf() }),
+        tokens: Some(TokenStore { path: token_path }),
+        monitor: monitor.map(str::to_string),
         detail: "fake (xdg-desktop-portal)".into(),
         open_capture: Box::new(move |_fd, stream: &Stream, cursor: CursorMode| {
             opened.lock().unwrap().log.push(format!("capture {stream:?} {cursor:?}"));
@@ -284,7 +286,7 @@ fn portal_session() {
     let dir = std::env::temp_dir().join(format!("prigh-computer-portal-{}", std::process::id()));
     let tokens = dir.join("computer-portal-token");
 
-    let portal = connect(&bus.address, &fake, &tokens).unwrap();
+    let portal = connect(&bus.address, &fake, &tokens, None).unwrap();
     assert_eq!(
         take_log(&fake),
         format!(
@@ -308,7 +310,7 @@ capture Stream {{ node_id: 42, position: Some((0, 0)), size: Some((640, 400)) }}
     let mut d = Driver::new(Box::new(portal), config);
     assert_eq!(
         d.info().to_string(),
-        r#"{"backend":"portal","detail":"fake (xdg-desktop-portal)","height":800,"output":null,"platform":"linux","scale":2.0,"scaled_height":400,"scaled_width":640,"width":1280}"#
+        r#"{"backend":"portal","detail":"fake (xdg-desktop-portal)","height":800,"monitors":[{"height":800,"name":"pipewire-42","primary":true,"scale":2.0,"width":1280}],"output":null,"platform":"linux","scale":2.0,"scaled_height":400,"scaled_width":640,"width":1280}"#
     );
     let replies = [
         act(&mut d, r#"{"action":"click","x":320,"y":100}"#),
@@ -354,16 +356,48 @@ axis 1 1"
     assert_eq!(take_log(&fake), format!("Close {SESSION}"));
 
     // the next session presents the token, and keeps the new one
-    let portal = connect(&bus.address, &fake, &tokens).unwrap();
+    let portal = connect(&bus.address, &fake, &tokens, None).unwrap();
     let log = take_log(&fake);
     assert!(log.contains("SelectDevices /org/freedesktop/portal/desktop/session/1/prigh {handle_token=… persist_mode=uint32 2 restore_token=\"token-1\" types=uint32 3}"), "{log}");
     assert_eq!(std::fs::read_to_string(&tokens).unwrap(), "token-2\n");
     drop(portal);
     take_log(&fake);
 
+    // "ask" skips loading the saved restore token so the picker opens, and saves the new one
+    let portal = connect(&bus.address, &fake, &tokens, Some("ask")).unwrap();
+    let log = take_log(&fake);
+    assert!(
+        log.contains("SelectDevices /org/freedesktop/portal/desktop/session/1/prigh {handle_token=… persist_mode=uint32 2 types=uint32 3}"),
+        "{log}"
+    );
+    assert!(!log.contains("restore_token"), "{log}");
+    assert_eq!(std::fs::read_to_string(&tokens).unwrap(), "token-3\n");
+    drop(portal);
+    take_log(&fake);
+
+    // a named monitor profile uses its own token file (no restore_token first time) and sets output
+    let portal = connect(&bus.address, &fake, &tokens, Some("DP-1")).unwrap();
+    let log = take_log(&fake);
+    assert!(!log.contains("restore_token"), "{log}");
+    let dp1_tokens = dir.join("computer-portal-token-dp-1");
+    assert_eq!(std::fs::read_to_string(&dp1_tokens).unwrap(), "token-4\n");
+    let d_named = Driver::new(Box::new(portal), Config::default());
+    assert_eq!(d_named.info()["output"], serde_json::json!("DP-1"));
+    assert_eq!(d_named.info()["monitors"][0]["name"], serde_json::json!("DP-1"));
+    drop(d_named);
+    take_log(&fake);
+
+    // reusing the named profile presents its own saved token
+    let portal = connect(&bus.address, &fake, &tokens, Some("DP-1")).unwrap();
+    let log = take_log(&fake);
+    assert!(log.contains("restore_token=\"token-4\""), "{log}");
+    assert_eq!(std::fs::read_to_string(&dp1_tokens).unwrap(), "token-5\n");
+    drop(portal);
+    take_log(&fake);
+
     // a dismissed dialog says what to do
     fake.lock().unwrap().deny = true;
-    let e = connect(&bus.address, &fake, &tokens).err().unwrap();
+    let e = connect(&bus.address, &fake, &tokens, None).err().unwrap();
     assert_eq!(
         e,
         "xdg-desktop-portal Start: the request was cancelled (the screen sharing and remote control dialog was \

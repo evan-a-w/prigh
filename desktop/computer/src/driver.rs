@@ -182,6 +182,7 @@ impl Driver {
             "scale": s.scale,
             "scaled_width": m.scaled_w,
             "scaled_height": m.scaled_h,
+            "monitors": s.monitors,
         })
     }
 
@@ -637,7 +638,7 @@ mod tests {
             watch: Duration::from_secs(30),
             ..Config::default()
         };
-        Driver::new(Box::new(Fake::new(640, 400)), config)
+        Driver::new(Box::new(Fake::new(640, 400, None).unwrap()), config)
     }
 
     /// The reply without the image data, which is checked apart.
@@ -682,7 +683,7 @@ mod tests {
         let out: Vec<String> =
             lines.iter().map(|l| ask(&mut d, l).replace(&platform, "\"platform\":\"linux\"")).collect();
         let expected = [
-            r#"{"id":1,"info":{"backend":"fake","detail":"in-memory framebuffer","height":400,"output":"FAKE-1","platform":"linux","scale":1.0,"scaled_height":200,"scaled_width":320,"width":640},"ok":true}"#,
+            r#"{"id":1,"info":{"backend":"fake","detail":"in-memory framebuffer","height":400,"monitors":[{"height":400,"name":"fake-1","primary":true,"scale":1.0,"width":640},{"height":400,"name":"fake-2","primary":false,"scale":1.0,"width":640}],"output":"fake-1","platform":"linux","scale":1.0,"scaled_height":200,"scaled_width":320,"width":640},"ok":true}"#,
             r#"{"cursor":{"x":160,"y":100},"id":2,"ok":true,"screenshot":{"data":"…","height":200,"mime_type":"image/png","width":320},"text":"screenshot"}"#,
             r#"{"cursor":{"x":160,"y":100},"id":3,"ok":true,"real":{"x":320,"y":200},"screenshot":{"data":"…","height":200,"mime_type":"image/png","width":320},"text":"clicked left at (160, 100)"}"#,
             r#"{"cursor":{"x":10,"y":20},"id":4,"ok":true,"real":{"x":20,"y":40},"screenshot":{"data":"…","height":200,"mime_type":"image/png","width":320},"text":"double-clicked right at (10, 20)"}"#,
@@ -880,5 +881,25 @@ mod tests {
             ask(&mut d, r#"{"id":4,"op":"act","action":{"action":"type","text":"nope"}}"#),
             r#"{"error":"you moved the mouse: stopped (computer use paused until the next prompt)","id":4,"interrupted":true,"ok":false}"#
         );
+    }
+
+    #[test]
+    fn info_reports_monitors_and_fake_selects_monitor() {
+        let fake = Fake::new(800, 600, Some("fake-2")).unwrap();
+        let d = Driver::new(Box::new(fake), Config::default());
+        let info = d.info();
+        assert_eq!(info["output"], json!("fake-2"));
+        let monitors = info["monitors"].as_array().unwrap();
+        assert_eq!(monitors.len(), 2);
+        assert_eq!(monitors[0]["name"], json!("fake-1"));
+        assert_eq!(monitors[0]["primary"], json!(true));
+        assert_eq!(monitors[1]["name"], json!("fake-2"));
+        assert_eq!(monitors[1]["primary"], json!(false));
+
+        let fake_by_idx = Fake::new(800, 600, Some("2")).unwrap();
+        assert_eq!(fake_by_idx.screen().output.as_deref(), Some("fake-2"));
+
+        let err = Fake::new(800, 600, Some("no-such-monitor")).err().unwrap();
+        assert!(err.contains("fake-1") && err.contains("fake-2"), "{err}");
     }
 }

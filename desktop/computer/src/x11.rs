@@ -7,7 +7,7 @@
 //! are unmapped again.
 
 use crate::action::Button;
-use crate::backend::{draw_pointer, Backend, Screen};
+use crate::backend::{draw_pointer, select_monitor_index, Backend, MonitorInfo, Screen};
 use crate::keybind::Keybind;
 use crate::keysym::{of_char, Keysym};
 use crate::linux_input::{x11_keymap_has_user_key, x11_keymap_matches_keybind};
@@ -51,7 +51,7 @@ fn err<E: std::fmt::Display>(what: &'static str) -> impl Fn(E) -> String {
 }
 
 impl X11 {
-    pub fn connect() -> Result<X11, String> {
+    pub fn connect(monitor: Option<&str>) -> Result<X11, String> {
         let (conn, n) = RustConnection::connect(None).map_err(|e| format!("cannot connect to the X server: {e}"))?;
         let setup = conn.setup();
         let s = &setup.roots[n];
@@ -59,20 +59,47 @@ impl X11 {
         let mut origin = (0, 0);
         let (mut width, mut height) = (s.width_in_pixels as u32, s.height_in_pixels as u32);
         let mut output = None;
+        let mut monitors = Vec::new();
+        let mut origins = Vec::new();
         if let Ok(reply) = conn
             .randr_get_monitors(root, true)
             .map_err(|e| e.to_string())
             .and_then(|c| c.reply().map_err(|e| e.to_string()))
         {
-            if let Some(m) = reply.monitors.iter().find(|m| m.primary).or(reply.monitors.first()) {
-                origin = (m.x as i32, m.y as i32);
-                (width, height) = (m.width as u32, m.height as u32);
-                output = conn
+            for (idx, m) in reply.monitors.iter().enumerate() {
+                let name = conn
                     .get_atom_name(m.name)
                     .ok()
                     .and_then(|c| c.reply().ok())
-                    .map(|r| String::from_utf8_lossy(&r.name).into_owned());
+                    .map(|r| String::from_utf8_lossy(&r.name).into_owned())
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or_else(|| format!("monitor-{}", idx + 1));
+                monitors.push(MonitorInfo {
+                    name,
+                    width: m.width as u32,
+                    height: m.height as u32,
+                    scale: 1.0,
+                    primary: m.primary,
+                });
+                origins.push((m.x as i32, m.y as i32));
             }
+        }
+        if !monitors.is_empty() {
+            if !monitors.iter().any(|m| m.primary) {
+                monitors[0].primary = true;
+            }
+            let idx = select_monitor_index(&monitors, monitor)?;
+            origin = origins[idx];
+            width = monitors[idx].width;
+            height = monitors[idx].height;
+            output = Some(monitors[idx].name.clone());
+        } else if let Some(req) = monitor.map(str::trim).filter(|s| {
+            !s.is_empty()
+                && !s.eq_ignore_ascii_case("auto")
+                && !s.eq_ignore_ascii_case("primary")
+                && !s.eq_ignore_ascii_case("default")
+        }) {
+            return Err(format!("X11 RandR reported no monitors; cannot select monitor {req:?}"));
         }
         conn.xtest_get_version(2, 2)
             .map_err(err("XTEST"))?
@@ -108,7 +135,7 @@ impl X11 {
             conn,
             root,
             origin,
-            screen: Screen { backend: "x11", detail, output, width, height, scale: 1.0 },
+            screen: Screen { backend: "x11", detail, output, width, height, scale: 1.0, monitors },
             order,
             min_keycode,
             per_keycode,

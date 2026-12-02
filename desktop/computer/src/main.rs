@@ -38,14 +38,18 @@ fn main() {
     let (tx, rx) = mpsc::channel();
     quit_on_signals(tx.clone());
     let argv: Vec<String> = std::env::args().skip(1).collect();
-    let args = match args::parse(&argv, std::env::var("PRIGH_COMPUTER_BACKEND").ok().as_deref()) {
+    let args = match args::parse(
+        &argv,
+        std::env::var("PRIGH_COMPUTER_BACKEND").ok().as_deref(),
+        std::env::var("PRIGH_COMPUTER_MONITOR").ok().as_deref(),
+    ) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("prigh-computer: {e}");
             std::process::exit(2);
         }
     };
-    let backend = match detect::open(args.backend, &detect::Options { fake_size: args.fake_size }) {
+    let backend = match detect::open(args.backend, &detect::Options { fake_size: args.fake_size, monitor: args.monitor }) {
         Ok(b) => b,
         Err(e) => {
             eprintln!("prigh-computer: {e}");
