@@ -37,8 +37,8 @@ let max_notes = 200
 let notes = Note_store.notes
 let update = Note_store.update
 
-let save t ?title ~now text =
-  let%bind.Or_error title, text = Note_store.checked t ?title text in
+let save t ?max_text ?(max_notes = max_notes) ?title ~now text =
+  let%bind.Or_error title, text = Note_store.checked t ?max_text ?title text in
   update t ~f:(fun file ->
     match title with
     | Some title
@@ -156,8 +156,8 @@ let forget t key =
               ^ if List.length notes > 20 then ", ..." else "")))
 ;;
 
-let edit t ~id ?title ~now text =
-  let%bind.Or_error title, text = Note_store.checked t ?title text in
+let edit t ?max_text ~id ?title ~now text =
+  let%bind.Or_error title, text = Note_store.checked t ?max_text ?title text in
   update t ~f:(fun file ->
     match
       List.find file.notes ~f:(fun (note : Note.t) -> String.equal note.id id)

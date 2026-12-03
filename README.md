@@ -641,6 +641,57 @@ prigh serve                            # JSON-lines RPC on stdio
 prigh SUBCOMMAND -help                 # each one's flags
 ```
 
+## Discord bot
+
+`prigh discord` connects a Discord bot to any running prigh backend (works with
+any model and any engine).
+
+1. Create a bot in the Discord Developer Portal, enable the **Message Content
+   Intent** under **Bot → Privileged Gateway Intents**, and invite it to your
+   server with the `bot` and `applications.commands` scopes. Grant **View
+   Channels**, **Send Messages**, and **Read Message History**; grant **Create
+   Public Threads** and **Send Messages in Threads** for threads, or **Manage
+   Channels** for private session channels via `/init-server`. Leave the
+   **Interactions Endpoint URL** unset: the bot receives commands through the
+   Gateway. You can DM the bot after joining a server it is in.
+2. Start the bot:
+
+```
+export PRIGH_DISCORD_TOKEN=...
+export PRIGH_DISCORD_ALLOW_USERS=123456789012345678   # optional comma-separated allowlist
+prigh discord -connect 127.0.0.1:7790                 # or wss://host/ws, or omit to use $PRIGH_CONNECT / saved connection
+```
+
+From a source checkout, `./prigh` launches the TUI. Run the backend command instead:
+
+```bash
+nix develop -c bash -c 'cd backend && dune exec bin/main.exe -- discord -connect 127.0.0.1:7790'
+```
+
+The bot registers Discord slash commands on startup. They appear in the
+command picker in servers and, where applicable, in bot DMs. Command replies
+are private to the caller; session turns still appear in their session channel.
+The existing plain-text commands also work. For `/init-server`, send the two
+requested confirmations as ordinary messages.
+
+Flags: `-token` (`$PRIGH_DISCORD_TOKEN`), `-connect` (`$PRIGH_CONNECT`),
+`-auth` (`$PRIGH_TOKEN`), `-allow-users` (`$PRIGH_DISCORD_ALLOW_USERS`),
+`-home` (`$PRIGH_HOME`).
+
+- **In server channels**: `@mention` the bot — it creates a thread, binds a new
+  prigh session to that thread (persisted in `~/.prigh/discord-sessions.json`),
+  and replies there. Follow-up messages in a bound thread need no mention.
+- **Prigh-style server layout** (requires **Manage Channels** permission): the
+  server owner can run `/init-server` (with two-step confirmation) to enable
+  per-user private session categories and LRU-ordered private text channels via
+  `/new [prompt]`, `/sessions`, `/session <index|id>`, and `/archive`.
+- **In DMs**: every message from an allowed user works without a mention and
+  lazily binds a session to that DM.
+- **Commands**: `/new [prompt|engine]`, `/sessions`, `/session <index|id>`
+  (`/open`), `/archive`, `/init-server [--force]`, `/model [query]`,
+  `/engine [name]`, `/thinking [level]`, `/host [name]`, `/stop` (`/abort`),
+  `/status`, `/help`.
+
 ## Development
 
 The code is in `backend/` (the agent and servers, `prigh`), `frontend/`

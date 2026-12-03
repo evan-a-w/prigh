@@ -497,7 +497,7 @@ let%expect_test "streamed: text, a search running, its results, more text" =
     … web_search "ocaml eio"
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ⠋ running tools · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ⠋ running tools · Esc aborts · Enter steers
     |}];
   H.event h search_result;
   H.event h (text_delta "Eio is an effects-based ");
@@ -522,7 +522,7 @@ let%expect_test "streamed: text, a search running, its results, more text" =
       Eio is an effects-based IO library.
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ⠋ writing · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  ⠋ writing · Esc aborts · Enter steers
     |}];
   H.event
     h
@@ -549,7 +549,7 @@ let%expect_test "streamed: text, a search running, its results, more text" =
       Eio is an effects-based IO library.
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -571,7 +571,7 @@ let%expect_test "streamed: a search whose message ended without a result" =
     ■ web_search "ocaml eio"  no result
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  ⠋ working · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  ⠋ working · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -631,7 +631,7 @@ let%expect_test "loaded: searches in place among the text, folded then verbose" 
       Eio is an effects-based IO library.
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   String.iter "/verbosity verbose" ~f:(fun c ->
     H.step ~quiet:true h (Key (Key.char c)));
@@ -660,7 +660,7 @@ let%expect_test "loaded: searches in place among the text, folded then verbose" 
       Eio is an effects-based IO library.
     ────────────────────────────── view: verbose — everything is shown ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 

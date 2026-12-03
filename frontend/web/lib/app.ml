@@ -195,6 +195,7 @@ module Reply_tag = struct
     | Default_dir_saved
     | Default_set of New_default.t
     | Compaction_saved
+    | Memory_limits_saved of Memory_limits.Field.t
     | Generate_model_saved
     | Approval_model_saved
     | Naming_saved
@@ -541,12 +542,22 @@ module Action = struct
     | Compact_at_commit
     | Archive_after_input of string
     | Archive_after_commit
+    | Set_computer_stop_on_input of bool
+    | Computer_stop_keybind_input of string
+    | Computer_stop_keybind_commit
+    | Computer_stop_keybind_reset
+    | Computer_monitor_input of string
+    | Computer_monitor_commit
+    | Set_computer_monitor of string option
     | Set_default of New_default.t
     | Pick_default of New_default.Picker.t
     | Default_field_input of Default_fields.Which.t * string
     | Default_field_commit of Default_fields.Which.t
     | Switch_number of Switched_off.Key.t * bool
     | Memory_filter of string
+    | Memory_limit_input of Memory_limits.Field.t * string
+    | Memory_limit_commit of Memory_limits.Field.t
+    | Memory_limit_reset of Memory_limits.Field.t
     | Memory_edit of string option
     | Memory_title of string
     | Memory_text of string
@@ -867,11 +878,14 @@ module Model = struct
     ; usage : Usage_page.t
     ; adapters : Adapters_page.t
     ; memory : Memory_notes.t
+    ; memory_limits : Memory_limits.t
     ; instructions : Instruction_notes.t
     ; about_you : About_you.t
     ; mcp : Mcp_page.t
     ; compact_at : Compact_at.t
     ; archive_after : Archive_after.t
+    ; computer_keybind : Computer_keybind.t
+    ; computer_monitor_draft : string option
     ; default_fields : Default_fields.t
     ; switched_off : Switched_off.t
     ; settings_section : Settings_section.t
@@ -981,11 +995,14 @@ module Model = struct
         ; usage
         ; adapters
         ; memory
+        ; memory_limits
         ; instructions
         ; about_you
         ; mcp
         ; compact_at
         ; archive_after
+        ; computer_keybind
+        ; computer_monitor_draft
         ; default_fields
         ; switched_off
         ; settings_section
@@ -1089,11 +1106,14 @@ module Model = struct
     && phys_equal usage b.usage
     && phys_equal adapters b.adapters
     && phys_equal memory b.memory
+    && phys_equal memory_limits b.memory_limits
     && phys_equal instructions b.instructions
     && phys_equal about_you b.about_you
     && phys_equal mcp b.mcp
     && phys_equal compact_at b.compact_at
     && phys_equal archive_after b.archive_after
+    && phys_equal computer_keybind b.computer_keybind
+    && phys_equal computer_monitor_draft b.computer_monitor_draft
     && phys_equal default_fields b.default_fields
     && phys_equal switched_off b.switched_off
     && phys_equal settings_section b.settings_section
@@ -1305,25 +1325,12 @@ module Model = struct
     | _ -> None
   ;;
 
-  (* An agent CLI's models' names: its replies are by their keys. *)
   let model_names t =
-    let external_ (model : Llm.t) =
-      let provider =
-        Option.value
-          (String.chop_prefix model.provider ~prefix:"backend:")
-          ~default:model.provider
-      in
-      String.equal provider "codex"
-      || String.equal provider "claude"
-      || String.is_prefix provider ~prefix:"acp:"
-    in
-    List.filter_map
-      [ t.state; shown_state t ]
-      ~f:(fun s -> Option.map s ~f:(fun (s : State.t) -> s.model))
-    @ t.models
-    |> List.filter ~f:external_
-    |> List.map ~f:(fun (model : Llm.t) -> model.key, model.name)
-    |> String.Map.of_alist_reduce ~f:(fun first _ -> first)
+    Llm.display_names
+      (t.models
+       @ List.filter_map
+           [ t.state; shown_state t ]
+           ~f:(fun s -> Option.map s ~f:(fun (s : State.t) -> s.model)))
   ;;
 
   let message_time t =
@@ -1488,11 +1495,14 @@ let init =
   ; usage = Usage_page.empty
   ; adapters = Adapters_page.empty
   ; memory = Memory_notes.empty
+  ; memory_limits = Memory_limits.empty
   ; instructions = Instruction_notes.empty
   ; about_you = About_you.empty
   ; mcp = Mcp_page.empty
   ; compact_at = Compact_at.empty
   ; archive_after = Archive_after.empty
+  ; computer_keybind = Computer_keybind.empty
+  ; computer_monitor_draft = None
   ; default_fields = Default_fields.empty
   ; switched_off = Switched_off.empty
   ; settings_section = Appearance
@@ -2577,7 +2587,10 @@ let open_settings ?(fetch = true) ?section (m : Model.t) =
       { m with
         compact_at = Compact_at.empty
       ; archive_after = Archive_after.empty
+      ; computer_keybind = Computer_keybind.empty
+      ; computer_monitor_draft = None
       ; default_fields = Default_fields.empty
+      ; memory_limits = Memory_limits.empty
       ; settings_section
       ; settings_home = Option.is_none section
       }
@@ -5334,6 +5347,110 @@ let commit_archive_after (m : Model.t) =
   | archive_after, None -> { m with archive_after }, []
 ;;
 
+let memory_limit_summary (config : Config.t) (field : Memory_limits.Field.t) =
+  match field with
+  | Note_max_bytes ->
+    (match config.memory_note_max_bytes with
+     | Some n -> sprintf "Max note size set to %d bytes" n
+     | None ->
+       sprintf
+         "Max note size reset to default (%d bytes)"
+         Memory_limits.default_note_max_bytes)
+  | Max_notes ->
+    (match config.memory_max_notes with
+     | Some n -> sprintf "Max notes set to %d" n
+     | None ->
+       sprintf "Max notes reset to default (%d)" Memory_limits.default_max_notes)
+;;
+
+let set_memory_limit (m : Model.t) (field : Memory_limits.Field.t) value =
+  with_config m ~f:(fun was ->
+    let config =
+      match field with
+      | Note_max_bytes -> { was with memory_note_max_bytes = value }
+      | Max_notes -> { was with memory_max_notes = value }
+    in
+    let memory_limits = Memory_limits.clear m.memory_limits field in
+    ( { m with config = Some config; memory_limits }
+    , [ set_config
+          config
+          ~fields:[ Memory_limits.Field.config_field field ]
+          ~tag:(Memory_limits_saved field)
+      ] ))
+;;
+
+let commit_memory_limit (m : Model.t) field =
+  match Memory_limits.commit m.memory_limits field with
+  | memory_limits, Some value ->
+    set_memory_limit { m with memory_limits } field value
+  | memory_limits, None -> { m with memory_limits }, []
+;;
+
+let set_computer_stop_on_input (m : Model.t) on =
+  with_config m ~f:(fun config ->
+    if Bool.equal config.computer_stop_on_input on
+    then m, []
+    else
+      save_config
+        m
+        { config with computer_stop_on_input = on }
+        ~fields:[ "computer_stop_on_input" ]
+        ~notice:
+          (if on
+           then "Computer use stops on mouse or keyboard input"
+           else "Computer use keeps running on mouse or keyboard input"))
+;;
+
+let set_computer_stop_keybind (m : Model.t) keybind =
+  with_config m ~f:(fun config ->
+    let m = { m with computer_keybind = Computer_keybind.empty } in
+    if Option.equal String.equal config.computer_stop_keybind keybind
+    then m, []
+    else
+      save_config
+        m
+        { config with computer_stop_keybind = keybind }
+        ~fields:[ "computer_stop_keybind" ]
+        ~notice:
+          (match keybind with
+           | Some kb -> sprintf "Computer use stop keybind: %s" kb
+           | None -> "Computer use stop keybind disabled"))
+;;
+
+let commit_computer_stop_keybind (m : Model.t) =
+  match Computer_keybind.commit m.computer_keybind with
+  | computer_keybind, Unchanged -> { m with computer_keybind }, []
+  | computer_keybind, Set keybind ->
+    set_computer_stop_keybind { m with computer_keybind } keybind
+;;
+
+let set_computer_monitor (m : Model.t) monitor =
+  let monitor =
+    Option.bind monitor ~f:(fun s ->
+      let trimmed = String.strip s in
+      Option.some_if (not (String.is_empty trimmed)) trimmed)
+  in
+  with_config m ~f:(fun config ->
+    let m = { m with computer_monitor_draft = None } in
+    if Option.equal String.equal config.computer_monitor monitor
+    then m, []
+    else
+      save_config
+        m
+        { config with computer_monitor = monitor }
+        ~fields:[ "computer_monitor" ]
+        ~notice:
+          (match monitor with
+           | Some name -> sprintf "Computer use monitor: %s" name
+           | None -> "Computer use monitor: Auto"))
+;;
+
+let commit_computer_monitor (m : Model.t) =
+  match m.computer_monitor_draft with
+  | None -> m, []
+  | Some raw -> set_computer_monitor m (Some raw)
+;;
+
 (* On: what it was before it was switched off, else its default. Whatever
    was typed in its field goes. *)
 let switch_number (m : Model.t) (key : Switched_off.Key.t) on =
@@ -5808,12 +5925,15 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
     ; usage = Usage_page.empty
     ; adapters = Adapters_page.empty
     ; memory = Memory_notes.empty
+    ; memory_limits = Memory_limits.empty
     ; instructions = Instruction_notes.empty
     ; about_you = About_you.empty
     ; mcp = Mcp_page.empty
     ; config = None
     ; compact_at = Compact_at.empty
     ; archive_after = Archive_after.empty
+    ; computer_keybind = Computer_keybind.empty
+    ; computer_monitor_draft = None
     ; default_fields = Default_fields.empty
     ; switched_off = Switched_off.empty
     }
@@ -9782,6 +9902,9 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
     (* The change shown at once did not happen: show the backend's. *)
     let m, cmds = error m (sprintf "Couldn't set compaction: %s" e) in
     m, cmds @ [ rpc "get_config" [] ~tag:Config ]
+  | Memory_limits_saved _, Error e ->
+    let m, cmds = error m (sprintf "Couldn't set memory limit: %s" e) in
+    m, cmds @ [ rpc "get_config" [] ~tag:Config ]
   | Sessions_deleted, Error e -> error m (sprintf "Couldn't delete: %s" e)
   | Moved_and_deleted switch_to, Error e ->
     error (not_moving m switch_to) (sprintf "Couldn't delete: %s" e)
@@ -10622,6 +10745,9 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
   | Compaction_saved, Ok json ->
     decode m json Config.of_json ~f:(fun config ->
       toast { m with config = Some config } (compaction_summary config))
+  | Memory_limits_saved field, Ok json ->
+    decode m json Config.of_json ~f:(fun config ->
+      toast { m with config = Some config } (memory_limit_summary config field))
   | Default_saved, Ok json ->
     decode m json Config.of_json ~f:(fun config ->
       let show = Option.value ~default:"?" in
@@ -11961,11 +12087,16 @@ let setting_opener (m : Model.t) (setting : Control_setting.t) =
   | Budget
   | Archive_after
   | Notifications
+  | Computer_stop_on_input
+  | Computer_stop_keybind
+  | Computer_monitor
   | Providers
   | Compact_at
   | Mask
   | Auto_resume
   | Memory
+  | Memory_note_limit
+  | Memory_total_limit
   | Memory_notes
   | About_you
   | Instructions_by_model
@@ -12004,7 +12135,10 @@ let session_value (m : Model.t) (setting : Control_setting.t) =
   | None -> ""
   | Some state ->
     (match setting with
-     | Model -> Session_engine.model_label state.engine ~model:state.model.name
+     | Model ->
+       Session_engine.model_label
+         state.engine
+         ~model:(Llm.display_name state.model)
      | Thinking -> Thinking.label (Thinking.normalize state.thinking)
      | Verbosity -> Prigh_ui.Verbosity.name m.verbosity
      | Host ->
@@ -12065,6 +12199,20 @@ let config_value (m : Model.t) (config : Config.t) (setting : Control_setting.t)
     Some (model config.approval_model ~default:"the session's")
   | Naming_model -> Some (model config.naming_model ~default:"the drafting one")
   | Compact_at -> Some (sprintf "%d tokens" config.compact_at_tokens)
+  | Memory_note_limit ->
+    Some
+      (sprintf
+         "%d bytes"
+         (Option.value
+            config.memory_note_max_bytes
+            ~default:Memory_limits.default_note_max_bytes))
+  | Memory_total_limit ->
+    Some
+      (sprintf
+         "%d notes"
+         (Option.value
+            config.memory_max_notes
+            ~default:Memory_limits.default_max_notes))
   | Mask -> Some (if config.mask_observations then "on" else "off")
   | Auto_resume -> Some (if config.resume_on_limit_reset then "on" else "off")
   | Archive_after ->
@@ -12072,6 +12220,12 @@ let config_value (m : Model.t) (config : Config.t) (setting : Control_setting.t)
       (if Float.(config.archive_after_days <= 0.)
        then "never"
        else sprintf "%g days" config.archive_after_days)
+  | Computer_stop_on_input ->
+    Some (if config.computer_stop_on_input then "on" else "off")
+  | Computer_stop_keybind ->
+    Some (Option.value config.computer_stop_keybind ~default:"off")
+  | Computer_monitor ->
+    Some (Option.value config.computer_monitor ~default:"auto")
   | _ -> None
 ;;
 
@@ -12401,6 +12555,23 @@ let dialog_accept (m : Model.t) =
     when settings_showing m Sessions
          && Option.is_some (Archive_after.draft m.archive_after) ->
     commit_archive_after m
+  | Some Settings
+    when settings_showing m Memory
+         && Option.is_none m.memory.draft
+         && not (List.is_empty (Memory_limits.drafted m.memory_limits)) ->
+    List.fold
+      (Memory_limits.drafted m.memory_limits)
+      ~init:(m, [])
+      ~f:(fun (m, cmds) field ->
+        let m, more = commit_memory_limit m field in
+        m, cmds @ more)
+  | Some Settings
+    when settings_showing m Sessions
+         && Option.is_some (Computer_keybind.draft m.computer_keybind) ->
+    commit_computer_stop_keybind m
+  | Some Settings
+    when settings_showing m Sessions && Option.is_some m.computer_monitor_draft
+    -> commit_computer_monitor m
   | Some
       ( Help
       | Hotkeys
@@ -12895,6 +13066,19 @@ let update_connected (m : Model.t) (action : Action.t) =
   | Archive_after_input text ->
     { m with archive_after = Archive_after.input m.archive_after text }, []
   | Archive_after_commit -> commit_archive_after m
+  | Set_computer_stop_on_input on -> set_computer_stop_on_input m on
+  | Computer_stop_keybind_input text ->
+    ( { m with
+        computer_keybind = Computer_keybind.input m.computer_keybind text
+      }
+    , [] )
+  | Computer_stop_keybind_commit -> commit_computer_stop_keybind m
+  | Computer_stop_keybind_reset ->
+    set_computer_stop_keybind m Config.default.computer_stop_keybind
+  | Computer_monitor_input text ->
+    { m with computer_monitor_draft = Some text }, []
+  | Computer_monitor_commit -> commit_computer_monitor m
+  | Set_computer_monitor monitor -> set_computer_monitor m monitor
   | Set_default change -> set_default m change
   | Pick_default which -> pick_default m which
   | Default_field_input (which, text) ->
@@ -12904,6 +13088,11 @@ let update_connected (m : Model.t) (action : Action.t) =
     , [] )
   | Default_field_commit which -> commit_default_field m which
   | Switch_number (key, on) -> switch_number m key on
+  | Memory_limit_input (field, text) ->
+    ( { m with memory_limits = Memory_limits.input m.memory_limits field text }
+    , [] )
+  | Memory_limit_commit field -> commit_memory_limit m field
+  | Memory_limit_reset field -> set_memory_limit m field None
   | Memory_filter text ->
     { m with memory = Memory_notes.set_filter m.memory text }, []
   | Memory_edit id ->

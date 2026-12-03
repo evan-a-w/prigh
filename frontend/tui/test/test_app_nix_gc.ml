@@ -64,7 +64,7 @@ let%expect_test "/nix-gc shows the store, the last collection and the schedule" 
     └───────────────────────────────────────────────────────────────── Esc closes ─┘
     ───────────────────────────────────────────────────── reading the Nix store… ───
     > ▏
-    deepseek-flash  think:off  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
     |}]
 ;;
 
@@ -101,7 +101,7 @@ let%expect_test "/nix-gc run: progress in the status line, then what was freed" 
       earlier answer
     ──────────────────────────────────────────────────── collecting Nix garbage… ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  nix-gc: 12 paths deleted
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  nix-gc: 12 paths deleted
 
 
 
@@ -117,7 +117,7 @@ let%expect_test "/nix-gc run: progress in the status line, then what was freed" 
       earlier answer
     ──────────── Nix garbage collected: freed 500.0 MiB: 40 paths deleted in 5 s ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -141,7 +141,7 @@ let%expect_test "/nix-gc run 14 and run all ask first; n cancels" =
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     (Rpc
       (method_ nix_store_gc)
       (params ((delete_generations 14)))
@@ -161,7 +161,7 @@ let%expect_test "/nix-gc run 14 and run all ask first; n cancels" =
       earlier answer
     ────────────────────────────────────────────────────────────────────────────────
     > n▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  nix-gc: 0 paths deleted
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  nix-gc: 0 paths deleted
     |}]
 ;;
 
@@ -195,7 +195,7 @@ let%expect_test "one collection at a time; progress for others' is ignored" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  nix-gc: 0 paths deleted
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  nix-gc: 0 paths deleted
     |}]
 ;;
 
@@ -224,7 +224,7 @@ let%expect_test "failing: the backend says why" =
       earlier answer
     ────────────────────────────────────────── nix store gc failed: disk on fire ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -270,7 +270,7 @@ let%expect_test "to everyone else /nix-gc does not exist" =
       earlier answer
     ────── unknown command /nix-gc (back in the editor); Tab or / lists commands ───
     > /nix-gc▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
 
 
 
@@ -286,7 +286,7 @@ let%expect_test "to everyone else /nix-gc does not exist" =
       earlier answer
     ────── unknown command /nix-gc (back in the editor); Tab or / lists commands ───
     > /help nix-gc▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     (/help (mentions_nix false))
     |}]
 ;;
@@ -329,7 +329,7 @@ let%expect_test "mistakes show the usage, the command kept to fix" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /nix-gc run soon▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
 
 
 
@@ -345,7 +345,7 @@ let%expect_test "mistakes show the usage, the command kept to fix" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /nix-gc run -3▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
 
 
 
@@ -361,7 +361,7 @@ let%expect_test "mistakes show the usage, the command kept to fix" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /nix-gc now▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 

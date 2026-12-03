@@ -75,8 +75,8 @@ let model_name (m : App.Model.t) key =
   match
     List.find m.models ~f:(fun (model : Llm.t) -> String.equal model.key key)
   with
-  | Some model -> model.name
-  | None -> key
+  | Some model -> Llm.display_name model
+  | None -> Llm.label_of_id key
 ;;
 
 module Compaction_command = Prigh_ui.Compaction_command
@@ -312,6 +312,244 @@ let auto_archive (m : App.Model.t) ~inject =
         ~on_commit:(inject Action.Archive_after_commit)
         ~on_switch:(fun on -> inject (Action.Switch_number (Archive_days, on)))
         ()
+    ]
+;;
+
+let computer_stop_on_input (config : Config.t option) ~inject =
+  let on =
+    Option.value_map config ~default:true ~f:(fun c -> c.computer_stop_on_input)
+  in
+  row
+    ~cls:"computer-stop-on-input"
+    ~name:"Stop on mouse or keyboard input"
+    ~about:
+      "Pause computer use if you move the mouse or press a key. Turn off to \
+       let it keep going while you use your machine."
+    ?note:(Option.value_map config ~default:(Some waiting) ~f:(fun _ -> None))
+    [ switch
+        ~disabled:(Option.is_none config)
+        ~label:"Stop on mouse or keyboard input"
+        ~title:
+          (if on
+           then "Keep computer use running while you use your machine"
+           else "Pause computer use on mouse or keyboard input")
+        ~on
+        ~on_click:(inject (Action.Set_computer_stop_on_input (not on)))
+        ()
+    ]
+;;
+
+let computer_stop_keybind (m : App.Model.t) (config : Config.t option) ~inject =
+  let current = Option.bind config ~f:(fun c -> c.computer_stop_keybind) in
+  let error = Computer_keybind.error m.computer_keybind in
+  let value =
+    match Computer_keybind.draft m.computer_keybind, current with
+    | Some draft, _ -> draft
+    | None, Some kb -> kb
+    | None, None -> ""
+  in
+  let is_default =
+    Option.is_none (Computer_keybind.draft m.computer_keybind)
+    && Option.is_none error
+    && Option.equal String.equal current Config.default.computer_stop_keybind
+  in
+  row
+    ~cls:"computer-stop-keybind"
+    ~name:"Stop keybind"
+    ~about:
+      "Global keybind that always stops computer use, even when stop-on-input \
+       is off."
+    ?note:
+      (match error, config, current with
+       | Some e, _, _ -> Some ("warm", e)
+       | None, None, _ -> Some waiting
+       | None, Some _, None ->
+         Some
+           ( "muted"
+           , "Off: no stop keybind. Type one like Ctrl+Shift+Escape, or reset \
+              to restore the default." )
+       | None, Some _, Some _ -> None)
+    [ Node.input
+        ~attrs:
+          [ Attr.id "computer-stop-keybind"
+          ; Attr.class_
+              (input_cls
+                 "computer-stop-keybind-input h-8 w-[200px] font-mono \
+                  text-[13px] narrow:min-h-11 narrow:text-base")
+          ; Attr.type_ "text"
+          ; Attr.value value
+          ; Attr.placeholder Config.default_computer_stop_keybind
+          ; Attr.title
+              "Keybind like Ctrl+Shift+Escape, Alt+F12 or Escape; clear to \
+               disable"
+          ; Attr.create "aria-label" "Stop keybind"
+          ; Attr.create "aria-invalid" (Bool.to_string (Option.is_some error))
+          ; Attr.create "autocomplete" "off"
+          ; Attr.create "autocapitalize" "off"
+          ; Attr.create "spellcheck" "false"
+          ; (if Option.is_none config then Attr.disabled else Attr.empty)
+          ; Attr.on_input (fun _ text ->
+              inject (Action.Computer_stop_keybind_input text))
+          ; Attr.on_change (fun _ _ ->
+              inject Action.Computer_stop_keybind_commit)
+          ]
+        ()
+    ; button
+        ~cls:
+          "small ghost computer-stop-keybind-reset narrow:min-h-11 \
+           narrow:min-w-11"
+        ~title:(sprintf "Reset to %s" Config.default_computer_stop_keybind)
+        ~label:"Reset stop keybind"
+        ~disabled:(Option.is_none config || is_default)
+        ~on_click:(inject Action.Computer_stop_keybind_reset)
+        [ Node.text "Reset" ]
+    ]
+;;
+
+let active_host_computer (m : App.Model.t) =
+  Option.bind m.state ~f:(fun state ->
+    List.find_map state.hosts ~f:(fun (host : Host.t) ->
+      if String.equal host.id state.active_host then host.computer else None))
+;;
+
+let computer_monitor (m : App.Model.t) (config : Config.t option) ~inject =
+  let current = Option.bind config ~f:(fun c -> c.computer_monitor) in
+  let value =
+    match m.computer_monitor_draft, current with
+    | Some draft, _ -> draft
+    | None, Some name -> name
+    | None, None -> ""
+  in
+  let is_default =
+    Option.is_none m.computer_monitor_draft && Option.is_none current
+  in
+  let below =
+    match active_host_computer m with
+    | None -> None
+    | Some comp ->
+      let show_ask =
+        String.equal comp.backend "portal"
+        || Option.equal String.equal comp.platform (Some "linux")
+      in
+      if List.is_empty comp.monitors && not show_ask
+      then None
+      else (
+        let chip ~cls ~active ~title ~label ~on_click text =
+          button
+            ~cls:
+              (String.concat
+                 ~sep:" "
+                 [ "chip-button small computer-monitor-chip"
+                 ; cls
+                 ; (if active then "primary" else "ghost")
+                 ; "narrow:min-h-11"
+                 ])
+            ~attrs:[ Attr.create "aria-pressed" (Bool.to_string active) ]
+            ~title
+            ~label
+            ~disabled:(Option.is_none config)
+            ~on_click
+            [ Node.text text ]
+        in
+        let auto_chip =
+          chip
+            ~cls:"computer-monitor-chip-auto"
+            ~active:(Option.is_none current)
+            ~title:"Use the focused or primary monitor automatically"
+            ~label:"Select Auto monitor"
+            ~on_click:(inject (Action.Set_computer_monitor None))
+            "Auto"
+        in
+        let monitor_chips =
+          List.map comp.monitors ~f:(fun (mon : Computer.Monitor.t) ->
+            let active =
+              Option.exists current ~f:(fun c ->
+                String.Caseless.equal c mon.name)
+            in
+            let label =
+              sprintf
+                "%s (%d×%d%s)"
+                mon.name
+                mon.width
+                mon.height
+                (if mon.primary then ", primary" else "")
+            in
+            chip
+              ~cls:"computer-monitor-chip-output"
+              ~active
+              ~title:(sprintf "Control %s" label)
+              ~label:(sprintf "Select monitor %s" mon.name)
+              ~on_click:(inject (Action.Set_computer_monitor (Some mon.name)))
+              label)
+        in
+        let ask_chip =
+          if show_ask
+          then
+            [ chip
+                ~cls:"computer-monitor-chip-ask"
+                ~active:
+                  (Option.exists current ~f:(fun c ->
+                     String.Caseless.equal c "ask"))
+                ~title:
+                  "Open the PipeWire / xdg-desktop-portal monitor picker when \
+                   computer use starts"
+                ~label:"Pick monitor via PipeWire (ask)"
+                ~on_click:(inject (Action.Set_computer_monitor (Some "ask")))
+                "Pick via PipeWire (ask)"
+            ]
+          else []
+        in
+        Some
+          (Node.div
+             ~attrs:
+               [ Attr.class_
+                   "computer-monitor-chips flex flex-wrap items-center gap-1.5 \
+                    pt-1"
+               ; Attr.create "role" "group"
+               ; Attr.create "aria-label" "Available monitors"
+               ]
+             ((auto_chip :: monitor_chips) @ ask_chip)))
+  in
+  row
+    ~cls:"computer-monitor"
+    ~name:"Monitor"
+    ~about:
+      "Which monitor computer use controls: output name (e.g. DP-1), 1-based \
+       index (e.g. 2), or \"ask\" for the PipeWire picker. Leave blank for \
+       auto."
+    ?note:(Option.value_map config ~default:(Some waiting) ~f:(fun _ -> None))
+    ?below
+    [ Node.input
+        ~attrs:
+          [ Attr.id "computer-monitor"
+          ; Attr.class_
+              (input_cls
+                 "computer-monitor-input h-8 w-[200px] font-mono text-[13px] \
+                  narrow:min-h-11 narrow:text-base")
+          ; Attr.type_ "text"
+          ; Attr.value value
+          ; Attr.placeholder "Auto (focused / primary)"
+          ; Attr.title
+              "Monitor name (e.g. DP-1), 1-based index (e.g. 2), or \"ask\"; \
+               leave blank for auto"
+          ; Attr.create "aria-label" "Monitor"
+          ; Attr.create "autocomplete" "off"
+          ; Attr.create "autocapitalize" "off"
+          ; Attr.create "spellcheck" "false"
+          ; (if Option.is_none config then Attr.disabled else Attr.empty)
+          ; Attr.on_input (fun _ text ->
+              inject (Action.Computer_monitor_input text))
+          ; Attr.on_change (fun _ _ -> inject Action.Computer_monitor_commit)
+          ]
+        ()
+    ; button
+        ~cls:
+          "small ghost computer-monitor-reset narrow:min-h-11 narrow:min-w-11"
+        ~title:"Reset to Auto (focused / primary)"
+        ~label:"Reset monitor"
+        ~disabled:(Option.is_none config || is_default)
+        ~on_click:(inject (Action.Set_computer_monitor None))
+        [ Node.text "Reset" ]
     ]
 ;;
 
@@ -651,7 +889,107 @@ let memory_switch (m : App.Model.t) ~inject =
     ]
 ;;
 
-let memory_draft (d : Memory_notes.Draft.t) ~inject =
+let memory_max_note_bytes (m : App.Model.t) =
+  Option.bind m.config ~f:(fun c -> c.memory_note_max_bytes)
+  |> Option.value ~default:Memory_limits.default_note_max_bytes
+;;
+
+let memory_limit_row (m : App.Model.t) (field : Memory_limits.Field.t) ~inject =
+  let current =
+    Option.bind m.config ~f:(fun c ->
+      match field with
+      | Note_max_bytes -> c.memory_note_max_bytes
+      | Max_notes -> c.memory_max_notes)
+  in
+  let error = Memory_limits.error m.memory_limits field in
+  let value =
+    match Memory_limits.draft m.memory_limits field, current with
+    | Some draft, _ -> draft
+    | None, Some n -> Int.to_string n
+    | None, None -> ""
+  in
+  let cls, id, label, about =
+    match field with
+    | Note_max_bytes ->
+      ( "memory-note-limit"
+      , "memory-note-max-bytes"
+      , "Max note size"
+      , sprintf
+          "Maximum length of a single memory note, in bytes (default %d). \
+           Leave empty for the default."
+          Memory_limits.default_note_max_bytes )
+    | Max_notes ->
+      ( "memory-total-limit"
+      , "memory-max-notes"
+      , "Max notes"
+      , sprintf
+          "Maximum number of memory notes kept in total (default %d). Leave \
+           empty for the default."
+          Memory_limits.default_max_notes )
+  in
+  let unit = Memory_limits.Field.unit field in
+  let placeholder = Int.to_string (Memory_limits.Field.default_value field) in
+  let disabled = Option.is_none m.config in
+  row
+    ~cls
+    ~scope:Backend
+    ~name:label
+    ~about
+    ?note:
+      (match error, m.config with
+       | Some e, _ -> Some ("warm", e)
+       | None, None -> Some waiting
+       | None, Some _ -> None)
+    ([ Node.label
+         ~attrs:
+           [ Attr.class_
+               "number-field flex items-center gap-1.5 whitespace-nowrap \
+                text-[13px] text-muted-foreground"
+           ]
+         [ Node.input
+             ~attrs:
+               [ Attr.id id
+               ; Attr.class_
+                   (input_cls
+                      "number-field-input h-7 w-[calc(7ch+22px)] px-2 \
+                       text-center font-mono text-[13px] narrow:h-11 \
+                       narrow:text-base tabular-nums narrow:w-[calc(7ch+26px)]")
+               ; Attr.type_ "text"
+               ; Attr.create "inputmode" "numeric"
+               ; Attr.value value
+               ; Attr.placeholder placeholder
+               ; Attr.create "aria-label" (label ^ ", in " ^ unit)
+               ; Attr.create
+                   "aria-invalid"
+                   (Bool.to_string (Option.is_some error))
+               ; Attr.create "autocomplete" "off"
+               ; Attr.create "spellcheck" "false"
+               ; (if disabled then Attr.disabled else Attr.empty)
+               ; Attr.on_input (fun _ text ->
+                   inject (Action.Memory_limit_input (field, text)))
+               ; Attr.on_change (fun _ _ ->
+                   inject (Action.Memory_limit_commit field))
+               ]
+             ()
+         ; Node.span
+             ~attrs:[ Attr.class_ "number-field-unit min-w-[5ch]" ]
+             [ Node.text unit ]
+         ]
+     ]
+     @
+     if Option.is_some current
+     then
+       [ button
+           ~cls:"small ghost default-reset narrow:min-h-11 narrow:min-w-11"
+           ~title:(sprintf "Reset to default (%s %s)" placeholder unit)
+           ~disabled
+           ~on_click:(inject (Action.Memory_limit_reset field))
+           [ Node.text "Reset" ]
+       ]
+     else [])
+;;
+
+let memory_draft (d : Memory_notes.Draft.t) ~max_note_bytes ~inject =
   custom
     ~cls:"memory-draft"
     ~stack:true
@@ -677,7 +1015,7 @@ let memory_draft (d : Memory_notes.Draft.t) ~inject =
           ; Attr.placeholder "What the model should remember"
           ; Attr.value d.text
           ; Attr.rows 3
-          ; Attr.create "maxlength" "2000"
+          ; Attr.create "maxlength" (Int.to_string max_note_bytes)
           ; (if d.saving then Attr.disabled else Attr.empty)
           ; Attr.on_input (fun _ text -> inject (Action.Memory_text text))
           ]
@@ -928,10 +1266,15 @@ let note_text text =
     [ Node.text text ]
 ;;
 
-let memory_note (n : Memory_notes.t) (note : Memory.Note.t) ~inject =
+let memory_note
+      (n : Memory_notes.t)
+      (note : Memory.Note.t)
+      ~max_note_bytes
+      ~inject
+  =
   match n.draft with
   | Some ({ id = Some id; _ } as d) when String.equal id note.id ->
-    memory_draft d ~inject
+    memory_draft d ~max_note_bytes ~inject
   | _ ->
     let forgetting = Option.equal String.equal n.forgetting (Some note.id) in
     let name = Option.value note.title ~default:"Untitled note" in
@@ -1025,9 +1368,10 @@ let memory_notes (m : App.Model.t) ~inject =
       ]
     | None -> []
   in
+  let max_note_bytes = memory_max_note_bytes m in
   let draft =
     match n.draft with
-    | Some ({ id = None; _ } as d) -> [ memory_draft d ~inject ]
+    | Some ({ id = None; _ } as d) -> [ memory_draft d ~max_note_bytes ~inject ]
     | _ -> []
   in
   match n.status, notes with
@@ -1073,7 +1417,8 @@ let memory_notes (m : App.Model.t) ~inject =
                    (String.strip n.filter))
               []
           ]
-        | visible -> List.map visible ~f:(memory_note n ~inject))
+        | visible -> List.map visible ~f:(memory_note n ~max_note_bytes ~inject)
+       )
 ;;
 
 (* The user's custom instructions: whether the model may change them, and
@@ -1351,6 +1696,12 @@ let content (m : App.Model.t) (section : Section.t) ~inject =
   | Sessions ->
     [ group ~title:"Session list" [ auto_archive m ~inject ]
     ; group ~title:"Notifications" [ notifications m ~inject ]
+    ; group
+        ~title:"Computer use"
+        [ computer_stop_on_input m.config ~inject
+        ; computer_stop_keybind m m.config ~inject
+        ; computer_monitor m m.config ~inject
+        ]
     ]
   | New_sessions -> New_sessions_view.groups m ~inject
   | Models ->
@@ -1366,18 +1717,27 @@ let content (m : App.Model.t) (section : Section.t) ~inject =
       ; group ~title:"Compaction" (compaction m ~inject)
       ]
   | Memory ->
-    group [ memory_switch m ~inject ]
+    group
+      [ memory_switch m ~inject
+      ; memory_limit_row m Note_max_bytes ~inject
+      ; memory_limit_row m Max_notes ~inject
+      ]
     ::
     (match memory_notes m ~inject with
      | [] -> []
      | rows ->
+       let custom_max_notes =
+         Option.bind m.config ~f:(fun c -> c.memory_max_notes)
+       in
        [ group
            ~title:"Notes"
            ?note:
-             (match m.memory.memory.notes with
-              | [] -> None
-              | [ _ ] -> Some "1 note"
-              | notes -> Some (sprintf "%d notes" (List.length notes)))
+             (match m.memory.memory.notes, custom_max_notes with
+              | [], _ -> None
+              | notes, Some limit ->
+                Some (sprintf "%d / %d notes" (List.length notes) limit)
+              | [ _ ], None -> Some "1 note"
+              | notes, None -> Some (sprintf "%d notes" (List.length notes)))
            rows
        ])
   | About_you -> [ group [ about_you m ~inject ] ]

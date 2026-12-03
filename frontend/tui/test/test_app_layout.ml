@@ -70,7 +70,7 @@ let%expect_test "no shift: opening the command autocomplete" =
       earlier answer
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     --- after ---
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
@@ -87,7 +87,7 @@ let%expect_test "no shift: opening the command autocomplete" =
       ↕ 1–8 of 87
     ──────────────────────────────────────────────────────────────────────
     > /▏
-    deepseek-flash  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
     fixed rows unchanged
     |}]
 ;;
@@ -114,7 +114,7 @@ let%expect_test "no shift: a confirmation dialog arrives" =
       earlier answer
     ──────────────────────────────────────────────────────────────────────
     > half-typed▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     --- after ---
 
 
@@ -131,7 +131,7 @@ let%expect_test "no shift: a confirmation dialog arrives" =
     └────────────────────────────────────────────────────────────────────┘
     ──────────────────────────────────────────────────────────────────────
     ? half-typed▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  confirm: y/a/n/r
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  confirm: y/a/n/r
     fixed rows unchanged
     |}];
   H.mode h;
@@ -152,7 +152,7 @@ let%expect_test "no shift: a picker opens over the transcript" =
       earlier answer
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     --- after ---
     (Rpc (method_ list_models) (params ()) (tag (Models_for_picker "")))
 
@@ -170,7 +170,7 @@ let%expect_test "no shift: a picker opens over the transcript" =
     ▸* DeepSeek V4.1 Flash  deepseek/deepseek-flash ◆  ctx 1.0M  $10/$50 …
     ──────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  Enter selects · Esc closes · Ctrl+N logged-in only
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects · Esc closes
     fixed rows unchanged
     |}];
   H.esc h;
@@ -183,7 +183,7 @@ let%expect_test "no shift: a picker opens over the transcript" =
       earlier answer
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -200,7 +200,7 @@ let%expect_test
       earlier answer
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     --- after ---
 
 
@@ -217,7 +217,7 @@ let%expect_test
       earlier answer
     ────────────────────────────── view: verbose — everything is shown ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     fixed rows unchanged
     |}];
   (* Eight seconds of ticks later it is gone (or at the next key press). *)
@@ -233,7 +233,7 @@ let%expect_test
       earlier answer
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -249,7 +249,7 @@ let%expect_test "no shift: Ctrl+C once, and a usage error too long for the rule"
       earlier answer
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     --- after ---
 
 
@@ -266,7 +266,7 @@ let%expect_test "no shift: Ctrl+C once, and a usage error too long for the rule"
       earlier answer
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  $0.01  Ctrl+C again quits
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Ctrl+C again quits
     fixed rows unchanged
     |}];
   H.esc h;
@@ -281,7 +281,7 @@ let%expect_test "no shift: Ctrl+C once, and a usage error too long for the rule"
       earlier answer
     ──────────────────────────────── usage: /notify [off|bell|desktop] ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   (* Esc dismisses it at once. *)
   H.esc h;
@@ -294,7 +294,7 @@ let%expect_test "no shift: Ctrl+C once, and a usage error too long for the rule"
       earlier answer
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   (* So does the next key press. *)
   H.keys h "/notify sometimes";
@@ -309,7 +309,7 @@ let%expect_test "no shift: Ctrl+C once, and a usage error too long for the rule"
       earlier answer
     ──────────────────────────────────────────────────────────────────────
     > x▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -334,7 +334,7 @@ let%expect_test "no shift: queued messages while running" =
       Working on it, step one
     ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  ⠋ writing · Esc aborts · Enter steers
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  ⠋ writing · Esc aborts · Enter steers
     --- after ---
     (Rpc (method_ follow_up) (params ((text "and then this"))) (tag Show_error))
     (Append_history "and then this")
@@ -369,7 +369,7 @@ let%expect_test "no shift: queued messages while running" =
       steer      also that
     ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  queued:2  ⠋ writing · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  queued:2  ⠋ writing · Esc aborts · Enter steers
     fixed rows unchanged
     |}]
 ;;
@@ -387,7 +387,7 @@ let%expect_test "/help is a scrollable box; typing closes it into the editor" =
     ▸ /hotkeys  show keyboard shortcuts
     ──────────────────────────────────────────────────────────────────────
     > /hotkeys▏
-    deepseek-flash  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
     --- after ---
     ┌─ Keys ─────────────────────────────────────────────────────────────┐
     │ Keys                                                               │
@@ -404,7 +404,7 @@ let%expect_test "/help is a scrollable box; typing closes it into the editor" =
     └──────────────────── 1–11 of 95 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
     fixed rows unchanged
     |}];
   H.key h (Key.plain Page_down);
@@ -426,7 +426,7 @@ let%expect_test "/help is a scrollable box; typing closes it into the editor" =
     └─────────────────── 12–22 of 95 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
     ──────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
     |}];
   (* Esc closes it, nothing else changes. *)
   H.esc h;
@@ -464,7 +464,7 @@ let%expect_test "/help is a scrollable box; typing closes it into the editor" =
       ↕ 1–8 of 20
     ──────────────────────────────────────────────────────────────────────
     > /m▏
-    deepseek-flash  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
     |}]
 ;;
 
@@ -484,14 +484,14 @@ let%expect_test "status line: whole segments give way, the model never" =
   [%expect
     {|
     (Rpc (method_ get_subagent) (params ((id a1))) (tag Subagent_loaded))
-    160 |/work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  agents:[main] 1⠋  jobs:1  ⠋ working · Esc aborts · Enter steers|
-    120 |deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  agents:[main] 1⠋  jobs:1  ⠋ working · Esc aborts · Enter steers|
-    100 |deepseek-flash  ctx:0.1%/1.0M  agents:[main] 1⠋  jobs:1  ⠋ working · Esc aborts · Enter steers|
-     80 |deepseek-flash  ctx:0.1%/1.0M  jobs:1  ⠋ working · Esc aborts · Enter steers|
-     60 |deepseek-flash  $0.01  ⠋ working · Esc aborts · Enter steers|
-     40 |deepseek-flash  ctx:0.1%/1.0M  jobs:1|
-     24 |deepseek-flash  jobs:1|
-     12 |deepseek-fl…|
+    160 |/work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  agents:[main] 1⠋  jobs:1  ⠋ working · Esc aborts · Enter steers|
+    120 |DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  agents:[main] 1⠋  jobs:1  ⠋ working · Esc aborts · Enter steers|
+    100 |DeepSeek V4.1 Flash  ctx:0.1%/1.0M  agents:[main] 1⠋  jobs:1  ⠋ working · Esc aborts · Enter steers|
+     80 |DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  ⠋ working · Esc aborts · Enter steers|
+     60 |DeepSeek V4.1 Flash  ⠋ working · Esc aborts · Enter steers|
+     40 |DeepSeek V4.1 Flash  ctx:0.1%/1.0M|
+     24 |DeepSeek V4.1 Flash|
+     12 |DeepSeek V4…|
     |}]
 ;;
 
@@ -521,7 +521,7 @@ let%expect_test
       prigh in ~/src/prigh "tui redesign" · /help · Esc aborts · Ctrl+C twice quits
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:box:7000
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:box:7000
     |}];
   H.step ~quiet:true h Backend_closed;
   H.step ~quiet:true h (Resize { width = 80; height = 8 });
@@ -533,7 +533,7 @@ let%expect_test
       Ctrl+C quits)
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  $0.01  backend gone · retry 1 in 0s
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  backend gone · retry 1 in 0s
     |}]
 ;;
 
@@ -576,7 +576,7 @@ let%expect_test "screen: 100x30 and 160x40" =
       Two files: a.ml and b.ml.
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  ⠋ writing · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  ⠋ writing · Esc aborts · Enter steers
 
 
 
@@ -607,7 +607,7 @@ let%expect_test "screen: 100x30 and 160x40" =
       ↕ 1–8 of 9
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > /mo▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Tab/Enter accept · Alt+S as typed
 
 
 
@@ -648,7 +648,7 @@ let%expect_test "screen: 100x30 and 160x40" =
       Two files: a.ml and b.ml.
     ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  ⠋ writing · Esc aborts · Enter steers
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  ⠋ writing · Esc aborts · Enter steers
 
 
 
@@ -689,6 +689,6 @@ let%expect_test "screen: 100x30 and 160x40" =
       ↕ 1–8 of 9
     ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > /mo▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  Tab/Enter accept · Alt+S as typed
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  Tab/Enter accept · Alt+S as typed
     |}]
 ;;

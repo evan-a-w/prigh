@@ -221,6 +221,8 @@ module Reply_tag : sig
     | Default_set of New_default.t
     (** the new config: the settings' New sessions changed a default *)
     | Compaction_saved (** the new config; its settings are shown *)
+    | Memory_limits_saved of Memory_limits.Field.t
+    (** the new config; the memory limit is shown *)
     | Generate_model_saved (** the new config; the drafting model is shown *)
     | Approval_model_saved (** the new config; the approval model is shown *)
     | Naming_saved (** the new config; the naming model is shown *)
@@ -674,6 +676,19 @@ module Action : sig
     | Archive_after_input of string (** the settings page's "Archive after" *)
     | Archive_after_commit
     (** applies it (leaving the field; Enter accepts) *)
+    | Set_computer_stop_on_input of bool
+    (** the settings page's "Stop on mouse or keyboard input" *)
+    | Computer_stop_keybind_input of string
+    (** the settings page's "Stop keybind" *)
+    | Computer_stop_keybind_commit
+    (** applies it (leaving the field; Enter accepts) *)
+    | Computer_stop_keybind_reset
+    (** restores the default stop keybind (Ctrl+Shift+Escape) *)
+    | Computer_monitor_input of string (** the settings page's "Monitor" *)
+    | Computer_monitor_commit
+    (** applies it (leaving the field; Enter accepts) *)
+    | Set_computer_monitor of string option
+    (** sets the computer-use monitor ([None] for Auto) *)
     | Set_default of New_default.t
     (** the settings' New sessions: saves a default, for new sessions only *)
     | Pick_default of New_default.Picker.t
@@ -687,6 +702,12 @@ module Action : sig
     (** a settings number's On/Off switch: on restores what it was before
         it was switched off, else its default *)
     | Memory_filter of string (** the settings page's Memory: its filter *)
+    | Memory_limit_input of Memory_limits.Field.t * string
+    (** the settings page's Memory: its per-note or total limit field *)
+    | Memory_limit_commit of Memory_limits.Field.t
+    (** applies it (leaving the field; Enter accepts) *)
+    | Memory_limit_reset of Memory_limits.Field.t
+    (** clears a custom memory limit back to the backend default *)
     | Memory_edit of string option
     (** edits this note, or writes a new one ([None]) *)
     | Memory_title of string
@@ -1113,12 +1134,18 @@ module Model : sig
     ; usage : Usage_page.t (** the settings page's Usage *)
     ; adapters : Adapters_page.t (** the settings page's Engines *)
     ; memory : Memory_notes.t (** the settings page's Memory *)
+    ; memory_limits : Memory_limits.t
+      (** the settings page's Memory limit fields *)
     ; instructions : Instruction_notes.t
     (** the settings page's Custom instructions *)
     ; about_you : About_you.t (** the settings page's About you *)
     ; mcp : Mcp_page.t (** the settings page's MCP servers *)
     ; compact_at : Compact_at.t (** the settings page's "Compact at" *)
     ; archive_after : Archive_after.t (** the settings page's "Archive after" *)
+    ; computer_keybind : Computer_keybind.t
+      (** the settings page's "Stop keybind" *)
+    ; computer_monitor_draft : string option
+      (** the settings page's "Monitor" field while editing *)
     ; default_fields : Default_fields.t
       (** the settings page's New sessions fields *)
     ; switched_off : Switched_off.t
@@ -1197,8 +1224,7 @@ module Model : sig
       the main agent. *)
   val recipient : t -> Recipient.t
 
-  (** The names of the agent CLIs' models (the session's, the shown subagent's and
-      those offered), by key: their replies name them by key. *)
+  (** Names for transcript models, from the catalog and the states on show. *)
   val model_names : t -> string String.Map.t
 
   (** The subagent whose chat is on show. *)

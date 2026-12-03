@@ -1,10 +1,11 @@
 // The composer engine: a backend deployed with -engines harness,composer
 // -adapters codex,claude and stand-ins for the CLIs on the tool host's PATH
 // (`prigh fake-cli`, replaying a script: Codex installed and logged in,
-// Claude Code not installed). The new-session screen's engine chip and its
-// picker, a session on Codex (the CLI started on the backend's own tool
-// host), a turn streaming text, the model chip naming the harness and its
-// model, a command Codex asks to run answered in the approval dialog, a
+// Claude Code not installed). The new-session tray naming no engine for
+// prigh's own harness, a new session on Codex (the CLI started on the
+// backend's own tool host) and its engine chip's picker, a turn streaming
+// text, the model chip naming the model, a command Codex asks to run
+// answered in the approval dialog, a
 // control Codex sessions do not have (/btw) refused with the reason, and
 // Settings → Engines: each CLI's state on the host, with what to do. On a
 // desktop and two phones (390x844, 320x640, touch, the larger as an
@@ -177,21 +178,23 @@ try {
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
   }
 
-  // 1. The new-session screen's engine chip, and its picker.
-  section("the new-session engine chip");
+  // 1. The new-session tray names no engine for prigh's own harness; a new
+  //    session on Codex shows it, and the chip still offers the others.
+  section("the new-session tray");
+  console.log(`engine chip: ${await page.locator(".tray-engine").count()}`);
+  await send("/new codex");
+  await page.locator(".tray-engine-name", { hasText: "Codex" }).waitFor();
   const chip = page.locator(".tray-engine");
-  console.log(`chip: ${flat(await chip.innerText())} (${await chip.getAttribute("aria-label")})`);
   await tap(chip);
   const picker = page.locator(".picker-dialog");
-  await pickerItem("Codex").waitFor();
+  await pickerItem("Claude Code").waitFor();
   await settled(picker);
   section("the engine picker");
   console.log((await picker.locator(".picker-item").evaluateAll(items => items.map(i => i.innerText))).map(flat).join("\n"));
   await phoneAudit();
   await screenshot("engine picker");
-  await tap(pickerItem("Codex"));
+  await page.keyboard.press("Escape");
   await picker.waitFor({ state: "detached" });
-  await page.locator(".tray-engine-name", { hasText: "Codex" }).waitFor();
   section("chosen");
   console.log(`chip: ${flat(await chip.innerText())}`);
 
@@ -203,7 +206,7 @@ try {
   section("the first turn");
   console.log(clean(await reply.innerText()));
   const model = page.locator(".composer .model-chip");
-  await model.filter({ hasText: "gpt-5.2-codex" }).waitFor();
+  await model.filter({ hasText: "GPT 5.2 Codex" }).waitFor();
   console.log(`model chip: ${flat(await model.innerText())}`);
   // Listed with the others, like a harness session.
   const listed = page.locator(".sidebar [data-session]", { hasText: "Hello" });

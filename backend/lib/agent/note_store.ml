@@ -177,8 +177,9 @@ let notes t =
     Or_error.map (read t) ~f:(fun (file : File.t) -> file.notes))
 ;;
 
-let checked t ?title text =
+let checked t ?max_text ?title text =
   let c = t.config in
+  let max_text = Option.value max_text ~default:c.max_text in
   let text = String.strip text in
   let title =
     Option.bind title ~f:(fun title ->
@@ -187,12 +188,12 @@ let checked t ?title text =
   in
   if String.is_empty text
   then Or_error.errorf "the %s's text is empty" c.noun
-  else if String.length text > c.max_text
+  else if String.length text > max_text
   then
     Or_error.errorf
       "%s is limited to %d bytes (this one has %d): %s"
       c.a_noun
-      c.max_text
+      max_text
       (String.length text)
       c.too_long
   else if

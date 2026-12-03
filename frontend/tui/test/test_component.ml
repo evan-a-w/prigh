@@ -206,7 +206,7 @@ let%expect_test
       quits
     ──────────────────────────────────────────────────
     > ▏
-    /w  m  think:n/a  mode:auto  ctx:0.0%/1.0k  $0.00
+    /w  M  think:n/a  mode:auto  ctx:0.0%/1.0k  $0.00
     |}];
   Bonsai_test.Handle.do_actions
     handle
@@ -225,7 +225,7 @@ let%expect_test
     └──────────────────────────────── Esc dismisses ─┘
     ──────────────────────────────────────────────────
     > ▏
-    /w  m  think:n/a  mode:auto  ctx:0.0%/1.0k  $0.00
+    /w  M  think:n/a  mode:auto  ctx:0.0%/1.0k  $0.00
     |}];
   (* The spinner ticks only while running. *)
   Bonsai_test.Handle.do_actions
@@ -250,7 +250,7 @@ let%expect_test
     └──────────────────────────────── Esc dismisses ─┘
     ──────────────────────────────────────────────────
     > ▏
-    m  $0.00  ⠹ working · Esc aborts · Enter steers
+    M  $0.00  ⠹ working · Esc aborts · Enter steers
     |}];
   Bonsai_test.Handle.do_actions handle [ Key (Key.plain Escape) ];
   Bonsai_test.Handle.recompute_view_until_stable handle;
@@ -276,7 +276,7 @@ let%expect_test
       quits
     ─────────────────── reconnected to the backend ───
     > ▏
-    /w  m  think:n/a  mode:auto  ctx:0.0%/1.0k  $0.00
+    /w  M  think:n/a  mode:auto  ctx:0.0%/1.0k  $0.00
     |}]
 ;;
 
@@ -331,6 +331,6 @@ let%expect_test
       quits
     ───────────────────────────────────── not here ───
     > ▏
-    /w  m  think:n/a  mode:auto  ctx:0.0%/1.0k  $0.00
+    /w  M  think:n/a  mode:auto  ctx:0.0%/1.0k  $0.00
     |}]
 ;;

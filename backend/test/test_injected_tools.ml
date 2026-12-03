@@ -397,7 +397,33 @@ let%expect_test "all_tools mode (backend-hosted)" =
 
 let%expect_test "dynamic set_tools updates tools/list, tools/call and notifies" =
   let base_tools = [ fake "bash"; fake "read" ] in
-  let computer_tool = fake "computer" in
+  let screen : Computer_info.t =
+    { backend = "fake"
+    ; detail = Some "fake"
+    ; platform = "linux"
+    ; output = Some "fake-1"
+    ; width = 1280
+    ; height = 720
+    ; scale = 1.0
+    ; scaled_width = 1280
+    ; scaled_height = 720
+    ; monitors = []
+    }
+  in
+  let computer_tool = Tool_computer.for_screen ~native:true screen in
+  (* Both select and select_all include computer even when spec.native is set. *)
+  let selected_all =
+    Injected_tools.select_all
+      ~native_questions:false
+      (base_tools @ [ computer_tool ])
+  in
+  let selected_host =
+    Injected_tools.select
+      ~native_questions:false
+      (base_tools @ [ computer_tool ])
+  in
+  print_s [%sexp (List.map selected_all ~f:Tool.name : string list)];
+  print_s [%sexp (List.map selected_host ~f:Tool.name : string list)];
   let t =
     Injected_tools.create_all ~tools:base_tools ~execute:(fun tool args ->
       Tool_result.ok (sprintf "%s:%s" (Tool.name tool) (Json.to_string args)))
@@ -444,6 +470,8 @@ let%expect_test "dynamic set_tools updates tools/list, tools/call and notifies" 
     {|{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"computer","arguments":{"action":"screenshot"}}}|};
   [%expect
     {|
+    (bash read computer)
+    (computer)
     (bash read)
     > {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"computer","arguments":{"action":"screenshot"}}}
     < {"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"unknown tool computer: prigh offers bash, read"}}

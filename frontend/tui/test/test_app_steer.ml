@@ -77,7 +77,7 @@ let%expect_test
 
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏Steer a1 · index the repo (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  think:off  ctx:0.1%/1.0M  agents:main [1⠋] bg  → a1 · Esc: main agent
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  agents:main [1⠋] bg  → a1 · Esc: main agent
     |}];
   H.keys h "use the tests";
   H.enter h;
@@ -139,7 +139,7 @@ let%expect_test
       follow-up  then summarise
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏Steer a1 · index the repo (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  ctx:0.1%/1.0M  queued:2  agents:main [1⠋] bg  → a1 · Esc: main agent
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  queued:2  agents:main [1⠋] bg  → a1 · Esc: main agent
     |}];
   H.event h (queue_event [ "a1", [ "use the tests" ], [ "then summarise" ] ]);
   queues h;
@@ -172,7 +172,7 @@ let%expect_test
       steer      use the tests
     ──────────────────────────────────────────────────────────────────────────────────────────
     > then summarise▏
-    deepseek-flash  ctx:0.1%/1.0M  queued:1  agents:main [1⠋] bg  → a1 · Esc: main agent
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  queued:1  agents:main [1⠋] bg  → a1 · Esc: main agent
     |}];
   (* /queue lists the focused agent's; Ctrl+D removes from its queue. *)
   H.key h (Key.ctrl 'u');
@@ -211,7 +211,7 @@ let%expect_test
     ▌ and summarise
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏Steer a1 · index the repo (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  think:off  ctx:0.1%/1.0M  agents:main [1⠋] bg  → a1 · Esc: main agent
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  agents:main [1⠋] bg  → a1 · Esc: main agent
     |}];
   H.esc h;
   H.show h;
@@ -225,7 +225,7 @@ let%expect_test
     → a1 (follow-up): and summarise
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:[main] 1⠋ bg
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  agents:[main] 1⠋ bg
     |}]
 ;;
 
@@ -263,7 +263,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ──────────────────────────────────────────────────────────────────────────────────────────
     > hurry up▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  agents:main [1⠋] bg  → a1 · Esc: main agent
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  agents:main [1⠋] bg  → a1 · Esc: main agent
     |}]
 ;;
 
@@ -302,7 +302,7 @@ let%expect_test
 
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏a1 has finished · Esc goes back to the main agent
-    deepseek-flash  ctx:0.1%/1.0M  agents:main [1✓] bg  → a1 (finished) · Esc: main agent
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  agents:main [1✓] bg  → a1 (finished) · Esc: main agent
     ◆ subagent 1/1  claude-haiku  ✓ done 2 turns $0.00  "index the repo"
 
 
@@ -316,7 +316,7 @@ let%expect_test
 
     ─────────────────── a1 has finished: tell the main agent instead (Esc goes back to it) ───
     > one more thing▏
-    deepseek-flash  ctx:0.1%/1.0M  agents:main [1✓] bg  → a1 (finished) · Esc: main agent
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  agents:main [1✓] bg  → a1 (finished) · Esc: main agent
     |}]
 ;;
 
@@ -444,7 +444,7 @@ let%expect_test
       follow-up  tell subagent n something when it would report
     ──────────────────────────────────────────────────────────────────────────────────────────
     > /agents ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  $0.01  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Tab accepts · Enter as typed · Esc hides
 
 
 
@@ -458,7 +458,7 @@ let%expect_test
     ▸ 1  a1 · index the repo
     ──────────────────────────────────────────────────────────────────────────────────────────
     > /agents steer ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  $0.01  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Tab accepts · Enter as typed · Esc hides
     |}]
 ;;
 
@@ -489,7 +489,7 @@ let%expect_test
       steer      use the tests
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏Steer a1 · index the repo (Enter: steer, Alt+Enter: follow-up)
-    deepseek-flash  ctx:0.1%/1.0M  queued:1  agents:main [1⠋] bg  → a1 · Esc: main agent
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  queued:1  agents:main [1⠋] bg  → a1 · Esc: main agent
     |}];
   H.reply h (Reload_messages_notice "switched session") "{}";
   queues h;

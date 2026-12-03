@@ -61,7 +61,10 @@ let%expect_test "/fallback shows the chain, sets only it, and clears it" =
       (default_host ()) (max_budget_usd ()) (resume_on_limit_reset true)
       (worktrees_dir ()) (archive_after_days 7) (notify bell) (snippets ())
       (compact_at_tokens 200000) (compaction_model ()) (mask_observations true)
-      (generate_model ()) (naming_model ()) (approval_model ())))
+      (generate_model ()) (naming_model ()) (approval_model ())
+      (memory_note_max_bytes ()) (memory_max_notes ())
+      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ())))
     (Rpc (method_ push_pref) (params ((key history) (value /fallback) (max 500)))
      (tag Ignore))
     (Expire_toast (id 0) (after_ms 5780))
@@ -93,7 +96,10 @@ let%expect_test "/fallback shows the chain, sets only it, and clears it" =
       (default_host ()) (max_budget_usd ()) (resume_on_limit_reset true)
       (worktrees_dir ()) (archive_after_days 7) (notify bell) (snippets ())
       (compact_at_tokens 200000) (compaction_model ()) (mask_observations true)
-      (generate_model ()) (naming_model ()) (approval_model ())))
+      (generate_model ()) (naming_model ()) (approval_model ())
+      (memory_note_max_bytes ()) (memory_max_notes ())
+      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ())))
     |}];
   (* After a hand-over the status line's model moves on, and so does
      /fallback's "now on". *)
@@ -140,7 +146,10 @@ let%expect_test "/fallback shows the chain, sets only it, and clears it" =
       (default_host ()) (max_budget_usd ()) (resume_on_limit_reset true)
       (worktrees_dir ()) (archive_after_days 7) (notify bell) (snippets ())
       (compact_at_tokens 200000) (compaction_model ()) (mask_observations true)
-      (generate_model ()) (naming_model ()) (approval_model ())))
+      (generate_model ()) (naming_model ()) (approval_model ())
+      (memory_note_max_bytes ()) (memory_max_notes ())
+      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ())))
     |}]
 ;;
 
@@ -169,7 +178,10 @@ let%expect_test
       (default_host ()) (max_budget_usd ()) (resume_on_limit_reset true)
       (worktrees_dir ()) (archive_after_days 7) (notify bell) (snippets ())
       (compact_at_tokens 200000) (compaction_model ()) (mask_observations true)
-      (generate_model ()) (naming_model ()) (approval_model ())))
+      (generate_model ()) (naming_model ()) (approval_model ())
+      (memory_note_max_bytes ()) (memory_max_notes ())
+      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ())))
     |}];
   (* Before the config has arrived there is nothing to show or keep. *)
   let m, cmds = App.update { App.init with draft = "/fallback gpt-6" } Send in
@@ -299,7 +311,10 @@ let%expect_test "/default-dir shows, sets and clears where new sessions start" =
       (default_host ()) (max_budget_usd ()) (resume_on_limit_reset true)
       (worktrees_dir ()) (archive_after_days 7) (notify bell) (snippets ())
       (compact_at_tokens 200000) (compaction_model ()) (mask_observations true)
-      (generate_model ()) (naming_model ()) (approval_model ())))
+      (generate_model ()) (naming_model ()) (approval_model ())
+      (memory_note_max_bytes ()) (memory_max_notes ())
+      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ())))
     |}];
   run h "/default-dir";
   H.text h ~selector:".toast:last-child";

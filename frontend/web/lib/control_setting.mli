@@ -28,6 +28,9 @@ type t =
   | Code_font
   | Archive_after
   | Notifications
+  | Computer_stop_on_input
+  | Computer_stop_keybind
+  | Computer_monitor
   | Providers
   | Drafting_model
   | Approval_model
@@ -36,6 +39,8 @@ type t =
   | Compact_at
   | Mask
   | Memory
+  | Memory_note_limit
+  | Memory_total_limit
   | Memory_notes
   | About_you
   | Instructions_by_model

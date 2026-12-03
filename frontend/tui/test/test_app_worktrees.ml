@@ -84,7 +84,7 @@ let%expect_test "/worktree picks among the worktrees; Enter works there" =
        old     /h/.prigh/worktrees/repo/old · gone
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter opens · Ctrl+D removes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter opens · Ctrl+D removes
 
 
 
@@ -100,7 +100,7 @@ let%expect_test "/worktree picks among the worktrees; Enter works there" =
     ▸  feat/a  /h/.prigh/worktrees/repo/feat-a · 3 changed · 2 sessions
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter opens · Ctrl+D removes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter opens · Ctrl+D removes
     (Rpc
       (method_ set_cwd)
       (params (
@@ -125,7 +125,7 @@ let%expect_test "/worktree picks among the worktrees; Enter works there" =
       earlier answer
     ────────── working in the worktree feat/a at /h/.prigh/worktrees/repo/feat-a ───
     > ▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}];
   ()
 ;;
@@ -176,7 +176,7 @@ let%expect_test "Ctrl+N in the picker works there in a new session" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     (Rpc (method_ get_state) (params ()) (tag Initial_state))
     (Rpc (method_ get_messages) (params ()) (tag Initial_messages))
     (Rpc (method_ get_pending) (params ()) (tag Pending))
@@ -201,7 +201,7 @@ let%expect_test "Ctrl+N in the picker works there in a new session" =
 
     ────── new session in the worktree feat/a at /h/.prigh/worktrees/repo/feat-a ───
     > ▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -254,7 +254,7 @@ let%expect_test "Ctrl+D in the picker asks first; Esc goes back to it" =
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
 
 
 
@@ -270,7 +270,7 @@ let%expect_test "Ctrl+D in the picker asks first; Esc goes back to it" =
     ▸  feat/a  /h/.prigh/worktrees/repo/feat-a · 3 changed · 2 sessions
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter opens · Ctrl+D removes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter opens · Ctrl+D removes
     (Rpc
       (method_ remove_worktree)
       (params ((path /h/.prigh/worktrees/repo/feat-a)))
@@ -293,7 +293,7 @@ let%expect_test "Ctrl+D in the picker asks first; Esc goes back to it" =
       earlier answer
     ────────────────── removing the worktree at /h/.prigh/worktrees/repo/feat-a… ───
     > ▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
 
 
 
@@ -309,7 +309,7 @@ let%expect_test "Ctrl+D in the picker asks first; Esc goes back to it" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /worktree rm -f feat/a▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     (Rpc
       (method_ list_worktrees)
       (params ())
@@ -335,7 +335,7 @@ let%expect_test "Ctrl+D in the picker asks first; Esc goes back to it" =
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     (Rpc
       (method_ remove_worktree)
       (params (
@@ -360,7 +360,7 @@ let%expect_test "Ctrl+D in the picker asks first; Esc goes back to it" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -396,7 +396,7 @@ let%expect_test "the main worktree and the session's own are not removed" =
        old     /h/.prigh/worktrees/repo/old · gone
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter opens · Ctrl+D removes
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter opens · Ctrl+D removes
     (Rpc
       (method_ list_worktrees)
       (params ())
@@ -422,7 +422,7 @@ let%expect_test "the main worktree and the session's own are not removed" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     editing
     |}]
 ;;
@@ -481,7 +481,7 @@ let%expect_test "/worktree rm asks first: Esc cancels, Enter removes" =
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
 
 
 
@@ -497,7 +497,7 @@ let%expect_test "/worktree rm asks first: Esc cancels, Enter removes" =
       earlier answer
     ────────────────────────────────────────────────────────────────── cancelled ───
     > ▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     (Rpc
       (method_ list_worktrees)
       (params ())
@@ -588,7 +588,7 @@ let%expect_test "/worktree new creates one and works there" =
       earlier answer
     ──────────────────────────────────────────── creating a worktree for feat/d… ───
     > ▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     (Rpc
       (method_ set_cwd)
       (params (
@@ -612,7 +612,7 @@ let%expect_test "/worktree new creates one and works there" =
       earlier answer
     ──────────── worktree feat/c at /h/.prigh/worktrees/repo/feat-c (new branch) ───
     > ▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
 
 
 
@@ -628,7 +628,7 @@ let%expect_test "/worktree new creates one and works there" =
       earlier answer
     ─────────────── not a valid branch name: "feat/d main" (e.g. feat/my-change) ───
     > /worktree new feat/d main▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -768,7 +768,7 @@ let%expect_test "/worktree's mistakes say what to do, the command kept to fix" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /worktree bogus▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     editor: /worktree open
 
 
@@ -785,7 +785,7 @@ let%expect_test "/worktree's mistakes say what to do, the command kept to fix" =
     ▸ open  open [-n] TARGET: work in a worktree (-n: in a new session)
     ────────────────────────────────────────────────────────────────────────────────
     > /worktree open▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
     editor: /worktree rm -x feat/a
 
 
@@ -802,7 +802,7 @@ let%expect_test "/worktree's mistakes say what to do, the command kept to fix" =
       earlier answer
     ───────────────────────── unknown option -x: usage: /worktree rm [-f] TARGET ───
     > /worktree rm -x feat/a▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     (Rpc
       (method_ list_worktrees)
       (params ())
@@ -829,7 +829,7 @@ let%expect_test "/worktree's mistakes say what to do, the command kept to fix" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /worktree open feet/a▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     (Rpc
       (method_ list_worktrees)
       (params ())
@@ -855,7 +855,7 @@ let%expect_test "/worktree's mistakes say what to do, the command kept to fix" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     (Rpc (method_ list_worktrees) (params ()) (tag Worktrees_picker))
 
 
@@ -872,7 +872,7 @@ let%expect_test "/worktree's mistakes say what to do, the command kept to fix" =
       earlier answer
     ───────── not a git repository: /work (git init starts one, or /cd into one) ───
     > ▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     editing
     |}]
 ;;
@@ -952,7 +952,7 @@ let%expect_test
     ▸ feat/a  feat/a · /h/.prigh/worktrees/repo/feat-a · 3 changed · 2 sessions
     ────────────────────────────────────────────────────────────────────────────────
     > /worktree open fe▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
     editor: /worktree open feat/a
     ((-f "also with uncommitted changes")
      (feat/a
@@ -1058,7 +1058,7 @@ let%expect_test "the backend's refusals are shown, the command kept to retry" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /worktree rm fix/b▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
 
 
 
@@ -1074,7 +1074,7 @@ let%expect_test "the backend's refusals are shown, the command kept to retry" =
       earlier answer
     ────────────────────────────────────────────────────── no such directory: /x ───
     > ▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     (Rpc
       (method_ list_worktrees)
       (params ())
@@ -1194,7 +1194,7 @@ let%expect_test "/review WORKTREE: its approvals and comments, not the others'" 
     └───────────────────────────────────────────────────────────────── Esc closes ─┘
     ──────────────────────────────────────────────────────── reading the review… ───
     > ▏
-    deepseek-flash  think:off  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
     |}]
 ;;
 
@@ -1312,7 +1312,7 @@ let%expect_test "/review: what changed since the last action on each file" =
     └───────────────────────────────────────────────────────────────── Esc closes ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
     |}];
   (* An older backend without review_since: the list as before. *)
   show_diff ();
@@ -1378,7 +1378,7 @@ let%expect_test "/review: what changed since the last action on each file" =
     └───────────────────────────────────────────────────────────────── Esc closes ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
     |}]
 ;;
 
@@ -1488,7 +1488,7 @@ let%expect_test
       earlier answer
     ────── unknown revision "nope": name a branch to review (closest: old, main) ───
     > /review nope --base main▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     editor: /review nope --base main
     |}]
 ;;
@@ -1598,7 +1598,7 @@ let%expect_test
     └───────────────────────────────────────────────────────────────── Esc closes ─┘
     ──────────────────────────────────────────────────────── reading the review… ───
     > ▏
-    deepseek-flash  think:off  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
     |}]
 ;;
 
@@ -1799,7 +1799,7 @@ let%expect_test
     ▸ back  back [main]: back where the session switched into worktrees from
     ────────────────────────────────────────────────────────────────────────────────
     > /worktree back▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
     (Rpc
       (method_ worktree_back)
       (params ())
@@ -1828,7 +1828,7 @@ let%expect_test
       earlier answer
     ─────────────────────────────────────────────────── back in main (/src/repo) ───
     > ▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -1880,7 +1880,7 @@ let%expect_test "/worktree back main; a failure puts the command back" =
       earlier answer
     ──────────────────── the tool host srv that /src/repo is on is not connected ───
     > /worktree back main▏
-    deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
@@ -1892,7 +1892,7 @@ let%expect_test "/worktree back main; a failure puts the command back" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > /worktree back home▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
     |}]
 ;;
 
@@ -1921,7 +1921,7 @@ let%expect_test "/worktree completes back, then main" =
     ▸ back  back [main]: back where the session switched into worktrees from
     ────────────────────────────────────────────────────────────────────────────────
     > /worktree b▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
 
 
 
@@ -1933,6 +1933,6 @@ let%expect_test "/worktree completes back, then main" =
     ▸ main  the repository's main checkout instead
     ────────────────────────────────────────────────────────────────────────────────
     > /worktree back ▏
-    deepseek-flash  ctx:0.1%/1.0M  $0.01  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts · Enter as typed · Esc hides
     |}]
 ;;

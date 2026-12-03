@@ -11,12 +11,14 @@
 //! switch working.
 
 use crate::action::Button;
-use crate::backend::{draw_pointer, Backend, Screen};
+use crate::backend::{draw_pointer, Backend, MonitorInfo, Screen};
+use crate::keybind::Keybind;
 use crate::keysym::{of_char, Keysym};
+use crate::linux_input::LinuxInputMonitor;
 use image::RgbaImage;
 use std::collections::HashMap;
 use std::os::fd::OwnedFd;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
@@ -102,6 +104,55 @@ pub fn available(conn: &Connection) -> Result<u32, String> {
     Ok(version)
 }
 
+/// Whether a `--monitor` value asks the portal to re-open the native PipeWire
+/// monitor picker dialog by skipping any saved `restore_token`.
+pub fn is_ask_monitor(monitor: Option<&str>) -> bool {
+    let Some(s) = monitor.map(str::trim) else { return false };
+    s.eq_ignore_ascii_case("ask") || s.eq_ignore_ascii_case("choose") || s.eq_ignore_ascii_case("reselect")
+}
+
+/// Returns `Some(name)` when `monitor` names a monitor profile (as opposed to
+/// default/auto/primary or ask/choose/reselect).
+pub fn named_monitor(monitor: Option<&str>) -> Option<String> {
+    let s = monitor.map(str::trim).filter(|s| !s.is_empty())?;
+    if s.eq_ignore_ascii_case("auto")
+        || s.eq_ignore_ascii_case("default")
+        || s.eq_ignore_ascii_case("primary")
+        || is_ask_monitor(Some(s))
+    {
+        return None;
+    }
+    Some(s.to_string())
+}
+
+/// Turns a monitor profile name into a safe filename slug (e.g. `"DP-1"` -> `"dp-1"`).
+pub fn sanitize_monitor_slug(name: &str) -> String {
+    let mut slug = String::new();
+    let mut last_dash = false;
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' {
+            slug.push(ch.to_ascii_lowercase());
+            last_dash = false;
+        } else if ch == '-' {
+            if !slug.is_empty() && !last_dash {
+                slug.push('-');
+                last_dash = true;
+            }
+        } else if !slug.is_empty() && !last_dash {
+            slug.push('-');
+            last_dash = true;
+        }
+    }
+    while slug.ends_with('-') {
+        slug.pop();
+    }
+    if slug.is_empty() {
+        name.bytes().map(|b| format!("{b:02x}")).collect()
+    } else {
+        slug
+    }
+}
+
 /// Where the restore token lives between sessions: one line, readable only
 /// by the user (it lets whoever presents it drive the desktop without
 /// asking).
@@ -113,6 +164,26 @@ impl TokenStore {
     pub fn default_path() -> Option<PathBuf> {
         let home = std::env::var_os("HOME").filter(|h| !h.is_empty())?;
         Some(PathBuf::from(home).join(".prigh").join("computer-portal-token"))
+    }
+
+    /// Namespaces `base` with a sanitized slug when `monitor` is a named
+    /// profile (e.g. `computer-portal-token-dp-1`), keeping `base` as-is for
+    /// default/auto/primary and ask/choose/reselect.
+    pub fn path_for_monitor(base: &Path, monitor: Option<&str>) -> PathBuf {
+        let Some(name) = named_monitor(monitor) else {
+            return base.to_path_buf();
+        };
+        let slug = sanitize_monitor_slug(&name);
+        let file = base.file_name().and_then(|n| n.to_str()).unwrap_or("computer-portal-token");
+        let namespaced = format!("{file}-{slug}");
+        match base.parent() {
+            Some(parent) => parent.join(namespaced),
+            None => PathBuf::from(namespaced),
+        }
+    }
+
+    pub fn default_path_for(monitor: Option<&str>) -> Option<PathBuf> {
+        Self::default_path().map(|base| Self::path_for_monitor(&base, monitor))
     }
 
     pub fn load(&self) -> Option<String> {
@@ -238,11 +309,13 @@ pub struct Portal {
     /// Where the helper last sent the pointer, for the drawn arrow when
     /// there is no metadata.
     sent: Option<(i32, i32)>,
+    input_monitor: LinuxInputMonitor,
 }
 
 pub struct Connect {
     pub conn: Connection,
     pub tokens: Option<TokenStore>,
+    pub monitor: Option<String>,
     pub detail: String,
     pub open_capture: Box<OpenCapture>,
     /// How long the user has to answer the portal's dialog.
@@ -303,11 +376,12 @@ where
 
 /// The portal of this session's bus, with the token in ~/.prigh and the
 /// screen over PipeWire.
-pub fn open() -> Result<Portal, String> {
+pub fn open(monitor: Option<&str>) -> Result<Portal, String> {
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").ok().filter(|d| !d.is_empty());
     Portal::connect(Connect {
         conn: bus(None)?,
-        tokens: TokenStore::default_path().map(|path| TokenStore { path }),
+        tokens: TokenStore::default_path_for(monitor).map(|path| TokenStore { path }),
+        monitor: monitor.map(str::to_string),
         detail: format!("{} (xdg-desktop-portal)", desktop.as_deref().unwrap_or("Wayland")),
         open_capture: Box::new(|fd, stream, cursor| {
             Ok(Box::new(crate::screencast::ScreenCast::open(fd, stream, cursor)?) as Box<dyn Capture>)
@@ -340,7 +414,8 @@ impl Portal {
             .ok_or("xdg-desktop-portal CreateSession: no session_handle")?;
         let session = OwnedObjectPath::try_from(session).map_err(|e| format!("xdg-desktop-portal session: {e}"))?;
 
-        let restore = c.tokens.as_ref().and_then(TokenStore::load);
+        let skip_restore = is_ask_monitor(c.monitor.as_deref());
+        let restore = if skip_restore { None } else { c.tokens.as_ref().and_then(TokenStore::load) };
         let t = token("devices");
         let o = select_devices_options(&t, version, restore.as_deref());
         request(&conn, REMOTE_DESKTOP, "SelectDevices", &t, &(&session, o), c.answer_within)?;
@@ -377,8 +452,21 @@ impl Portal {
             Some((w, _)) if w > 0 => width as f64 / w as f64,
             _ => 1.0,
         };
-        let screen = Screen { backend: "portal", detail: c.detail, output: None, width, height, scale };
-        Ok(Portal { conn, session, stream, capture, cursor_mode, screen, pending: None, sent: None })
+        let output = named_monitor(c.monitor.as_deref());
+        let monitor_name = output.clone().unwrap_or_else(|| format!("pipewire-{}", stream.node_id));
+        let monitors = vec![MonitorInfo { name: monitor_name, width, height, scale, primary: true }];
+        let screen = Screen { backend: "portal", detail: c.detail, output, width, height, scale, monitors };
+        Ok(Portal {
+            conn,
+            session,
+            stream,
+            capture,
+            cursor_mode,
+            screen,
+            pending: None,
+            sent: None,
+            input_monitor: LinuxInputMonitor::new(),
+        })
     }
 
     fn notify<B>(&self, method: &str, body: &B) -> Result<(), String>
@@ -447,6 +535,12 @@ impl Backend for Portal {
         Ok(())
     }
 
+    fn move_relative(&mut self, dx: f64, dy: f64) -> Result<(), String> {
+        self.notify("NotifyPointerMotion", &(&self.session, Options::new(), dx, dy))?;
+        self.pending = None;
+        Ok(())
+    }
+
     fn button(&mut self, button: Button, down: bool) -> Result<(), String> {
         self.notify("NotifyPointerButton", &(&self.session, Options::new(), button.evdev() as i32, down as u32))
     }
@@ -478,14 +572,31 @@ impl Backend for Portal {
             return Ok(None);
         }
         let seen = self.capture.cursor();
+        let tol = self.cursor_tolerance();
         if let Some((target, at)) = self.pending {
-            let caught_up = seen.is_some_and(|(x, y)| (x - target.0).abs() <= 2 && (y - target.1).abs() <= 2);
+            let caught_up = seen.is_some_and(|(x, y)| (x - target.0).abs() <= tol && (y - target.1).abs() <= tol);
             if !caught_up && at.elapsed() < CATCH_UP {
                 return Ok(Some(target));
             }
             self.pending = None;
         }
         Ok(seen)
+    }
+
+    fn cursor_tolerance(&self) -> i32 {
+        (self.screen.scale.ceil() as i32).max(2)
+    }
+
+    fn poll_keybind(&mut self, keybind: &Keybind) -> bool {
+        self.input_monitor.poll_keybind(keybind)
+    }
+
+    fn poll_user_key(&mut self, held: &[Keysym]) -> bool {
+        self.input_monitor.poll_user_key(held)
+    }
+
+    fn reset_input_monitor(&mut self) {
+        self.input_monitor.reset();
     }
 
     fn sync(&mut self) -> Result<(), String> {
@@ -561,5 +672,56 @@ mod tests {
         store.forget();
         assert_eq!(store.load(), None);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn monitor_token_paths_and_ask_mode() {
+        let base = PathBuf::from("/tmp/prigh/computer-portal-token");
+        // Default / auto / primary / ask variants use the default token file
+        assert_eq!(TokenStore::path_for_monitor(&base, None), base);
+        assert_eq!(TokenStore::path_for_monitor(&base, Some("")), base);
+        assert_eq!(TokenStore::path_for_monitor(&base, Some("auto")), base);
+        assert_eq!(TokenStore::path_for_monitor(&base, Some("DEFAULT")), base);
+        assert_eq!(TokenStore::path_for_monitor(&base, Some("primary")), base);
+        assert_eq!(TokenStore::path_for_monitor(&base, Some("ask")), base);
+        assert_eq!(TokenStore::path_for_monitor(&base, Some("choose")), base);
+        assert_eq!(TokenStore::path_for_monitor(&base, Some("reselect")), base);
+
+        // Named monitor profiles get isolated, sanitized token files
+        assert_eq!(
+            TokenStore::path_for_monitor(&base, Some("secondary")),
+            PathBuf::from("/tmp/prigh/computer-portal-token-secondary")
+        );
+        assert_eq!(
+            TokenStore::path_for_monitor(&base, Some("DP-1")),
+            PathBuf::from("/tmp/prigh/computer-portal-token-dp-1")
+        );
+        assert_eq!(
+            TokenStore::path_for_monitor(&base, Some("2")),
+            PathBuf::from("/tmp/prigh/computer-portal-token-2")
+        );
+        assert_eq!(
+            TokenStore::path_for_monitor(&base, Some("../Weird Monitor / #2")),
+            PathBuf::from("/tmp/prigh/computer-portal-token-weird-monitor-2")
+        );
+        assert_eq!(
+            TokenStore::path_for_monitor(&base, Some("///")),
+            PathBuf::from("/tmp/prigh/computer-portal-token-2f2f2f")
+        );
+
+        // Ask / choose / reselect skip loading the saved restore token
+        assert!(is_ask_monitor(Some("ask")));
+        assert!(is_ask_monitor(Some("ASK")));
+        assert!(is_ask_monitor(Some("choose")));
+        assert!(is_ask_monitor(Some("reselect")));
+        assert!(!is_ask_monitor(None));
+        assert!(!is_ask_monitor(Some("auto")));
+        assert!(!is_ask_monitor(Some("DP-1")));
+
+        // named_monitor excludes directives/defaults
+        assert_eq!(named_monitor(None), None);
+        assert_eq!(named_monitor(Some("auto")), None);
+        assert_eq!(named_monitor(Some("ask")), None);
+        assert_eq!(named_monitor(Some("DP-1")).as_deref(), Some("DP-1"));
     }
 }

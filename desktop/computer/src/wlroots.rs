@@ -11,9 +11,11 @@
 //! elsewhere the kill switch has nothing to compare and stays off.
 
 use crate::action::Button;
-use crate::backend::{Backend, Screen};
+use crate::backend::{select_monitor_index, Backend, MonitorInfo, Screen};
+use crate::keybind::Keybind;
 use crate::keymap::{Event, Keyboard};
 use crate::keysym::{of_char, Keysym};
+use crate::linux_input::LinuxInputMonitor;
 use crate::xkb;
 use image::RgbaImage;
 use serde_json::Value;
@@ -247,10 +249,11 @@ pub struct Wlroots {
     keyboard_state: Keyboard,
     start: Instant,
     hyprland: Option<PathBuf>,
+    input_monitor: LinuxInputMonitor,
 }
 
 impl Wlroots {
-    pub fn connect() -> Result<Wlroots, String> {
+    pub fn connect(monitor: Option<&str>) -> Result<Wlroots, String> {
         let conn =
             Connection::connect_to_env().map_err(|e| format!("cannot connect to the Wayland compositor: {e}"))?;
         let (globals, mut queue) = registry_queue_init::<State>(&conn).map_err(|e| format!("Wayland registry: {e}"))?;
@@ -279,17 +282,44 @@ impl Wlroots {
             return Err("the compositor has no outputs (no screen to control)".into());
         }
         let hyprland = hyprland_socket();
-        let (detail, focused) = if let Some(socket) = &hyprland {
-            ("Hyprland".to_string(), hyprland_ipc(socket, "j/monitors").ok().as_ref().and_then(focused_name))
+        let hypr_monitors = hyprland.as_ref().and_then(|s| hyprland_ipc(s, "j/monitors").ok());
+        let (detail, focused) = if hyprland.is_some() {
+            ("Hyprland".to_string(), hypr_monitors.as_ref().and_then(focused_name))
         } else if std::env::var("SWAYSOCK").is_ok() {
             ("sway".to_string(), sway(3).ok().as_ref().and_then(focused_name))
         } else {
             (std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "wlroots".into()), None)
         };
-        let index = focused
-            .and_then(|name| state.outputs.iter().position(|(_, i)| i.name.as_deref() == Some(name.as_str())))
-            .unwrap_or(0);
+        let focused_idx = focused
+            .as_deref()
+            .and_then(|name| state.outputs.iter().position(|(_, i)| i.name.as_deref() == Some(name)));
+        let primary_idx = focused_idx.unwrap_or(0);
+        let hypr_scale_for = |name: Option<&str>| -> Option<f64> {
+            let name = name?;
+            hypr_monitors
+                .as_ref()?
+                .as_array()?
+                .iter()
+                .find(|m| m["name"].as_str() == Some(name))?
+                .get("scale")?
+                .as_f64()
+                .filter(|s| s.is_finite() && *s > 0.0)
+        };
+        let monitors: Vec<MonitorInfo> = state
+            .outputs
+            .iter()
+            .enumerate()
+            .map(|(idx, (_, i))| MonitorInfo {
+                name: i.name.clone().unwrap_or_else(|| format!("output-{}", idx + 1)),
+                width: i.width.max(1) as u32,
+                height: i.height.max(1) as u32,
+                scale: hypr_scale_for(i.name.as_deref()).unwrap_or_else(|| i.scale.max(1) as f64),
+                primary: idx == primary_idx,
+            })
+            .collect();
+        let index = select_monitor_index(&monitors, monitor)?;
         let (output, info) = state.outputs[index].clone();
+        let scale = monitors[index].scale;
         let pointer = if pointers.version() >= 2 {
             pointers.create_virtual_pointer_with_output(Some(&seat), Some(&output), &qh, ())
         } else {
@@ -308,20 +338,26 @@ impl Wlroots {
             screen: Screen {
                 backend: "wlroots",
                 detail,
-                output: info.name.clone(),
+                output: info.name.clone().or_else(|| Some(monitors[index].name.clone())),
                 width: info.width.max(1) as u32,
                 height: info.height.max(1) as u32,
-                scale: info.scale.max(1) as f64,
+                scale,
+                monitors,
             },
             keyboard_state: Keyboard::new(&layout(hyprland.as_ref()))?,
             start: Instant::now(),
             hyprland,
+            input_monitor: LinuxInputMonitor::new(),
         };
         me.send_keys()?;
         // The real size is what screencopy gives (a rotated output's too).
         let first = me.capture()?;
         me.screen.width = first.width();
         me.screen.height = first.height();
+        if let Some(m) = me.screen.monitors.get_mut(index) {
+            m.width = first.width();
+            m.height = first.height();
+        }
         Ok(me)
     }
 
@@ -418,6 +454,12 @@ impl Backend for Wlroots {
         self.pointer_frame()
     }
 
+    fn move_relative(&mut self, dx: f64, dy: f64) -> Result<(), String> {
+        let t = self.time();
+        self.pointer.motion(t, dx, dy);
+        self.pointer_frame()
+    }
+
     fn button(&mut self, button: Button, down: bool) -> Result<(), String> {
         let t = self.time();
         let state = if down { wl_pointer_state::Pressed } else { wl_pointer_state::Released };
@@ -483,7 +525,24 @@ impl Backend for Wlroots {
         Ok(Some((x.round() as i32, y.round() as i32)))
     }
 
+    fn cursor_tolerance(&self) -> i32 {
+        (self.screen.scale.ceil() as i32).max(2)
+    }
+
+    fn poll_keybind(&mut self, keybind: &Keybind) -> bool {
+        self.input_monitor.poll_keybind(keybind)
+    }
+
+    fn poll_user_key(&mut self, held: &[Keysym]) -> bool {
+        self.input_monitor.poll_user_key(held)
+    }
+
+    fn reset_input_monitor(&mut self) {
+        self.input_monitor.reset();
+    }
+
     fn sync(&mut self) -> Result<(), String> {
+        self.flush()?;
         self.queue.roundtrip(&mut self.state).map(|_| ()).map_err(|e| format!("Wayland: {e}"))
     }
 }

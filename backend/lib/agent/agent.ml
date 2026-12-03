@@ -285,6 +285,9 @@ type t =
   ; allowed_calls : Allowed_call.t Allowed_call.Call.Table.t
     (** the session's, by call: see [remember_allowed] *)
   ; computer_consent : Computer_consent.t
+  ; mutable computer_needs_reset : bool
+    (** true before the first [computer] call of a run (and after control
+        ends), so the helper resets its pointer watch before acting *)
   ; mutable unattended : unit -> string option
     (** why nobody can answer a computer-use consent now, if so *)
   ; pending_questions :
@@ -1377,6 +1380,19 @@ let set_config ?(session_mode = true) t (config : Config.t) =
       -> Ok (Some name)
     | Some name -> Or_error.map (resolve_default_host t name) ~f:Option.some
   in
+  let%bind computer_stop_keybind =
+    match config.computer_stop_keybind with
+    | None -> Ok None
+    | Some s ->
+      Config.validate_computer_stop_keybind s
+      |> Or_error.map ~f:Option.some
+      |> Or_error.tag ~tag:"computer_stop_keybind"
+  in
+  let computer_monitor =
+    Option.bind config.computer_monitor ~f:(fun s ->
+      let trimmed = String.strip s in
+      Option.some_if (not (String.is_empty trimmed)) trimmed)
+  in
   let config =
     { config with
       fallback_models =
@@ -1386,6 +1402,8 @@ let set_config ?(session_mode = true) t (config : Config.t) =
     ; naming_model
     ; approval_model
     ; default_host
+    ; computer_stop_keybind
+    ; computer_monitor
     }
   in
   let on_backend =
@@ -1698,6 +1716,7 @@ let activate_host t (host : Host.t) ~cwd ~pinned =
     if not (is_running t) then Option.iter t.runner ~f:Runner.close;
     environment_changed t;
     hosts_changed t;
+    t.computer_needs_reset <- true;
     ignore (Computer_consent.revoke t.computer_consent : bool));
   t.active_host <- host.id;
   t.active_host_name <- host.name;
@@ -2022,6 +2041,7 @@ let rec computer_consent t (context : Tool.Context.t) ~name ~summary =
 ;;
 
 let end_computer_control t =
+  t.computer_needs_reset <- true;
   if Computer_consent.revoke t.computer_consent then state_changed t
 ;;
 
@@ -2782,6 +2802,19 @@ and host_executor t : Tool.executor =
   let arguments =
     if Seen_files.applies_to (Tool.name tool)
     then Seen_files.with_scope arguments ~scope:(seen_scope t ~host)
+    else arguments
+  in
+  let arguments =
+    if String.equal (Tool.name tool) Tool_computer.name
+    then (
+      let reset = t.computer_needs_reset in
+      t.computer_needs_reset <- false;
+      Tool_computer.with_config
+        ~stop_on_input:t.config.computer_stop_on_input
+        ~stop_keybind:t.config.computer_stop_keybind
+        ~monitor:t.config.computer_monitor
+        ~reset
+        arguments)
     else arguments
   in
   let bash = String.equal (Tool.name tool) (Tool.name Tool_bash.tool) in
@@ -3976,6 +4009,7 @@ let run_failed t ~(run : Run.t) ~resolve exn =
   if Option.is_none (Promise.peek run.finished)
   then (
     if Option.exists t.run ~f:(fun r -> phys_equal r run) then t.run <- None;
+    t.computer_needs_reset <- true;
     ignore (Computer_consent.revoke t.computer_consent : bool);
     ignore (Promise.try_resolve resolve () : bool);
     broadcast t (Notice ("run failed: " ^ Exn.to_string exn));
@@ -4269,6 +4303,7 @@ and run_now ~kind ~tried ~then_ t prompts =
   close_interrupted t;
   (* A run starts without control of the screen, even when a background
      subagent was allowed it since the last one. *)
+  t.computer_needs_reset <- true;
   ignore (Computer_consent.revoke t.computer_consent : bool);
   let cancel = Cancellation.create () in
   let finished, resolve = Promise.create () in
@@ -4313,6 +4348,7 @@ and run_now ~kind ~tried ~then_ t prompts =
                then (
                  if Option.exists t.run ~f:(fun r -> phys_equal r run)
                  then t.run <- None;
+                 t.computer_needs_reset <- true;
                  ignore (Computer_consent.revoke t.computer_consent : bool);
                  ignore (Promise.try_resolve resolve () : bool);
                  if idle then state_changed t)
@@ -4409,12 +4445,37 @@ and run_now ~kind ~tried ~then_ t prompts =
                             && String.is_prefix
                                  r.text
                                  ~prefix:Computer_helper.interrupted_prefix ->
-                       (* The user took the mouse or keyboard: they want control. *)
-                       halted
-                       := Some
-                            "computer use stopped: you moved the mouse or \
-                             pressed a key on the controlled screen. Send a \
-                             message to go on.";
+                       (* The user took the mouse/keyboard or pressed the stop
+                          keybind: they want control. *)
+                       let reason =
+                         String.chop_prefix_exn
+                           r.text
+                           ~prefix:Computer_helper.interrupted_prefix
+                         |> String.strip
+                         |> String.rstrip ~drop:(Char.equal '.')
+                       in
+                       let notice =
+                         if
+                           String.is_substring
+                             (String.lowercase reason)
+                             ~substring:"keybind"
+                         then
+                           if
+                             String.is_prefix
+                               (String.lowercase reason)
+                               ~prefix:"computer use stopped"
+                           then sprintf "%s. Send a message to go on." reason
+                           else
+                             sprintf
+                               "computer use stopped: %s. Send a message to go \
+                                on."
+                               reason
+                         else
+                           "computer use stopped: you moved the mouse or \
+                            pressed a key on the controlled screen. Send a \
+                            message to go on."
+                       in
+                       halted := Some notice;
                        ignore
                          (Session.append_message session m : Session.Entry.t);
                        broadcast t (Loop event)
@@ -4754,6 +4815,7 @@ and run_now ~kind ~tried ~then_ t prompts =
         then (
           if Option.exists t.run ~f:(fun r -> phys_equal r run)
           then t.run <- None;
+          t.computer_needs_reset <- true;
           ignore (Computer_consent.revoke t.computer_consent : bool);
           ignore (Promise.try_resolve resolve () : bool);
           Option.iter t.questions ~f:(fun questions ->
@@ -5220,6 +5282,7 @@ let create
     ; judge_inputs = 0
     ; allowed_calls = Allowed_call.Call.Table.create ()
     ; computer_consent = Computer_consent.create ()
+    ; computer_needs_reset = true
     ; unattended = (fun () -> None)
     ; pending_questions = String.Table.create ()
     ; approval_mode = config.approval_mode

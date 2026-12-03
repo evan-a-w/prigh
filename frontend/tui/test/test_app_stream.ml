@@ -65,7 +65,7 @@ let%expect_test "numbered deltas show what unnumbered updates showed" =
       first line
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  $0.01  ⠋ writing · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ⠋ writing · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -107,7 +107,7 @@ let%expect_test "a gap asks for a resync once; the whole message repairs it" =
       Hello
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  $0.01  ⠋ writing · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ⠋ writing · Esc aborts · Enter steers
     -- the resync
     -- merged deltas after it
     -- one already had
@@ -122,7 +122,7 @@ let%expect_test "a gap asks for a resync once; the whole message repairs it" =
       Hello world, again and on
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  $0.01  ⠋ writing · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ⠋ writing · Esc aborts · Enter steers
     |}]
 ;;
 
@@ -148,6 +148,6 @@ let%expect_test "joining mid-stream: the first update has the message so far" =
       Half way there
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  $0.01  ⠋ writing · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ⠋ writing · Esc aborts · Enter steers
     |}]
 ;;

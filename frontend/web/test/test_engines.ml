@@ -151,6 +151,29 @@ let%expect_test "the new-session screen's engine chip picks the engine" =
     |}]
 ;;
 
+let%expect_test "the new-session screen's tray does not name prigh's own" =
+  let h =
+    H.create
+      ~state:(H.state_json ~fields:[ "message_count", `Number "0" ] ())
+      ()
+  in
+  H.quiet h (fun () -> hello h);
+  H.elements h ~selector:".tray-engine";
+  H.text h ~selector:".tray";
+  (* A new session still starts on any engine by name, and the model
+     menu's modes pick one through its models. *)
+  H.type_ h "/new codex";
+  H.act h Send;
+  [%expect {|
+    (/work work) (main) (Temporary)
+    (Rpc (method_ push_pref)
+     (params ((key history) (value "/new codex") (max 500))) (tag Ignore))
+    (Rpc (method_ new_session) (params ((engine composer) (adapter codex)))
+     (tag Reload_state))
+    (Focus editor)
+    |}]
+;;
+
 let%expect_test "/engine switches the adapter (set_adapter)" =
   let h = session () in
   H.type_ h "/engine";
@@ -612,9 +635,7 @@ let%expect_test "Alt+E with one engine says how to have more" =
     |}]
 ;;
 
-(* A reply's footer names its model as the chip does, not by the key the
-   agent CLI's replies carry; a model it does not know keeps its key. *)
-let%expect_test "an agent CLI's reply names its model in the footer" =
+let%expect_test "turn footers name Native, Bridge and Host models" =
   let h =
     session
       ~fields:
@@ -636,7 +657,7 @@ let%expect_test "an agent CLI's reply names its model in the footer" =
       h
       "list_models"
       (sprintf
-         "[%s,%s]"
+         "[%s,%s,%s,%s]"
          (H.model_json
             ~thinking:false
             ~provider:"acp:antigravity"
@@ -648,6 +669,16 @@ let%expect_test "an agent CLI's reply names its model in the footer" =
             ~provider:"acp:antigravity"
             ~id:"sonnet"
             ~name:"Claude Sonnet 4.6 (Thinking)"
+            ())
+         (H.model_json
+            ~provider:"openai-codex"
+            ~id:"gpt-6.2-sol"
+            ~name:"GPT-6.2 Sol"
+            ())
+         (H.model_json
+            ~provider:"backend:acp:antigravity"
+            ~id:"neon"
+            ~name:"Gemini 4 Neon"
             ())));
   let reply model =
     H.quiet h (fun () ->
@@ -657,15 +688,27 @@ let%expect_test "an agent CLI's reply names its model in the footer" =
            {|{"type":"event","event":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"No."}],"stop_reason":{"type":"end_turn"},"usage":{"input":1200,"output":30,"cache_read":0},"model":"%s"}}|}
            model))
   in
+  reply "openai-codex/gpt-6.2-sol";
+  reply "gpt-6.2-sol";
+  reply "backend:acp:antigravity/neon";
   reply "acp:antigravity/flash";
   reply "acp:antigravity/sonnet";
-  reply "acp:antigravity/gone";
+  reply "backend:acp:antigravity/gemini-4-gone";
+  reply "codex/gpt-6.2-mini";
+  reply "openai/gpt-5.5-pro";
+  reply "Custom Lab / v3";
   H.text h ~selector:".meta";
   [%expect
     {|
+    GPT 6.2 Sol 1.2k in 30 out
+    GPT 6.2 Sol 1.2k in 30 out
+    Gemini 4 Neon 1.2k in 30 out
     Gemini 3.8 Flash 1.2k in 30 out
     Claude Sonnet 4.6 (Thinking) 1.2k in 30 out
-    acp:antigravity/gone 1.2k in 30 out
+    Gemini 4 Gone 1.2k in 30 out
+    GPT 6.2 Mini 1.2k in 30 out
+    GPT 5.5 Pro 1.2k in 30 out
+    Custom Lab / v3 1.2k in 30 out
     |}]
 ;;
 
@@ -738,7 +781,7 @@ let%expect_test
   [%expect
     {|
     (loading models…)
-    (GPT-6.2-Sol)
+    (GPT 6.2 Sol)
     |}]
 ;;
 
@@ -924,7 +967,7 @@ let%expect_test "Settings -> New sessions default_model shows @ mode tags" =
     (Gemini 4 Neon @ bridge) (This session’s) (Back to the built-in: the backend's choice)
     Fallback models
     When a model's usage runs out, the next in this list takes over the conversation. Every session follows it, open ones too.
-    1 gpt-6.2-sol @ host (Take gpt-6.2-sol @ host out of the chain)
+    1 GPT 6.2 Sol @ host (Take GPT 6.2 Sol @ host out of the chain)
     (Add) (Back to the built-in: none)
     (Pick_default Model)
     (Focus picker-input)

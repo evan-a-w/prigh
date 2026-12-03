@@ -19,6 +19,7 @@ let computer_spec =
      ; scaled_width = 1280
      ; scaled_height = 800
      ; scale = 2.
+     ; monitors = []
      })
     .spec
 ;;
@@ -134,6 +135,7 @@ let%expect_test "the tool is offered natively only with [computer_native]" =
        ; scaled_width = 100
        ; scaled_height = 100
        ; scale = 1.
+       ; monitors = []
        })
       .spec;
   [%expect
@@ -335,7 +337,7 @@ let%expect_test "Anthropic toolset: calls are stored as the tool's own actions" 
     t8 computer: {"action":"wait","seconds":1,"native":{"form":"anthropic_toolset","name":"wait","input":{"duration":1}}}
       runs: wait 1s
     t9 bash: {"cmd":"ls"}
-      error: missing "action": one of screenshot, click, move, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
+      error: missing "action": one of screenshot, click, move, move_relative, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
     |}]
 ;;
 

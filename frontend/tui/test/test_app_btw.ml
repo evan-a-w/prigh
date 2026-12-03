@@ -40,7 +40,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ⠋ writing · Esc closes btw · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ⠋ writing
     |}];
   H.event h (Btw_delta { btw_id = "btw-1"; delta = "It is `app.ml`, " });
   H.event h (Btw_delta { btw_id = "btw-1"; delta = "around **line 40**." });
@@ -60,7 +60,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ⠋ writing · Esc closes btw · Enter steers
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ⠋ writing
     |}];
   (* Esc cancels the in-flight call and closes the box; no abort. *)
   H.esc h;
@@ -83,7 +83,7 @@ let%expect_test
       Working on it
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  $0.01  ⠋ writing · Esc aborts · Enter steers
+    DeepSeek V4.1 Flash  ⠋ writing · Esc aborts · Enter steers
     |}];
   H.reply_error h (Btw "btw-1") "cancelled";
   printf "transcript unchanged: %b\n" (Sexp.equal before (transcript_sexp h));
@@ -138,7 +138,7 @@ let%expect_test "/btw: a newer question replaces the box; final reply; errors" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Esc dismisses btw
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Esc dismisses btw
     |}];
   (* A finished answer needs no cancel. *)
   H.esc h;
@@ -171,7 +171,7 @@ let%expect_test "/btw: a newer question replaces the box; final reply; errors" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Esc dismisses btw
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Esc dismisses btw
     |}];
   H.esc h;
   H.keys h "/btw";
@@ -185,7 +185,7 @@ let%expect_test "/btw: a newer question replaces the box; final reply; errors" =
       earlier answer
     ───────────────────────────────── usage: /btw <question> ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -226,7 +226,7 @@ let%expect_test "/btw: a long answer shows its tail within half the screen" =
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Esc dismisses btw
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Esc dismisses btw
     |}]
 ;;
 
@@ -248,6 +248,6 @@ let%expect_test "/bt autocompletes to /btw" =
       /retry-backend-connection       reconnect to the backend …
     ────────────────────────────────────────────────────────────
     > /bt▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}]
 ;;

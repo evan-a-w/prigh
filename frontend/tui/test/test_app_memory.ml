@@ -45,7 +45,7 @@ let%expect_test "/memory: a fuzzy picker, newest first; Enter shows one" =
        editor                                    2026-10-01 · helix, with the defau…
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter shows it · Ctrl+D forgets it · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter shows it · Ctrl+D forgets it · Esc closes
     |}];
   H.keys h "deploy";
   H.show h;
@@ -60,7 +60,7 @@ let%expect_test "/memory: a fuzzy picker, newest first; Enter shows one" =
     ▸  Deploys go through staging first. Then production.  2026-10-02
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter shows it · Ctrl+D forgets it · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter shows it · Ctrl+D forgets it · Esc closes
     |}];
   H.enter h;
   H.show h;
@@ -76,7 +76,7 @@ let%expect_test "/memory: a fuzzy picker, newest first; Enter shows one" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -104,7 +104,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.key h (Key.char 'n');
   H.mode h;
@@ -138,7 +138,7 @@ let%expect_test
     ▸  editor  2026-10-01 · helix
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter shows it · Ctrl+D forgets it · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter shows it · Ctrl+D forgets it · Esc closes
     |}];
   H.esc h;
   H.mode h;
@@ -178,7 +178,7 @@ let%expect_test "/memory on, off, a bad argument, and an empty memory" =
       earlier answer
     ────── unknown argument "maybe"; use on or off, or nothing to list the notes ───
     > /memory maybe▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.key h (Key.ctrl 'u');
   run h "/memory";
@@ -200,6 +200,6 @@ let%expect_test "/memory on, off, a bad argument, and an empty memory" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;

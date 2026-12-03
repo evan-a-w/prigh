@@ -1,5 +1,5 @@
 == wlroots (headless sway)
-{"id":1,"info":{"backend":"wlroots","detail":"…","height":720,"output":"HEADLESS-1","platform":"linux","scale":1.0,"scaled_height":360,"scaled_width":640,"width":1280},"ok":true}
+{"id":1,"info":{"backend":"wlroots","detail":"…","height":720,"monitors":[{"height":720,"name":"HEADLESS-1","primary":true,"scale":1.0,"width":1280}],"output":"HEADLESS-1","platform":"linux","scale":1.0,"scaled_height":360,"scaled_width":640,"width":1280},"ok":true}
 {"cursor":{"x":320,"y":180},"id":2,"ok":true,"real":{"x":640,"y":360},"screenshot":{"data":"…","height":360,"mime_type":"image/png","width":640},"text":"clicked left at (320, 180)"}
 {"cursor":{"x":320,"y":180},"id":3,"ok":true,"screenshot":{"data":"…","height":360,"mime_type":"image/png","width":640},"text":"typed 8 characters"}
 {"cursor":{"x":320,"y":180},"id":4,"ok":true,"screenshot":{"data":"…","height":360,"mime_type":"image/png","width":640},"text":"pressed ctrl+a"}
@@ -20,7 +20,7 @@ key Control_L
 key Control+a
 wheel (axis, value120) (0, 240)
 == x11 (Xvfb)
-{"id":1,"info":{"backend":"x11","detail":"…","height":720,"output":"screen","platform":"linux","scale":1.0,"scaled_height":360,"scaled_width":640,"width":1280},"ok":true}
+{"id":1,"info":{"backend":"x11","detail":"…","height":720,"monitors":[{"height":720,"name":"screen","primary":true,"scale":1.0,"width":1280}],"output":"screen","platform":"linux","scale":1.0,"scaled_height":360,"scaled_width":640,"width":1280},"ok":true}
 {"cursor":{"x":320,"y":180},"id":2,"ok":true,"real":{"x":640,"y":360},"screenshot":{"data":"…","height":360,"mime_type":"image/png","width":640},"text":"clicked left at (320, 180)"}
 {"cursor":{"x":320,"y":180},"id":3,"ok":true,"screenshot":{"data":"…","height":360,"mime_type":"image/png","width":640},"text":"typed 8 characters"}
 {"cursor":{"x":320,"y":180},"id":4,"ok":true,"screenshot":{"data":"…","height":360,"mime_type":"image/png","width":640},"text":"pressed ctrl+a"}

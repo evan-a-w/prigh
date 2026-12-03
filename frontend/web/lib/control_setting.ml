@@ -21,6 +21,9 @@ type t =
   | Code_font
   | Archive_after
   | Notifications
+  | Computer_stop_on_input
+  | Computer_stop_keybind
+  | Computer_monitor
   | Providers
   | Drafting_model
   | Approval_model
@@ -29,6 +32,8 @@ type t =
   | Compact_at
   | Mask
   | Memory
+  | Memory_note_limit
+  | Memory_total_limit
   | Memory_notes
   | About_you
   | Instructions_by_model
@@ -63,6 +68,9 @@ let name = function
   | Code_font -> "Code font"
   | Archive_after -> "Archive sessions after"
   | Notifications -> "Notifications"
+  | Computer_stop_on_input -> "Stop computer use on input"
+  | Computer_stop_keybind -> "Computer use stop keybind"
+  | Computer_monitor -> "Computer use monitor"
   | Providers -> "Model providers"
   | Drafting_model -> "Drafting model"
   | Approval_model -> "Approval model"
@@ -72,6 +80,8 @@ let name = function
   | Mask -> "Mask old tool outputs"
   | Auto_resume -> "Resume after a usage limit"
   | Memory -> "Use memory"
+  | Memory_note_limit -> "Max note size"
+  | Memory_total_limit -> "Max notes"
   | Memory_notes -> "Memory notes"
   | About_you -> "About you"
   | Instructions_by_model -> "Let the model change custom instructions"
@@ -97,6 +107,8 @@ let short = function
   | Notifications -> "Notifications"
   | Mask -> "Mask old tool outputs"
   | Memory -> "Memory"
+  | Memory_note_limit -> "Memory"
+  | Memory_total_limit -> "Memory"
   | Instructions_by_model -> "Model changes instructions"
   | t -> name t
 ;;
@@ -122,6 +134,12 @@ let keywords = function
   | Code_font -> "appearance typeface monospace mono"
   | Archive_after -> "auto-archive session list days"
   | Notifications -> "notify alerts"
+  | Computer_stop_on_input ->
+    "computer use mouse keyboard takeover pause interrupt input"
+  | Computer_stop_keybind ->
+    "computer use hotkey shortcut emergency stop keybind escape"
+  | Computer_monitor ->
+    "computer use screen display monitor output pipewire portal ask"
   | Providers -> "login logout keys auth"
   | Drafting_model -> "generate commit pull request"
   | Approval_model -> "smart mode judge"
@@ -131,6 +149,8 @@ let keywords = function
   | Mask -> "compaction observations"
   | Auto_resume -> "usage limit reset automatic continue rate quota"
   | Memory -> "remember notes"
+  | Memory_note_limit -> "memory note size limit bytes"
+  | Memory_total_limit -> "memory total notes limit"
   | Memory_notes -> "remember"
   | About_you -> "user info name country units"
   | Instructions_by_model -> "custom instructions"
@@ -174,6 +194,9 @@ let page t : (Settings_section.t * string) option =
   | Code_font -> Some (Appearance, "Code font")
   | Archive_after -> Some (Sessions, "Archive after")
   | Notifications -> Some (Sessions, "Notifications")
+  | Computer_stop_on_input -> Some (Sessions, "Stop on mouse or keyboard input")
+  | Computer_stop_keybind -> Some (Sessions, "Stop keybind")
+  | Computer_monitor -> Some (Sessions, "Monitor")
   | Default_model -> Some (New_sessions, "Model")
   | Default_thinking -> Some (New_sessions, "Thinking")
   | Default_mode -> Some (New_sessions, "Mode")
@@ -190,6 +213,8 @@ let page t : (Settings_section.t * string) option =
   | Mask -> Some (Models, "Mask old tool outputs")
   | Auto_resume -> Some (Usage, "Resume after a usage limit")
   | Memory -> Some (Memory, "Use memory")
+  | Memory_note_limit -> Some (Memory, "Max note size")
+  | Memory_total_limit -> Some (Memory, "Max notes")
   | Memory_notes -> Some (Memory, "Your notes")
   | About_you -> Some (About_you, "About you")
   | Instructions_by_model ->

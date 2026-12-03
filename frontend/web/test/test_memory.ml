@@ -39,11 +39,23 @@ let%expect_test "opening reads the memory; empty, it says what memory is" =
     Use memory
     The model saves a note only when you ask it to remember something, and looks one up when you refer back to it. Off, it is not given the memory tool, and your notes stay here. Reading your memory…
     (Stop giving the model your memory (/memory off))
+    Max note size Backend
+    Maximum length of a single memory note, in bytes (default 2000). Leave empty for the default.
+    [] bytes
+    Max notes Backend
+    Maximum number of memory notes kept in total (default 200). Leave empty for the default.
+    [] notes
     Memory
     What you asked the model to remember, for later sessions. Kept on the backend, for your account.
     Use memory
     The model saves a note only when you ask it to remember something, and looks one up when you refer back to it. Off, it is not given the memory tool, and your notes stay here.
     (Stop giving the model your memory (/memory off))
+    Max note size Backend
+    Maximum length of a single memory note, in bytes (default 2000). Leave empty for the default.
+    [] bytes
+    Max notes Backend
+    Maximum number of memory notes kept in total (default 200). Leave empty for the default.
+    [] notes
     Notes
     No notes yet
     Tell the model “remember that…” and it saves a note here. In a later session, ask about it (“what did I say about deploys?”) and it looks it up. It saves nothing you did not ask it to.
@@ -74,6 +86,12 @@ let%expect_test "the notes, newest first; the filter narrows them" =
     Use memory
     The model saves a note only when you ask it to remember something, and looks one up when you refer back to it. Off, it is not given the memory tool, and your notes stay here.
     (Stop giving the model your memory (/memory off))
+    Max note size Backend
+    Maximum length of a single memory note, in bytes (default 2000). Leave empty for the default.
+    [] bytes
+    Max notes Backend
+    Maximum number of memory notes kept in total (default 200). Leave empty for the default.
+    [] notes
     Notes 3 notes
     [] (Add note)
     shell fish Saved 2025-10-03
@@ -91,6 +109,12 @@ let%expect_test "the notes, newest first; the filter narrows them" =
     Use memory
     The model saves a note only when you ask it to remember something, and looks one up when you refer back to it. Off, it is not given the memory tool, and your notes stay here.
     (Stop giving the model your memory (/memory off))
+    Max note size Backend
+    Maximum length of a single memory note, in bytes (default 2000). Leave empty for the default.
+    [] bytes
+    Max notes Backend
+    Maximum number of memory notes kept in total (default 200). Leave empty for the default.
+    [] notes
     Notes 3 notes
     [zzz] (Add note)
     No match
@@ -245,6 +269,12 @@ let%expect_test "the switch, /memory on|off, and memory_changed from elsewhere" 
     Use memory
     The model saves a note only when you ask it to remember something, and looks one up when you refer back to it. Off, it is not given the memory tool, and your notes stay here.
     (Stop giving the model your memory (/memory off))
+    Max note size Backend
+    Maximum length of a single memory note, in bytes (default 2000). Leave empty for the default.
+    [] bytes
+    Max notes Backend
+    Maximum number of memory notes kept in total (default 200). Leave empty for the default.
+    [] notes
     Notes 1 note
     [] (Add note)
     tabs two spaces Saved 2025-10-05
@@ -268,6 +298,12 @@ let%expect_test "a failed read says so, with a retry" =
     Use memory
     The model saves a note only when you ask it to remember something, and looks one up when you refer back to it. Off, it is not given the memory tool, and your notes stay here.
     (Stop giving the model your memory (/memory off))
+    Max note size Backend
+    Maximum length of a single memory note, in bytes (default 2000). Leave empty for the default.
+    [] bytes
+    Max notes Backend
+    Maximum number of memory notes kept in total (default 200). Leave empty for the default.
+    [] notes
     Notes
     Your notes
     The backend could not read them. memory.json is not valid JSON: fix or remove it
@@ -275,5 +311,101 @@ let%expect_test "a failed read says so, with a retry" =
     (Run /memory)
     (Focus dialog)
     (Rpc (method_ get_memory) (params ()) (tag Memory_loaded))
+    |}]
+;;
+
+let%expect_test
+    "memory limits: configure, validate, update editor maxlength, and reset"
+  =
+  let h = opened () in
+  (* Invalid input shows validation error and sends no RPC *)
+  H.input h ~selector:"#memory-note-max-bytes" "0";
+  H.change h ~selector:"#memory-note-max-bytes" "0";
+  H.text h ~selector:".memory-note-limit";
+  (* Valid per-note limit saves via set_config and updates #memory-text maxlength *)
+  H.input h ~selector:"#memory-note-max-bytes" "4096";
+  H.change h ~selector:"#memory-note-max-bytes" "4096";
+  H.reply
+    h
+    "set_config"
+    {|{"memory_note_max_bytes":4096,"memory_max_notes":null}|};
+  H.click h ~selector:".memory-add";
+  H.show h ~selector:"#memory-text";
+  H.click h ~selector:".memory-draft-buttons button.ghost";
+  (* Valid total notes limit saves via set_config and updates Notes header *)
+  H.input h ~selector:"#memory-max-notes" "500";
+  H.change h ~selector:"#memory-max-notes" "500";
+  H.reply
+    h
+    "set_config"
+    {|{"memory_note_max_bytes":4096,"memory_max_notes":500}|};
+  H.text h ~selector:".memory-note-limit";
+  H.text h ~selector:".memory-total-limit";
+  (* Reset button clears custom limit back to null *)
+  H.click h ~selector:".memory-note-limit button.default-reset";
+  H.reply
+    h
+    "set_config"
+    {|{"memory_note_max_bytes":null,"memory_max_notes":500}|};
+  (* Clearing the field and committing also resets to null *)
+  H.input h ~selector:"#memory-max-notes" "";
+  H.change h ~selector:"#memory-max-notes" "";
+  H.reply
+    h
+    "set_config"
+    {|{"memory_note_max_bytes":null,"memory_max_notes":null}|};
+  H.text h ~selector:".memory-total-limit";
+  [%expect
+    {|
+    (Memory_limit_input Note_max_bytes 0)
+    (Memory_limit_commit Note_max_bytes)
+    (Memory_limit_commit Note_max_bytes)
+    Max note size Backend
+    Maximum length of a single memory note, in bytes (default 2000). Leave empty for the default. “0” isn't a positive whole number of bytes: type a number like 4000, or leave empty for the default (2000).
+    [0] bytes
+    (Memory_limit_input Note_max_bytes 4096)
+    (Memory_limit_commit Note_max_bytes)
+    (Rpc (method_ set_config) (params ((config ((memory_note_max_bytes 4096)))))
+     (tag (Memory_limits_saved Note_max_bytes)))
+    (Memory_limit_commit Note_max_bytes)
+    (Expire_toast (id 0) (after_ms 2740))
+    (Memory_edit ())
+    (Focus memory-text)
+    <textarea id="memory-text"
+              aria-label="Note"
+              placeholder="What the model should remember"
+              rows="3"
+              maxlength="4096"
+              class="aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 field-sizing-content flex focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm memory-text-input min-h-[4.5em] narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-2 resize-y rounded-lg text-base transition-colors w-full"
+              #value=""
+              @on_input> </textarea>
+    Memory_cancel
+    (Memory_limit_input Max_notes 500)
+    (Memory_limit_commit Max_notes)
+    (Rpc (method_ set_config) (params ((config ((memory_max_notes 500)))))
+     (tag (Memory_limits_saved Max_notes)))
+    (Memory_limit_commit Max_notes)
+    (Expire_toast (id 1) (after_ms 2500))
+    Max note size Backend
+    Maximum length of a single memory note, in bytes (default 2000). Leave empty for the default.
+    [4096] bytes
+    (Reset)
+    Max notes Backend
+    Maximum number of memory notes kept in total (default 200). Leave empty for the default.
+    [500] notes
+    (Reset)
+    (Memory_limit_reset Note_max_bytes)
+    (Rpc (method_ set_config) (params ((config ((memory_note_max_bytes null)))))
+     (tag (Memory_limits_saved Note_max_bytes)))
+    (Expire_toast (id 2) (after_ms 3220))
+    (Memory_limit_input Max_notes "")
+    (Memory_limit_commit Max_notes)
+    (Rpc (method_ set_config) (params ((config ((memory_max_notes null)))))
+     (tag (Memory_limits_saved Max_notes)))
+    (Memory_limit_commit Max_notes)
+    (Expire_toast (id 3) (after_ms 2780))
+    Max notes Backend
+    Maximum number of memory notes kept in total (default 200). Leave empty for the default.
+    [] notes
     |}]
 ;;

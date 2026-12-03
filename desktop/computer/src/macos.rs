@@ -13,7 +13,8 @@
 //! this is only the calls.
 
 use crate::action::Button;
-use crate::backend::{draw_pointer, Backend, Screen};
+use crate::backend::{draw_pointer, select_monitor_index, Backend, MonitorInfo, Screen};
+use crate::keybind::Keybind;
 use crate::keysym::Keysym;
 use crate::quartz::{self, Clicks, Display, TextEvent};
 use block2::RcBlock;
@@ -55,6 +56,8 @@ const HID_EVENT_TAP: u32 = 0;
 const SCROLL_UNIT_LINE: u32 = 1;
 const MOUSE_EVENT_CLICK_STATE: u32 = 1;
 const MOUSE_EVENT_BUTTON_NUMBER: u32 = 3;
+const MOUSE_EVENT_DELTA_X: u32 = 4;
+const MOUSE_EVENT_DELTA_Y: u32 = 5;
 const IMAGE_ALPHA_PREMULTIPLIED_LAST: u32 = 1;
 const BITMAP_BYTE_ORDER_32_BIG: u32 = 4 << 12;
 
@@ -79,6 +82,7 @@ extern "C" {
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
     fn CGMainDisplayID() -> u32;
+    fn CGGetActiveDisplayList(max_displays: u32, active_displays: *mut u32, display_count: *mut u32) -> i32;
     fn CGDisplayBounds(display: u32) -> CGRect;
     fn CGDisplayCopyDisplayMode(display: u32) -> *mut c_void;
     fn CGDisplayModeGetPixelWidth(mode: *mut c_void) -> usize;
@@ -90,6 +94,7 @@ extern "C" {
 
     fn CGEventSourceCreate(state: i32) -> *mut c_void;
     fn CGEventSourceSetLocalEventsSuppressionInterval(source: *mut c_void, seconds: f64);
+    fn CGEventSourceKeyState(state: i32, key: u16) -> bool;
     fn CGEventCreate(source: *mut c_void) -> CGEventRef;
     fn CGEventGetLocation(event: CGEventRef) -> CGPoint;
     fn CGEventCreateMouseEvent(source: *mut c_void, kind: u32, at: CGPoint, button: u32) -> CGEventRef;
@@ -229,7 +234,7 @@ fn sck_capture(display: u32, w: usize, h: usize) -> Result<Option<CGImageRef>, S
                 found = Some(d);
             }
         }
-        let display = found.ok_or("ScreenCaptureKit does not list the main display")?;
+        let display = found.ok_or_else(|| format!("ScreenCaptureKit does not list display {display}"))?;
         let empty: Retained<AnyObject> = msg_send![class(c"NSArray")?, array];
         let filter: Allocated<AnyObject> = msg_send![class(c"SCContentFilter")?, alloc];
         let filter: Retained<AnyObject> = msg_send![filter, initWithDisplay: &*display, excludingWindows: &*empty];
@@ -302,16 +307,35 @@ pub struct Macos {
     held_keys: Vec<Keysym>,
     held_buttons: Vec<Button>,
     clicks: Clicks,
+    /// Last pointer target sent by `move_to` (global points) and when, used by
+    /// `button()` when fresh to avoid the `CGEventPost` -> `CGEventGetLocation` race.
+    last_sent: Option<((f64, f64), Instant)>,
+    /// Baseline key state for physical keyboard takeover detection.
+    baseline_keys: [bool; 128],
     may_post: bool,
     asked_screen: bool,
 }
 
 impl Macos {
-    pub fn connect() -> Result<Macos, String> {
+    pub fn connect(monitor: Option<&str>) -> Result<Macos, String> {
         // Also connects to the window server, which ScreenCaptureKit needs
         // before its first call in a process that is not an app.
-        let display_id = unsafe { CGMainDisplayID() };
-        let display = Self::measure(display_id)?;
+        let main_id = unsafe { CGMainDisplayID() };
+        let mut enumerated = Self::active_displays(main_id);
+        if enumerated.is_empty() {
+            let display = Self::measure(main_id)?;
+            let info = MonitorInfo {
+                name: format!("display {main_id}"),
+                width: display.pixels.0,
+                height: display.pixels.1,
+                scale: display.scale(),
+                primary: true,
+            };
+            enumerated.push((main_id, display, info));
+        }
+        let monitors: Vec<MonitorInfo> = enumerated.iter().map(|(_, _, m)| m.clone()).collect();
+        let idx = select_monitor_index(&monitors, monitor)?;
+        let (display_id, display) = (enumerated[idx].0, enumerated[idx].1);
         let source = unsafe { CGEventSourceCreate(HID_SYSTEM_STATE) };
         if source.is_null() {
             return Err("macOS made no event source for input".into());
@@ -334,6 +358,10 @@ impl Macos {
                 missing.join(", ")
             ));
         }
+        let mut baseline_keys = [false; 128];
+        for (code, slot) in baseline_keys.iter_mut().enumerate() {
+            *slot = unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, code as u16) };
+        }
         Ok(Macos {
             display_id,
             display,
@@ -344,14 +372,47 @@ impl Macos {
                 width: display.pixels.0,
                 height: display.pixels.1,
                 scale: display.scale(),
+                monitors,
             },
             source,
             held_keys: Vec::new(),
             held_buttons: Vec::new(),
             clicks: Clicks::default(),
+            last_sent: None,
+            baseline_keys,
             may_post: false,
             asked_screen: false,
         })
+    }
+
+    fn active_displays(main_id: u32) -> Vec<(u32, Display, MonitorInfo)> {
+        let mut count: u32 = 0;
+        let raw_ids = if unsafe { CGGetActiveDisplayList(0, std::ptr::null_mut(), &mut count) } == 0 && count > 0 {
+            let mut ids = vec![0u32; count as usize];
+            let mut actual: u32 = 0;
+            if unsafe { CGGetActiveDisplayList(count, ids.as_mut_ptr(), &mut actual) } == 0 && actual > 0 {
+                ids.truncate(actual as usize);
+                ids
+            } else {
+                vec![main_id]
+            }
+        } else {
+            vec![main_id]
+        };
+        let mut out = Vec::new();
+        for id in raw_ids {
+            if let Ok(display) = Self::measure(id) {
+                let info = MonitorInfo {
+                    name: format!("display {id}"),
+                    width: display.pixels.0,
+                    height: display.pixels.1,
+                    scale: display.scale(),
+                    primary: id == main_id,
+                };
+                out.push((id, display, info));
+            }
+        }
+        out
     }
 
     fn version() -> String {
@@ -505,12 +566,47 @@ impl Backend for Macos {
         self.check_input()?;
         let (px, py) = self.display.to_points(x, y);
         let button = self.held_buttons.first().copied().unwrap_or(Button::Left);
-        self.mouse(quartz::move_event(&self.held_buttons), CGPoint { x: px, y: py }, button, None)
+        self.mouse(quartz::move_event(&self.held_buttons), CGPoint { x: px, y: py }, button, None)?;
+        self.last_sent = Some(((px, py), Instant::now()));
+        Ok(())
+    }
+
+    fn move_relative(&mut self, dx: f64, dy: f64) -> Result<(), String> {
+        self.check_input()?;
+        let at = match self.last_sent {
+            Some(((px, py), t)) if t.elapsed() < Duration::from_millis(200) => CGPoint { x: px, y: py },
+            _ => self.pointer_points(),
+        };
+        let s = self.display.scale().max(1.0);
+        let min_x = self.display.origin.0;
+        let max_x = self.display.origin.0 + (self.display.points.0 - 1.0).max(0.0);
+        let min_y = self.display.origin.1;
+        let max_y = self.display.origin.1 + (self.display.points.1 - 1.0).max(0.0);
+        let next = CGPoint {
+            x: (at.x + dx / s).clamp(min_x, max_x),
+            y: (at.y + dy / s).clamp(min_y, max_y),
+        };
+        let button = self.held_buttons.first().copied().unwrap_or(Button::Left);
+        let kind = quartz::move_event(&self.held_buttons);
+        let event = unsafe { CGEventCreateMouseEvent(self.source, kind, next, quartz::button_number(button)) };
+        if !event.is_null() {
+            unsafe {
+                CGEventSetIntegerValueField(event, MOUSE_EVENT_BUTTON_NUMBER, quartz::button_number(button) as i64);
+                CGEventSetIntegerValueField(event, MOUSE_EVENT_DELTA_X, dx.round() as i64);
+                CGEventSetIntegerValueField(event, MOUSE_EVENT_DELTA_Y, dy.round() as i64);
+            }
+        }
+        self.post(event, self.flags())?;
+        self.last_sent = Some(((next.x, next.y), Instant::now()));
+        Ok(())
     }
 
     fn button(&mut self, button: Button, down: bool) -> Result<(), String> {
         self.check_input()?;
-        let at = self.pointer_points();
+        let at = match self.last_sent {
+            Some(((px, py), t)) if t.elapsed() < Duration::from_millis(200) => CGPoint { x: px, y: py },
+            _ => self.pointer_points(),
+        };
         let now = Instant::now();
         let count = if down {
             self.clicks.press(button, self.display.to_pixels(at.x, at.y), now)
@@ -580,6 +676,45 @@ impl Backend for Macos {
     fn cursor(&mut self) -> Result<Option<(i32, i32)>, String> {
         let p = self.pointer_points();
         Ok(Some(self.display.to_pixels(p.x, p.y)))
+    }
+
+    fn cursor_tolerance(&self) -> i32 {
+        (self.screen.scale.ceil() as i32).max(2)
+    }
+
+    fn poll_keybind(&mut self, keybind: &Keybind) -> bool {
+        keybind.matches_macos(|code| unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, code) })
+    }
+
+    fn poll_user_key(&mut self, held: &[Keysym]) -> bool {
+        let mut ignored = [false; 128];
+        for (code, slot) in self.baseline_keys.iter_mut().enumerate() {
+            let down = unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, code as u16) };
+            if !down {
+                *slot = false;
+            }
+            ignored[code] = *slot;
+        }
+        for &k in held.iter().chain(self.held_keys.iter()) {
+            if let Some(key) = quartz::key(k) {
+                if (key.code as usize) < ignored.len() {
+                    ignored[key.code as usize] = true;
+                }
+            }
+        }
+        for code in 0..128u16 {
+            if !ignored[code as usize] && unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, code) } {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn reset_input_monitor(&mut self) {
+        self.last_sent = None;
+        for (code, slot) in self.baseline_keys.iter_mut().enumerate() {
+            *slot = unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, code as u16) };
+        }
     }
 
     fn sync(&mut self) -> Result<(), String> {

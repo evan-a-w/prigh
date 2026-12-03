@@ -15,6 +15,7 @@ let default_names ~native_questions =
   ; Tool_repo.name
   ; Tool_worktree.name
   ; Tool_review_reply.name
+  ; Tool_computer.name
   ; Goal.tool_name
   ; Tool_subagent.name
   ]
@@ -29,8 +30,7 @@ let select ~native_questions tools =
 
 let select_all ~native_questions tools =
   List.filter tools ~f:(fun (t : Tool.t) ->
-    Option.is_none t.spec.native
-    && not (native_questions && String.equal (Tool.name t) Tool_ask_user.name))
+    not (native_questions && String.equal (Tool.name t) Tool_ask_user.name))
 ;;
 
 let canonical_of_mcp ~server ~tool =

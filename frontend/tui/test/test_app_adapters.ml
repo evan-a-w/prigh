@@ -65,7 +65,7 @@ let%expect_test "/adapters lists each host's CLIs and what to run" =
     └─────────────────────────────────────────────────────────────────────────── Esc closes ─┘
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes · typing goes to the editor
     (Rpc (method_ list_adapters) (params ((refresh true))) (tag Adapters_shown))
 
 
@@ -86,7 +86,7 @@ let%expect_test "/adapters lists each host's CLIs and what to run" =
     └──────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ──────────────────────────────────────────────────────────────────────────────────────────
     > /adapters now▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -121,7 +121,7 @@ let%expect_test "/adapters on a backend without the composer" =
     └──────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -174,7 +174,7 @@ let%expect_test "/adapters login: Codex on one of prigh's ChatGPT logins" =
        Alice's ChatGPT    ~alice/main, prigh hands it short-lived tokens
     ──────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter selects · Esc closes
     (Rpc
       (method_ set_adapter_login)
       (params (
@@ -200,7 +200,7 @@ let%expect_test "/adapters login: Codex on one of prigh's ChatGPT logins" =
       earlier answer
     ────────────────────────────── Codex runs on ChatGPT (prigh) · Work from its next turn ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     (Rpc
       (method_ set_adapter_login)
       (params (
@@ -230,7 +230,7 @@ let%expect_test "/adapters login: Codex on one of prigh's ChatGPT logins" =
       earlier answer
     ──────── claude runs only on its own login; prigh can hand one of its logins to: codex ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -259,7 +259,7 @@ let%expect_test "a Codex session on prigh's login says so" =
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     ─────────────────── Codex runs on prigh's login Work: /adapters login codex changes it ───
     > ▏
-    /work  Codex · gpt-5.5  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  Codex · GPT-5.5  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -308,7 +308,7 @@ let%expect_test
        Max                      max, prigh hands it short-lived tokens
     ──────────────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter selects · Esc closes
     (Rpc
       (method_ set_adapter_login)
       (params (
@@ -334,7 +334,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -381,7 +381,7 @@ let%expect_test "/adapters import claude laptop: asks first, then moves it" =
     └────────────────────────────────────────────────────────────────────────────────────────┘
     ──────────────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    /work  deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     (Rpc
       (method_ import_adapter_login)
       (params (
@@ -408,7 +408,7 @@ let%expect_test "/adapters import claude laptop: asks first, then moves it" =
     └──────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
 
 
 
@@ -428,7 +428,7 @@ let%expect_test "/adapters import claude laptop: asks first, then moves it" =
       earlier answer
     ───── which CLI? /adapters import codex|claude|antigravity [HOST] moves its login here ───
     > /adapters import▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -476,7 +476,7 @@ let%expect_test "/adapters import antigravity: from the keyring, then cleared" =
     └──────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -522,6 +522,6 @@ let%expect_test "/adapters: what is known of each ACP agent's login" =
     └─────────────────────────────────────────────────────────────────────────── Esc closes ─┘
     ──────────────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  ctx:0.1%/1.0M  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes · typing goes to the editor
     |}]
 ;;

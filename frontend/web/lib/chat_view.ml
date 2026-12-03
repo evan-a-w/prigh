@@ -375,15 +375,15 @@ let stopped (message : Message.Assistant.t) =
   | End_turn | Tool_use -> Node.none
 ;;
 
-(* A reply's model (by its name in [names], an agent CLI's model's key
-   being no name for people) and tokens, and when it ended; a step that goes
-   on with tool calls has neither. *)
+(* A reply's model, tokens and end time; a step that goes on with tool calls
+   has none. *)
 let footer ~names times (message : Message.Assistant.t) =
   let usage =
     match message.stop_reason with
     | End_turn when Float.(message.usage.output > 0.) ->
       let { Usage.input; output; cache_read } = message.usage in
-      [ Option.value (Map.find names message.model) ~default:message.model
+      [ Option.value_or_thunk (Map.find names message.model) ~default:(fun () ->
+          Llm.label_of_id message.model)
       ; tokens input ^ " in"
       ]
       @ (if Float.(cache_read > 0.)

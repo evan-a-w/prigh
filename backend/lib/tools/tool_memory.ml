@@ -114,7 +114,7 @@ let off =
    /memory on in the terminal). Do not use it."
 ;;
 
-let create ?now ~memory () =
+let create ?now ?max_text ?max_notes ~memory () =
   let run (context : Tool.Context.t) args =
     let str key =
       Option.bind (Tool_args.string_opt args key) ~f:(fun s ->
@@ -145,8 +145,16 @@ let create ?now ~memory () =
       | _ when not (Memory.enabled memory) -> Or_error.error_string off
       | "save" ->
         let text = required "text" ~why:"the note" in
+        let max_text = Option.bind max_text ~f:(fun f -> f ()) in
+        let max_notes = Option.bind max_notes ~f:(fun f -> f ()) in
         Or_error.map
-          (Memory.save memory ?title:(str "title") ~now:(now ()) text)
+          (Memory.save
+             memory
+             ?max_text
+             ?max_notes
+             ?title:(str "title")
+             ~now:(now ())
+             text)
           ~f:(function
             | Added note -> "Saved " ^ header note
             | Replaced note -> "Replaced " ^ header note)

@@ -1,6 +1,66 @@
 open! Core
 open! Import
 
+module Monitor = struct
+  type t =
+    { name : string
+    ; width : int
+    ; height : int
+    ; scale : float
+    ; primary : bool
+    }
+  [@@deriving sexp_of, equal]
+
+  let of_json json =
+    let field name =
+      match json with
+      | `Object fields -> List.Assoc.find fields ~equal:String.equal name
+      | _ -> None
+    in
+    let string_opt name =
+      match field name with
+      | Some (`String s) -> Some s
+      | _ -> None
+    in
+    let number name =
+      match field name with
+      | Some (`Number n) -> Float.of_string_opt n
+      | _ -> None
+    in
+    let int name =
+      match number name with
+      | Some f when Float.(f >= 1.) -> Ok (Float.iround_nearest_exn f)
+      | _ -> Or_error.errorf "monitor: %S must be a positive number" name
+    in
+    let open Or_error.Let_syntax in
+    let%bind name =
+      match string_opt "name" with
+      | Some n -> Ok n
+      | None -> Or_error.error_string "monitor: missing \"name\""
+    in
+    let%bind width = int "width" in
+    let%bind height = int "height" in
+    let scale = Option.value (number "scale") ~default:1. in
+    let primary =
+      match field "primary" with
+      | Some `True -> true
+      | _ -> false
+    in
+    Ok { name; width; height; scale; primary }
+  ;;
+
+  let to_json t =
+    let int n = `Number (Int.to_string n) in
+    `Object
+      [ "name", `String t.name
+      ; "width", int t.width
+      ; "height", int t.height
+      ; "scale", `Number (Float.to_string_hum ~strip_zero:true t.scale)
+      ; ("primary", if t.primary then `True else `False)
+      ]
+  ;;
+end
+
 type t =
   { backend : string
   ; detail : string option
@@ -11,6 +71,7 @@ type t =
   ; scale : float
   ; scaled_width : int
   ; scaled_height : int
+  ; monitors : Monitor.t list
   }
 [@@deriving sexp_of, equal]
 
@@ -45,6 +106,12 @@ let of_json json =
   let%bind height = int "height" in
   let%bind scaled_width = int "scaled_width" in
   let%bind scaled_height = int "scaled_height" in
+  let monitors =
+    match field "monitors" with
+    | Some (`Array items) ->
+      List.filter_map items ~f:(fun item -> Result.ok (Monitor.of_json item))
+    | _ -> []
+  in
   Ok
     { backend
     ; detail = string_opt "detail"
@@ -55,6 +122,7 @@ let of_json json =
     ; scale = Option.value (number "scale") ~default:1.
     ; scaled_width
     ; scaled_height
+    ; monitors
     }
 ;;
 
@@ -71,6 +139,9 @@ let to_json t =
        ; Some ("scale", `Number (Float.to_string_hum ~strip_zero:true t.scale))
        ; Some ("scaled_width", int t.scaled_width)
        ; Some ("scaled_height", int t.scaled_height)
+       ; Option.some_if
+           (not (List.is_empty t.monitors))
+           ("monitors", `Array (List.map t.monitors ~f:Monitor.to_json))
        ])
 ;;
 

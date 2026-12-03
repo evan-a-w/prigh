@@ -80,6 +80,17 @@ type t =
     (** offer the [computer] tool in the model's native form when it has one
         (Anthropic's computer tool, OpenAI's computer tool); false: always
         prigh's own schema (default true) *)
+  ; computer_stop_on_input : bool
+    (** stop computer use if the user moves the mouse or presses a key on
+        the controlled screen (default true) *)
+  ; computer_stop_keybind : string option
+    (** global keybind that always stops computer use, even when
+        [computer_stop_on_input] is false (default [Some "Ctrl+Shift+Escape"];
+        [None] disables the keybind) *)
+  ; computer_monitor : string option
+    (** monitor for computer use: output name (e.g. ["DP-1"]), 1-based index
+        (e.g. ["2"]), ["ask"] (PipeWire portal picker), or [None] for auto /
+        primary / focused (default [None]) *)
   ; compact_at_tokens : int
     (** compact a conversation once its context exceeds this many tokens,
         or 80% of the model's window if that comes first (default 200000; 0:
@@ -93,6 +104,10 @@ type t =
   ; approval_model : string option
     (** the model that judges tool calls in the [smart] approval mode
         ({!Approval_judge}); [None]: the session's *)
+  ; memory_note_max_bytes : int option
+    (** maximum length of a single memory note in bytes; [None]: {!Memory.max_text} *)
+  ; memory_max_notes : int option
+    (** maximum number of memory notes kept in total; [None]: {!Memory.max_notes} *)
   ; trace : Trace.Level.t
     (** what sessions record in their trace ({!Trace_file}; default
         [Default]); [PRIGH_TRACE] overrides it *)
@@ -101,6 +116,12 @@ type t =
 
 val default : t
 val default_worktrees_dir : string
+val default_computer_stop_keybind : string
+
+(** Validates and canonicalises a computer-use stop keybind string (matching
+    [desktop/computer/src/keybind.rs]), e.g. ["ctrl+shift+esc"] ->
+    [Ok "Ctrl+Shift+Escape"]. *)
+val validate_computer_stop_keybind : string -> string Or_error.t
 
 (** [auto_background_seconds], [None] when off. *)
 val auto_background : t -> float option

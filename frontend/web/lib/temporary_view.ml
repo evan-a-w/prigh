@@ -81,11 +81,14 @@ let chip (m : App.Model.t) ~inject =
     [ icon Ghost; Node.text "Temporary" ]
 ;;
 
-(* What the new session runs on, when the backend runs several engines: a
-   picker of them. *)
+(* What the new session runs on, when the backend runs several engines and
+   it is not prigh's own harness (the default needs no chip): a picker of
+   them. *)
 let engine_chip (m : App.Model.t) ~inject =
   match App.current_choice m with
-  | Some current when Deployed_engines.has_choice (App.deployed m) ->
+  | Some current
+    when Deployed_engines.has_choice (App.deployed m)
+         && not (Deployed_engines.is_native current) ->
     let label =
       match current.adapter with
       | None -> String.capitalize current.engine

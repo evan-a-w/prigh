@@ -99,6 +99,7 @@ pub fn decide(env: &Environment) -> Result<Kind, String> {
 
 pub struct Options {
     pub fake_size: (u32, u32),
+    pub monitor: Option<String>,
 }
 
 pub fn open(kind: Option<Kind>, options: &Options) -> Result<Box<dyn Backend>, String> {
@@ -106,18 +107,19 @@ pub fn open(kind: Option<Kind>, options: &Options) -> Result<Box<dyn Backend>, S
         Some(k) => k,
         None => decide(&current())?,
     };
+    let monitor = options.monitor.as_deref();
     match kind {
-        Kind::Fake => Ok(Box::new(crate::fake::Fake::new(options.fake_size.0, options.fake_size.1))),
+        Kind::Fake => Ok(Box::new(crate::fake::Fake::new(options.fake_size.0, options.fake_size.1, monitor)?)),
         #[cfg(target_os = "linux")]
-        Kind::Wlroots => Ok(Box::new(crate::wlroots::Wlroots::connect()?)),
+        Kind::Wlroots => Ok(Box::new(crate::wlroots::Wlroots::connect(monitor)?)),
         #[cfg(target_os = "linux")]
-        Kind::Portal => Ok(Box::new(crate::portal::open()?)),
+        Kind::Portal => Ok(Box::new(crate::portal::open(monitor)?)),
         #[cfg(target_os = "linux")]
-        Kind::X11 => Ok(Box::new(crate::x11::X11::connect()?)),
+        Kind::X11 => Ok(Box::new(crate::x11::X11::connect(monitor)?)),
         #[cfg(target_os = "macos")]
-        Kind::Macos => Ok(Box::new(crate::macos::Macos::connect()?)),
+        Kind::Macos => Ok(Box::new(crate::macos::Macos::connect(monitor)?)),
         #[cfg(windows)]
-        Kind::Windows => Ok(Box::new(crate::windows::Windows::connect()?)),
+        Kind::Windows => Ok(Box::new(crate::windows::Windows::connect(monitor)?)),
         #[cfg(not(target_os = "linux"))]
         Kind::Wlroots | Kind::Portal | Kind::X11 => Err(unavailable(kind)),
         #[cfg(not(target_os = "macos"))]

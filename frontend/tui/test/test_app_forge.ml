@@ -243,7 +243,7 @@ let%expect_test "the git hosts: fetched at start, listed by /auth" =
     └───────────────────────────────────────────────────────────────── Esc closes ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
     |}];
   (* A backend without git hosting answers with an error: nothing is shown. *)
   H.reply_error h Forge_refresh "unknown method forge_status";
@@ -285,7 +285,7 @@ let%expect_test
        Forgejo: another host…                    Forgejo or Gitea on any host: asks…
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
     |}];
   H.keys h "codeberg";
   H.show h;
@@ -302,7 +302,7 @@ let%expect_test
        Forgejo (codeberg.org) with a token  paste a token
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
     |}];
   H.enter h;
   H.show h;
@@ -337,7 +337,7 @@ let%expect_test
       earlier answer
     ──────────────────────────────────────────────── signing in to codeberg.org… ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.event
     h
@@ -386,7 +386,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ──────────────────────────────────────────────── signing in to codeberg.org… ───
     ? ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  login: Enter answers · Esc cancels
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  login: Enter answers · Esc cancels
     |}];
   H.event
     h
@@ -420,7 +420,7 @@ let%expect_test
       earlier answer
     ───────────────────────────────── signed in to codeberg.org as lloyd (oauth) ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -461,7 +461,7 @@ let%expect_test
     ▸  Forgejo (git.example.com)  paste a token
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
     |}];
   H.enter h;
   [%expect
@@ -497,7 +497,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ***▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  login: Enter answers · Esc cancels
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  login: Enter answers · Esc cancels
     |}];
   H.enter h;
   H.event
@@ -536,7 +536,7 @@ let%expect_test
       earlier answer
     ────────────────────── login to git.example.com failed: bad token (HTTP 401) ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   run h "/login";
   H.reply ~quiet:true h Auth_login_picker auth_json;
@@ -570,7 +570,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter submits · Esc cancels
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Enter submits · Esc cancels
     |}];
   H.esc h;
   H.mode h;
@@ -606,7 +606,7 @@ let%expect_test "/login with git-host arguments: completed, then sent as \
       forgejo          forgejo HOST: Forgejo or Gitea, e.g. codeberg.org
     ────────────────────────────────────────────────────────────────────────────────
     > /login g▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
     |}];
   H.step ~quiet:true h (Intent Kill_to_start);
   H.step ~quiet:true h (Intent Cancel);
@@ -667,7 +667,7 @@ let%expect_test "/login with git-host arguments: completed, then sent as \
       earlier answer
     ────────────── usage: /login github [HOST] [token], e.g. /login github token ───
     > /login github a b▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.step ~quiet:true h (Intent Kill_to_start);
   run h "/login github";
@@ -717,7 +717,7 @@ let%expect_test "/login with git-host arguments: completed, then sent as \
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────── signing in to github.com… ───
     ? ▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  login: Enter answers · Esc cancels
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  login: Enter answers · Esc cancels
     |}]
 ;;
 
@@ -747,7 +747,7 @@ let%expect_test
        GitHub (github.com)  signed in as octo (token)
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
     |}];
   H.keys h "github";
   H.enter h;
@@ -763,7 +763,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.esc h;
   H.show h;
@@ -775,7 +775,7 @@ let%expect_test
       earlier answer
     ────────────────────────────────────────────────────────────────── cancelled ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   run h "/logout github";
   H.keys h "y";
@@ -801,7 +801,7 @@ let%expect_test
       earlier answer
     ─────────────────────────────────────────────────── signed out of github.com ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   run h "/logout codeberg.org";
   H.show h;
@@ -813,7 +813,7 @@ let%expect_test
       earlier answer
     ──────── not signed in to codeberg.org; /login forgejo codeberg.org signs in ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -855,7 +855,7 @@ let%expect_test
       earlier answer
     ───────────────────────────────────────────────────── reading pull requests… ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.reply h (Prs_picker None) pr_list_json;
   H.show h;
@@ -872,7 +872,7 @@ let%expect_test
        #20 Web topbar      lloyd · fix/web-topbar → main · merged
     ───────────────────────────────────────────────────── reading pull requests… ───
     >
-    deepseek-flash  think:off  Enter shows it, its checks and its diff · Esc closes
+    DeepSeek V4.1 Flash  $0.01  Enter shows it, its checks and its diff · Esc closes
     |}];
   H.keys h "start";
   H.show h;
@@ -887,7 +887,7 @@ let%expect_test
     ▸  #23 Faster startup  lloyd · fix/startup → main
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  Enter shows it, its checks and its diff · Esc closes
+    DeepSeek V4.1 Flash  $0.01  Enter shows it, its checks and its diff · Esc closes
     |}];
   H.key h (Key.plain Backspace);
   H.key h (Key.plain Backspace);
@@ -928,7 +928,7 @@ let%expect_test
     └───────────────────────────────────────────────────────────────── Esc closes ─┘
     ────────────────────────────────────────────────── reading pull request #24… ───
     > ▏
-    deepseek-flash  think:off  ↑↓ scroll · Esc closes · typing goes to the editor
+    DeepSeek V4.1 Flash  $0.01  ↑↓ scroll · Esc closes · typing goes to the editor
     |}];
   print_endline
     (Content.to_styled
@@ -993,7 +993,7 @@ let%expect_test "/pr list states, view, an empty list, errors" =
     └────────────────────────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────────────────────────
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   run h "/pr view";
   H.show h;
@@ -1006,7 +1006,7 @@ let%expect_test "/pr list states, view, an empty list, errors" =
     ▸ view  N: show a pull request, its checks and its diff
     ────────────────────── /pr view needs a number: /pr view 24 (/pr lists them) ───
     > /pr view▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
     |}];
   H.step ~quiet:true h (Intent Kill_to_start);
   run h "/pr";
@@ -1037,7 +1037,7 @@ let%expect_test "/pr list states, view, an empty list, errors" =
       earlier answer
     ──────────────────────── not signed in to github.com: /login github signs in ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -1079,7 +1079,7 @@ let%expect_test
       earlier answer
     ──────────────────────────────────────────────────────── reading the branch… ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   H.reply
     h
@@ -1105,7 +1105,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ──────────────────────────────────────────────────────── reading the branch… ───
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter creates · Esc cancels
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Enter creates · Esc cancels
     |}];
   H.step ~quiet:true h (Intent Kill_word);
   H.keys h "the x";
@@ -1133,7 +1133,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter creates · Esc cancels
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Enter creates · Esc cancels
     |}];
   H.key h (Key.plain Tab);
   H.key h (Key.plain Tab);
@@ -1161,7 +1161,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter creates · Esc cancels
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Enter creates · Esc cancels
     |}];
   H.enter h;
   H.show h;
@@ -1196,7 +1196,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter creates · Esc cancels
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Enter creates · Esc cancels
     |}];
   H.reply_error
     h
@@ -1224,7 +1224,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────────────────────────
     >
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  Enter creates · Esc cancels
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Enter creates · Esc cancels
     |}];
   H.key h { (Key.plain Tab) with shift = true };
   H.key h { (Key.plain Tab) with shift = true };
@@ -1260,7 +1260,7 @@ let%expect_test
       earlier answer
     ───────────────────── #25 created: https://github.com/evan-a-w/prigh/pull/25 ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -1298,7 +1298,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────┘
     ──────────────────────────────────── reading the branch… ───
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter creates · Esc cancels
+    DeepSeek V4.1 Flash  think:off  Enter creates · Esc cancels
     |}];
   H.step ~quiet:true h (Intent Kill_to_start);
   H.enter h;
@@ -1322,7 +1322,7 @@ let%expect_test
     └──────────────────────────────────────────────────────────┘
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter creates · Esc cancels
+    DeepSeek V4.1 Flash  think:off  Enter creates · Esc cancels
     |}];
   H.esc h;
   H.show h;
@@ -1334,7 +1334,7 @@ let%expect_test
       earlier answer
     ──────────────────────────────── no pull request created ───
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -1359,7 +1359,7 @@ let%expect_test "/pr checkout: offers to change the directory there" =
     └──────────────────────────────────────────────────────────────────────────────┘
     ──────────────── checked out pull request #24 (pr-24) at /src/prigh-wt/pr-24 ───
     ? ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}];
   H.keys h "y";
   [%expect
@@ -1382,7 +1382,7 @@ let%expect_test "/pr checkout: offers to change the directory there" =
       earlier answer
     ─────────────────────────── staying here; /cd /src/prigh-wt/pr-24 goes there ───
     > ▏
-    /work  deepseek-flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
+    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   run h "/pr checkout";
   H.show h;
@@ -1395,7 +1395,7 @@ let%expect_test "/pr checkout: offers to change the directory there" =
     ▸ checkout  N: check a pull request out in a git worktree
     ────────────── /pr checkout needs a number: /pr checkout 24 (/pr lists them) ───
     > /pr checkout▏
-    deepseek-flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  Tab/Enter accept · Alt+S as typed
     |}]
 ;;
 

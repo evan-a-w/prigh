@@ -42,4 +42,13 @@ type t =
   }
 [@@deriving sexp_of, equal]
 
+(** A display-only fallback for an ID absent from the catalog. *)
+val label_of_id : string -> string
+
+(** The catalog name, with raw IDs and versioned GPT spelling made readable. *)
+val display_name : t -> string
+
+(** Names by key and unambiguous bare ID. Earlier entries win for a given key. *)
+val display_names : t list -> string String.Map.t
+
 val of_json : Json.t -> t Or_error.t

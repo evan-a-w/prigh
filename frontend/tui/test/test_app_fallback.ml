@@ -99,7 +99,7 @@ let%expect_test
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -123,7 +123,7 @@ let%expect_test
       DeepSeek V4.1 Flash  deepseek/deepseek-flash
     ────────────────────────────────────────────────────────────
     > /fallback ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}];
   H.keys h "fable5.1";
   H.key h (Key.plain Tab);
@@ -140,7 +140,7 @@ let%expect_test
       DeepSeek V4.1 Flash  deepseek/deepseek-flash
     ────────────────────────────────────────────────────────────
     > /fallback anthropic/claude-fable-5-1 ▏
-    deepseek-flash  Tab accepts · Enter as typed · Esc hides
+    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
     |}];
   (* Enter accepts the filtered model and runs the command. *)
   H.keys h "flash";
@@ -176,7 +176,7 @@ let%expect_test
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   (* Names and prefixes are the backend's to resolve, like /model's. *)
   H.keys h "/fallback gpt-5.5 zzz";
@@ -205,7 +205,7 @@ let%expect_test
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > /fallback gpt-5.5 zzz▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
   print_s [%sexp (h.model.config : P.Config.t option)];
   [%expect
@@ -232,9 +232,14 @@ let%expect_test
       (compact_at_tokens 200000)
       (compaction_model ())
       (mask_observations true)
-      (generate_model ())
-      (naming_model   ())
-      (approval_model ())))
+      (generate_model        ())
+      (naming_model          ())
+      (approval_model        ())
+      (memory_note_max_bytes ())
+      (memory_max_notes      ())
+      (computer_stop_on_input true)
+      (computer_stop_keybind (Ctrl+Shift+Escape))
+      (computer_monitor ())))
     |}]
 ;;
 
@@ -263,7 +268,7 @@ let%expect_test "/fallback off clears the chain" =
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -297,7 +302,7 @@ let%expect_test
       ~/play/
     ────────────────────────────────────────────────────────────
     > /default-dir ~/p▏
-    deepseek-flash  think:off  Tab/Enter accept · Alt+S as typed
+    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
     |}];
   H.enter h;
   [%expect
@@ -356,7 +361,7 @@ let%expect_test
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > /default-dir /no such▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -452,7 +457,7 @@ let%expect_test
       fixed it
     ────────────────────────────────────────────────────────────
     > ▏
-    claude-fable-5-1  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    Claude Fable 5.1  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
   (* Verbose adds the error; quiet keeps the line. *)
   H.keys h "/verbosity verbose";
@@ -476,7 +481,7 @@ let%expect_test
       fixed it
     ──────────────────── view: verbose — everything is shown ───
     > ▏
-    claude-fable-5-1  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    Claude Fable 5.1  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     ▌ fix the bug
       error: HTTP 429: The usage limit has been reached (usage
       limit reached)
@@ -490,7 +495,7 @@ let%expect_test
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
-    claude-fable-5-1  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    Claude Fable 5.1  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -531,7 +536,7 @@ let%expect_test "a hand-over in the history and in /fork's list" =
       fixed it
     ────────────────────────────────────────────────────────────
     > ▏
-    deepseek-flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     (Rpc (method_ get_entries) (params ()) (tag Entries_for_fork))
       earlier answer
 
@@ -546,6 +551,6 @@ let%expect_test "a hand-over in the history and in /fork's list" =
     ▸* ↪ Handed over from deepseek/deepseek-flash to anthropic/…
     ────────────────────────────────────────────────────────────
     >
-    deepseek-flash  ctx:0.1%/1.0M  Enter selects · Esc closes
+    DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
     |}]
 ;;

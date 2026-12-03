@@ -46,9 +46,11 @@ val launch
   -> Launch.t
 
 (** How to run [command] ([agy acp]) on the backend with its built-in tools
-    disabled (using a generated custom agent with
+    disabled except [read_file] gated by a [PreToolUse] hook to the session's
+    own offloaded-media brain directory (using a generated custom agent with
     [excludeDefaultComponents: true], [inheritCustomizations: false],
-    [tools: []], [--include-default-customizations=false], and
+    [tools: [read_file]], [hooks: [../hooks.json]],
+    [--include-default-customizations=false], and
     [--dangerously-skip-permissions]), an isolated empty working directory,
     and either prigh's [credential] token (when [Some] and usable) or the
     backend's own agy login. *)
@@ -80,4 +82,5 @@ module For_testing : sig
   val wrapper : string
   val backend_wrapper : string
   val backend_agent_name : string
+  val backend_guard_read_sh : string
 end

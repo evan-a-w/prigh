@@ -22,6 +22,9 @@ let%expect_test "actions: parsed, described, canonical" =
     ; {|{"action":"click","x":1,"y":2,"button":"right","count":2,"keys":"ctrl"}|}
     ; {|{"action":"click"}|}
     ; {|{"action":"move","x":3,"y":4}|}
+    ; {|{"action":"move_relative","dx":120,"dy":-30}|}
+    ; {|{"action":"move_relative","dx":12.6,"dy":-3.4,"steps":10}|}
+    ; {|{"action":"move_relative","dx":0,"dy":5,"steps":1}|}
     ; {|{"action":"drag","path":[[1,2],[3,4]],"keys":"shift"}|}
     ; {|{"action":"mouse_down","x":5,"y":6}|}
     ; {|{"action":"mouse_up","button":"middle"}|}
@@ -41,6 +44,9 @@ let%expect_test "actions: parsed, described, canonical" =
     ctrl+right double-click (1, 2) -> {"action":"click","x":1,"y":2,"button":"right","count":2,"keys":"ctrl"}
     click -> {"action":"click","button":"left","count":1}
     move (3, 4) -> {"action":"move","x":3,"y":4}
+    move relative (+120, -30) -> {"action":"move_relative","dx":120,"dy":-30}
+    move relative (+13, -3) (10 steps) -> {"action":"move_relative","dx":13,"dy":-3,"steps":10}
+    move relative (0, +5) (1 step) -> {"action":"move_relative","dx":0,"dy":5,"steps":1}
     shift+drag (1, 2) → (3, 4) -> {"action":"drag","path":[[1,2],[3,4]],"button":"left","keys":"shift"}
     mouse down (5, 6) -> {"action":"mouse_down","x":5,"y":6,"button":"left"}
     middle mouse up -> {"action":"mouse_up","button":"middle"}
@@ -66,6 +72,12 @@ let%expect_test "actions: errors say what to send" =
     ; {|{"action":"click","x":1,"y":2,"button":"top"}|}
     ; {|{"action":"click","x":1,"y":2,"count":4}|}
     ; {|{"action":"move"}|}
+    ; {|{"action":"move_relative","dx":10}|}
+    ; {|{"action":"move_relative","dy":10}|}
+    ; {|{"action":"move_relative","dx":"fast","dy":0}|}
+    ; {|{"action":"move_relative","dx":10,"dy":20,"steps":0}|}
+    ; {|{"action":"move_relative","dx":10,"dy":20,"steps":201}|}
+    ; {|{"action":"move_relative","dx":10,"dy":20,"steps":2.5}|}
     ; {|{"action":"drag","path":[[1,2]]}|}
     ; {|{"action":"scroll","x":1,"y":2}|}
     ; {|{"action":"type"}|}
@@ -80,13 +92,19 @@ let%expect_test "actions: errors say what to send" =
   [%expect
     {|
     error: the arguments must be an object with "action"
-    error: missing "action": one of screenshot, click, move, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
-    error: unknown action "clik": use one of screenshot, click, move, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
+    error: missing "action": one of screenshot, click, move, move_relative, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
+    error: unknown action "clik": use one of screenshot, click, move, move_relative, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
     error: click: give both "x" and "y" (or neither, for where the pointer is)
     error: click: "x" must be a coordinate, 0 or more
     error: click: "button" must be one of left, right, middle, back, forward, not "top"
     error: click: "count" must be 1, 2 (double-click) or 3 (triple-click)
     error: move: needs "x" and "y" (in the screenshot's coordinates)
+    error: move_relative: needs "dy" (relative pixels: +dx right, +dy down)
+    error: move_relative: needs "dx" (relative pixels: +dx right, +dy down)
+    error: move_relative: "dx" must be a number (pixels)
+    error: move_relative: "steps" must be a whole number from 1 to 200
+    error: move_relative: "steps" must be a whole number from 1 to 200
+    error: move_relative: "steps" must be a whole number from 1 to 200
     error: drag: needs "path": at least two points [[x, y], [x, y], ...]
     error: scroll: give "dy" (notches, positive down) or "dx" (positive right)
     error: type: needs "text": the text to type
@@ -148,7 +166,7 @@ let%expect_test "info: the screenshot's size and real coordinates" =
     (Ok true)
     (Ok
      ((backend x11) (detail ()) (platform linux) (output ()) (width 100)
-      (height 50) (scale 1) (scaled_width 100) (scaled_height 50)))
+      (height 50) (scale 1) (scaled_width 100) (scaled_height 50) (monitors ())))
     (0, 0) -> (0, 0)
     (640, 312) -> (1280, 624)
     (1279, 799) -> (2558, 1598)
@@ -242,7 +260,7 @@ let cancel_hung_call ~on_term ~grace =
   let helper =
     Computer_helper.create
       (Computer_fake.info (Computer_fake.create ()))
-      ~start:(fun () ->
+      ~start:(fun ?monitor:_ () ->
         let transport = spawn ~grace ~sw in
         { transport with
           send =
@@ -322,8 +340,9 @@ let with_agent ?(computer = true) ?(show_tools = false) replies f =
   @@ fun sw ->
   let fake = Computer_fake.create () in
   let helper =
-    Computer_helper.create (Computer_fake.info fake) ~start:(fun () ->
-      Computer_fake.transport fake)
+    Computer_helper.create
+      (Computer_fake.info fake)
+      ~start:(fun ?monitor:_ () -> Computer_fake.transport fake)
   in
   let on_request (r : Provider.Request.t) =
     print_endline "--- request";
@@ -766,12 +785,12 @@ let%expect_test
     allowed control of desk
     --- request
       sees a1: click (640, 312) → (1280, 624) on the screen | cursor at (640, 312) | screenshot 1280×800 <screenshot>
-      sees a2: unknown action "bogus": use one of screenshot, click, move, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
+      sees a2: unknown action "bogus": use one of screenshot, click, move, move_relative, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
       sees a3: Not executed: an earlier computer action in this turn failed.
     assistant:
     --- request
       sees a1: click (640, 312) → (1280, 624) on the screen | cursor at (640, 312) | screenshot 1280×800 <screenshot>
-      sees a2: unknown action "bogus": use one of screenshot, click, move, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
+      sees a2: unknown action "bogus": use one of screenshot, click, move, move_relative, drag, mouse_down, mouse_up, scroll, type, key, hold_key, wait, zoom, cursor_position
       sees a3: Not executed: an earlier computer action in this turn failed.
       sees o1: OpenAI safety checks acknowledged: malicious_instructions: Careful | type “ok” | cursor at (640, 312) | screenshot 1280×800 <screenshot>
     assistant: done
@@ -779,5 +798,336 @@ let%expect_test
     move 1280,624
     click left×1
     type ok
+    |}]
+;;
+
+let%expect_test
+    "Tool_computer strips internal config fields and forwards stop_on_input, \
+     stop_keybind, reset"
+  =
+  Eio_main.run
+  @@ fun _env ->
+  let fake = Computer_fake.create () in
+  let sent = Queue.create () in
+  let helper =
+    Computer_helper.create
+      (Computer_fake.info fake)
+      ~start:(fun ?monitor:_ () ->
+        let inner = Computer_fake.transport fake in
+        { inner with
+          send =
+            (fun line ->
+              Queue.enqueue sent line;
+              inner.send line)
+        })
+  in
+  let cancel = Cancellation.create () in
+  (* Model-supplied internal fields are replaced by [with_config]. *)
+  let raw =
+    Json.of_string
+      {|{"action":"screenshot","_computer_stop_on_input":false,"_computer_stop_keybind":null,"_computer_monitor":"HDMI-1","_computer_reset":true}|}
+  in
+  let wrapped =
+    Tool_computer.with_config
+      ~stop_on_input:true
+      ~stop_keybind:(Some "Alt+F12")
+      ~monitor:None
+      ~reset:true
+      raw
+  in
+  (* First call: helper wasn't running yet, so reset is a no-op; act gets inline config. *)
+  let r1 = Tool_computer.execute (Some helper) ~cancel wrapped in
+  printf
+    "r1 ok=%b stop_on_input=%b keybind=%s resets=%d\n"
+    (not r1.is_error)
+    (Computer_fake.stop_on_input fake)
+    (Option.value (Computer_fake.stop_keybind fake) ~default:"none")
+    (Computer_fake.reset_count fake);
+  (* User moves mouse, then next call has reset=true and stop_on_input=false, keybind=None. *)
+  Computer_fake.user_move fake ~x:10 ~y:10;
+  let wrapped2 =
+    Tool_computer.with_config
+      ~stop_on_input:false
+      ~stop_keybind:None
+      ~monitor:None
+      ~reset:true
+      (Json.of_string {|{"action":"type","text":"hi"}|})
+  in
+  let r2 = Tool_computer.execute (Some helper) ~cancel wrapped2 in
+  printf
+    "r2 ok=%b stop_on_input=%b keybind=%s resets=%d\n"
+    (not r2.is_error)
+    (Computer_fake.stop_on_input fake)
+    (Option.value (Computer_fake.stop_keybind fake) ~default:"none")
+    (Computer_fake.reset_count fake);
+  List.iter (Queue.to_list sent) ~f:print_endline;
+  [%expect
+    {|
+    r1 ok=true stop_on_input=true keybind=Alt+F12 resets=0
+    r2 ok=true stop_on_input=false keybind=none resets=1
+    {"id":0,"op":"act","action":{"action":"screenshot"},"stop_on_input":true,"stop_keybind":"Alt+F12"}
+    {"id":1,"op":"reset"}
+    {"id":2,"op":"act","action":{"action":"type","text":"hi"},"stop_on_input":false,"stop_keybind":null}
+    |}]
+;;
+
+let%expect_test
+    "stop_on_input=false allows user mouse moves; stop_keybind stops with \
+     keybind notice; reset prevents cross-turn false positives"
+  =
+  let call id args = Reply.tool_call ~id ~name:"computer" ~arguments:args () in
+  with_agent
+    [ call "s1" {|{"action":"screenshot"}|}
+    ; call "c2" {|{"action":"click","x":100,"y":100}|}
+    ; call "c3" {|{"action":"type","text":"still going"}|}
+    ; call "c4" {|{"action":"screenshot"}|}
+    ; Reply.text "resumed cleanly"
+    ]
+  @@ fun ~set_computer:_ fake agent ->
+  Or_error.ok_exn
+    (Agent.set_config
+       agent
+       { (Agent.config agent) with
+         computer_stop_on_input = false
+       ; computer_stop_keybind = Some "Alt+F12"
+       });
+  Agent.subscribe agent ~f:(function
+    | Loop (Message_end (Tool_result { tool_call_id = "s1"; _ })) ->
+      (* Mouse move while stop_on_input=false must NOT interrupt c2. *)
+      Computer_fake.user_move fake ~x:10 ~y:10
+    | Loop (Message_end (Tool_result { tool_call_id = "c2"; _ })) ->
+      (* Pressing the configured stop_keybind MUST interrupt c3! *)
+      Computer_fake.user_keybind fake "Alt+F12"
+    | _ -> ());
+  Or_error.ok_exn (Agent.prompt agent "do it");
+  Agent.wait_idle agent;
+  (* Now turn stop_on_input back on and move the mouse BETWEEN turns:
+     the first computer call of the next turn sends reset first, so no false positive! *)
+  Or_error.ok_exn
+    (Agent.set_config
+       agent
+       { (Agent.config agent) with
+         computer_stop_on_input = true
+       ; computer_stop_keybind = Some "Ctrl+Shift+Escape"
+       });
+  Computer_fake.user_move fake ~x:25 ~y:25;
+  print_endline "--- next turn after between-turn mouse move";
+  Or_error.ok_exn (Agent.prompt agent "go on");
+  Agent.wait_idle agent;
+  printf "resets=%d\n" (Computer_fake.reset_count fake);
+  [%expect
+    {|
+    notice: tools now run on desk in $DIR
+    --- request
+    assistant:
+    allowed control of desk
+    --- request
+      sees s1: screenshot | cursor at (640, 400) | screenshot 1280×800 <screenshot>
+    assistant:
+    --- request
+      sees s1: screenshot | cursor at (640, 400) | screenshot 1280×800 <screenshot>
+      sees c2: click (100, 100) → (200, 200) on the screen | cursor at (100, 100) | screenshot 1280×800 <screenshot>
+    assistant:
+    notice: computer use stopped by keybind (Alt+F12). Send a message to go on.
+    --- next turn after between-turn mouse move
+    --- request
+      sees s1: screenshot | cursor at (640, 400) | screenshot 1280×800 <screenshot>
+      sees c2: click (100, 100) → (200, 200) on the screen | cursor at (100, 100) | screenshot 1280×800 <screenshot>
+      sees c3: [interrupted] computer use stopped by keybind (Alt+F12)
+    assistant:
+    allowed control of desk
+    --- request
+      sees s1: screenshot | cursor at (640, 400) | screenshot 1280×800 <screenshot>
+      sees c2: click (100, 100) → (200, 200) on the screen | cursor at (100, 100) | screenshot 1280×800 <screenshot>
+      sees c3: [interrupted] computer use stopped by keybind (Alt+F12)
+      sees c4: screenshot | cursor at (13, 13) | screenshot 1280×800 <screenshot>
+    assistant: resumed cleanly
+    resets=1
+    |}]
+;;
+
+let%expect_test "Computer_info parses and serializes optional monitors array" =
+  let sample =
+    {|{"backend":"wlroots","detail":"Hyprland","platform":"linux","output":"DP-1","width":2560,"height":1440,"scale":2,"scaled_width":1280,"scaled_height":720,"monitors":[{"name":"DP-1","width":2560,"height":1440,"scale":2,"primary":true},{"name":"HDMI-A-1","width":1920,"height":1080,"scale":1,"primary":false}]}|}
+  in
+  let info = Or_error.ok_exn (Computer_info.of_json (Json.of_string sample)) in
+  print_s [%sexp (info.monitors : Computer_info.Monitor.t list)];
+  let roundtrip =
+    Or_error.ok_exn (Computer_info.of_json (Computer_info.to_json info))
+  in
+  printf "roundtrip equal: %b\n" (Computer_info.equal info roundtrip);
+  printf "json: %s\n" (Json.to_string (Computer_info.to_json info));
+  (* Absent monitors defaults to [] and omits the key on serialization. *)
+  let legacy =
+    {|{"backend":"x11","platform":"linux","width":1920,"height":1080,"scaled_width":1280,"scaled_height":720}|}
+  in
+  let legacy_info =
+    Or_error.ok_exn (Computer_info.of_json (Json.of_string legacy))
+  in
+  print_s [%sexp (legacy_info.monitors : Computer_info.Monitor.t list)];
+  [%expect
+    {|
+    (((name DP-1) (width 2560) (height 1440) (scale 2) (primary true))
+     ((name HDMI-A-1) (width 1920) (height 1080) (scale 1) (primary false)))
+    roundtrip equal: true
+    json: {"backend":"wlroots","detail":"Hyprland","platform":"linux","output":"DP-1","width":2560,"height":1440,"scale":2,"scaled_width":1280,"scaled_height":720,"monitors":[{"name":"DP-1","width":2560,"height":1440,"scale":2,"primary":true},{"name":"HDMI-A-1","width":1920,"height":1080,"scale":1,"primary":false}]}
+    ()
+    |}]
+;;
+
+let%expect_test
+    "Computer_helper and Tool_computer respawn on monitor change, reuse \
+     matching monitor (including ask), and skip reset when respawning"
+  =
+  Eio_main.run
+  @@ fun _env ->
+  let fake = Computer_fake.create () in
+  let events = Queue.create () in
+  let spawn_id = ref 0 in
+  let helper =
+    Computer_helper.create (Computer_fake.info fake) ~start:(fun ?monitor () ->
+      incr spawn_id;
+      let id = !spawn_id in
+      Queue.enqueue
+        events
+        (sprintf
+           "spawn#%d monitor=%s"
+           id
+           (Option.value monitor ~default:"auto"));
+      let inner = Computer_fake.transport fake in
+      { inner with
+        send =
+          (fun line ->
+            let op =
+              match Json.parse line with
+              | Ok (`Object fields) ->
+                (match List.Assoc.find fields ~equal:String.equal "op" with
+                 | Some (`String s) -> s
+                 | _ -> "?")
+              | _ -> "?"
+            in
+            Queue.enqueue events (sprintf "send#%d op=%s" id op);
+            inner.send line)
+      ; kill =
+          (fun () ->
+            Queue.enqueue events (sprintf "kill#%d" id);
+            inner.kill ())
+      })
+  in
+  let cancel = Cancellation.create () in
+  let act ~monitor ~reset =
+    let args =
+      Tool_computer.with_config
+        ~stop_on_input:true
+        ~stop_keybind:(Some "Ctrl+Shift+Escape")
+        ~monitor
+        ~reset
+        (Json.of_string {|{"action":"screenshot"}|})
+    in
+    let r = Tool_computer.execute (Some helper) ~cancel args in
+    if r.is_error then Queue.enqueue events ("error: " ^ r.text)
+  in
+  (* 1. Initial call with auto (None), reset=true -> spawns fresh, no reset op. *)
+  act ~monitor:None ~reset:true;
+  (* 2. Second call same monitor (None), reset=false -> reuses #1, no reset. *)
+  act ~monitor:None ~reset:false;
+  (* 3. Change monitor to DP-1 with reset=true -> kills #1, spawns #2 with DP-1, skips reset! *)
+  act ~monitor:(Some "DP-1") ~reset:true;
+  (* 4. New run same monitor DP-1 with reset=true -> reuses #2, sends reset then act. *)
+  act ~monitor:(Some "DP-1") ~reset:true;
+  (* 5. Change monitor to ask -> kills #2, spawns #3 with ask. *)
+  act ~monitor:(Some "ask") ~reset:false;
+  (* 6. Second call with ask (and reset=true) -> does NOT respawn #3 (portal opens once!), sends reset then act. *)
+  act ~monitor:(Some "ask") ~reset:true;
+  (* 7. Reset monitor back to Auto (None) -> kills #3, spawns #4 with auto. *)
+  act ~monitor:None ~reset:false;
+  List.iter (Queue.to_list events) ~f:print_endline;
+  [%expect
+    {|
+    spawn#1 monitor=auto
+    send#1 op=act
+    send#1 op=act
+    kill#1
+    spawn#2 monitor=DP-1
+    send#2 op=act
+    send#2 op=reset
+    send#2 op=act
+    kill#2
+    spawn#3 monitor=ask
+    send#3 op=act
+    send#3 op=reset
+    send#3 op=act
+    kill#3
+    spawn#4 monitor=auto
+    send#4 op=act
+    |}]
+;;
+
+let%expect_test
+    "move_relative: schema, Tool_computer.spec, and Computer_fake execution"
+  =
+  Eio_main.run
+  @@ fun _env ->
+  let spec = Tool_computer.tool.spec in
+  printf
+    "spec mentions move_relative: %b\n"
+    (String.is_substring spec.description ~substring:"move_relative");
+  let props =
+    match Json.member "properties" spec.parameters with
+    | Some (`Object p) -> p
+    | _ -> assert false
+  in
+  let has_enum_move_relative =
+    match List.Assoc.find props ~equal:String.equal "action" with
+    | Some action_schema ->
+      (match Json.member "enum" action_schema with
+       | Some (`Array items) ->
+         List.exists items ~f:(function
+           | `String "move_relative" -> true
+           | _ -> false)
+       | _ -> false)
+    | None -> false
+  in
+  printf "schema enum has move_relative: %b\n" has_enum_move_relative;
+  printf
+    "schema has steps prop: %b\n"
+    (Option.is_some (List.Assoc.find props ~equal:String.equal "steps"));
+  (* Fake starts at center (1280, 800) on 2560x1600 (scaled 1280x800). *)
+  let fake = Computer_fake.create () in
+  let helper =
+    Computer_helper.create
+      (Computer_fake.info fake)
+      ~start:(fun ?monitor:_ () -> Computer_fake.transport fake)
+  in
+  let cancel = Cancellation.create () in
+  let run json =
+    let r = Computer_helper.run helper ~cancel (Json.of_string json) in
+    printf
+      "error=%b images=%d text=%s\n"
+      r.is_error
+      (List.length r.images)
+      r.text
+  in
+  run {|{"action":"move_relative","dx":200,"dy":-100}|};
+  run {|{"action":"move_relative","dx":5000,"dy":-5000,"steps":12}|};
+  run {|{"action":"move_relative","dx":-5000,"dy":5000,"steps":1}|};
+  List.iter (Computer_fake.log fake) ~f:(printf "log: %s\n");
+  [%expect
+    {|
+    spec mentions move_relative: true
+    schema enum has move_relative: true
+    schema has steps prop: true
+    error=false images=1 text=move relative (+200, -100)
+    cursor at (740, 350)
+    screenshot 1280×800
+    error=false images=1 text=move relative (+5000, -5000) (12 steps)
+    cursor at (1280, 0)
+    screenshot 1280×800
+    error=false images=1 text=move relative (-5000, +5000) (1 step)
+    cursor at (0, 800)
+    screenshot 1280×800
+    log: move_relative 200,-100
+    log: move_relative 5000,-5000 steps=12
+    log: move_relative -5000,5000 steps=1
     |}]
 ;;

@@ -930,10 +930,15 @@ let%expect_test
       "computer_screenshots": 3,
       "computer_screenshots_max": 8,
       "computer_native": true,
+      "computer_stop_on_input": true,
+      "computer_stop_keybind": "Ctrl+Shift+Escape",
+      "computer_monitor": null,
       "compact_at_tokens": 200000,
       "compaction_model": null,
       "naming_model": null,
       "approval_model": null,
+      "memory_note_max_bytes": null,
+      "memory_max_notes": null,
       "trace": "default"
     }
     |}]
