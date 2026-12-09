@@ -733,3 +733,140 @@ let%expect_test "usage over RPC without users" =
     "sharing logins needs users (prigh serve -tokens): this server has one"
     |}]
 ;;
+
+(* Costs of $1000 and more once came out as [1_234.56], which the frontends'
+   parser rejects on every [auth_status]. *)
+let%expect_test "usage costs are strict JSON numbers" =
+  let totals cost_usd = { Account_ledger.Totals.zero with cost_usd } in
+  List.iter
+    [ 1234.56, 1_234_567.89, 0.1234567
+    ; 0., -0., 1765000000.
+    ; Float.nan, Float.infinity, Float.neg_infinity
+    ]
+    ~f:(fun (today, week, month) ->
+      let json =
+        Account_ledger.Periods.to_json
+          { today = totals today
+          ; last_7_days = totals week
+          ; last_30_days = totals month
+          }
+      in
+      let text = strict_json json in
+      print_endline text;
+      print_s [%sexp (Result.is_ok (Jsonaf.parse text) : bool)]);
+  [%expect
+    {|
+    {"today":{"requests":0,"input":0,"output":0,"cache_read":0,"cost_usd":1234.56},"last_7_days":{"requests":0,"input":0,"output":0,"cache_read":0,"cost_usd":1234567.89},"last_30_days":{"requests":0,"input":0,"output":0,"cache_read":0,"cost_usd":0.123457}}
+    true
+    {"today":{"requests":0,"input":0,"output":0,"cache_read":0,"cost_usd":0},"last_7_days":{"requests":0,"input":0,"output":0,"cache_read":0,"cost_usd":0},"last_30_days":{"requests":0,"input":0,"output":0,"cache_read":0,"cost_usd":1765000000}}
+    true
+    {"today":{"requests":0,"input":0,"output":0,"cache_read":0,"cost_usd":null},"last_7_days":{"requests":0,"input":0,"output":0,"cache_read":0,"cost_usd":null},"last_30_days":{"requests":0,"input":0,"output":0,"cache_read":0,"cost_usd":null}}
+    true
+    |}]
+;;
+
+let%expect_test "a ledger written with digit separators still loads" =
+  with_sandbox
+  @@ fun t ->
+  let now = Time_ns.of_string_with_utc_offset "2026-11-24 10:00:00Z" in
+  let path = t.dir ^/ ".prigh/account-usage.json" in
+  let show ledger =
+    List.iter
+      (Account_ledger.rows ~now ledger ~login:"openai-codex/my_work")
+      ~f:(fun r ->
+        printf
+          "%s: %d req, $%.2f today, $%.2f in 30 days\n"
+          r.user
+          r.usage.today.requests
+          r.usage.today.cost_usd
+          r.usage.last_30_days.cost_usd)
+  in
+  (* What the old writer wrote for a $1234.5 day and a [nan] cost, under
+     names with underscores, which stay as they are. *)
+  write
+    t
+    ".prigh/account-usage.json"
+    {|{"openai-codex/my_work":{"al_ice":{"2026-11-24":{"requests":3,"input":1_000,"output":2,"cache_read":0,"cost_usd":1_234.5},"2026-11-20":{"requests":1,"input":0,"output":0,"cache_read":0,"cost_usd":nan}},"b\"_ob":{"2026-11-23":{"requests":1,"input":0,"output":0,"cache_read":0,"cost_usd":-inf}}}}|};
+  let ledger = Account_ledger.create ~home:t.dir in
+  show ledger;
+  [%expect
+    {|
+    al_ice: 3 req, $1234.50 today, $1234.50 in 30 days
+    b"_ob: 0 req, $0.00 today, $0.00 in 30 days
+    |}];
+  (* The next write is strict JSON, and keeps what was there. *)
+  Account_ledger.record
+    ~now
+    ledger
+    ~login:"openai-codex/my_work"
+    ~user:"al_ice"
+    { input = 1; output = 1; cache_read = 0 }
+    ~cost_usd:1000.;
+  print_endline (In_channel.read_all path);
+  print_s
+    [%sexp (Result.is_ok (Jsonaf.parse (In_channel.read_all path)) : bool)];
+  show (Account_ledger.create ~home:t.dir);
+  [%expect
+    {|
+    {"openai-codex/my_work":{"al_ice":{"2026-11-20":{"requests":1,"input":0,"output":0,"cache_read":0,"cost_usd":0},"2026-11-24":{"requests":4,"input":1001,"output":3,"cache_read":0,"cost_usd":2234.5}},"b\"_ob":{"2026-11-23":{"requests":1,"input":0,"output":0,"cache_read":0,"cost_usd":0}}}}
+    true
+    al_ice: 4 req, $2234.50 today, $2234.50 in 30 days
+    b"_ob: 0 req, $0.00 today, $0.00 in 30 days
+    |}];
+  (* A file that cannot be read is kept aside rather than overwritten. *)
+  write t ".prigh/account-usage.json" "{not json";
+  show (Account_ledger.create ~home:t.dir);
+  print_s
+    [%sexp
+      (Sys_unix.file_exists_exn (path ^ ".unreadable") : bool)
+    , (Sys_unix.file_exists_exn path : bool)];
+  [%expect {| (true false) |}]
+;;
+
+let%expect_test "legacy repair ends strings at an escaped backslash" =
+  with_sandbox
+  @@ fun t ->
+  let now = Time_ns.of_string_with_utc_offset "2026-11-24 10:00:00Z" in
+  (* The first user name ends in an escaped backslash, so the string ends
+     there and [1_0] after it is a number; the second has an escaped quote
+     before an underscore, which stays in the name. *)
+  write
+    t
+    ".prigh/account-usage.json"
+    {|{"l":{"u\\":{"2026-11-24":{"requests":1_0,"cost_usd":1_000.5}},"x\"_y":{"2026-11-24":{"requests":2}}}}|};
+  List.iter
+    (Account_ledger.rows ~now (Account_ledger.create ~home:t.dir) ~login:"l")
+    ~f:(fun r ->
+      printf
+        "%s: %d req, $%.2f\n"
+        r.user
+        r.usage.today.requests
+        r.usage.today.cost_usd);
+  [%expect {|
+    u\: 10 req, $1000.50
+    x"_y: 2 req, $0.00
+    |}]
+;;
+
+let%expect_test "a second unreadable ledger keeps the first one's backup" =
+  with_sandbox
+  @@ fun t ->
+  let dir = t.dir ^/ ".prigh" in
+  let unreadable contents =
+    write t ".prigh/account-usage.json" contents;
+    ignore
+      (Account_ledger.usage (Account_ledger.create ~home:t.dir) ~login:"l"
+       : Account_ledger.Periods.t)
+  in
+  unreadable "{first";
+  unreadable "{second";
+  unreadable "{third";
+  List.iter
+    (Sys_unix.ls_dir dir |> List.sort ~compare:String.compare)
+    ~f:(fun name -> printf "%s: %s\n" name (In_channel.read_all (dir ^/ name)));
+  [%expect {|
+    account-usage.json.unreadable: {first
+    account-usage.json.unreadable.1: {second
+    account-usage.json.unreadable.2: {third
+    |}]
+;;

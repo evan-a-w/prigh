@@ -97,6 +97,10 @@ No CI job runs it; the flake's `web-e2e` check runs the browser e2e alone.
   `Int.Map.of_alist_exn`; generic operations from `Hashtbl`, `Map`, `Set`.
   Never `Hashtbl.create (module Int)` or `(int, int) Hashtbl.t`.
 - Import through the `import.ml` module.
+- Floats go into JSON through `Json_number.of_float` (backend) or
+  `Json.float` (`frontend/protocol`), never `` `Number `` built by hand:
+  `Float.to_string_hum` writes `1_234.5`, `Float.to_string` `12.`, `%g`
+  drops digits, and the frontends' strict parser rejects them and `nan`.
 - Format what you changed (`dune fmt`, or `ocamlformat --inplace FILE`).
   The dev shell's ocamlformat cannot parse OxCaml syntax (`local_`):
   format such files in `frontend/` by hand, in the same style.

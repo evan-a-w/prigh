@@ -378,14 +378,14 @@ let%expect_test "the trace file keeps the newest spans within its cap" =
   exists := true;
   span "c";
   show ();
-  [%expect {| (((.trace.old.jsonl -) (.trace.jsonl 369)) (a b c) (bad 0)) |}];
+  [%expect {| (((.trace.old.jsonl -) (.trace.jsonl 306)) (a b c) (bad 0)) |}];
   List.iter (List.init 30 ~f:(sprintf "span%02d")) ~f:span;
   show ();
   [%expect
     {|
-    (((.trace.old.jsonl 903) (.trace.jsonl 645))
-     (span18 span19 span20 span21 span22 span23 span24 span25 span26 span27
-      span28 span29)
+    (((.trace.old.jsonl 972) (.trace.jsonl 648))
+     (span15 span16 span17 span18 span19 span20 span21 span22 span23 span24
+      span25 span26 span27 span28 span29)
      (bad 0))
     |}];
   (* A line cut short by a crash is skipped, and the next process starts
@@ -399,9 +399,9 @@ let%expect_test "the trace file keeps the newest spans within its cap" =
   show ();
   [%expect
     {|
-    (((.trace.old.jsonl 903) (.trace.jsonl 789))
-     (span18 span19 span20 span21 span22 span23 span24 span25 span26 span27
-      span28 span29 after_crash)
+    (((.trace.old.jsonl 972) (.trace.jsonl 771))
+     (span15 span16 span17 span18 span19 span20 span21 span22 span23 span24
+      span25 span26 span27 span28 span29 after_crash)
      (bad 1))
     |}];
   (* Once the session is deleted, nothing more is written. *)

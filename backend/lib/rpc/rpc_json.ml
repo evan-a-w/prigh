@@ -3,7 +3,7 @@ open! Import
 
 let str s = `String s
 let int i = `Number (Int.to_string i)
-let float f = `Number (sprintf "%.15g" f)
+let float f = Json_number.of_float f
 let bool b = if b then `True else `False
 
 let usage (u : Usage.t) =

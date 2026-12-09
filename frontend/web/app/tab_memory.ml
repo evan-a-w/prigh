@@ -57,7 +57,7 @@ let save_scroll (el : Dom_html.element Js.t) =
   let at_end = Float.(from_end -. of_int el##.clientHeight < 40.) in
   save
     scroll_key
-    [ "from_end", `Number (sprintf "%.0f" from_end)
+    [ "from_end", Prigh_protocol.Json.float (Float.round from_end)
     ; ("at_end", if at_end then `True else `False)
     ]
 ;;

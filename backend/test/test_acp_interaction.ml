@@ -485,3 +485,31 @@ let%expect_test "_prigh/state follows the queue another frontend fills" =
     < result 2 {"stopReason":"end_turn"}
     |}]
 ;;
+
+(* Numbers the user typed go out as JSON numbers, not as typed: [1_000],
+   [+5] and [0x10] are integers to OCaml but not JSON. *)
+let%expect_test "/remind and /budget send strict JSON numbers" =
+  List.iter
+    [ "/remind every 1_000 check"
+    ; "/remind stop +5 check"
+    ; "/remind every 0x10 check"
+    ; "/budget 1_234.5"
+    ; "/budget 1e999"
+    ]
+    ~f:(fun text ->
+      match Acp_commands.parse ~state:(`Object []) text with
+      | Call { method_; params; _ } ->
+        printf
+          "%s %s\n"
+          method_
+          (Tool_test_helpers.strict_json (`Object params))
+      | Reply r -> printf "reply: %s\n" r
+      | Prompt -> print_endline "prompt");
+  [%expect {|
+    add_reminder {"text":"check","every_turns":1000}
+    add_reminder {"text":"check","on":"stop","max_repeats":5}
+    add_reminder {"text":"check","every_turns":16}
+    set_budget {"usd":1234.5}
+    reply: usage: /budget DOLLARS (a positive number) or /budget off
+    |}]
+;;
