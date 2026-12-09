@@ -16,7 +16,20 @@ let rec sexp_of_t : t -> Sexp.t = function
 let equal a b = String.equal (Jsonaf.to_string a) (Jsonaf.to_string b)
 let str s = `String s
 let int i = `Number (Int.to_string i)
-let float f = `Number (sprintf "%.15g" f)
+
+(* Kept in step with the backend's [Json_number.of_float]: 15 significant
+   digits (17 when 15 round past the largest float), [-0] as [0]. *)
+let float f =
+  if not (Float.is_finite f)
+  then `Null
+  else (
+    let s = sprintf "%.15g" f in
+    let s =
+      if Float.is_finite (Float.of_string s) then s else sprintf "%.17g" f
+    in
+    `Number (if String.equal s "-0" then "0" else s))
+;;
+
 let bool b = if b then `True else `False
 let obj fields = `Object fields
 let to_string = Jsonaf.to_string

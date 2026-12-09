@@ -4416,7 +4416,7 @@ let btw t (client : Client.t) params =
             [ "btw_id", `String btw_id
             ; "text", `String (Message.Assistant.text reply)
             ; "usage", Usage.jsonaf_of_t reply.usage
-            ; "cost_usd", `Number (sprintf "%.15g" cost_usd)
+            ; "cost_usd", Json_number.of_float cost_usd
             ]))))
 ;;
 
@@ -6431,8 +6431,10 @@ let dispatch
      | None | Some `Null -> unit_result (Agent.set_budget agent None)
      | Some (`Number n) ->
        (match Float.of_string_opt n with
-        | Some usd -> unit_result (Agent.set_budget agent (Some usd))
-        | None -> Or_error.error_string "param \"usd\" must be a number")
+        | Some usd when Float.is_finite usd ->
+          unit_result (Agent.set_budget agent (Some usd))
+        | Some _ | None ->
+          Or_error.error_string "param \"usd\" must be a finite number")
      | Some _ ->
        Or_error.error_string "param \"usd\" must be a number of dollars or null")
   | "set_goal" ->

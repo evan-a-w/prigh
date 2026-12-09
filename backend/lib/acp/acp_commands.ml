@@ -204,10 +204,10 @@ let parse ~state text =
        (match
           Float.of_string_opt (String.chop_prefix_if_exists amount ~prefix:"$")
         with
-        | Some usd when Float.( > ) usd 0. ->
+        | Some usd when Float.(usd > 0.) && Float.is_finite usd ->
           call
             "set_budget"
-            ~params:[ "usd", `Number (Float.to_string usd) ]
+            ~params:[ "usd", Json_number.of_float usd ]
             (const ("budget set to " ^ usd_to_string usd))
         | _ -> Reply "usage: /budget DOLLARS (a positive number) or /budget off")
      | "model", "" ->

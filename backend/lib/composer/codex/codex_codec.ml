@@ -915,7 +915,7 @@ let limits_of_snapshot snapshot =
           match v with
           | `Number s ->
             (match Float.of_string_opt s with
-             | Some x -> `Number (sprintf "%.17g" (f x))
+             | Some x -> Json_number.of_float (f x)
              | None -> v)
           | v -> v)
       in

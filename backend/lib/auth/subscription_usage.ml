@@ -67,8 +67,7 @@ let window_json (w : Window.t) =
   `Object
     [ "id", `String w.id
     ; "label", `String w.label
-    ; ( "used_percent"
-      , `Number (Float.to_string_hum ~strip_zero:true w.used_percent) )
+    ; "used_percent", Json_number.of_float w.used_percent
     ; "resets_at_ms", Option.value_map w.resets_at ~default:`Null ~f:ms
     ]
 ;;

@@ -260,20 +260,16 @@ let to_json t =
     ; "default_cwd", option (fun s -> `String s) t.default_cwd
     ; "default_host", option (fun s -> `String s) t.default_host
     ; "worktrees_dir", `String t.worktrees_dir
-    ; ( "max_budget_usd"
-      , option
-          (fun usd -> `Number (Float.to_string_hum ~strip_zero:true usd))
-          t.max_budget_usd )
+    ; "max_budget_usd", option Json_number.of_float t.max_budget_usd
     ; "goal_max_continuations", `Number (Int.to_string t.goal_max_continuations)
     ; ( "resume_on_limit_reset"
       , if t.resume_on_limit_reset then `True else `False )
     ; ( "ask_user_timeout_seconds"
-      , `Number (sprintf "%g" t.ask_user_timeout_seconds) )
-    ; "archive_after_days", `Number (sprintf "%g" t.archive_after_days)
+      , Json_number.of_float t.ask_user_timeout_seconds )
+    ; "archive_after_days", Json_number.of_float t.archive_after_days
     ; "notify", `String (Notify.to_string t.notify)
     ; "snippets", `Array (List.map t.snippets ~f:Snippet.to_json)
-    ; ( "auto_background_seconds"
-      , `Number (sprintf "%g" t.auto_background_seconds) )
+    ; "auto_background_seconds", Json_number.of_float t.auto_background_seconds
     ; "generate_model", option (fun s -> `String s) t.generate_model
     ; ("mask_observations", if t.mask_observations then `True else `False)
     ; "computer_screenshots", `Number (Int.to_string t.computer_screenshots)
@@ -377,7 +373,7 @@ let of_json json =
       | None | Some `Null -> Ok default.archive_after_days
       | Some (`Number n) ->
         (match Float.of_string_opt n with
-         | Some days when Float.(days >= 0.) -> Ok days
+         | Some days when Float.(days >= 0.) && Float.is_finite days -> Ok days
          | Some _ | None -> error ())
       | Some _ -> error ()
     in
@@ -391,7 +387,7 @@ let of_json json =
       | None | Some `Null -> Ok default.auto_background_seconds
       | Some (`Number n) ->
         (match Float.of_string_opt n with
-         | Some s when Float.(s >= 0.) -> Ok s
+         | Some s when Float.(s >= 0.) && Float.is_finite s -> Ok s
          | Some _ | None -> error ())
       | Some _ -> error ()
     in
@@ -489,7 +485,8 @@ let of_json json =
       | None | Some `Null -> Ok None
       | Some (`Number n) ->
         (match Float.of_string_opt n with
-         | Some usd when Float.( > ) usd 0. -> Ok (Some usd)
+         | Some usd when Float.(usd > 0.) && Float.is_finite usd ->
+           Ok (Some usd)
          | Some _ | None ->
            Or_error.error_string
              "config.max_budget_usd must be a positive number of dollars (or \
