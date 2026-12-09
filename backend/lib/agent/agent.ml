@@ -331,7 +331,6 @@ type t =
   ; mcp_settings : Mcp_settings.t option
   ; mcp_auth : Mcp_auth.t option
     (** the backend's own servers; [None] turns MCP off on every host *)
-  ; mutable mcp_tools : Tool.t list (** as of the latest run's start *)
   ; mcp_listings : Mcp_tools.Listing.t String.Table.t
     (** each tool host's latest listing (by host id), with the tools of
         servers that went down kept, so that a server down or a host away
@@ -2891,11 +2890,45 @@ let instructions t ~cancel ~cwd =
        ~arguments:(Host_ops.instructions_args ~home:t.home))
 ;;
 
+let mcp_settings t =
+  Option.value_map t.mcp_settings ~default:(`Object []) ~f:Mcp_settings.enabled
+;;
+
+let mcp_tokens t =
+  Option.value_map t.mcp_auth ~default:(`Object []) ~f:Mcp_auth.tokens
+;;
+
+let mcp_call t (context : Tool.Context.t) ~source ~server ~tool arguments =
+  host_exec
+    t
+    ~cancel:context.cancel
+    ~on_output:context.on_output
+    ~call_id:context.call_id
+    ~cwd:context.cwd
+    ~name:Host_ops.mcp_call_op
+    ~arguments:
+      (Host_ops.mcp_call_args
+         ~home:t.home
+         ~settings:(mcp_settings t)
+         ~tokens:(mcp_tokens t)
+         ~source
+         ~server
+         ~tool
+         arguments)
+;;
+
+(* The active host's MCP tools, as it listed them last. *)
+let mcp_tools t =
+  match Hashtbl.find t.mcp_listings t.active_host with
+  | Some listing -> Mcp_tools.tools listing ~call:(mcp_call t)
+  | None -> []
+;;
+
 (* Built once per conversation and recorded in the session, so the prompt
    prefix stays cacheable; later cwd/host changes reach the model as notes on
    the next user message instead. *)
 let tools t =
-  Tools.for_model t.model (own_tools t @ if t.chat_mode then [] else t.mcp_tools)
+  Tools.for_model t.model (own_tools t @ if t.chat_mode then [] else mcp_tools t)
 ;;
 
 let build_system_prompt
@@ -2971,41 +3004,6 @@ let expand_skill t text =
       Some (Skill.expand skill ~body ~args))
 ;;
 
-let mcp_settings t =
-  Option.value_map t.mcp_settings ~default:(`Object []) ~f:Mcp_settings.enabled
-;;
-
-let mcp_tokens t =
-  Option.value_map t.mcp_auth ~default:(`Object []) ~f:Mcp_auth.tokens
-;;
-
-let mcp_call t (context : Tool.Context.t) ~source ~server ~tool arguments =
-  host_exec
-    t
-    ~cancel:context.cancel
-    ~on_output:context.on_output
-    ~call_id:context.call_id
-    ~cwd:context.cwd
-    ~name:Host_ops.mcp_call_op
-    ~arguments:
-      (Host_ops.mcp_call_args
-         ~home:t.home
-         ~settings:(mcp_settings t)
-         ~tokens:(mcp_tokens t)
-         ~source
-         ~server
-         ~tool
-         arguments)
-;;
-
-(* The active host's MCP tools, as it listed them last. *)
-let use_last_listing t =
-  t.mcp_tools
-  <- (match Hashtbl.find t.mcp_listings t.active_host with
-      | Some listing -> Mcp_tools.tools listing ~call:(mcp_call t)
-      | None -> [])
-;;
-
 let use_listing t (listing : Mcp_tools.Listing.t) =
   let previous =
     Option.value
@@ -3016,7 +3014,6 @@ let use_listing t (listing : Mcp_tools.Listing.t) =
     t.mcp_listings
     ~key:t.active_host
     ~data:(Mcp_tools.Listing.keep_tools listing ~previous);
-  use_last_listing t;
   List.iter (Mcp_tools.Listing.notices listing) ~f:(fun notice ->
     if not (Set.mem t.mcp_noticed notice)
     then (
@@ -3081,9 +3078,7 @@ let refresh_mcp t ~cancel =
   | Ok listing when String.equal host t.active_host ->
     use_listing t listing;
     true
-  | Ok _ | Error _ ->
-    use_last_listing t;
-    false
+  | Ok _ | Error _ -> false
 ;;
 
 (* What the backend sends the host about MCP: a listing for other settings
@@ -4258,7 +4253,7 @@ let external_tools t =
      @ (if Option.is_some (active_computer t)
         then [ Tool_computer.tool ]
         else [])
-     @ t.mcp_tools)
+     @ mcp_tools t)
   @ [ reply_tool t; Tool_goal.create ~complete:(complete_goal t) ]
 ;;
 
@@ -5402,7 +5397,6 @@ let create
     ; subagent_log = Subagent_log.create ()
     ; subagent_engines = None
     ; mcp
-    ; mcp_tools = []
     ; mcp_listings = String.Table.create ()
     ; mcp_refresh = Mcp_refresh.create ()
     ; mcp_settings

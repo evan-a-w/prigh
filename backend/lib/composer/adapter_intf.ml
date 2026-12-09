@@ -92,8 +92,10 @@ end
 module Launch = struct
   (** A secret for the process, kept out of its environment where its host
       can: there the commands it runs would inherit it. *)
-  module Secret = struct
-    type t =
+  module Secret : sig
+    (** Made by {!create} or {!of_login} only, so that [value] is always
+        what [login] says it holds. *)
+    type t = private
       { fd_env : string
         (** the variable naming the descriptor it is read from, on a host
             that can hand it so ({!Host_process}'s [secret]) *)
@@ -107,9 +109,26 @@ module Launch = struct
     [@@deriving sexp_of]
 
     (** A secret that pins its process to no login token. *)
-    let create ~fd_env ~env value = { fd_env; env; value; login = None }
+    val create : fd_env:string -> env:string -> string -> t
 
     (** [login], handed as [encode login]. *)
+    val of_login
+      :  fd_env:string
+      -> env:string
+      -> encode:(Login_token.t -> string)
+      -> Login_token.t
+      -> t
+  end = struct
+    type t =
+      { fd_env : string
+      ; env : string
+      ; value : string [@sexp.opaque]
+      ; login : Login_token.t option
+      }
+    [@@deriving sexp_of]
+
+    let create ~fd_env ~env value = { fd_env; env; value; login = None }
+
     let of_login ~fd_env ~env ~encode login =
       { fd_env; env; value = encode login; login = Some login }
     ;;
