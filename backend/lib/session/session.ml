@@ -128,6 +128,8 @@ module Entry = struct
           ; to_adapter : string
           ; text : string
           }
+      | Agent_compacted of
+          { tokens_after : int option [@jsonaf.option] [@sexp.option] }
     [@@deriving sexp, jsonaf]
   end
 
@@ -449,6 +451,7 @@ let worth_saving (line : Line.t) =
           | Engine _
           | Thread _
           | External_turn _
+          | Agent_compacted _
           | Handoff _
           | Trim _
           | Untrim
@@ -870,6 +873,7 @@ let step ~find position (s : Path_state.t) (e : Entry.t) : Path_state.t =
     | Engine _
     | Thread _
     | External_turn _
+    | Agent_compacted _
     | Handoff _
     | Review _ -> acc
   in
@@ -877,7 +881,14 @@ let step ~find position (s : Path_state.t) (e : Entry.t) : Path_state.t =
     match e.payload with
     | Message (Assistant a) ->
       Some { input = a.usage.input; rev_seen = rev_context; edited = false }
-    | Trim _ | Untrim | Trim_after _ | Delete _ | Restore _ ->
+    | Agent_compacted { tokens_after } ->
+      (* What its context holds from here: the summary and what follows. *)
+      Some
+        { input = Option.value tokens_after ~default:0
+        ; rev_seen = rev_context
+        ; edited = true
+        }
+    | Compaction _ | Trim _ | Untrim | Trim_after _ | Delete _ | Restore _ ->
       Option.map s.reply ~f:(fun r -> { r with edited = true })
     | _ -> s.reply
   in
@@ -931,6 +942,7 @@ let step ~find position (s : Path_state.t) (e : Entry.t) : Path_state.t =
   | Transcript_filter _
   | Thread _
   | External_turn _
+  | Agent_compacted _
   | Handoff _
   | Trim _
   | Untrim
@@ -1079,6 +1091,7 @@ let add_entry t (entry : Entry.t) =
   | Engine _
   | Thread _
   | External_turn _
+  | Agent_compacted _
   | Handoff _
   | Restore _ -> ()
   | Repo { cwd; repo } ->
@@ -1578,6 +1591,7 @@ let context_cwds t =
       | Engine _
       | Thread _
       | External_turn _
+      | Agent_compacted _
       | Handoff _
       | Trim _
       | Untrim
@@ -1821,6 +1835,27 @@ let record_external_turn
 
 let record_handoff t ~from_adapter ~to_adapter ~text =
   append t (Handoff { from_adapter; to_adapter; text })
+;;
+
+let record_agent_compaction t ~tokens_after =
+  append t (Agent_compacted { tokens_after })
+;;
+
+let agent_context_estimate t =
+  let rec since_compaction acc = function
+    | [] -> None
+    | (e : Entry.t) :: rest ->
+      (match e.payload with
+       | Agent_compacted { tokens_after } ->
+         Some (Option.value tokens_after ~default:0 + acc)
+       | Compaction _ -> None
+       | Message m ->
+         since_compaction (acc + Message.estimate_tokens [ m ]) rest
+       | _ -> since_compaction acc rest)
+  in
+  match since_compaction 0 (List.rev (active_path t)) with
+  | Some tokens -> tokens
+  | None -> Message.estimate_tokens (messages t)
 ;;
 
 let in_context t id =
@@ -2191,6 +2226,7 @@ let archived_and_activity t ~mtime =
         | Engine _
         | Thread _
         | External_turn _
+        | Agent_compacted _
         | Handoff _
         | Trim _
         | Untrim
@@ -2642,6 +2678,7 @@ let to_markdown t =
     | Engine _
     | Thread _
     | External_turn _
+    | Agent_compacted _
     | Handoff _
     | Trim _
     | Untrim
@@ -2802,24 +2839,32 @@ module For_testing = struct
     let last_reply =
       List.findi (List.rev path) ~f:(fun _ (e : Entry.t) ->
         match e.payload with
-        | Message (Assistant _) -> true
+        | Message (Assistant _) | Agent_compacted _ -> true
         | _ -> false)
     in
     match last_reply with
     | None -> 0
     | Some (from_end, reply) ->
-      let input =
+      let input, compacted =
         match reply.payload with
-        | Message (Assistant a) -> a.usage.input
-        | _ -> 0
+        | Message (Assistant a) -> a.usage.input, false
+        | Agent_compacted { tokens_after } ->
+          Option.value tokens_after ~default:0, true
+        | _ -> 0, false
       in
       let since = List.drop path (List.length path - from_end) in
       if
-        not
-          (List.exists since ~f:(fun (e : Entry.t) ->
-             match e.payload with
-             | Trim _ | Untrim | Trim_after _ | Delete _ | Restore _ -> true
-             | _ -> false))
+        (not compacted)
+        && not
+             (List.exists since ~f:(fun (e : Entry.t) ->
+                match e.payload with
+                | Compaction _
+                | Trim _
+                | Untrim
+                | Trim_after _
+                | Delete _
+                | Restore _ -> true
+                | _ -> false))
       then input
       else (
         let seen =

@@ -34,6 +34,7 @@ and context =
   ; ui : Ui_host.t
   ; host : string option
   ; chat : bool
+  ; wait_limit : float option
   }
 
 and executor = context -> t -> Json.t -> Tool_result.t
@@ -82,6 +83,7 @@ module Context = struct
         ?(ui = Ui_host.none)
         ?host
         ?(chat = false)
+        ?wait_limit
         ~env
         ~cwd
         ()
@@ -109,6 +111,7 @@ module Context = struct
     ; ui
     ; host
     ; chat
+    ; wait_limit
     }
   ;;
 end

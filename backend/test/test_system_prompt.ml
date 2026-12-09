@@ -138,8 +138,8 @@ let%expect_test "background guidance follows the tools" =
      |> String.concat ~sep:"\n");
   [%expect
     {|
-    - A foreground bash command still running after 30s is moved to the background automatically (it keeps running as a job, not restarted), so a long command never stalls you: you get its job id and output so far at once.
-    - A foreground bash command still running after 0.5s is moved to the background automatically (it keeps running as a job, not restarted), so a long command never stalls you: you get its job id and output so far at once.
+    - A foreground bash command still running after 30s is moved to the background automatically (it keeps running as a job, not restarted), so a long command never stalls you: you get its job id and output so far at once, and its report when it exits.
+    - A foreground bash command still running after 0.5s is moved to the background automatically (it keeps running as a job, not restarted), so a long command never stalls you: you get its job id and output so far at once, and its report when it exits.
     |}];
   print_endline (base ~auto_background:30. Tools.all);
   [%expect

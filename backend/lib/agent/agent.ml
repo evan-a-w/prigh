@@ -219,6 +219,7 @@ module External_complete_fn = struct
   type t =
     adapter:Adapter_id.t
     -> model:string option
+    -> purpose:External_complete.Purpose.t
     -> system:string
     -> prompt:string
     -> cwd:string
@@ -415,7 +416,7 @@ let settle_thinking model thinking =
   else thinking
 ;;
 
-let is_external (m : Model.t) = External_model.is_external (Model.key m)
+let is_external m = Option.is_some (External_model.adapter m)
 let direct_providers = [ Provider_id.Anthropic; Openai_codex; Openai; Deepseek ]
 
 (* An authenticated direct model prigh can call itself, checked live
@@ -747,13 +748,7 @@ let active_external_adapter t : Adapter_id.t option =
   | { engine = Composer
     ; adapter = Some ((Codex | Claude | Acp _ | Backend _) as adapter)
     } -> Some adapter
-  | _ ->
-    (match t.model.provider with
-     | Custom a ->
-       (match Adapter_id.of_string a with
-        | Ok ((Codex | Claude | Acp _ | Backend _) as adapter) -> Some adapter
-        | Ok Prigh | Error _ -> None)
-     | Anthropic | Openai | Openai_codex | Deepseek | Google_antigravity -> None)
+  | _ -> External_model.adapter t.model
 ;;
 
 (* The session's default model for naming and drafting: on an external harness
@@ -770,9 +765,9 @@ let session_aux_model t =
   | _ -> aux_model t
 ;;
 
-(* Resolves a [naming_model] / [generate_model] spec: accepts valid external
-   harness models ([acp:antigravity/...], [codex/...], [claude/...]) as well as
-   registry models. *)
+(* Resolves a [naming_model], [generate_model] or [compaction_model] spec:
+   accepts valid external harness models ([acp:antigravity/...], [codex/...],
+   [claude/...]) as well as registry models. *)
 let resolve_aux_model t name =
   match External_model.parse_spec name with
   | None -> Model_registry.resolve t.models name
@@ -867,22 +862,28 @@ let shown_model t =
   | _ -> t.model
 ;;
 
+(* How full the session's record says its context is, when its runner
+   has not said: for an external harness, no more than its messages since
+   it last compacted, as what its last reply reported may sum a turn's
+   requests. *)
+let recorded_context_tokens t =
+  let reported = Session.context_tokens t.session in
+  if not (is_external t.model)
+  then reported
+  else (
+    let estimate = Session.agent_context_estimate t.session in
+    if reported = 0 then estimate else Int.min reported estimate)
+;;
+
 let state t =
   let messages = messages t in
   let assistant_usage, assistant_cost = session_spend t in
   let usage = assistant_usage in
   let context_tokens =
-    (* An external harness says how full its context is; the usage it
-       reports per turn covers every request of the turn. *)
-    match Option.bind t.runner ~f:(fun r -> fst (Runner.context r)) with
+    (* An external harness says how full its context is. *)
+    match Option.bind t.runner ~f:(fun r -> (Runner.context r).tokens) with
     | Some tokens -> tokens
-    | None when is_external t.model ->
-      (* What its last reply reported may sum a turn's requests. *)
-      let estimate = Message.estimate_tokens (Session.messages t.session) in
-      (match Session.context_tokens t.session with
-       | 0 -> estimate
-       | reported -> Int.min reported estimate)
-    | None -> Session.context_tokens t.session
+    | None -> recorded_context_tokens t
   in
   { State.session_id = Session.id t.session
   ; session_path = Session.path t.session
@@ -1355,7 +1356,7 @@ let set_config ?(session_mode = true) t (config : Config.t) =
     match config.compaction_model with
     | None -> Ok None
     | Some name ->
-      Model_registry.resolve t.models name
+      resolve_aux_model t name
       |> Or_error.map ~f:(fun m -> Some (Model.key m))
       |> Result.map_error ~f:(fun e ->
         Error.createf "compaction_model: %s" (Error.to_string_hum e))
@@ -1574,17 +1575,28 @@ let host_exec_with_stdin
              ; stdin = Option.is_some stdin
              });
         sent := true;
+        let sleep after =
+          t.sleep_until (Eio.Time.now (Eio.Stdenv.clock t.env) +. after)
+        in
         let result =
           Switch.run (fun sw ->
             forward_input sw;
-            Cancellation.protect cancel ~f:(fun () -> Promise.await promise))
+            Cancellation.protect cancel ~f:(fun () ->
+              Host_watchdog.await ~sleep ~name ~arguments (fun () ->
+                Promise.await promise)))
         in
         completed := true;
-        match result with
-        | Some result -> older_host_note host ~name result
-        | None ->
+        let give_up () =
           Hashtbl.remove t.pending_execs exec_id;
-          broadcast t (Tool_exec_cancel { host = host.id; exec_id });
+          broadcast t (Tool_exec_cancel { host = host.id; exec_id })
+        in
+        match result with
+        | Some (Answer result) -> older_host_note host ~name result
+        | Some (Silent after) ->
+          give_up ();
+          Host_watchdog.silent_result ~host_name:host.name after
+        | None ->
+          give_up ();
           Tool.Result.error "[cancelled]")
       ~finally:(fun () ->
         Option.iter stdin ~f:Stdin_feed.finish;
@@ -2956,7 +2968,7 @@ let build_system_prompt
     ~instructions:files
     ~nix
     ~skills
-    ?auto_background:(Config.auto_background t.config)
+    ~auto_background:(Background_tasks.auto_background t.background)
     ?user_info:now.user_info
     ?session:
       (Option.some_if
@@ -3380,21 +3392,36 @@ let goal_tools t =
   | Some _ | None -> []
 ;;
 
+(* Summaries written by an external harness's model, on its own harness. *)
+let complete_summary t : Compaction.Summariser.Complete.t option =
+  Option.map
+    t.external_complete
+    ~f:(fun complete ~adapter ~model ~system ~prompt ~cwd ~cancel ->
+      let%map.Or_error { Adapter.Completion.text; usage; cost_usd; model = _ } =
+        complete
+          ~adapter
+          ~model
+          ~purpose:External_complete.Purpose.Summary
+          ~system
+          ~prompt
+          ~cwd
+          ~cancel
+          ~on_delta:ignore
+      in
+      { Compaction.Summariser.Reply.text; usage; cost_usd })
+;;
+
 (* A [compaction_model] that names no known model (a hand-edited file, which
    [Model_registry]'s problems report) leaves summaries to the session's. *)
 let compaction_settings t =
   { Compaction_settings.max_tokens = Config.compact_at t.config
   ; model =
       Option.bind t.config.compaction_model ~f:(fun name ->
-        Result.ok (Model_registry.resolve t.models name))
+        Result.ok (resolve_aux_model t name))
   ; mask_observations = t.config.mask_observations
   ; computer_screenshots = t.config.computer_screenshots
   ; computer_screenshots_max = t.config.computer_screenshots_max
   }
-;;
-
-let summary_model t =
-  Compaction_settings.summary_model (compaction_settings t) t.model
 ;;
 
 let loop_config ?cancel t =
@@ -3410,9 +3437,23 @@ let loop_config ?cancel t =
   }
 ;;
 
+(* The summariser of the session's own loop. *)
+let summariser t =
+  Compaction_settings.summariser
+    (compaction_settings t)
+    t.model
+    ~provider:t.provider
+    ~prompt:(Agent_loop.Config.compaction_prompt (loop_config t))
+    ~complete_external:(complete_summary t)
+    ~cwd:t.cwd
+;;
+
 let harness_runner t =
-  Harness_runner.create ~provider:t.provider ~config:(fun ~cancel ->
-    loop_config ~cancel t)
+  Harness_runner.create
+    ~complete_external:(fun () -> complete_summary t)
+    ~provider:t.provider
+    ~config:(fun ~cancel -> loop_config ~cancel t)
+    ()
 ;;
 
 let runner t =
@@ -3879,21 +3920,21 @@ let compacted t (outcome : Compaction.Outcome.t) =
 
 (* A composer session whose agent cannot compact its context: prigh
    summarises the session as it compacts its own (with [compaction_model],
-   else prigh's own model), and the agent drops its thread for a new one, handed
-   the compacted session. *)
+   else the session's model on its own harness: never prigh's own model, which
+   the user did not choose), and the agent drops its thread for a new one,
+   handed the compacted session. *)
 let summarise_for_agent ?instructions ?cancel t =
-  let%map.Or_error outcome =
-    Compaction.compact
-      ~env:t.env
+  let%bind.Or_error summariser =
+    Compaction_settings.summariser
+      (compaction_settings t)
+      (shown_model t)
       ~provider:t.provider
-      ~model:
-        (Compaction_settings.summary_model
-           (compaction_settings t)
-           (aux_model t))
       ~prompt:Compaction.Prompt.none
-      ?cancel
-      ?instructions
-      t.session
+      ~complete_external:(complete_summary t)
+      ~cwd:t.cwd
+  in
+  let%map.Or_error outcome =
+    Compaction.compact ~env:t.env ~summariser ?cancel ?instructions t.session
   in
   compacted t outcome;
   Option.iter t.runner ~f:Runner.compacted;
@@ -3944,12 +3985,12 @@ let resume_message =
 ;;
 
 let composer_context_tokens t =
-  match fst (Runner.context (runner t)) with
-  | Some _ as tokens -> tokens
-  | None ->
-    (match Session.context_tokens t.session with
-     | 0 -> None
-     | n -> Some n)
+  Context_size.tokens
+    (Runner.context (runner t))
+    ~session:(fun () ->
+      match recorded_context_tokens t with
+      | 0 -> None
+      | n -> Some n)
 ;;
 
 let composer_over_threshold t ~tokens =
@@ -4100,6 +4141,7 @@ let complete_raw
          external_complete
            ~adapter
            ~model:native_model
+           ~purpose:Short
            ~system
            ~prompt:user
            ~cwd:t.cwd
@@ -4114,21 +4156,13 @@ let complete_raw
          then Error `Aborted
          else Error (`Error msg))
   in
-  if is_external model
-  then (
-    match model.provider with
-    | Custom adapter_name ->
-      (match Adapter_id.of_string adapter_name with
-       | Ok ((Codex | Claude | Acp _ | Backend _) as adapter) ->
-         run_external
-           ~adapter
-           ~native_model:(External_model.native_id model)
-           ~fallback_key:(Model.key model)
-       | Ok Prigh | Error _ ->
-         Error (`Error (sprintf "unknown external adapter %S" adapter_name)))
-    | Anthropic | Openai | Openai_codex | Deepseek | Google_antigravity ->
-      Error (`Error (sprintf "not an external model: %s" (Model.key model))))
-  else (
+  match External_model.adapter model with
+  | Some adapter ->
+    run_external
+      ~adapter
+      ~native_model:(External_model.native_id model)
+      ~fallback_key:(Model.key model)
+  | None ->
     let emitted = ref false in
     let request =
       { Provider.Request.model
@@ -4153,25 +4187,25 @@ let complete_raw
         | Server_tool_use _
         | Server_tool_result _ -> ())
     in
-    match reply.stop_reason with
-    | Error e ->
-      (match
-         allow_external_fallback && not !emitted, active_external_adapter t
-       with
-       | true, Some adapter when Option.is_some t.external_complete ->
-         run_external
-           ~adapter
-           ~native_model:None
-           ~fallback_key:
-             (External_model.name ~adapter:(Adapter_id.to_string adapter) None)
-       | _ -> Error (`Error e))
-    | Aborted -> Error `Aborted
-    | End_turn | Tool_use | Length ->
-      Ok
-        ( Message.Assistant.text reply
-        , Model.key model
-        , reply.usage
-        , Model.cost_usd model reply.usage ))
+    (match reply.stop_reason with
+     | Error e ->
+       (match
+          allow_external_fallback && not !emitted, active_external_adapter t
+        with
+        | true, Some adapter when Option.is_some t.external_complete ->
+          run_external
+            ~adapter
+            ~native_model:None
+            ~fallback_key:
+              (External_model.name ~adapter:(Adapter_id.to_string adapter) None)
+        | _ -> Error (`Error e))
+     | Aborted -> Error `Aborted
+     | End_turn | Tool_use | Length ->
+       Ok
+         ( Message.Assistant.text reply
+         , Model.key model
+         , reply.usage
+         , Model.cost_usd model reply.usage ))
 ;;
 
 let complete_for_naming
@@ -4629,7 +4663,7 @@ and run_now ~kind ~tried ~then_ t prompts =
                      String.equal m.id t.model.id))
                  |> Option.value ~default:t.model
                in
-               let tokens, window = Runner.context r in
+               let { Context_size.tokens; window } = Runner.context r in
                let window =
                  match tokens, window with
                  | Some tokens, Some window when tokens <= window -> window
@@ -5099,15 +5133,9 @@ and auto_compact ~cancel t =
     in
     if should_compact tokens
     then (
-      let model = summary_model t in
       match
-        Compaction.compact
-          ~env:t.env
-          ~provider:t.provider
-          ~model
-          ~prompt:(Agent_loop.Config.compaction_prompt (loop_config t))
-          ~cancel
-          t.session
+        let%bind.Or_error summariser = summariser t in
+        Compaction.compact ~env:t.env ~summariser ~cancel t.session
       with
       | Ok outcome -> compacted t outcome
       | Error e ->
@@ -5939,15 +5967,9 @@ let compact ?instructions t =
       t
       ~error:"cannot compact while a run is in progress"
       (fun () ->
-         let model = summary_model t in
          Trace.run t.tracer (fun () ->
-           Compaction.compact
-             ~env:t.env
-             ~provider:t.provider
-             ~model
-             ~prompt:(Agent_loop.Config.compaction_prompt (loop_config t))
-             ?instructions
-             t.session)
+           let%bind.Or_error summariser = summariser t in
+           Compaction.compact ~env:t.env ~summariser ?instructions t.session)
          |> Or_error.map ~f:(fun (outcome : Compaction.Outcome.t) ->
            compacted t outcome;
            state_changed t;

@@ -7,12 +7,33 @@ open! Import
     question request, streams text deltas, and cleans up on finish, timeout or
     cancellation. *)
 
+(** {!Purpose.timeout} of [Short]. *)
 val default_timeout : Time_float.Span.t
 
 (** Picks a fast/cheap model id from [models] (preferring flash-lite, flash,
     haiku, mini, nano/lite/fast, ignoring placeholders); [None] leaves the
     adapter on its default. *)
 val pick_fast_model : Model.t list -> string option
+
+(** How a completion runs, by what it is for. *)
+module Purpose : sig
+  type t = Adapter.Complete_input.Purpose.t =
+    | Short (** a name, a description, a draft *)
+    | Summary (** a compaction's summary of a conversation *)
+  [@@deriving sexp_of, equal]
+
+  (** How long it may take: a minute for [Short], three for [Summary]. *)
+  val timeout : t -> Time_float.Span.t
+
+  (** The model when none is asked for: a fast one of [models]
+      ({!pick_fast_model}) for [Short]; [None], the adapter's default, for
+      [Summary] (the conversation's model, or the harness's choice). *)
+  val model : t -> Model.t list -> string option
+
+  (** Thinking: [Off] (its lowest) for [Short]; the model's default
+      ([On None]) for [Summary]. *)
+  val thinking : t -> Thinking.t
+end
 
 (** Instruction reminding agentic harnesses not to invoke tools. *)
 val no_tools_note : string
@@ -62,12 +83,13 @@ val run
   -> ?login:Cli_credential.t
   -> ?no_sandbox:string
   -> ?catalog_models:Model.t list
-  -> ?timeout:Time_float.Span.t
+  -> ?timeout:Time_float.Span.t (** default: {!Purpose.timeout} *)
   -> ?request_timeout:Time_float.Span.t
   -> ?on_delta:(string -> unit)
   -> cancel:Cancellation.t
   -> cwd:string
   -> model:string option
+  -> purpose:Purpose.t
   -> system:string
   -> prompt:string
   -> unit

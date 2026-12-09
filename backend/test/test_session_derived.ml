@@ -156,6 +156,53 @@ let%expect_test "each change, step by step" =
     |}]
 ;;
 
+let%expect_test
+    "how full the context is after a compaction, prigh's or the agent's"
+  =
+  with_sandbox
+  @@ fun t ->
+  let session = Session.create ~dir:t.dir ~cwd:t.dir () in
+  let show what =
+    check ~what session;
+    printf
+      "%s: context %d, agent's estimate %d\n"
+      what
+      (Session.context_tokens session)
+      (Session.agent_context_estimate session)
+  in
+  append session (Message.user (String.make 4000 'u'));
+  append session (assistant ~input:9000 "long");
+  show "a reply";
+  append session (Message.user "more");
+  let kept_from = id_of_text session "more" in
+  ignore
+    (Session.append_compaction session ~summary:"S" ~kept_from
+     : Session.Entry.t);
+  show "prigh compacted";
+  append session (assistant ~input:0 "short");
+  ignore
+    (Session.record_agent_compaction session ~tokens_after:None
+     : Session.Entry.t);
+  show "the agent compacted, not saying to what";
+  append session (Message.user (String.make 400 'v'));
+  show "a message after";
+  ignore
+    (Session.record_agent_compaction session ~tokens_after:(Some 1500)
+     : Session.Entry.t);
+  show "the agent compacted to 1500";
+  let reopened = Or_error.ok_exn (Session.load (Session.path session)) in
+  printf "reopened: context %d\n" (Session.context_tokens reopened);
+  [%expect
+    {|
+    a reply: context 9000, agent's estimate 1001
+    prigh compacted: context 8009, agent's estimate 10
+    the agent compacted, not saying to what: context 0, agent's estimate 0
+    a message after: context 100, agent's estimate 100
+    the agent compacted to 1500: context 1500, agent's estimate 1500
+    reopened: context 1500
+    |}]
+;;
+
 let%expect_test "forgetting allowed calls, step by step" =
   with_sandbox
   @@ fun t ->

@@ -326,6 +326,7 @@ let run
       ?transcript
       ?sleep
       ?compact
+      ?complete_external
       ?mask
       ?(halt = fun () -> None)
       ?(on_context = ignore)
@@ -354,11 +355,9 @@ let run
     match compact with
     | Some f -> f
     | None ->
-      fun ~model ~keep_recent_tokens ~overflowed ~cancel messages ->
+      fun ~summariser ~keep_recent_tokens ~overflowed ~cancel messages ->
         Compaction.compact_messages
-          ~provider
-          ~model
-          ~prompt:(Config.compaction_prompt config)
+          ~summariser
           ~overflowed
           ~keep_recent_tokens
           ~cancel
@@ -369,12 +368,18 @@ let run
      describe the context (until it is compacted). *)
   let last_tokens = ref None in
   let compact_context ~keep_recent_tokens ~overflowed =
-    let model =
-      Compaction_settings.summary_model config.compaction config.model
+    let%bind.Or_error summariser =
+      Compaction_settings.summariser
+        config.compaction
+        config.model
+        ~provider
+        ~prompt:(Config.compaction_prompt config)
+        ~complete_external
+        ~cwd
     in
     Or_error.map
       (compact
-         ~model
+         ~summariser
          ~keep_recent_tokens
          ~overflowed
          ~cancel

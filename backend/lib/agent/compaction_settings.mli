@@ -63,7 +63,24 @@ val worth_masking_at
   -> Observation_mask.Plan.t
   -> bool
 
-(** The model that summarises a conversation held by [model]: [t.model] when
-    its window holds what is summarised (up to [model]'s threshold), else
-    [model]. *)
+(** The model that summarises a conversation held by [model] up to
+    [threshold] tokens: [t.model] when its window holds that, or is unknown
+    and it is an external harness's (not listed yet: the harness bounds what
+    it is sent), else [model]. *)
+val summary_model_at : t -> Model.t -> threshold:int -> Model.t
+
+(** {!summary_model_at} [model]'s {!threshold}. *)
 val summary_model : t -> Model.t -> Model.t
+
+(** The {!summary_model} as a summariser: prigh's ([Direct]) on [provider]
+    under [prompt], or an external harness's ([External]) through
+    [complete_external] in [cwd]; an error naming [/compaction model] when
+    it is an external harness's and [complete_external] is [None]. *)
+val summariser
+  :  t
+  -> Model.t
+  -> provider:Provider.t
+  -> prompt:Compaction.Prompt.t
+  -> complete_external:Compaction.Summariser.Complete.t option
+  -> cwd:string
+  -> Compaction.Summariser.t Or_error.t

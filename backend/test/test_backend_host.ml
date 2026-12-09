@@ -4,7 +4,15 @@ open Tool_test_helpers
 module Reply = Faux_provider.Reply
 module Json = Jsonaf
 
-let make_server t ~sw ~backend_host ?before ?(children = []) replies =
+let make_server
+      t
+      ~sw
+      ~backend_host
+      ?before
+      ?sleep_until
+      ?(children = [])
+      replies
+  =
   let provider = Routed_provider.create ?before ~main:replies children in
   let sessions_dir = t.dir ^/ "sessions" in
   let new_agent ?session ~cwd () =
@@ -28,6 +36,7 @@ let make_server t ~sw ~backend_host ?before ?(children = []) replies =
         ~home:t.dir
         ?session
         ~backend_host
+        ?sleep_until
         ~cwd
         ()
     in
@@ -230,7 +239,7 @@ let%expect_test "backend host disabled" =
     (Host client-2 /home/me/proj)
     {"type":"response","id":"r","ok":true,"result":{}}
     exec: {"type":"event","event":"tool_exec","host":"client-2","session_id":"<id>","exec_id":"<id>/instructions-0","call_id":"instructions","name":"$instructions","arguments":{"home":"$DIR","with_nix":true},"cwd":"/home/me/proj"}
-    exec: {"type":"event","event":"tool_exec","host":"client-2","session_id":"<id>","exec_id":"<id>/c2-1","call_id":"c2","name":"bash","arguments":{"command":"pwd","timeout":2592000},"cwd":"/home/me/proj"}
+    exec: {"type":"event","event":"tool_exec","host":"client-2","session_id":"<id>","exec_id":"<id>/c2-1","call_id":"c2","name":"bash","arguments":{"command":"pwd","timeout":3600},"cwd":"/home/me/proj"}
     tool_result bash: "bash ran on laptop"
     |}];
   (* The subagent's tools (and its instructions lookup) also go to the host,
@@ -580,5 +589,79 @@ let%expect_test "hello's prefer_host: a page's sessions run on its machine" =
      (hosts (backend host-laptop)))
     ((active_host backend) (cwd $DIR) (git_branch ())
      (hosts (backend host-laptop)))
+    |}]
+;;
+
+let%expect_test "a tool host that stops answering does not hold the call" =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let clock = Eio.Stdenv.clock t.env in
+  (* The watchdog is the only wait here: it is over at once. *)
+  let sleep_until at = printf "waits %.0fs\n" (at -. Eio.Time.now clock) in
+  let server =
+    make_server
+      t
+      ~sw
+      ~backend_host:false
+      ~sleep_until
+      [ Reply.tool_call
+          ~id:"c1"
+          ~name:"bash"
+          ~arguments:{|{"command":"make","timeout":60}|}
+          ()
+      ; Reply.text "the host is stuck"
+      ]
+  in
+  let client = Rpc_server.connect server ~send:ignore in
+  let agent = Rpc_server.agent_of_client server client in
+  let sent = Queue.create () in
+  let laptop = Rpc_server.connect server ~send:(Queue.enqueue sent) in
+  ignore
+    (Rpc_server.handle
+       server
+       laptop
+       (Json.of_string
+          {|{"id": "r", "method": "hello", "params": {"name": "laptop", "tools": true, "cwd": "/home/me/proj"}}|})
+     : Json.t);
+  call t server client ~params:{|{"text": "go"}|} "prompt";
+  (* It answers the instructions lookup, then nothing. *)
+  let rec silent_host () =
+    match Queue.dequeue sent with
+    | Some json
+      when String.equal (member_string json "event") "tool_exec"
+           && String.equal (member_string json "name") Host_ops.instructions_op
+      ->
+      ignore
+        (Rpc_server.handle
+           server
+           laptop
+           (Json.of_string
+              (sprintf
+                 {|{"id": 0, "method": "tool_exec_result", "params": {"exec_id": "%s", "text": "[]"}}|}
+                 (member_string json "exec_id")))
+         : Json.t);
+      silent_host ()
+    | Some json ->
+      (match member_string json "event" with
+       | ("tool_exec" | "tool_exec_cancel") as event ->
+         printf "%s %s\n" event (member_string json "name")
+       | _ -> ());
+      silent_host ()
+    | None ->
+      if Agent.is_running agent
+      then (
+        Eio.Fiber.yield ();
+        silent_host ())
+  in
+  silent_host ();
+  new_tool_results agent ~seen:(ref 0);
+  [%expect {|
+    {"type":"response","id":"r","ok":true,"result":{}}
+    waits 90s
+    tool_exec bash
+    tool_exec_cancel
+    tool_result bash: "[tool host \"laptop\" did not answer within 90s, past the command's timeout: it was told to stop it. Check the host is still running (restart its TUI or prigh tool-host), then run the command again]"
     |}]
 ;;

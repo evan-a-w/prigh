@@ -78,6 +78,7 @@ module Action = struct
 end
 
 let str s = `String s
+let int i = `Number (Int.to_string i)
 let field name json = Option.value (Json.member name json) ~default:`Null
 
 let string_field name json =
@@ -165,10 +166,13 @@ let remind ~state rest =
   | "stop" :: n :: _
     when Option.is_some (Int.of_string_opt n) && List.length words > 2 ->
     add
-      [ "text", str (text_after 2); "on", str "stop"; "max_repeats", `Number n ]
+      [ "text", str (text_after 2)
+      ; "on", str "stop"
+      ; "max_repeats", int (Int.of_string n)
+      ]
   | "stop" :: _ :: _ -> add [ "text", str (text_after 1); "on", str "stop" ]
   | "every" :: n :: _ :: _ when Option.is_some (Int.of_string_opt n) ->
-    add [ "text", str (text_after 2); "every_turns", `Number n ]
+    add [ "text", str (text_after 2); "every_turns", int (Int.of_string n) ]
   | _ -> Reply remind_usage
 ;;
 
@@ -204,10 +208,10 @@ let parse ~state text =
        (match
           Float.of_string_opt (String.chop_prefix_if_exists amount ~prefix:"$")
         with
-        | Some usd when Float.( > ) usd 0. ->
+        | Some usd when Float.(usd > 0.) && Float.is_finite usd ->
           call
             "set_budget"
-            ~params:[ "usd", `Number (Float.to_string usd) ]
+            ~params:[ "usd", Json_number.of_float usd ]
             (const ("budget set to " ^ usd_to_string usd))
         | _ -> Reply "usage: /budget DOLLARS (a positive number) or /budget off")
      | "model", "" ->

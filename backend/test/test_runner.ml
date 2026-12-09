@@ -19,7 +19,7 @@ module Scripted = struct
   ;;
 
   let models _ = None
-  let context _ = None, None
+  let context _ = Context_size.unknown
 
   let run_turn
         t
@@ -148,7 +148,7 @@ module Tool_lister = struct
   let engine = Scripted.engine
   let capabilities (_ : t) = Scripted.capabilities { reply = "" }
   let models (_ : t) = None
-  let context (_ : t) = None, None
+  let context (_ : t) = Context_size.unknown
 
   let run_turn
         t

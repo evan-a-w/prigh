@@ -39,6 +39,52 @@ module Outcome : sig
   [@@deriving sexp_of]
 end
 
+(** The model that writes the summary, and how it is reached. *)
+module Summariser : sig
+  (** What a harness answered: the raw text, before {!Compaction_files} or
+      anything else is added to it ({!Outcome}). *)
+  module Reply : sig
+    type t =
+      { text : string
+      ; usage : Usage.t
+      ; cost_usd : float
+      }
+  end
+
+  (** One tool-less completion on an external harness's model ([None]: its
+      default), with its usage and cost as the harness reported them
+      ({!External_complete}). *)
+  module Complete : sig
+    type t =
+      adapter:Adapter_id.t
+      -> model:string option
+      -> system:string
+      -> prompt:string
+      -> cwd:string
+      -> cancel:Cancellation.t
+      -> Reply.t Or_error.t
+  end
+
+  type t =
+    | Direct of
+        { provider : Provider.t
+        ; model : Model.t
+        ; prompt : Prompt.t
+        }
+    (** a model prigh requests itself: the agent's next request, under
+        [prompt], else a transcript *)
+    | External of
+        { model : Model.t
+        ; adapter : Adapter_id.t (** [model]'s ({!External_model.adapter}) *)
+        ; cwd : string (** where the harness runs *)
+        ; complete : Complete.t
+        }
+    (** an external harness's model: always a transcript, its cost as the
+        harness reported it *)
+
+  val model : t -> Model.t
+end
+
 (** Which of a conversation's messages a compaction keeps: those from
     [kept_from] on (a user or an assistant message, so tool calls keep their
     results), roughly the last [keep_recent_tokens] worth but at least the
@@ -71,22 +117,20 @@ val plan : keep_recent_tokens:int -> Message.t list -> Plan.t option
     The summary has fixed sections (goal and constraints, decisions, failed
     approaches and exact errors, files, current state, next steps); an
     earlier summary among the summarised messages is updated rather than
-    summarised again. The summarised part goes as it is, as the agent's next
-    request under [prompt], ending with the request for a summary, to
-    [model] (the summariser, which need not be the agent's model: then
-    thinking is off unless it supports it); when that would not fit
-    [model]'s window, [overflowed] (the provider rejected the
-    context as too long) or the provider rejects it as too long, a rendered
-    transcript goes in a request of its own instead. The files the
+    summarised again. To a [Direct] [summariser], the summarised part goes as
+    it is, as the agent's next request under its [prompt], ending with the
+    request for a summary (the summariser need not be the agent's model:
+    then thinking is off unless it supports it); when that would not fit its
+    window, [overflowed] (the provider rejected the context as too long) or
+    the provider rejects it as too long, and always to an [External] one, a
+    rendered transcript goes in a request of its own instead. The files the
     summarised tool calls read and modified (and the earlier summary's) are
     appended to the summary ({!Compaction_files}), relative ones resolved
     against [cwd]; they come from [unmasked], when given: the messages as
     they were before {!Observation_mask} (a masked [apply_patch] has lost its
     paths). *)
 val compact_messages
-  :  provider:Provider.t
-  -> model:Model.t
-  -> prompt:Prompt.t
+  :  summariser:Summariser.t
   -> ?overflowed:bool
   -> ?keep_recent_tokens:int
   -> ?cancel:Cancellation.t
@@ -101,9 +145,7 @@ val compact_messages
     made in ({!Session.context_cwds}). *)
 val compact
   :  env:Env.t
-  -> provider:Provider.t
-  -> model:Model.t
-  -> prompt:Prompt.t
+  -> summariser:Summariser.t
   -> ?overflowed:bool
   -> ?keep_recent_tokens:int
   -> ?cancel:Cancellation.t

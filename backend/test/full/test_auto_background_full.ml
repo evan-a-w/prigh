@@ -52,7 +52,7 @@ let%expect_test
     user: [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).] |  | go
     assistant:  bash{"command":"while [ ! -f gate ]; do sleep 0.02; done; echo after the abort"}
     state: running=true subagents=[] jobs=[j1 running]
-    tool_result bash: still running after Ns, so it was moved to the background as job j1 (not restarted: it keeps running). No output so far. | Its report ([job j1 exited ...] and its last lines) is delivered to you when it exits: keep working on something else or end your turn. job_output shows more output, job_kill stops it.
+    tool_result bash: still running after Ns, so it was moved to the background as job j1 (not restarted: it keeps running). No output so far. | Its report ([job j1 exited ...] and its last lines) is delivered to you when it exits (it is killed if still running Ns after it started): keep working on something else or end your turn. job_output shows more output, job_kill stops it.
     assistant:  hold{}
     --- abort
     tool_result hold: [cancelled]
@@ -156,7 +156,7 @@ let%expect_test "a command on a client tool host moves to the background" =
     {"type":"response","id":"r","ok":true,"result":{"cwd":"$DIR/host","created":false}}
     {"type":"response","id":"r","ok":true,"result":{}}
     assistant:  bash{"command":"basename $PWD; echo from-host; while [ ! -f gate ]; do sleep 0.02; done; echo after-gate"}
-    tool_result bash: still running after Ns, so it was moved to the background as job j1 (not restarted: it keeps running). Output so far: | host | from-host | Its report ([job j1 exited ...] and its last lines) is delivered to you when it exits: keep working on something else or end your turn. job_output shows more output, job_kill stops it.
+    tool_result bash: still running after Ns, so it was moved to the background as job j1 (not restarted: it keeps running). Output so far: | host | from-host | Its report ([job j1 exited ...] and its last lines) is delivered to you when it exits (it is killed if still running Ns after it started): keep working on something else or end your turn. job_output shows more output, job_kill stops it.
     assistant: moved
     {"type":"response","id":"r","ok":true,"result":{"text":"[job j1 running after Ns, 15 bytes; lines 1-2 of 2] basename $PWD; echo from-host; while [ ! -f gate ]; do slee…\nhost\nfrom-host"}}
     user: [job j1 exited 0] basename $PWD; echo from-host; while [ ! -f gate ]; do slee… | host | from-host | after-gate
@@ -174,7 +174,7 @@ let%expect_test "a command on a client tool host moves to the background" =
   [%expect
     {|
     {"type":"response","id":"r","ok":true,"result":{}}
-    tool_result bash: still running after Ns, so it was moved to the background as job j2 (not restarted: it keeps running). Output so far: | waiting | Its report ([job j2 exited ...] and its last lines) is delivered to you when it exits: keep working on something else or end your turn. job_output shows more output, job_kill stops it.
+    tool_result bash: still running after Ns, so it was moved to the background as job j2 (not restarted: it keeps running). Output so far: | waiting | Its report ([job j2 exited ...] and its last lines) is delivered to you when it exits (it is killed if still running Ns after it started): keep working on something else or end your turn. job_output shows more output, job_kill stops it.
     assistant: moved again
     disconnected from 127.0.0.1:PORT
     retrying in 50ms
@@ -227,7 +227,7 @@ let%expect_test "job ids continue past moved calls after a reload" =
     {|
     user: [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).] |  | go
     assistant:  bash{"command":"while [ ! -f gate ]; do sleep 0.02; done; echo one"}
-    tool_result bash: still running after Ns, so it was moved to the background as job j1 (not restarted: it keeps running). No output so far. | Its report ([job j1 exited ...] and its last lines) is delivered to you when it exits: keep working on something else or end your turn. job_output shows more output, job_kill stops it.
+    tool_result bash: still running after Ns, so it was moved to the background as job j1 (not restarted: it keeps running). No output so far. | Its report ([job j1 exited ...] and its last lines) is delivered to you when it exits (it is killed if still running Ns after it started): keep working on something else or end your turn. job_output shows more output, job_kill stops it.
     assistant: ok
     user: again
     assistant:  bash{"command":"echo two","background":true}
@@ -250,9 +250,9 @@ let%expect_test "job ids continue past moved calls after a reload" =
   [%expect {| ((j12) () () ()) |}]
 ;;
 
-(* 0 turns it off: a command runs in the foreground however long it takes
-   (the web e2e scripts' gates rely on it). *)
-let%expect_test "with auto_background_seconds 0 a command never moves" =
+(* 0 leaves only the 4m50s limit: a shorter command runs in the foreground
+   however long it takes (the web e2e scripts' gates rely on it). *)
+let%expect_test "with auto_background_seconds 0 a command moves only at 4m50s" =
   with_agent
     ~seconds:0.
     ~main:

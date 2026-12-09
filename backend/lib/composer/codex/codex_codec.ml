@@ -364,6 +364,23 @@ let effort ?supported (thinking : Thinking.t) =
         b)
 ;;
 
+(* Codex gives up on an MCP tool call after 60s by default: prigh's own
+   calls bound themselves (a foreground [bash] within
+   [Injected_tools.wait_limit]; [ask_user] waits for the user). *)
+let codex_server ~name server =
+  match server with
+  | `Object fields
+    when String.equal name Injected_tools.server_name
+         && not (List.Assoc.mem fields ~equal:String.equal "tool_timeout_sec")
+    ->
+    `Object
+      (fields
+       @ [ ( "tool_timeout_sec"
+           , `Number (Int.to_string Injected_tools.client_timeout_seconds) )
+         ])
+  | server -> server
+;;
+
 let thread_params
       t
       ?thread_id
@@ -383,7 +400,7 @@ let thread_params
     (if o.ephemeral then [] else [ "tools.update_plan.enabled", `True ])
     @ writable_roots
     @ List.map o.mcp_servers ~f:(fun (name, server) ->
-      "mcp_servers." ^ name, server)
+      "mcp_servers." ^ name, codex_server ~name server)
     @ o.config
   in
   let dynamic_tools =
@@ -895,6 +912,7 @@ let token_usage t params =
       [ event
           (Usage
              { usage = delta
+             ; scope = Request
              ; cost_usd = None
              ; context_tokens = int "totalTokens" last
              ; context_window = int "modelContextWindow" usage
@@ -914,7 +932,7 @@ let limits_of_snapshot snapshot =
           match v with
           | `Number s ->
             (match Float.of_string_opt s with
-             | Some x -> `Number (sprintf "%.17g" (f x))
+             | Some x -> Json_number.of_float_exact (f x)
              | None -> v)
           | v -> v)
       in

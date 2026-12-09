@@ -2,7 +2,10 @@ open! Core
 open! Import
 
 (** Subprocess execution with streamed output, timeout and cancellation.
-    Killing the process on cancellation/timeout uses SIGKILL. *)
+    Stopping a process stops everything it started ({!Process_tree.kill}),
+    and never waits long on its output or its exit: {!run} returns soon
+    after [timeout] or [cancel] even when a daemon it started keeps its
+    output open, or a process cannot be reaped. *)
 
 module Exit : sig
   type t =
@@ -23,9 +26,15 @@ end
     [on_stdout] gets both in the order the process wrote them, and
     [on_stderr] nothing.
 
+    The process has exited once it did and its output ended, or once what
+    keeps the output open is only what left its process group (a daemon),
+    which is not waited for.
+
     On [cancel], with [term_grace] the process first gets the end of
     [input] and SIGTERM, and is killed only if it has not exited within
-    [term_grace]; without it, it is killed straight away. [on_spawn] gets
+    [term_grace]; without it, it is killed straight away. On [timeout], it
+    gets the end of [input] and SIGTERM, and is killed 2s later if it is
+    still running. [on_spawn] gets
     its pid once it started. [unset_env] are removed from the environment
     the child inherits. [extra_fds] are the child's besides its stdio: each
     descriptor as the number given (3 or more), and still the caller's to

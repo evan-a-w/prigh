@@ -414,3 +414,51 @@ let%expect_test "term_grace: SIGTERM and the end of input first, then SIGKILL" =
     (Cancelled "ready\n")
     |}]
 ;;
+
+let%expect_test "timeout: a silent pipeline is stopped promptly" =
+  Eio_main.run
+  @@ fun env ->
+  let clock = Eio.Stdenv.clock env in
+  let started = Eio.Time.now clock in
+  let out = sh ~env ~timeout:(Time_ns.Span.of_ms 200.) "sleep 30 | cat" in
+  print_s [%sexp (out : Process.Output.t)];
+  printf
+    "returned within a second: %b\n"
+    Float.(Eio.Time.now clock -. started < 1.);
+  [%expect
+    {|
+    ((exit Timed_out) (stdout "") (stderr ""))
+    returned within a second: true
+    |}]
+;;
+
+let%expect_test "a daemon holding the output is not waited for" =
+  Eio_main.run
+  @@ fun env ->
+  let dir = Filename_unix.temp_dir "prigh" "" in
+  let clock = Eio.Stdenv.clock env in
+  let started = Eio.Time.now clock in
+  (* It leaves the process group (and its session) with the output open,
+     and the command exits at once. *)
+  let out =
+    sh
+      ~env
+      ~cwd:dir
+      ~timeout:(Time_ns.Span.of_int_sec 30)
+      "setsid sh -c 'echo $$ > daemon.tmp; mv daemon.tmp daemon; exec sleep \
+       30' & until [ -s daemon ]; do sleep 0.01; done; echo done"
+  in
+  let elapsed = Eio.Time.now clock -. started in
+  let daemon = read_pid dir "daemon" in
+  let was_alive = alive daemon in
+  Signal_unix.send_i Signal.kill (`Pid daemon);
+  print_s [%sexp (out : Process.Output.t)];
+  printf "daemon still running: %b\n" was_alive;
+  printf "returned within a second: %b\n" Float.(elapsed < 1.);
+  [%expect
+    {|
+    ((exit (Exited 0)) (stdout "done\n") (stderr ""))
+    daemon still running: true
+    returned within a second: true
+    |}]
+;;

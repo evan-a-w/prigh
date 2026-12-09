@@ -153,7 +153,15 @@ let connect
   t.auto_background <- auto_background
 ;;
 
-let auto_background t = t.auto_background ()
+let max_foreground_seconds = 290.
+let auto_background_setting t = t.auto_background ()
+
+let auto_background t =
+  Option.value_map
+    (auto_background_setting t)
+    ~default:max_foreground_seconds
+    ~f:(Float.min max_foreground_seconds)
+;;
 
 let seconds_text s =
   if Float.is_integer s then sprintf "%.0fs" s else sprintf "%gs" s

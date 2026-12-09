@@ -55,7 +55,7 @@ module Monitor = struct
       [ "name", `String t.name
       ; "width", int t.width
       ; "height", int t.height
-      ; "scale", `Number (Float.to_string_hum ~strip_zero:true t.scale)
+      ; "scale", Json_number.of_float t.scale
       ; ("primary", if t.primary then `True else `False)
       ]
   ;;
@@ -136,7 +136,7 @@ let to_json t =
        ; Option.map t.output ~f:(fun o -> "output", `String o)
        ; Some ("width", int t.width)
        ; Some ("height", int t.height)
-       ; Some ("scale", `Number (Float.to_string_hum ~strip_zero:true t.scale))
+       ; Some ("scale", Json_number.of_float t.scale)
        ; Some ("scaled_width", int t.scaled_width)
        ; Some ("scaled_height", int t.scaled_height)
        ; Option.some_if

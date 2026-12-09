@@ -84,13 +84,17 @@ val default_model : t -> string -> unit
 (** The cost the harness reported for the run so far, in USD. *)
 val cost_usd : t -> float
 
-(** The latest context size the harness reported: tokens, window. *)
-val context : t -> int option * int option
+(** The context size the harness reported in the turn ({!Context_size.usage},
+    {!Context_size.compacted}). *)
+val context : t -> Context_size.t
 
 (** The input tokens of the latest usage the harness reported (its latest
-    request's, or its turn's): how full its context was, for a harness
-    that does not say ({!context}). *)
+    request's, or its turn's) since it last compacted its context: how
+    full its context was, for a harness that does not say ({!context}). *)
 val last_input : t -> int option
+
+(** Whether the harness compacted its context in the turn ([Compacted]). *)
+val compacted : t -> bool
 
 (** The assistant message's error text for a failed turn: what
     [Usage_limit.unavailable] recognises for a usage limit (with the reset

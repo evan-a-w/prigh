@@ -316,7 +316,7 @@ let of_json json =
 
 let to_json t =
   let int n = `Number (Int.to_string n) in
-  let float f = `Number (Float.to_string_hum ~strip_zero:true ~decimals:3 f) in
+  let float f = Json_number.of_float ~decimals:3 f in
   let at = function
     | None -> []
     | Some { Point.x; y } -> [ "x", int x; "y", int y ]

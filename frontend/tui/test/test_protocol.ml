@@ -1052,7 +1052,7 @@ let%expect_test "errors name the field" =
         "while decoding"
         "{\"type\":\"event\",\"event\":\"bogus\"}"
         "unknown event \"bogus\"")))
-    (error (e "invalid JSON at byte 0: unexpected token"))
+    (error (e "invalid JSON at byte 0: unexpected token (at \"not json\")"))
     (Response ((id (1)) (result (Ok ((nested (1 2)))))))
     |}]
 ;;
@@ -1649,13 +1649,78 @@ let%expect_test "Json.parse agrees with Jsonaf, and says where it fails" =
     true [0,-0,12.25,1E2,3e-4]
     true {"nested":[[[{"x":[1,[2,[3]]]}]]]}
     "": invalid JSON at byte 0: unexpected character
-    "[1,]": invalid JSON at byte 3: unexpected character
-    "{\"a\" 1}": invalid JSON at byte 5: expected ':'
-    "tru": invalid JSON at byte 0: unexpected token
-    "\"open": invalid JSON at byte 5: unterminated string
-    "[1] x": invalid JSON at byte 4: trailing characters
-    "01": invalid JSON at byte 0: leading zero
-    "\"\\q\"": invalid JSON at byte 2: bad escape
+    "[1,]": invalid JSON at byte 3: unexpected character (after "[1,", at "]")
+    "{\"a\" 1}": invalid JSON at byte 5: expected ':' (after "{\"a\" ", at "1}")
+    "tru": invalid JSON at byte 0: unexpected token (at "tru")
+    "\"open": invalid JSON at byte 5: unterminated string (after "\"open")
+    "[1] x": invalid JSON at byte 4: trailing characters (after "[1] ", at "x")
+    "01": invalid JSON at byte 0: leading zero (at "01")
+    "\"\\q\"": invalid JSON at byte 2: bad escape (after "\"\\", at "q\"")
+    |}]
+;;
+
+(* What the backend once sent for a $1000 week ([Float.to_string_hum]),
+   and the numbers it sends now. *)
+let%expect_test "strict numbers, and errors show what failed" =
+  let usage cost =
+    sprintf
+      {|{"type":"response","id":1,"ok":true,"result":{"usage":{"today":{"requests":3,"cost_usd":0.5},"last_7_days":{"requests":40,"cost_usd":%s}}}}|}
+      cost
+  in
+  List.iter
+    [ usage "1_234.56"
+    ; usage "1765000000."
+    ; usage "nan"
+    ; usage "1234.56"
+    ; usage "1765000000"
+    ; usage "1e+21"
+    ; usage "null"
+    ]
+    ~f:(fun doc ->
+      match Json.parse doc with
+      | Ok j ->
+        printf
+          "ok %s\n"
+          (Option.value_map
+             (Jsonaf.member_exn "result" j
+              |> Jsonaf.member_exn "usage"
+              |> Jsonaf.member_exn "last_7_days"
+              |> Jsonaf.member "cost_usd")
+             ~default:"-"
+             ~f:Jsonaf.to_string)
+      | Error e -> print_endline (Error.to_string_hum e));
+  [%expect {|
+    invalid JSON at byte 134: expected ',' or '}' (after ..."equests\":40,\"cost_usd\":1", at "_234.56}}}}")
+    invalid JSON at byte 144: expected a digit (after ..."0,\"cost_usd\":1765000000.", at "}}}}")
+    invalid JSON at byte 133: unexpected token (after ..."requests\":40,\"cost_usd\":", at "nan}}}}")
+    ok 1234.56
+    ok 1765000000
+    ok 1e+21
+    ok null
+    |}];
+  (* What the frontends send. *)
+  List.iter
+    [ 1234.5
+    ; 1_234_567.89
+    ; 1765000000.
+    ; 0.1 +. 0.2
+    ; -0.
+    ; Float.nan
+    ; Float.max_finite_value
+    ; Float.min_positive_subnormal_value
+    ]
+    ~f:(fun f ->
+      let text = Json.to_string (Json.float f) in
+      printf "%s %b\n" text (Result.is_ok (Json.parse text)));
+  [%expect {|
+    1234.5 true
+    1234567.89 true
+    1765000000 true
+    0.3 true
+    0 true
+    null true
+    1.7976931348623157e+308 true
+    4.94065645841247e-324 true
     |}]
 ;;
 

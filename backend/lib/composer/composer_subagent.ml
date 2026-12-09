@@ -99,7 +99,14 @@ let create
           ~first_job_id:1
           ()
       in
-      Background_tasks.connect background ~emit ~on_change:ignore;
+      Background_tasks.connect
+        background
+        ~auto_background:(fun () ->
+          Option.bind
+            context.background
+            ~f:Background_tasks.auto_background_setting)
+        ~emit
+        ~on_change:ignore;
       let autonomous_pending = ref false in
       let wake_cond = Eio.Condition.create () in
       let start ~cwd =
@@ -236,6 +243,36 @@ let create
           ; await_timeout
           ]
       in
+      (* Its jobs (its [bash] calls moved to the background) report between
+         its turns: once it ended one, it carries on with the reports of
+         those that finished, else waits for one, a message or the harness
+         going on by itself ([`Again]: the loop looks at it). *)
+      let wake_or_job () =
+        if not (Background_tasks.has_running background)
+        then (
+          match Background_tasks.take_undelivered background with
+          | _ :: _ as tasks ->
+            `Messages (Background_tasks.delivery_message tasks :: steer ())
+          | [] -> `Messages (wake ()))
+        else (
+          let interrupt () =
+            Fiber.first await_steer (fun () ->
+              let rec loop () =
+                if not !autonomous_pending
+                then (
+                  Eio.Condition.await_no_mutex wake_cond;
+                  loop ())
+              in
+              loop ())
+          in
+          match Background_tasks.take_next background ~cancel ~interrupt with
+          | _ :: _ as tasks ->
+            `Messages (Background_tasks.delivery_message tasks :: steer ())
+          | [] ->
+            (match steer () with
+             | _ :: _ as msgs -> `Messages msgs
+             | [] -> `Again))
+      in
       let messages =
         Exn.protect
           ~finally:(fun () ->
@@ -279,12 +316,16 @@ let create
                        adapter_name);
                   acc)
               else (
-                match wake () with
-                | [] -> acc
-                | msgs ->
+                match wake_or_job () with
+                | `Again -> continue_loop acc
+                | `Messages [] -> acc
+                | `Messages msgs ->
                   record_prompts msgs;
-                  let more = run_one ~kind:Prompt msgs in
-                  continue_loop (acc @ more))
+                  if Option.is_some (context.halt ())
+                  then acc
+                  else (
+                    let more = run_one ~kind:Prompt msgs in
+                    continue_loop (acc @ more)))
             in
             continue_loop initial)
       in

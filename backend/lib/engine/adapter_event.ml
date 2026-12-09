@@ -74,8 +74,16 @@ module Approval_reply = struct
 end
 
 module Usage_report = struct
+  module Scope = struct
+    type t =
+      | Request
+      | Turn
+    [@@deriving sexp_of, equal]
+  end
+
   type t =
     { usage : Usage.t
+    ; scope : Scope.t
     ; cost_usd : float option
     ; context_tokens : int option
     ; context_window : int option

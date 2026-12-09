@@ -451,7 +451,7 @@ module Make (Config : sig
                     |> Option.value ~default:req
                   in
                   Some resolved
-                | None -> External_complete.pick_fast_model models
+                | None -> External_complete.Purpose.model input.purpose models
               in
               let s =
                 settings
@@ -459,7 +459,7 @@ module Make (Config : sig
                   ~sandbox:t.sandbox
                   ~models
                   { model = chosen
-                  ; thinking = Off
+                  ; thinking = External_complete.Purpose.thinking input.purpose
                   ; approval = Ask
                   ; plan = false
                   ; extra_dirs = []

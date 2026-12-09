@@ -25,6 +25,7 @@ module Quirks = struct
     ; steer : Steer.t
     ; xai_extensions : bool
     ; logged_out : Login_phrases.t
+    ; compact_command : string option
     }
   [@@deriving sexp_of, equal]
 
@@ -37,6 +38,7 @@ module Quirks = struct
     ; prompt_usage = Ignored
     ; steer = Between_turns
     ; xai_extensions = false
+    ; compact_command = None
     }
   ;;
 end
@@ -70,6 +72,7 @@ let known =
         ; min_version = Some "1.5.0"
         ; prompt_usage = Gemini
         ; steer = Prompt
+        ; compact_command = Some "compact"
         }
     }
   ; { name = "grok"

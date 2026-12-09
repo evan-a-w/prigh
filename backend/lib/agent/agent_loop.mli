@@ -51,7 +51,7 @@ val next_stream : unit -> int
     cross [config.compaction]'s threshold ({!Compaction_settings.threshold}),
     the context is compacted with [compact] (default:
     {!Compaction.compact_messages}, in memory), summarised by
-    {!Compaction_settings.summary_model}, and the run continues on the
+    {!Compaction_settings.summariser}, and the run continues on the
     result. A request the provider rejects as too long ({!Context_overflow})
     is masked, if there is anything to mask, else compacted ([overflowed]),
     and sent again, compacting at most twice and keeping less the second
@@ -105,12 +105,15 @@ val run
        (** the session recording this conversation, for its tools *)
   -> ?sleep:(float -> unit)
   -> ?compact:
-       (model:Model.t
+       (summariser:Compaction.Summariser.t
         -> keep_recent_tokens:int
         -> overflowed:bool
         -> cancel:Cancellation.t
         -> Message.t list
         -> (Message.t list * Compaction.Outcome.t) Or_error.t)
+  -> ?complete_external:Compaction.Summariser.Complete.t
+       (** reaches an external harness's summariser
+           ({!Compaction_settings.summariser}) *)
   -> ?mask:(through:int -> Message.t list -> Message.t list Or_error.t)
   -> ?halt:(unit -> string option)
   -> ?on_context:(Message.t list -> unit)

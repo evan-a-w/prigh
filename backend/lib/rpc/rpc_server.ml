@@ -1619,12 +1619,21 @@ let server_host_exec t ~host ~cwd : Host_stream.Exec.t =
                        `Stop_daemon
                    in
                    loop ()));
-               Cancellation.protect cancel ~f:(fun () -> Promise.await promise))
+               Cancellation.protect cancel ~f:(fun () ->
+                 Host_watchdog.await
+                   ~sleep:(Eio.Time.sleep (Eio.Stdenv.clock t.env))
+                   ~name
+                   ~arguments
+                   (fun () -> Promise.await promise)))
            in
            match result with
-           | Some r ->
+           | Some (Answer r) ->
              cleanup ();
              r
+           | Some (Silent after) ->
+             send_cancel ();
+             cleanup ();
+             Host_watchdog.silent_result ~host_name:c.name after
            | None ->
              send_cancel ();
              cleanup ();
@@ -2546,6 +2555,7 @@ let external_complete
       agent
       ~adapter:adapter_id
       ~model
+      ~purpose
       ~system
       ~prompt
       ~cwd
@@ -2610,6 +2620,7 @@ let external_complete
         ~cancel
         ~cwd
         ~model
+        ~purpose
         ~system
         ~prompt
         ())
@@ -4434,7 +4445,7 @@ let btw t (client : Client.t) params =
             [ "btw_id", `String btw_id
             ; "text", `String (Message.Assistant.text reply)
             ; "usage", Usage.jsonaf_of_t reply.usage
-            ; "cost_usd", `Number (sprintf "%.15g" cost_usd)
+            ; "cost_usd", Json_number.of_float cost_usd
             ]))))
 ;;
 
@@ -6449,8 +6460,10 @@ let dispatch
      | None | Some `Null -> unit_result (Agent.set_budget agent None)
      | Some (`Number n) ->
        (match Float.of_string_opt n with
-        | Some usd -> unit_result (Agent.set_budget agent (Some usd))
-        | None -> Or_error.error_string "param \"usd\" must be a number")
+        | Some usd when Float.is_finite usd ->
+          unit_result (Agent.set_budget agent (Some usd))
+        | Some _ | None ->
+          Or_error.error_string "param \"usd\" must be a finite number")
      | Some _ ->
        Or_error.error_string "param \"usd\" must be a number of dollars or null")
   | "set_goal" ->

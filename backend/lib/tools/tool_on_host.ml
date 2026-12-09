@@ -34,7 +34,8 @@ let spec =
        machine or asked to run something there in this conversation, never to \
        get around a denied or failed call. Your other tools run on the \
        session's own host; this does not move the session. Without host: list \
-       the hosts."
+       the hosts. bash there runs in the foreground only, killed after its \
+       timeout or 4m50s, whichever is first."
   ; parameters =
       Tool_args.schema
         [ "host", `String, "A connected tool host, by name or id"
@@ -208,7 +209,14 @@ let run_on (context : Tool.Context.t) (host : Host.t) ~tool ~args ~cwd =
        in
        (match context.approve context inner args with
         | Some refusal -> Tool_refusal.to_result refusal
-        | None -> Tool.execute_via context inner args))
+        | None ->
+          (* Nothing moves it to the background there. *)
+          Tool.execute_via
+            context
+            inner
+            (if String.equal tool "bash"
+             then Tool_bash.unmovable_arguments context args
+             else args)))
 ;;
 
 let run ~hosts (context : Tool.Context.t) call =

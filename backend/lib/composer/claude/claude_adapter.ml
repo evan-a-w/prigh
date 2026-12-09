@@ -541,7 +541,7 @@ module Make (Config : sig
                 ; mcp_servers = []
                 ; developer_instructions =
                     Some (External_complete.system_with_no_tools input.system)
-                ; thinking = Off
+                ; thinking = External_complete.Purpose.thinking input.purpose
                 ; approval = Ask
                 ; plan = false
                 }
@@ -569,8 +569,10 @@ module Make (Config : sig
                   Some resolved
                 | None ->
                   Option.first_some
-                    (External_complete.pick_fast_model t.models)
-                    (External_complete.pick_fast_model input.catalog_models)
+                    (External_complete.Purpose.model input.purpose t.models)
+                    (External_complete.Purpose.model
+                       input.purpose
+                       input.catalog_models)
               in
               let default_model =
                 List.find available ~f:(Fn.non External_model.is_placeholder)
@@ -583,7 +585,7 @@ module Make (Config : sig
               in
               let settings : Adapter.Settings.t =
                 { model = chosen
-                ; thinking = Off
+                ; thinking = External_complete.Purpose.thinking input.purpose
                 ; approval = Ask
                 ; plan = false
                 ; extra_dirs = []

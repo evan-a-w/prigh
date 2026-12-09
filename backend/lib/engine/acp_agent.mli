@@ -43,6 +43,11 @@ module Quirks : sig
           background tasks) *)
     ; logged_out : Login_phrases.t
       (** what it says on its stderr when it exits for want of a login *)
+    ; compact_command : string option
+      (** the command (without [/]) that compacts its context, when it always
+          has one, also before it lists its commands, taking no instructions
+          even if it says it takes input: Antigravity's [compact], which
+          answers a message after it as a prompt *)
     }
   [@@deriving sexp_of, equal]
 

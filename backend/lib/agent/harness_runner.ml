@@ -4,12 +4,13 @@ open! Import
 type t =
   { provider : Provider.t
   ; config : cancel:Cancellation.t -> Agent_loop.Config.t
+  ; complete_external : unit -> Compaction.Summariser.Complete.t option
   }
 
 let engine = Engine_id.Harness
 let capabilities (_ : t) = Capabilities.harness
 let models (_ : t) = None
-let context (_ : t) = None, None
+let context (_ : t) = Context_size.unknown
 
 let mask_session session ~through =
   match List.nth (Session.context_ids session) through with
@@ -42,13 +43,13 @@ let run_turn
     ~background:services.background
     ~transcript:(Session.transcript services.session)
     ~steer:services.steer
-    ~compact:(fun ~model ~keep_recent_tokens ~overflowed ~cancel _messages ->
+    ~compact:
+      (fun
+        ~summariser ~keep_recent_tokens ~overflowed ~cancel _messages ->
       match
         Compaction.compact
           ~env:services.env
-          ~provider:t.provider
-          ~model
-          ~prompt:(Agent_loop.Config.compaction_prompt config)
+          ~summariser
           ~overflowed
           ~keep_recent_tokens
           ~cancel
@@ -58,6 +59,7 @@ let run_turn
       | Error e ->
         services.notice ("auto-compaction failed: " ^ Error.to_string_hum e);
         Error e)
+    ?complete_external:(t.complete_external ())
     ~mask:(fun ~through _messages -> mask_session session ~through)
     ~halt:services.halt
     ~emit:services.emit
@@ -66,7 +68,7 @@ let run_turn
     ()
 ;;
 
-let create ~provider ~config =
+let create ?(complete_external = fun () -> None) ~provider ~config () =
   Runner.create
     (module struct
       type nonrec t = t
@@ -77,5 +79,5 @@ let create ~provider ~config =
       let context = context
       let run_turn = run_turn
     end)
-    { provider; config }
+    { provider; config; complete_external }
 ;;

@@ -44,7 +44,7 @@ module Value = struct
 
   let to_json = function
     | Int i -> `Number (Int.to_string i)
-    | Float f -> `Number (sprintf "%.6g" f)
+    | Float f -> Json_number.of_float f
     | String s -> `String s
     | Bool b -> if b then `True else `False
   ;;
@@ -98,7 +98,7 @@ module Span = struct
 
   let duration t = Float.max 0. (t.stop -. t.start)
   let attr t name = List.Assoc.find t.attrs ~equal:String.equal name
-  let seconds f = `Number (sprintf "%.6f" f)
+  let seconds f = Json_number.of_float ~decimals:6 f
 
   let to_json t : Json.t =
     `Object

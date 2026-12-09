@@ -344,7 +344,7 @@ let usage_status response : Subscription_usage.Status.t =
   | _ -> Api_key
 ;;
 
-let json_float x = `Number (sprintf "%.17g" x)
+let json_float = Json_number.of_float_exact
 
 (* A [rate_limit_event]'s window ([utilization] 0 to 1) replaces the one
    of the same name. *)
@@ -464,11 +464,11 @@ let handle_system t json =
     let meta =
       Option.value (member "compact_metadata" json) ~default:(`Object [])
     in
+    let tokens_after = int meta "post_tokens" in
+    (* The size its replies said is from before. *)
+    t.context_tokens <- tokens_after;
     [ Output.Event
-        (Compacted
-           { tokens_before = int meta "pre_tokens"
-           ; tokens_after = int meta "post_tokens"
-           })
+        (Compacted { tokens_before = int meta "pre_tokens"; tokens_after })
     ]
   | Some "api_retry" ->
     let message =
@@ -737,6 +737,7 @@ let handle_result t json =
       [ Output.Event
           (Usage
              { usage = turn
+             ; scope = Turn
              ; cost_usd
              ; context_tokens = t.context_tokens
              ; context_window = context_window t json

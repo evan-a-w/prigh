@@ -3,7 +3,7 @@ open! Import
 
 let str s = `String s
 let int i = `Number (Int.to_string i)
-let float f = `Number (sprintf "%.15g" f)
+let float f = Json_number.of_float f
 let bool b = if b then `True else `False
 
 let usage (u : Usage.t) =
@@ -718,6 +718,10 @@ let entry (e : Session.Entry.t) =
       ; "from_adapter", Option.value_map from_adapter ~default:`Null ~f:str
       ; "to_adapter", str to_adapter
       ; "text", str text
+      ]
+    | Agent_compacted { tokens_after } ->
+      [ "kind", str "agent_compacted"
+      ; "tokens_after", Option.value_map tokens_after ~default:`Null ~f:int
       ]
   in
   `Object

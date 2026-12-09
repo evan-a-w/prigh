@@ -16,3 +16,6 @@ val await : t -> unit
 (** Runs [f]; returns [None] if [t] is cancelled first, in which case [f]'s
     fiber is cancelled. *)
 val protect : t -> f:(unit -> 'a) -> 'a option
+
+(** Runs [f] with a token cancelled once [a] or [b] is. *)
+val either : t -> t -> f:(t -> 'a) -> 'a

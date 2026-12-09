@@ -223,12 +223,22 @@ end
 
 (** Input to a one-shot tool-less text completion ({!S.complete}). *)
 module Complete_input = struct
+  (** What a completion is for, which says how it runs
+      ({!External_complete.Purpose}). *)
+  module Purpose = struct
+    type t =
+      | Short (** a name, a description, a draft *)
+      | Summary (** a compaction's summary of a conversation *)
+    [@@deriving sexp_of, equal]
+  end
+
   type t =
     { system : string
     ; prompt : string
     ; model : string option
-      (** Adapter-native model id; [None] prefers a fast/cheap model from the
-          adapter's catalog when available, else its default. *)
+      (** Adapter-native model id; [None]: the purpose's
+          ({!External_complete.Purpose.model}). *)
+    ; purpose : Purpose.t
     ; catalog_models : Model.t list
       (** Previously known models for this adapter, if any. *)
     }

@@ -59,8 +59,10 @@ type t =
   ; snippets : Snippet.t list
     (** text the frontends insert into the prompt editor ([/snippet]) *)
   ; auto_background_seconds : float
-    (** a foreground [bash] call of the main agent still running after this
-        long is moved to the background as a job (default 30; 0: never) *)
+    (** a foreground [bash] call (of any agent) still running after this
+        long is moved to the background as a job (default 30); whatever it
+        says (0 included), one still running after 4m50s is
+        ({!Background_tasks.max_foreground_seconds}) *)
   ; generate_model : string option
     (** the model that drafts commit messages, pull requests, branch names
         and session titles ([generate_text]); [None]: the session's *)
@@ -96,8 +98,9 @@ type t =
         or 80% of the model's window if that comes first (default 200000; 0:
         only at 80%) *)
   ; compaction_model : string option
-    (** the model that writes compaction summaries; [None]: the
-        conversation's *)
+    (** the model that writes compaction summaries, prigh's or an external
+        harness's ([ADAPTER/MODEL]); [None]: the conversation's (an external
+        harness's session: its own model, on its harness) *)
   ; naming_model : string option
     (** the model that names sessions and subagents ({!Session_description},
         {!Subagent_name}); [None]: [generate_model], else the session's *)
@@ -123,7 +126,7 @@ val default_computer_stop_keybind : string
     [Ok "Ctrl+Shift+Escape"]. *)
 val validate_computer_stop_keybind : string -> string Or_error.t
 
-(** [auto_background_seconds], [None] when off. *)
+(** [auto_background_seconds], [None] when 0 (only the 4m50s limit). *)
 val auto_background : t -> float option
 
 (** [ask_user_timeout_seconds], [None] when off. *)

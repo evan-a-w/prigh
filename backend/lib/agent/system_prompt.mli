@@ -25,8 +25,8 @@ end
     (default false), when the tool host has Nix, adds how to get missing tools
     from nixpkgs. [skills] that the model may use are listed when it has the
     [read] tool. [auto_background] (seconds) says when a foreground command
-    is moved to the background, in the guidance on background work (given
-    when the tools include [job_output] or [subagent_status]). [role]
+    is moved to the background, in the guidance on background work or on
+    waiting (a subagent's), given the [job_output] tool. [role]
     (default [Main]) is whose prompt it is: the main agent's (either role)
     tells a model with the [subagent] tool to delegate substantial work to
     subagents; [External_backend]'s does not list the tools; a subagent's

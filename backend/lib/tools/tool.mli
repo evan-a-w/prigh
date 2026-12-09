@@ -64,6 +64,10 @@ and context =
   ; chat : bool
     (** the run is in chat mode: it has no tool host (a subagent it starts
         is a chat too) *)
+  ; wait_limit : float option
+    (** the longest, in seconds, its caller waits for a call (an MCP client
+        gives up on one after its own deadline): [bash] moves a command still
+        running then to the background *)
   }
 
 (** Runs a tool call. [Agent] installs one that forwards [on_host] tools to
@@ -101,6 +105,7 @@ module Context : sig
     -> ?ui:Ui_host.t
     -> ?host:string
     -> ?chat:bool
+    -> ?wait_limit:float
     -> env:Env.t
     -> cwd:string
     -> unit

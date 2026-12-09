@@ -104,11 +104,12 @@ val avoid_subagent_ids : t -> string list -> unit
 
 (** [emit] receives the tasks' events (the agent broadcasts them and rolls up
     their usage); [on_change] is called whenever a task starts, finishes or is
-    delivered, after its state is updated. [auto_background] (default: never)
+    delivered, after its state is updated. [auto_background] (default: none)
     is how many seconds a foreground command may run before it is moved to
-    the background ({!run_foreground}); it is asked each time, so it follows
-    the configuration. [on_queue_change] is called whenever a task's
-    {!Subagent_inbox} changes. *)
+    the background ({!run_foreground}), [None] for {!max_foreground_seconds};
+    it is asked each time, so it follows the configuration.
+    [on_queue_change] is called whenever a task's {!Subagent_inbox}
+    changes. *)
 val connect
   :  ?auto_background:(unit -> float option)
   -> ?on_queue_change:(unit -> unit)
@@ -117,7 +118,18 @@ val connect
   -> on_change:(unit -> unit)
   -> unit
 
-val auto_background : t -> float option
+(** The longest a foreground command may block its caller, in seconds (4m50s):
+    one still running then is moved to the background whatever the
+    configuration says. *)
+val max_foreground_seconds : float
+
+(** When a foreground command is moved to the background: the [auto_background]
+    given to {!connect}, at most {!max_foreground_seconds}. *)
+val auto_background : t -> float
+
+(** The [auto_background] given to {!connect}, for a subagent's tasks to
+    follow. *)
+val auto_background_setting : t -> float option
 
 (** Starts [run] in a fiber of its own and returns the task id. [run] gets the
     id, the task's own cancellation token, the event sink (whose events also
