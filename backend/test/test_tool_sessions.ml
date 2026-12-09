@@ -506,3 +506,52 @@ let%expect_test "read: a few messages, cut, with the outline's indices" =
     It has no messages.
     |}]
 ;;
+
+let%expect_test "read at an entry: a handoff's indices, whatever came since" =
+  with_sandbox
+  @@ fun t ->
+  let parser, _, _ = three t in
+  let read_back = Option.value_exn (Session.read_back parser) in
+  let kept_from =
+    Option.value_exn (fst (List.nth_exn (Session.identified_messages parser) 3))
+  in
+  ignore
+    (Session.append_compaction parser ~summary:"Fixed the lexer." ~kept_from
+     : Session.Entry.t);
+  ignore
+    (Session.append_message
+       parser
+       ~at:(day 1 +. 600.)
+       (Message.user "now the parser")
+     : Session.Entry.t);
+  Core_unix.utimes (Session.path parser) ~access:(day 1) ~modif:(day 1);
+  let read ?at () =
+    run
+      t
+      (tool t)
+      (args
+         ([ "action", {|"read"|}
+          ; "session", sprintf "%S" read_back.session
+          ; "from", "2"
+          ; "limit", "1"
+          ]
+          @ Option.value_map at ~default:[] ~f:(fun at ->
+            [ "at", sprintf "%S" at ])))
+  in
+  print_s [%sexp (read_back.messages : int)];
+  read ~at:read_back.at ();
+  read ();
+  read ~at:"nope" ();
+  [%expect
+    {|
+    4
+    <id>  2026-01-02  [Fix the parser](?session=<id>)  /work/app  3 messages
+    messages 2 to 2 of 4
+    [2] result bash: 1 test failed: unterminated string
+    (more: read with from=3)
+    <id>  2026-01-02  [Fix the parser](?session=<id>)  /work/app  3 messages
+    messages 2 to 2 of 3
+    [2] user (2026-01-02 00:10): now the parser
+    ERROR: nope is not an entry of session <id>
+    |}]
+;;

@@ -44,7 +44,8 @@ type t =
   ; mutable thread_id : string option
   ; mutable resumed : string option
   ; mutable fresh : bool
-  ; mutable handoff_from : Handoff.Origin.t option
+  ; mutable handoff_from : Engine_choice.t option
+  ; fork : Handoff.Fork.t option
   ; mutable last_place : (string * string) option
   ; mutable turns : int
   ; mutable thread_model : string option (* the model the CLI said it runs *)
@@ -106,6 +107,7 @@ let create
       ?agent_id
       ?(wake = fun () -> [])
       ?handoff_from
+      ?fork
       ?checkpoint
       ?(catalog = fun () -> None)
       ?(on_change = ignore)
@@ -138,6 +140,7 @@ let create
   ; resumed = None
   ; fresh = false
   ; handoff_from
+  ; fork
   ; last_place = None
   ; turns = 0
   ; thread_model = None
@@ -231,6 +234,7 @@ let context
     ~background:s.background
     ~halt:s.halt
     ~approve:s.approve
+    ~transcript:(Session.transcript s.session)
     ~ask_user:s.ask_user
     ~ui:s.ui
     ~env:s.env
@@ -806,7 +810,7 @@ let handoff t (s : Engine_intf.Services.t) ~pending =
   | Ok to_ ->
     let from =
       match t.handoff_from with
-      | Some origin -> Some origin.engine
+      | Some _ as from -> from
       | None ->
         (match Session.threads s.session with
          | thread :: _ when not (String.equal thread.adapter A.id) ->
@@ -829,7 +833,7 @@ let handoff t (s : Engine_intf.Services.t) ~pending =
         ~pending
         ?from_host
         ?from_cwd
-        ?fork:(Option.bind t.handoff_from ~f:(fun origin -> origin.fork))
+        ?fork:t.fork
         ~to_
         ~host
         ~cwd:s.cwd

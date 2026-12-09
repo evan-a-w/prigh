@@ -38,21 +38,11 @@ val default_budget : int
     leans on the latest messages. *)
 val fork_budget : int
 
-(** A session forked for a subagent: a temporary copy of [parent]'s messages,
-    with the same indices. *)
+(** A session forked for a subagent: a temporary copy of a session's
+    messages, the first of them read back in [parent] ([None]: they cannot
+    be). Its handoffs, for the fork's whole life, have {!fork_budget}. *)
 module Fork : sig
-  type t = { parent : string option (** its id; [None]: not readable *) }
-  [@@deriving sexp_of, equal]
-end
-
-(** What a runner's first handoff comes from: the engine the session ran on,
-    and whether the session is a fork. *)
-module Origin : sig
-  type t =
-    { engine : Engine_choice.t
-    ; fork : Fork.t option
-    }
-  [@@deriving sexp_of, equal]
+  type t = { parent : Read_back.t option } [@@deriving sexp_of, equal]
 end
 
 (** Whether [adapter] needs a handoff at all: prigh's own harness reads the
@@ -68,8 +58,9 @@ val needed : Adapter_id.t -> bool
     (default: 0) are the prompts the handoff goes with: left out. The active
     plan is given to a newcomer, and to a returning thread only when it
     changed since. Its messages are read back with the [sessions] tool in
-    the session itself, or for a [fork] (whose [budget] defaults to
-    {!fork_budget}) in its parent; a temporary session's are not readable. *)
+    the session itself ({!Session.read_back}), or for a [fork] (whose
+    [budget] defaults to {!fork_budget}) those it copied in its parent; a
+    temporary session's are not readable. *)
 val build
   :  session:Session.t
   -> from:Engine_choice.t option

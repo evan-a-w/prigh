@@ -155,6 +155,7 @@ let execute_tool
       ?host
       ?execute
       ?background
+      ?transcript
       ~conversation
       (call : Content.Tool_call.t)
   =
@@ -188,6 +189,7 @@ let execute_tool
              ~tools:config.tools
              ~conversation
              ?background
+             ?transcript
              ~env
              ~cwd
              ()
@@ -321,6 +323,7 @@ let run
       ?host
       ?execute
       ?background
+      ?transcript
       ?sleep
       ?compact
       ?mask
@@ -656,6 +659,7 @@ let run
                 ?host
                 ?execute
                 ?background
+                ?transcript
                 ~conversation
                 call)
           in

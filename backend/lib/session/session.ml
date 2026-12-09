@@ -994,8 +994,9 @@ let make t ~head ~position (s : Path_state.t) : Derived.t =
   }
 ;;
 
-(* The path from the root to [head], following the parents. *)
-let walk t =
+(* The path from the root to [head] (default: the session's), following the
+   parents. *)
+let walk ?head t =
   let rec go id acc =
     match id with
     | None -> acc
@@ -1007,7 +1008,7 @@ let walk t =
           | Some parent -> go parent acc
           | None -> acc))
   in
-  go t.head []
+  go (Option.first_some head t.head) []
 ;;
 
 let derived t =
@@ -1590,7 +1591,34 @@ let context_cwds t =
 ;;
 
 let identified_messages = context
+
+let identified_messages_at t ~entry =
+  if Option.equal String.equal t.head (Some entry)
+  then Ok (context t)
+  else if not (Hashtbl.mem t.by_id entry)
+  then Or_error.errorf "%s is not an entry of session %s" entry t.id
+  else (
+    let position = String.Table.create () in
+    let state =
+      derive_path ~find:(Hashtbl.find t.by_id) ~position (walk ~head:entry t)
+    in
+    Ok (force (make t ~head:(Some entry) ~position state).context))
+;;
+
 let messages t = force (derived t).messages
+
+let read_back t : Read_back.t option =
+  match t.head with
+  | Some at when not t.temporary ->
+    Some { session = t.id; at; messages = List.length (identified_messages t) }
+  | Some _ | None -> None
+;;
+
+let transcript t =
+  { Transcript.messages = (fun () -> messages t)
+  ; read_back = (fun () -> read_back t)
+  }
+;;
 
 let messages_since_forget_all t =
   let d = derived t in

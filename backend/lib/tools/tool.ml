@@ -17,6 +17,7 @@ and context =
   ; call_id : string
   ; tools : t list
   ; conversation : Conversation.t option
+  ; transcript : Transcript.t option
   ; emit : Agent_event.t -> unit
   ; background : Background_tasks.t option
   ; execute : executor
@@ -66,6 +67,7 @@ module Context = struct
         ?(call_id = "")
         ?(tools = [])
         ?conversation
+        ?transcript
         ?(emit = ignore)
         ?background
         ?cache_key
@@ -94,6 +96,7 @@ module Context = struct
     ; call_id
     ; tools
     ; conversation
+    ; transcript
     ; emit
     ; background
     ; execute

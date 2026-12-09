@@ -278,9 +278,10 @@ lean `prigh-complete` agent with no tools, in a pool of their own.
 `bridge:codex` (`backend:codex`), `bridge:claude` (`backend:claude`), and
 `bridge:antigravity` (`backend:acp:antigravity`, `Adapter_id.Backend`,
 **Bridge** mode; `backend:` and `acp:<known>` also work) run the CLI on the
-backend while serving all prigh tools (dynamically updated on every turn,
-advertising `tools.listChanged` and emitting `notifications/tools/list_changed`
-over MCP) to the session's active tool host: `bridge:claude` passes
+backend while serving all prigh tools to the session's active tool host (a
+process's tool set only grows: tools that come and go stay listed and refuse
+when they do not apply; Antigravity, which fixes its tools at `session/new`,
+restarts and reloads its thread when the set grows): `bridge:claude` passes
 `--tools ""` and keeps Claude in `Default` permission mode while prigh enforces
 plan mode at the in-band SDK MCP boundary; `bridge:codex` forces a read-only
 sandbox, keeps `collaborationMode` default, and immediately declines built-in
@@ -385,9 +386,12 @@ The composer (`composer/`), from the bottom up:
   tools, `worktree`; `ask_user` for agents without questions of their own)
   as the MCP server `prigh`: in band for Claude Code, through `prigh
   mcp-bridge` on the tool host (`Mcp_bridge`, relaying stdio to
-  `$PRIGH_MCP_SOCKET`) for Codex and ACP agents. Custom instructions and
-  user info go as developer instructions (Codex) or `initialize`'s
-  `appendSystemPrompt` (Claude Code), never on the command line. The CLIs
+  `$PRIGH_MCP_SOCKET`) for Codex and ACP agents. Text results are capped
+  (head and tail kept, with a marker) and images fitted (`Image_fit`). Custom
+  instructions and user info go as developer instructions (Codex),
+  `initialize`'s `appendSystemPrompt` (Claude Code) or ACP's
+  `systemPrompt.append`, else as a note on a new thread's first prompt;
+  never on the command line. The CLIs
   always ask before acting (Codex `untrusted`, Claude Code `default` with
   `--setting-sources=user --strict-mcp-config`, so a repository's `.claude`
   settings and hooks do not apply): prigh's approval mode, rules and Smart
@@ -400,7 +404,11 @@ The composer (`composer/`), from the bottom up:
   adapter or host, a thread it cannot resume; `set_adapter` switches):
   within a token budget, the latest messages verbatim under a header saying
   where the session came from and how to read what was left out
-  (`sessions`), or only what that adapter has not seen when switching back.
+  (`sessions` `read` at the head it was built at, so compaction does not
+  shift the indices), or only what that adapter has not seen when switching
+  back. The plan goes to a newcomer, else only when it changed. A forked
+  subagent's handoffs (for its thread's life) have a smaller budget and
+  point to the caller's session as of the fork.
 - **`Checkpoint`** (`$checkpoint`) keeps each run's files under hidden refs:
   rewind restores them and rolls the agent's thread back; forks fork it.
 - **`Fake_cli`** (`prigh fake-cli codex|claude --script FILE`, hidden)

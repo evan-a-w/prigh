@@ -2387,9 +2387,7 @@ let composer_runner ?handoff_from t agent (adapter_id : Adapter_id.t) =
          ~checkpoint:(fun args ->
            Agent.host_call agent ~name:Checkpoint.op args)
          ~host:(fun () -> Agent.active_host agent)
-         ?handoff_from:
-           (Option.map handoff_from ~f:(fun engine ->
-              { Handoff.Origin.engine; fork = None }))
+         ?handoff_from
          ~catalog:(fun () -> find_catalog t agent adapter_id)
          ~on_change:(fun () -> models_changed t agent)
          ~on_autonomous:(fun () -> Agent.external_woke agent)
@@ -2427,7 +2425,6 @@ let subagent_engines t agent =
       | Some (_ :: _ as models) -> Some models
       | Some [] | None ->
         Option.map (catalog_on t ~host adapter) ~f:(fun c -> c.models))
-    ~parent_session:(fun () -> Agent.session agent)
     ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
     ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
     ~add_spend:(Agent.add_spend agent)
