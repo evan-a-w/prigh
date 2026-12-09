@@ -122,10 +122,7 @@ let write_json p fields =
 
 let acp_antigravity () = Option.value_exn (Acp_agent.find_known "antigravity")
 
-let%expect_test
-    "ACP complete: tool-free, fast model, lowest thought, auto-deny, \
-     session/close"
-  =
+let acp_complete ~purpose =
   Eio_main.run
   @@ fun _env ->
   Eio.Switch.run
@@ -278,6 +275,7 @@ let%expect_test
       ~on_delta:(Queue.enqueue deltas)
       ~cwd:"/work"
       ~model:None
+      ~purpose
       ~system:"Name the session."
       ~prompt:"Fix parser crash"
       ()
@@ -287,6 +285,14 @@ let%expect_test
   (* Wait a tick for peer fiber to observe EOF after transport stop. *)
   Eio.Fiber.yield ();
   printf "peer_eof=%b\n" !peer_eof;
+  ()
+;;
+
+let%expect_test
+    "ACP complete: tool-free, fast model, lowest thought, auto-deny, \
+     session/close"
+  =
+  acp_complete ~purpose:Short;
   [%expect
     {|
     launch mcp=false
@@ -305,9 +311,7 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test
-    "Codex complete: ephemeral thread, no MCP/tools, fast model, auto-deny"
-  =
+let codex_complete ~purpose =
   Eio_main.run
   @@ fun _env ->
   Eio.Switch.run
@@ -407,12 +411,20 @@ let%expect_test
       ~on_delta:(Queue.enqueue deltas)
       ~cwd:"/work"
       ~model:None
+      ~purpose
       ~system:"Name a git branch."
       ~prompt:"external harness naming"
       ()
   in
   print_s [%message "deltas" (Queue.to_list deltas : string list)];
   print_s [%sexp (result : Adapter.Completion.t Or_error.t)];
+  ()
+;;
+
+let%expect_test
+    "Codex complete: ephemeral thread, no MCP/tools, fast model, auto-deny"
+  =
+  codex_complete ~purpose:Short;
   [%expect
     {|
     launch mcp=false
@@ -426,10 +438,7 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test
-    "Claude complete: --no-session-persistence, --tools \"\", --max-turns 1, \
-     fast model, auto-deny"
-  =
+let claude_complete ~purpose =
   Eio_main.run
   @@ fun _env ->
   Eio.Switch.run
@@ -522,12 +531,21 @@ let%expect_test
       ~on_delta:(Queue.enqueue deltas)
       ~cwd:"/work"
       ~model:None
+      ~purpose
       ~system:"Write a commit message."
       ~prompt:"diff..."
       ()
   in
   print_s [%message "deltas" (Queue.to_list deltas : string list)];
   print_s [%sexp (result : Adapter.Completion.t Or_error.t)];
+  ()
+;;
+
+let%expect_test
+    "Claude complete: --no-session-persistence, --tools \"\", --max-turns 1, \
+     fast model, auto-deny"
+  =
+  claude_complete ~purpose:Short;
   [%expect
     {|
     claude launch mcp=false no_persist=true strict_mcp=true has_mcp_config=false tools="" max_turns=1 model=claude-haiku-4-5
@@ -562,6 +580,7 @@ let%expect_test
       ~cancel:pre_cancel
       ~cwd:"/work"
       ~model:None
+      ~purpose:Short
       ~system:""
       ~prompt:"hi"
       ()
@@ -613,6 +632,7 @@ let%expect_test
       ~cancel
       ~cwd:"/work"
       ~model:None
+      ~purpose:Short
       ~system:""
       ~prompt:"slow"
       ()
@@ -666,6 +686,7 @@ let%expect_test
       ~cancel:Cancellation.never
       ~cwd:"/work"
       ~model:None
+      ~purpose:Short
       ~system:""
       ~prompt:"hang"
       ()
@@ -692,7 +713,7 @@ module Scripted_runner = struct
   let engine = Engine_id.Composer
   let capabilities _ = Capabilities.harness
   let models _ = None
-  let context _ = None, None
+  let context _ = Context_size.unknown
 
   let run_turn
         t
@@ -733,6 +754,7 @@ let%expect_test
   let external_complete
         ~adapter
         ~model
+        ~purpose:_
         ~system
         ~prompt:_
         ~cwd:_
@@ -870,6 +892,7 @@ let%expect_test
   let external_complete
         ~adapter
         ~model
+        ~purpose:_
         ~system:_
         ~prompt:_
         ~cwd:_
@@ -1200,5 +1223,55 @@ let%expect_test
     {"type":"response","id":"r","ok":true,"result":{"gen_id":"gen-1","kind":"branch_name","text":"feat/rpc-external-draft","model":"acp:antigravity/gemini-3-flash","cost_usd":0}}
     {"type":"response","id":"r","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","default_chat_mode":false,"permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":"acp:antigravity/gemini-3-flash","approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
     spawns=1 sessions=2 closes_before_shutdown=1
+    |}]
+;;
+
+let%expect_test
+    "a compaction's summary: the asked-for model, else the harness's default, \
+     its default thinking"
+  =
+  List.iter
+    External_complete.Purpose.[ Short; Summary ]
+    ~f:(fun purpose ->
+      print_s
+        [%message
+          ""
+            (purpose : External_complete.Purpose.t)
+            ~timeout:
+              (External_complete.Purpose.timeout purpose : Time_float.Span.t)
+            ~thinking:(External_complete.Purpose.thinking purpose : Thinking.t)]);
+  acp_complete ~purpose:Summary;
+  codex_complete ~purpose:Summary;
+  claude_complete ~purpose:Summary;
+  [%expect
+    {|
+    ((purpose Short) (timeout 1m) (thinking Off))
+    ((purpose Summary) (timeout 3m) (thinking (On ())))
+    launch mcp=false
+    acp got initialize
+    acp got session/new mcp=0
+    acp got prompt has_no_tools=true has_system=true has_user=true
+    acp permission reply: {"outcome":{"outcome":"selected","optionId":"no"}}
+    acp got session/close
+    (deltas ("Queue.to_list deltas" ("Fix " "parser crash")))
+    (Ok
+     ((text "Fix parser crash") (usage ((input 20) (output 5) (cache_read 0)))
+      (cost_usd 0) (model (acp:antigravity/gemini-3-pro))))
+    peer_eof=true
+    launch mcp=false
+    codex got model/list
+    codex thread/start ephemeral=true model=- sandbox=read-only has_dynamic=false config_keys=0 has_no_tools=true
+    codex approval reply: {"decision":"decline"}
+    (deltas ("Queue.to_list deltas" (feat/external-naming)))
+    (Ok
+     ((text feat/external-naming) (usage ((input 0) (output 0) (cache_read 0)))
+      (cost_usd 0) (model (codex/gpt-5.4-mini))))
+    claude launch mcp=false no_persist=true strict_mcp=true has_mcp_config=false tools="" max_turns=1 model=-
+    claude init sdk_mcp=0 has_no_tools=true
+    claude approval reply: {"type":"control_response","response":{"subtype":"success","request_id":"r-tool","response":{"behavior":"deny","message":"tools are disabled for this completion"}}}
+    (deltas ("Queue.to_list deltas" ("Draft commit title")))
+    (Ok
+     ((text "Draft commit title") (usage ((input 12) (output 4) (cache_read 0)))
+      (cost_usd 0.001) (model (claude/claude-opus-4-7))))
     |}]
 ;;

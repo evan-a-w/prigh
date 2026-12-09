@@ -4989,7 +4989,7 @@ let compaction_models_picker (m : Model.t) =
                ~leading:
                  [ Picker.Item.create
                      ~id:"off"
-                     ~detail:"whichever model the conversation uses"
+                     ~detail:"and its harness, for an external agent"
                      ~search:"off conversation session"
                      ~marked:(Option.is_none config.compaction_model)
                      "The conversation's model"

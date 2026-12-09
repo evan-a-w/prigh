@@ -41,6 +41,11 @@ module Quirks : sig
     ; xai_extensions : bool
       (** Grok's [x.ai/*] requests and notifications (questions, plans,
           background tasks) *)
+    ; compact_command : string option
+      (** the command (without [/]) that compacts its context, when it always
+          has one, also before it lists its commands, taking no instructions
+          even if it says it takes input: Antigravity's [compact], which
+          answers a message after it as a prompt *)
     }
   [@@deriving sexp_of, equal]
 

@@ -29,7 +29,7 @@ val fields : Action.t -> (string * P.Json.t) list
 val apply : Action.t -> P.Config.t -> P.Config.t
 
 (** ["compaction: at 200k tokens, or 80% of the model's window if that is
-    less; summaries by the session's model; observation masking on
+    less; summaries by the conversation's model; observation masking on
     (...)"] *)
 val summary : P.Config.t -> string
 

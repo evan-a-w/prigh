@@ -19,7 +19,7 @@ module Scripted = struct
   ;;
 
   let models _ = None
-  let context _ = None, None
+  let context _ = Context_size.unknown
 
   let run_turn
         t

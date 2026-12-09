@@ -257,8 +257,8 @@ let%expect_test "simple: one thread, one turn" =
     (Text_done (item msg_08fda0295ef7a774016ab5bd70c40887d080d27158f71dce50)
      (text "fixture simple ok"))
     (Usage
-     ((usage ((input 22730) (output 7) (cache_read 6912))) (cost_usd ())
-      (context_tokens (22737)) (context_window (258400))))
+     ((usage ((input 22730) (output 7) (cache_read 6912))) (scope Request)
+      (cost_usd ()) (context_tokens (22737)) (context_window (258400))))
     (Turn_end (turn_id (01a0d5eb-f176-71d0-8e1c-a459700443de)) (stop Done))
     --- Codex exits; a new process ---
     |}]
@@ -318,15 +318,15 @@ let%expect_test "command output streams, then the command ends" =
       \n")
      (changes ()) (images ()))
     (Usage
-     ((usage ((input 17653) (output 142) (cache_read 3840))) (cost_usd ())
-      (context_tokens (17795)) (context_window (258400))))
+     ((usage ((input 17653) (output 142) (cache_read 3840))) (scope Request)
+      (cost_usd ()) (context_tokens (17795)) (context_window (258400))))
     (Text_delta msg_0038d12d01b50ff0016ac0842a975c87d2bf566b8ae1f7e5f3
      "command output fixture complete")
     (Text_done (item msg_0038d12d01b50ff0016ac0842a975c87d2bf566b8ae1f7e5f3)
      (text "command output fixture complete"))
     (Usage
-     ((usage ((input 17879) (output 8) (cache_read 17152))) (cost_usd ())
-      (context_tokens (17887)) (context_window (258400))))
+     ((usage ((input 17879) (output 8) (cache_read 17152))) (scope Request)
+      (cost_usd ()) (context_tokens (17887)) (context_window (258400))))
     (Turn_end (turn_id (01a10004-0b1b-78f0-a41c-b253bded078e)) (stop Done))
     --- Codex exits; a new process ---
     |}]
@@ -397,16 +397,16 @@ let%expect_test "a command approval, accepted" =
     (Tool_end (id exec-02c3fc6e-7a54-4c15-afda-bc59a03b138a) (ok true)
      (output "") (changes ()) (images ()))
     (Usage
-     ((usage ((input 22438) (output 288) (cache_read 22272))) (cost_usd ())
-      (context_tokens (22726)) (context_window (258400))))
+     ((usage ((input 22438) (output 288) (cache_read 22272))) (scope Request)
+      (cost_usd ()) (context_tokens (22726)) (context_window (258400))))
     (Text_delta msg_0cdfbd98c0a84c4d016ab5c3ac835087d08df330990ac01d5d
      "Created or overwrote `.codex-probe-write-action.txt` with exactly `codex app-server approval fixture`.")
     (Text_done (item msg_0cdfbd98c0a84c4d016ab5c3ac835087d08df330990ac01d5d)
      (text
       "Created or overwrote `.codex-probe-write-action.txt` with exactly `codex app-server approval fixture`."))
     (Usage
-     ((usage ((input 22783) (output 27) (cache_read 22272))) (cost_usd ())
-      (context_tokens (22810)) (context_window (258400))))
+     ((usage ((input 22783) (output 27) (cache_read 22272))) (scope Request)
+      (cost_usd ()) (context_tokens (22810)) (context_window (258400))))
     (Turn_end (turn_id (01a0d604-2095-7fb0-a7e6-3f63d1949bbe)) (stop Done))
     --- Codex exits; a new process ---
     |}]
@@ -488,8 +488,8 @@ let%expect_test "a file change approval under granular approval" =
          \n"))))
      (images ()))
     (Usage
-     ((usage ((input 21328) (output 124) (cache_read 6912))) (cost_usd ())
-      (context_tokens (21452)) (context_window (258400))))
+     ((usage ((input 21328) (output 124) (cache_read 6912))) (scope Request)
+      (cost_usd ()) (context_tokens (21452)) (context_window (258400))))
     (Text_delta msg_08bfce1a588b6283016ab5c3b7ef0c87d096aba0299c914020
       "Created `.codex-probe-write-action.txt` with exactly:\
      \n\
@@ -504,8 +504,8 @@ let%expect_test "a file change approval under granular approval" =
       \ncodex app-server approval fixture.\
       \n```"))
     (Usage
-     ((usage ((input 21479) (output 28) (cache_read 20224))) (cost_usd ())
-      (context_tokens (21507)) (context_window (258400))))
+     ((usage ((input 21479) (output 28) (cache_read 20224))) (scope Request)
+      (cost_usd ()) (context_tokens (21507)) (context_window (258400))))
     (Turn_end (turn_id (01a0d604-6358-72f1-bb89-7361cce0045c)) (stop Done))
     --- Codex exits; a new process ---
     |}]
@@ -548,15 +548,15 @@ let%expect_test "request_user_input, answered" =
         (multiple false)))))
     -> {"id":0,"result":{"answers":{"schema_preference":{"answers":["Strict schemas (Recommended)"]}}}}
     (Usage
-     ((usage ((input 21320) (output 108) (cache_read 6912))) (cost_usd ())
-      (context_tokens (21428)) (context_window (258400))))
+     ((usage ((input 21320) (output 108) (cache_read 6912))) (scope Request)
+      (cost_usd ()) (context_tokens (21428)) (context_window (258400))))
     (Text_delta msg_028f9564f7cc52f0016ab5be4c609887d09ffdd45f53ffdc49
      "plan questions fixture complete")
     (Text_done (item msg_028f9564f7cc52f0016ab5be4c609887d09ffdd45f53ffdc49)
      (text "plan questions fixture complete"))
     (Usage
-     ((usage ((input 21457) (output 8) (cache_read 20224))) (cost_usd ())
-      (context_tokens (21465)) (context_window (258400))))
+     ((usage ((input 21457) (output 8) (cache_read 20224))) (scope Request)
+      (cost_usd ()) (context_tokens (21465)) (context_window (258400))))
     (Turn_end (turn_id (01a0d5ef-3b5a-7bb2-9cd2-da112b6b158f)) (stop Done))
     --- Codex exits; a new process ---
     |}]
@@ -593,15 +593,15 @@ let%expect_test "steering the running turn" =
     (Text_done (item msg_082e3c417c674aca016ab5bdd0a78c87d0bfa0eb88fa813e1c)
      (text "steering fixture initial response"))
     (Usage
-     ((usage ((input 21418) (output 9) (cache_read 6912))) (cost_usd ())
-      (context_tokens (21427)) (context_window (258400))))
+     ((usage ((input 21418) (output 9) (cache_read 6912))) (scope Request)
+      (cost_usd ()) (context_tokens (21427)) (context_window (258400))))
     (Text_delta msg_082e3c417c674aca016ab5bdd2530487d08314cbb7d690f5d2
      "steering fixture observed")
     (Text_done (item msg_082e3c417c674aca016ab5bdd2530487d08314cbb7d690f5d2)
      (text "steering fixture observed"))
     (Usage
-     ((usage ((input 21442) (output 8) (cache_read 21248))) (cost_usd ())
-      (context_tokens (21450)) (context_window (258400))))
+     ((usage ((input 21442) (output 8) (cache_read 21248))) (scope Request)
+      (cost_usd ()) (context_tokens (21450)) (context_window (258400))))
     (Turn_end (turn_id (01a0d5ed-670e-7032-9a87-707c736491a6)) (stop Done))
     --- Codex exits; a new process ---
     |}]
@@ -678,8 +678,8 @@ let%expect_test "interrupting a turn mid command" =
      (parent ()))
     -> turn/interrupt
     (Usage
-     ((usage ((input 17855) (output 98) (cache_read 11008))) (cost_usd ())
-      (context_tokens (17953)) (context_window (258400))))
+     ((usage ((input 17855) (output 98) (cache_read 11008))) (scope Request)
+      (cost_usd ()) (context_tokens (17953)) (context_window (258400))))
     (response (response (Done Turn_interrupt)))
     (Turn_end (turn_id (01a0d60e-f90f-7f23-b6ba-9ca7ee20b5cd))
      (stop Interrupted))
@@ -715,8 +715,8 @@ let%expect_test "a second turn after the first" =
     (Text_done (item msg_0e736caa8e522655016ab5bdc6199487d097782bddce2cbb65)
      (text "first fixture turn complete"))
     (Usage
-     ((usage ((input 21418) (output 8) (cache_read 11008))) (cost_usd ())
-      (context_tokens (21426)) (context_window (258400))))
+     ((usage ((input 21418) (output 8) (cache_read 11008))) (scope Request)
+      (cost_usd ()) (context_tokens (21426)) (context_window (258400))))
     (Turn_end (turn_id (01a0d5ed-3c38-77a3-ab7d-7b1af28c714e)) (stop Done))
     -> turn/start
     (response
@@ -727,8 +727,8 @@ let%expect_test "a second turn after the first" =
     (Text_done (item msg_0e736caa8e522655016ab5bdc815b887d0aad2681e25df89ff)
      (text "second fixture turn complete"))
     (Usage
-     ((usage ((input 25777) (output 8) (cache_read 21248))) (cost_usd ())
-      (context_tokens (25785)) (context_window (258400))))
+     ((usage ((input 25777) (output 8) (cache_read 21248))) (scope Request)
+      (cost_usd ()) (context_tokens (25785)) (context_window (258400))))
     (Turn_end (turn_id (01a0d5ed-4f65-7182-8985-cb9fba86acad)) (stop Done))
     --- Codex exits; a new process ---
     |}]
@@ -831,8 +831,8 @@ let%expect_test "update_plan" =
       \n")
      (changes ()) (images ()))
     (Usage
-     ((usage ((input 22888) (output 92) (cache_read 1792))) (cost_usd ())
-      (context_tokens (22980)) (context_window (258400))))
+     ((usage ((input 22888) (output 92) (cache_read 1792))) (scope Request)
+      (cost_usd ()) (context_tokens (22980)) (context_window (258400))))
     (Plan
      ((explanation ())
       (steps
@@ -840,15 +840,15 @@ let%expect_test "update_plan" =
         ((step "Inspect tsconfig.json") (status Completed))
         ((step "Report completion") (status Completed))))))
     (Usage
-     ((usage ((input 23356) (output 61) (cache_read 22272))) (cost_usd ())
-      (context_tokens (23417)) (context_window (258400))))
+     ((usage ((input 23356) (output 61) (cache_read 22272))) (scope Request)
+      (cost_usd ()) (context_tokens (23417)) (context_window (258400))))
     (Text_delta msg_05ada939d0eb95f2016ab5e7d040ac87d0b3189e7502ca7c6a
      "todo list fixture complete")
     (Text_done (item msg_05ada939d0eb95f2016ab5e7d040ac87d0b3189e7502ca7c6a)
      (text "todo list fixture complete"))
     (Usage
-     ((usage ((input 23441) (output 8) (cache_read 22272))) (cost_usd ())
-      (context_tokens (23449)) (context_window (258400))))
+     ((usage ((input 23441) (output 8) (cache_read 22272))) (scope Request)
+      (cost_usd ()) (context_tokens (23449)) (context_window (258400))))
     (Turn_end (turn_id (01a0d691-5c9c-7873-a191-5a599fd58099)) (stop Done))
     --- Codex exits; a new process ---
     |}]
@@ -971,15 +971,15 @@ let%expect_test "web search" =
       \nhttps://de.wikipedia.org/wiki/Fu%C3%9Fball-Weltmeisterschaft_2026")
      (changes ()) (images ()))
     (Usage
-     ((usage ((input 21428) (output 71) (cache_read 21248))) (cost_usd ())
-      (context_tokens (21499)) (context_window (258400))))
+     ((usage ((input 21428) (output 71) (cache_read 21248))) (scope Request)
+      (cost_usd ()) (context_tokens (21499)) (context_window (258400))))
     (Text_delta msg_03bceefdcc0be4af016ab5be1f494887d080c69010f9873eec
      "web search fixture complete")
     (Text_done (item msg_03bceefdcc0be4af016ab5be1f494887d080c69010f9873eec)
      (text "web search fixture complete"))
     (Usage
-     ((usage ((input 25420) (output 8) (cache_read 21248))) (cost_usd ())
-      (context_tokens (25428)) (context_window (258400))))
+     ((usage ((input 25420) (output 8) (cache_read 21248))) (scope Request)
+      (cost_usd ()) (context_tokens (25428)) (context_window (258400))))
     (Turn_end (turn_id (01a0d5ee-8888-7d30-8f2b-68fe28f521bc)) (stop Done))
     --- Codex exits; a new process ---
     |}]
@@ -1012,8 +1012,8 @@ let%expect_test "a subagent's calls are shown under its spawn" =
      (native_name subAgentActivity) (title /root/say_hello)
      (input (Object ((agentPath (String /root/say_hello))))) (parent ()))
     (Usage
-     ((usage ((input 22750) (output 41) (cache_read 11008))) (cost_usd ())
-      (context_tokens (22791)) (context_window (258400))))
+     ((usage ((input 22750) (output 41) (cache_read 11008))) (scope Request)
+      (cost_usd ()) (context_tokens (22791)) (context_window (258400))))
     (Tool_start (id call_90ICrpbuqsWj4Q3wJB3q10HO) (kind (Other wait))
      (native_name collabAgentToolCall) (title wait)
      (input (Object ((tool (String wait))))) (parent ()))
@@ -1023,14 +1023,14 @@ let%expect_test "a subagent's calls are shown under its spawn" =
     (Tool_end (id call_90ICrpbuqsWj4Q3wJB3q10HO) (ok true) (output "")
      (changes ()) (images ()))
     (Usage
-     ((usage ((input 22814) (output 22) (cache_read 22272))) (cost_usd ())
-      (context_tokens (22836)) (context_window (258400))))
+     ((usage ((input 22814) (output 22) (cache_read 22272))) (scope Request)
+      (cost_usd ()) (context_tokens (22836)) (context_window (258400))))
     (Text_delta msg_034802ac4db0e789016ab5c26b3d8c87d085ee92cd13fc7288 Hello.)
     (Text_done (item msg_034802ac4db0e789016ab5c26b3d8c87d085ee92cd13fc7288)
      (text Hello.))
     (Usage
-     ((usage ((input 22901) (output 6) (cache_read 22272))) (cost_usd ())
-      (context_tokens (22907)) (context_window (258400))))
+     ((usage ((input 22901) (output 6) (cache_read 22272))) (scope Request)
+      (cost_usd ()) (context_tokens (22907)) (context_window (258400))))
     (Turn_end (turn_id (01a0d5ff-4b00-7641-bba1-06faa0ef23f1)) (stop Done))
     --- Codex exits; a new process ---
     |}]
@@ -1063,8 +1063,8 @@ let%expect_test "a subagent's approval" =
      (native_name subAgentActivity) (title /root/fixture_writer)
      (input (Object ((agentPath (String /root/fixture_writer))))) (parent ()))
     (Usage
-     ((usage ((input 15998) (output 109) (cache_read 0))) (cost_usd ())
-      (context_tokens (16107)) (context_window (258400))))
+     ((usage ((input 15998) (output 109) (cache_read 0))) (scope Request)
+      (cost_usd ()) (context_tokens (16107)) (context_window (258400))))
     (Thinking_delta rs_03696b8961937e5c016ab6d989e28087d0ba611ea28e22e961
      "**Waiting for agent**")
     (Thinking_done (item rs_03696b8961937e5c016ab6d989e28087d0ba611ea28e22e961)
@@ -1099,14 +1099,14 @@ let%expect_test "a subagent's approval" =
     (Tool_end (id call_XpVU6N1lxEZ9sxJ0yPNh4dl5) (ok true) (output "")
      (changes ()) (images ()))
     (Usage
-     ((usage ((input 16129) (output 32) (cache_read 15104))) (cost_usd ())
-      (context_tokens (16161)) (context_window (258400))))
+     ((usage ((input 16129) (output 32) (cache_read 15104))) (scope Request)
+      (cost_usd ()) (context_tokens (16161)) (context_window (258400))))
     (Text_delta msg_03696b8961937e5c016ab6d995012487d099704aa73dea56e6 Written.)
     (Text_done (item msg_03696b8961937e5c016ab6d995012487d099704aa73dea56e6)
      (text Written.))
     (Usage
-     ((usage ((input 16224) (output 6) (cache_read 15104))) (cost_usd ())
-      (context_tokens (16230)) (context_window (258400))))
+     ((usage ((input 16224) (output 6) (cache_read 15104))) (scope Request)
+      (cost_usd ()) (context_tokens (16230)) (context_window (258400))))
     (Turn_end (turn_id (01a0da41-a31f-7741-bda3-ebc5ad36c38f)) (stop Done))
     --- Codex exits; a new process ---
     |}]
@@ -1140,8 +1140,8 @@ let%expect_test "reverting the last turn" =
     (Text_done (item msg_044082e5a0068297016ab5be60f20c87d0aed9858a5d1f00b2)
      (text "rollback fixture first turn complete"))
     (Usage
-     ((usage ((input 21419) (output 9) (cache_read 21248))) (cost_usd ())
-      (context_tokens (21428)) (context_window (258400))))
+     ((usage ((input 21419) (output 9) (cache_read 21248))) (scope Request)
+      (cost_usd ()) (context_tokens (21428)) (context_window (258400))))
     (Turn_end (turn_id (01a0d5ef-9b58-7980-9e7a-2463dd068a8e)) (stop Done))
     -> turn/start
     (response
@@ -1152,8 +1152,8 @@ let%expect_test "reverting the last turn" =
     (Text_done (item msg_044082e5a0068297016ab5be62fefc87d0bbf3fdbed6561ac8)
      (text "rollback fixture second turn complete"))
     (Usage
-     ((usage ((input 25780) (output 9) (cache_read 21248))) (cost_usd ())
-      (context_tokens (25789)) (context_window (258400))))
+     ((usage ((input 25780) (output 9) (cache_read 21248))) (scope Request)
+      (cost_usd ()) (context_tokens (25789)) (context_window (258400))))
     (Turn_end (turn_id (01a0d5ef-ac4e-7471-a4a8-6776e39e6d29)) (stop Done))
     -> thread/revert
     (response (response (Done Revert)))
@@ -1171,8 +1171,8 @@ let%expect_test "reverting the last turn" =
       \nAssistant: rollback fixture first turn complete  \
       \nUser: Repeat the conversation verbatim."))
     (Usage
-     ((usage ((input 25777) (output 32) (cache_read 25344))) (cost_usd ())
-      (context_tokens (25809)) (context_window (258400))))
+     ((usage ((input 25777) (output 32) (cache_read 25344))) (scope Request)
+      (cost_usd ()) (context_tokens (25809)) (context_window (258400))))
     (Turn_end (turn_id (01a0d5ef-b4f4-7aa2-b4c2-f5f494881401)) (stop Done))
     --- Codex exits; a new process ---
     |}]
@@ -1206,8 +1206,8 @@ let%expect_test "resuming a thread in a new process" =
     (Text_done (item msg_0b6c69e800b2ec4c016ab5be52efd887d092b6695452f82b22)
      (text "provider thread resume fixture first turn complete"))
     (Usage
-     ((usage ((input 21421) (output 11) (cache_read 21248))) (cost_usd ())
-      (context_tokens (21432)) (context_window (258400))))
+     ((usage ((input 21421) (output 11) (cache_read 21248))) (scope Request)
+      (cost_usd ()) (context_tokens (21432)) (context_window (258400))))
     (Turn_end (turn_id (01a0d5ef-637e-7ba2-bf9a-5534a6f98a83)) (stop Done))
     --- Codex exits; a new process ---
     -> initialize
@@ -1227,8 +1227,8 @@ let%expect_test "resuming a thread in a new process" =
        (thread_id 01a0d5ef-62bd-7c20-861b-0528ff7d86bd) (model (gpt-6-luna)))))
     -> turn/start
     (Usage
-     ((usage ((input 21421) (output 11) (cache_read 21248))) (cost_usd ())
-      (context_tokens (21432)) (context_window (258400))))
+     ((usage ((input 21421) (output 11) (cache_read 21248))) (scope Request)
+      (cost_usd ()) (context_tokens (21432)) (context_window (258400))))
     (response
      (response (Turn_accepted (turn_id 01a0d5ef-77e2-7e22-a198-4864f687b8b5))))
     (Turn_started (turn_id 01a0d5ef-77e2-7e22-a198-4864f687b8b5))
@@ -1240,8 +1240,8 @@ let%expect_test "resuming a thread in a new process" =
        "provider thread resume fixture first turn complete\
       \nprovider thread resume fixture second turn complete"))
     (Usage
-     ((usage ((input 21476) (output 39) (cache_read 21248))) (cost_usd ())
-      (context_tokens (21515)) (context_window (258400))))
+     ((usage ((input 21476) (output 39) (cache_read 21248))) (scope Request)
+      (cost_usd ()) (context_tokens (21515)) (context_window (258400))))
     (Turn_end (turn_id (01a0d5ef-77e2-7e22-a198-4864f687b8b5)) (stop Done))
     --- Codex exits; a new process ---
     |}]
@@ -1277,8 +1277,8 @@ let%expect_test "Codex reroutes the model" =
     (Text_done (item msg_06900ecb02a780a6016ab5bdbcd76887d0ba52ca8fee9da2e1)
      (text "first fixture turn complete"))
     (Usage
-     ((usage ((input 21418) (output 8) (cache_read 6912))) (cost_usd ())
-      (context_tokens (21426)) (context_window (258400))))
+     ((usage ((input 21418) (output 8) (cache_read 6912))) (scope Request)
+      (cost_usd ()) (context_tokens (21426)) (context_window (258400))))
     (Turn_end (turn_id (01a0d5ed-1957-7a22-8399-d0172af342fd)) (stop Done))
     -> turn/start
     (response
@@ -1289,8 +1289,8 @@ let%expect_test "Codex reroutes the model" =
     (Text_done (item msg_06900ecb02a780a6016ab5bdbf08a087d08c1dafcd3f15697a)
      (text "second fixture turn complete"))
     (Usage
-     ((usage ((input 25777) (output 8) (cache_read 21248))) (cost_usd ())
-      (context_tokens (25785)) (context_window (258400))))
+     ((usage ((input 25777) (output 8) (cache_read 21248))) (scope Request)
+      (cost_usd ()) (context_tokens (25785)) (context_window (258400))))
     (Turn_end (turn_id (01a0d5ed-2b29-7353-a6d5-7745731173b7)) (stop Done))
     --- Codex exits; a new process ---
     |}]

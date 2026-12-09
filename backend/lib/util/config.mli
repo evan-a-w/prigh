@@ -96,8 +96,9 @@ type t =
         or 80% of the model's window if that comes first (default 200000; 0:
         only at 80%) *)
   ; compaction_model : string option
-    (** the model that writes compaction summaries; [None]: the
-        conversation's *)
+    (** the model that writes compaction summaries, prigh's or an external
+        harness's ([ADAPTER/MODEL]); [None]: the conversation's (an external
+        harness's session: its own model, on its harness) *)
   ; naming_model : string option
     (** the model that names sessions and subagents ({!Session_description},
         {!Subagent_name}); [None]: [generate_model], else the session's *)

@@ -78,8 +78,20 @@ module Approval_reply : sig
 end
 
 module Usage_report : sig
+  (** What [usage] counts. *)
+  module Scope : sig
+    type t =
+      | Request (** one request: its input is how full the context was *)
+      | Turn
+      (** the turn's requests together (Claude Code's result, an ACP
+          prompt's answer): its input is at most how full it was, unless the
+          agent compacted its context during the turn *)
+    [@@deriving sexp_of, equal]
+  end
+
   type t =
     { usage : Usage.t (** this turn's (deltas, not thread totals) *)
+    ; scope : Scope.t
     ; cost_usd : float option (** [None]: the harness reports no cost *)
     ; context_tokens : int option (** tokens in the context now *)
     ; context_window : int option

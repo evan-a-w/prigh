@@ -65,7 +65,7 @@ type t =
   ; mutable cancel : Cancellation.t
   ; mutable run_cancel : Cancellation.t (* the run [cancel] is part of *)
   ; mutable models : Model.t list (* the harness's, as it last said *)
-  ; mutable context : int option * int option
+  ; mutable context : Context_size.t
   ; mutable known : Capabilities.t option (* the last process's *)
   ; catalog : unit -> Adapter.Catalog.t option
   ; on_change : unit -> unit
@@ -153,7 +153,7 @@ let create
   ; cancel = Cancellation.never
   ; run_cancel = Cancellation.never
   ; models = []
-  ; context = None, None
+  ; context = Context_size.unknown
   ; known = None
   ; catalog
   ; on_change
@@ -1448,32 +1448,31 @@ and run_turn'
       | [] -> ()
       | models -> t.models <- models)
    | None -> ());
-  (* How full its context is: as it says; else the session's estimate, or
-     the input its turn reported when less (Antigravity's sums the turn's
-     requests). After a compaction, only as it says. *)
-  (let tokens, window = Composer_recorder.context recorder in
-   let old_window = snd t.context in
-   let tokens =
-     match input.kind with
-     | Compact _ ->
-       (match tokens with
-        | Some _ -> tokens
-        | None ->
-          (* If compaction failed or was aborted without reporting a new
-             context size, keep the previous one so auto-compaction retries
-             on the next turn instead of forgetting it is over threshold. *)
-          (match Composer_recorder.stop recorder with
-           | Some (Failed _ | Interrupted) | None -> fst t.context
-           | Some Done -> None))
-     | Prompt | Autonomous ->
-       Option.first_some
-         tokens
-         (let estimate = Message.estimate_tokens (Session.messages s.session) in
-          match Composer_recorder.last_input recorder with
-          | Some input -> Some (Int.min input estimate)
-          | None -> Some estimate)
-   in
-   t.context <- tokens, Option.first_some window old_window);
+  let during = Composer_recorder.context recorder in
+  let last_input = Composer_recorder.last_input recorder in
+  let turn : Context_size.Turn.t =
+    match input.kind, Composer_recorder.stop recorder with
+    | (Prompt | Autonomous), _ -> Ran
+    | Compact _, Some Done -> Compaction { succeeded = true }
+    | Compact _, (Some (Failed _ | Interrupted) | None) ->
+      Compaction { succeeded = false }
+  in
+  (* Where its context starts afresh, also for a later process: after the
+     turn's messages, whose usage is from before. *)
+  if Composer_recorder.compacted recorder
+  then
+    ignore
+      (Session.record_agent_compaction
+         s.session
+         ~tokens_after:(Context_size.after_compaction ~during ~last_input turn)
+       : Session.Entry.t);
+  t.context
+  <- Context_size.end_turn
+       ~before:t.context
+       ~during
+       ~last_input
+       turn
+       ~estimate:(fun () -> Session.agent_context_estimate s.session);
   let cost = Composer_recorder.cost_usd recorder in
   if Float.( > ) cost 0. then s.add_spend ~usage:Usage.zero ~cost_usd:cost;
   t.services <- None;
@@ -1661,10 +1660,11 @@ let limits t =
 ;;
 
 (* prigh compacted the session ([compacted_since]): the process stops, and
-   the next turn starts a new thread, its context not yet known. *)
+   the next turn starts a new thread, handed the compacted session, which
+   says how full it is until the new thread does. *)
 let compacted t =
   close t;
-  t.context <- None, snd t.context
+  t.context <- { t.context with tokens = None }
 ;;
 
 let runner t =

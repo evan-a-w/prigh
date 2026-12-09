@@ -714,6 +714,8 @@ module State = struct
     ; prepared : Prepared.t
     ; agent_id : string
     ; config : Agent_loop.Config.t option
+    ; complete_external : Compaction.Summariser.Complete.t option
+      (** for a summariser that is an external harness's model *)
     ; ext : Ext_state.t option
     ; worktree : Agent_worktree.t option
     ; mutable messages : Message.t list
@@ -874,6 +876,7 @@ let run_once
             ~provider
             ~config:{ config with max_turns = Some turn_limit }
             ~cwd:p.cwd
+            ?complete_external:state.complete_external
             ~cancel:context.cancel
             ~chat:context.chat
             ?host:context.host
@@ -1058,6 +1061,7 @@ let execute
       ~provider
       ~engines_opt
       ~compaction
+      ~complete_external
       ~home
       ~user_info
       ~custom_instructions
@@ -1215,6 +1219,7 @@ let execute
     ; prepared = p
     ; agent_id
     ; config
+    ; complete_external
     ; ext
     ; worktree
     ; messages
@@ -1359,6 +1364,7 @@ let rec create_with
           ~models
           ~worktrees_dir
           ~compaction
+          ~complete_external
           ~user_info
           ~custom_instructions
           ~hosts
@@ -1377,6 +1383,7 @@ let rec create_with
       ~models
       ~worktrees_dir
       ~compaction
+      ~complete_external
       ~user_info
       ~custom_instructions
       ~hosts
@@ -1434,6 +1441,7 @@ let rec create_with
            (Error.to_string_hum e))
     | Ok prepared ->
       let compaction = compaction () in
+      let complete_external = complete_external () in
       (match context.background, resumable context with
        | Some background, Background ->
          let inbox = Subagent_inbox.create () in
@@ -1455,6 +1463,7 @@ let rec create_with
                     ~provider
                     ~engines_opt
                     ~compaction
+                    ~complete_external
                     ~home
                     ~user_info
                     ~custom_instructions
@@ -1494,6 +1503,7 @@ let rec create_with
              ~provider
              ~engines_opt
              ~compaction
+             ~complete_external
              ~home
              ~user_info
              ~custom_instructions
@@ -1516,6 +1526,7 @@ let create
       ?(models = Model_registry.builtin ())
       ?(worktrees_dir = fun () -> "~/.prigh/worktrees")
       ?(compaction = fun () -> Compaction_settings.window_only)
+      ?(complete_external = fun () -> None)
       ?(user_info = fun () -> None)
       ?(custom_instructions = fun () -> [])
       ?(hosts = fun () -> [])
@@ -1531,6 +1542,7 @@ let create
     ~models
     ~worktrees_dir
     ~compaction
+    ~complete_external
     ~user_info
     ~custom_instructions
     ~hosts

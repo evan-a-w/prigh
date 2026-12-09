@@ -76,8 +76,8 @@ module type Runner = sig
       external harness's) rather than prigh's. *)
   val models : t -> Model.t list option
 
-  (** The latest context size the runner saw reported: tokens, window. *)
-  val context : t -> int option * int option
+  (** The latest context size the runner saw reported. *)
+  val context : t -> Context_size.t
 
   (** Runs the agent on [input] until it ends its turn, is cancelled or
       halted, emitting what happens through the services; returns the
@@ -128,7 +128,7 @@ module type Runner_api = sig
   val engine : t -> Engine_id.t
   val capabilities : t -> Capabilities.t
   val models : t -> Model.t list option
-  val context : t -> int option * int option
+  val context : t -> Context_size.t
 
   (** See [create]: [None] for the harness. *)
   val limits : t -> Subscription_usage.Status.t option

@@ -60,6 +60,7 @@ let%expect_test "a turn the harness runs of its own never reaches ours" =
     d
     (Usage
        { usage = Usage.zero
+       ; scope = Turn
        ; cost_usd = None
        ; context_tokens = None
        ; context_window = None
@@ -85,7 +86,7 @@ let%expect_test "a turn the harness runs of its own never reaches ours" =
     refused: (User_question(request_id q1)(questions()))
     its turn ends
     idle
-    (Usage((usage((input 0)(output 0)(cache_read 0)))(cost_usd())(context_tokens())(context_window())))
+    (Usage((usage((input 0)(output 0)(cache_read 0)))(scope Turn)(cost_usd())(context_tokens())(context_window())))
     notice: Codex is finishing a turn of its own: your message waits for it
     notice: Codex ran a turn of its own between your messages: a background task finished
     (Text_done(item m)(text second))

@@ -56,6 +56,44 @@ module Outcome = struct
   [@@deriving sexp_of]
 end
 
+module Summariser = struct
+  module Reply = struct
+    type t =
+      { text : string
+      ; usage : Usage.t
+      ; cost_usd : float
+      }
+  end
+
+  module Complete = struct
+    type t =
+      adapter:Adapter_id.t
+      -> model:string option
+      -> system:string
+      -> prompt:string
+      -> cwd:string
+      -> cancel:Cancellation.t
+      -> Reply.t Or_error.t
+  end
+
+  type t =
+    | Direct of
+        { provider : Provider.t
+        ; model : Model.t
+        ; prompt : Prompt.t
+        }
+    | External of
+        { model : Model.t
+        ; adapter : Adapter_id.t
+        ; cwd : string
+        ; complete : Complete.t
+        }
+
+  let model = function
+    | Direct { model; _ } | External { model; _ } -> model
+  ;;
+end
+
 module Plan = struct
   module Pin = struct
     type t =
@@ -157,11 +195,18 @@ let plan ~keep_recent_tokens messages =
 
 let nothing_to_compact = "nothing to compact: conversation is short"
 
+(* The window assumed of a summariser that has not said its own (an external
+   harness's model before it listed its models). *)
+let assumed_window = 128_000
+
 (* The summariser has to fit the transcript in its own window: the middle of
    an oversized one goes. *)
 let bounded_transcript (model : Model.t) messages =
   let text = render_transcript messages in
-  let limit = Int.max 20_000 ((model.context_window - 20_000) * 3) in
+  let window =
+    if model.context_window > 0 then model.context_window else assumed_window
+  in
+  let limit = Int.max 20_000 ((window - 20_000) * 3) in
   if String.length text <= limit
   then text
   else (
@@ -271,9 +316,9 @@ let transcript_system =
 ;;
 
 (* The conversation rendered as text in a request of its own, for when it
-   does not fit as it is: cheaper, without images, thinking or long tool
-   output. *)
-let transcript_request (model : Model.t) ~previous ?instructions older =
+   does not fit as it is (or the summariser is an external harness's model):
+   cheaper, without images, thinking or long tool output. *)
+let transcript_prompt (model : Model.t) ~previous ?instructions older =
   let older =
     List.filter older ~f:(fun m -> not (Session.is_summary_message m))
   in
@@ -291,20 +336,22 @@ let transcript_request (model : Model.t) ~previous ?instructions older =
           else [])
        @ [ sections ])
   in
-  let text =
-    String.concat
-      ~sep:"\n\n"
-      (Option.value_map previous ~default:[] ~f:(fun summary ->
-         [ "<previous-summary>\n" ^ summary ^ "\n</previous-summary>" ])
-       @ [ "<conversation>\n"
-           ^ bounded_transcript model older
-           ^ "\n</conversation>"
-         ; with_user_instructions ask instructions
-         ])
-  in
+  String.concat
+    ~sep:"\n\n"
+    (Option.value_map previous ~default:[] ~f:(fun summary ->
+       [ "<previous-summary>\n" ^ summary ^ "\n</previous-summary>" ])
+     @ [ "<conversation>\n"
+         ^ bounded_transcript model older
+         ^ "\n</conversation>"
+       ; with_user_instructions ask instructions
+       ])
+;;
+
+let transcript_request (model : Model.t) ~previous ?instructions older =
   { Provider.Request.model
   ; system = Some transcript_system
-  ; messages = [ Message.user text ]
+  ; messages =
+      [ Message.user (transcript_prompt model ~previous ?instructions older) ]
   ; tools = []
   ; thinking = Off
   ; max_tokens = Some (Int.min model.max_output summary_max_tokens)
@@ -313,25 +360,28 @@ let transcript_request (model : Model.t) ~previous ?instructions older =
   }
 ;;
 
-let summarise
+(* The summary's text, with the usage and cost of the requests that made
+   it. *)
+let summary_text ~text ~usage ~cost_usd =
+  let text = String.strip text in
+  if String.is_empty text
+  then
+    Or_error.error_string "compaction failed: model returned an empty summary"
+  else Ok (text, usage, cost_usd)
+;;
+
+(* The agent's next request, ending with the request for a summary; a
+   transcript instead when that does not fit or overflows. *)
+let summarise_direct
       ~(provider : Provider.t)
       ~model
       ~prompt
       ~overflowed
       ~cancel
-      ?cwd
-      ?(files_of = Fn.id)
+      ~previous
       ?instructions
       older
   =
-  let previous, files =
-    match List.find_map (List.rev older) ~f:Session.summary_of_message with
-    | None -> None, Compaction_files.empty
-    | Some summary ->
-      let text, files = Compaction_files.of_summary summary in
-      Some text, files
-  in
-  let files = Compaction_files.add_calls ?cwd files (files_of older) in
   let stream request =
     Model_trace.stream provider request ~cancel ~on_event:ignore
   in
@@ -366,17 +416,81 @@ let summarise
   | Error e -> Or_error.error_string ("compaction failed: " ^ e)
   | Aborted -> Or_error.error_string "compaction aborted"
   | End_turn | Tool_use | Length ->
-    let text = String.strip (Message.Assistant.text reply) in
-    if String.is_empty text
-    then
-      Or_error.error_string "compaction failed: model returned an empty summary"
-    else
-      Ok
-        { Outcome.summary = Compaction_files.append text files
-        ; usage = Usage.add usage reply.usage
-        ; cost_usd =
-            Model.cost_usd model usage +. Model.cost_usd model reply.usage
-        }
+    summary_text
+      ~text:(Message.Assistant.text reply)
+      ~usage:(Usage.add usage reply.usage)
+      ~cost_usd:(Model.cost_usd model usage +. Model.cost_usd model reply.usage)
+;;
+
+(* An external harness's model gets the transcript, its cost what the
+   harness reported. *)
+let summarise_external
+      ~(complete : Summariser.Complete.t)
+      ~adapter
+      ~model
+      ~cwd
+      ~cancel
+      ~previous
+      ?instructions
+      older
+  =
+  match
+    complete
+      ~adapter
+      ~model:(External_model.native_id model)
+      ~system:transcript_system
+      ~prompt:(transcript_prompt model ~previous ?instructions older)
+      ~cwd
+      ~cancel
+  with
+  | Error _ when Cancellation.is_cancelled cancel ->
+    Or_error.error_string "compaction aborted"
+  | Error e ->
+    Or_error.error_string ("compaction failed: " ^ Error.to_string_hum e)
+  | Ok { text; usage; cost_usd } -> summary_text ~text ~usage ~cost_usd
+;;
+
+let summarise
+      ~(summariser : Summariser.t)
+      ~overflowed
+      ~cancel
+      ?cwd
+      ?(files_of = Fn.id)
+      ?instructions
+      older
+  =
+  let previous, files =
+    match List.find_map (List.rev older) ~f:Session.summary_of_message with
+    | None -> None, Compaction_files.empty
+    | Some summary ->
+      let text, files = Compaction_files.of_summary summary in
+      Some text, files
+  in
+  let files = Compaction_files.add_calls ?cwd files (files_of older) in
+  let%map.Or_error text, usage, cost_usd =
+    match summariser with
+    | Direct { provider; model; prompt } ->
+      summarise_direct
+        ~provider
+        ~model
+        ~prompt
+        ~overflowed
+        ~cancel
+        ~previous
+        ?instructions
+        older
+    | External { model; adapter; cwd; complete } ->
+      summarise_external
+        ~complete
+        ~adapter
+        ~model
+        ~cwd
+        ~cancel
+        ~previous
+        ?instructions
+        older
+  in
+  { Outcome.summary = Compaction_files.append text files; usage; cost_usd }
 ;;
 
 (* A [compaction] span around [f], from [messages] to what [after] counts
@@ -402,9 +516,7 @@ let traced ~overflowed messages ~after f =
 ;;
 
 let compact_messages
-      ~provider
-      ~model
-      ~prompt
+      ~summariser
       ?(overflowed = false)
       ?(keep_recent_tokens = default_keep_recent_tokens)
       ?(cancel = Cancellation.never)
@@ -426,9 +538,7 @@ let compact_messages
     in
     Or_error.map
       (summarise
-         ~provider
-         ~model
-         ~prompt
+         ~summariser
          ~overflowed
          ~cancel
          ~cwd:(fun _ -> cwd)
@@ -449,9 +559,7 @@ let compact_messages
 
 let compact
       ~env:_
-      ~provider
-      ~model
-      ~prompt
+      ~summariser
       ?(overflowed = false)
       ?(keep_recent_tokens = default_keep_recent_tokens)
       ?(cancel = Cancellation.never)
@@ -479,9 +587,7 @@ let compact
        let older = List.take messages kept_from in
        Or_error.map
          (summarise
-            ~provider
-            ~model
-            ~prompt
+            ~summariser
             ~overflowed
             ~cancel
             ~cwd:(fun i -> Some cwds.(i))

@@ -2520,6 +2520,7 @@ let external_complete
       agent
       ~adapter:adapter_id
       ~model
+      ~purpose
       ~system
       ~prompt
       ~cwd
@@ -2590,6 +2591,7 @@ let external_complete
         ~cancel
         ~cwd
         ~model
+        ~purpose
         ~system
         ~prompt
         ())

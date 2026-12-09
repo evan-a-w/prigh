@@ -31,6 +31,14 @@ let capabilities_of
   }
 ;;
 
+(* Where a turn of its compact command is. *)
+module Compacting = struct
+  type t =
+    | No
+    | Running
+    | Reported (* it said itself that it compacted ([compaction_update]) *)
+end
+
 type t =
   { codec : Codec.t
   ; driver : Codec.Response.t Adapter.Driver.t
@@ -48,7 +56,7 @@ type t =
     (* prigh's plan mode as last applied: the agent may leave plan mode
        itself (Grok, its plan approved) and is not put back *)
   ; mutable commands : Codec.Command.t list (* its slash commands *)
-  ; mutable compacting : bool (* a turn running its compact command *)
+  ; mutable compacting : Compacting.t
   ; mutable held : Adapter_event.t option (* the next event, held back *)
   ; mutable watching_autonomous : bool
   }
@@ -116,14 +124,37 @@ let is_turn_activity : Codec.Output.t -> bool = function
   | Send _ | Response _ | Commands _ | Title _ | Config_changed _ -> false
 ;;
 
-(* The agent's own command for compacting its context, when it has one
-   (Antigravity's [/compact]). *)
-let compact_command t =
-  List.find t.commands ~f:(fun (c : Codec.Command.t) ->
-    List.mem
-      [ "compact"; "compress" ]
-      (String.lowercase (String.chop_prefix_if_exists c.name ~prefix:"/"))
-      ~equal:String.equal)
+(* The agent's own command for compacting its context. *)
+module Compact_command = struct
+  type t =
+    { name : string (* without [/] *)
+    ; takes_instructions : bool
+    }
+end
+
+(* One it lists, taking instructions when it says it takes input (but not
+   the one its quirks name, which does not), else the one it always has
+   (Antigravity's [compact]). *)
+let compact_command (quirks : Acp_agent.Quirks.t) t : Compact_command.t option =
+  let always = quirks.compact_command in
+  match
+    List.find t.commands ~f:(fun (c : Codec.Command.t) ->
+      List.mem
+        [ "compact"; "compress" ]
+        (String.lowercase (String.chop_prefix_if_exists c.name ~prefix:"/"))
+        ~equal:String.equal)
+  with
+  | Some c ->
+    let name = String.chop_prefix_if_exists c.name ~prefix:"/" in
+    Some
+      { name
+      ; takes_instructions =
+          Option.is_some c.input_hint
+          && not (Option.equal String.equal always (Some name))
+      }
+  | None ->
+    Option.map always ~f:(fun name ->
+      { Compact_command.name; takes_instructions = false })
 ;;
 
 (* The agent's [thought_level] option, as prigh's thinking levels. *)
@@ -191,6 +222,14 @@ module Thought = struct
       Option.bind wanted ~f:(fun (c : Codec.Config_option.Choice.t) ->
         Option.some_if (not (String.equal c.value current)) (o, c.value)))
   ;;
+
+  (* The setting for a completion of [purpose]'s ({!External_complete.Purpose}):
+     its lowest for [Off], as close to off as it goes. *)
+  let for_completion config purpose =
+    match External_complete.Purpose.thinking purpose with
+    | Off -> lowest config
+    | On _ as thinking -> choice config thinking
+  ;;
 end
 
 let not_logged_in (agent : Acp_agent.t) methods =
@@ -233,6 +272,7 @@ let create
     let capabilities =
       capabilities_of
         ~quirks:agent.quirks
+        ~compact_command:(Option.is_some agent.quirks.compact_command)
         ~backend_hosted
         None
         Codec.Session_config.empty
@@ -241,7 +281,7 @@ let create
     let current_capabilities t =
       capabilities_of
         ~quirks:agent.quirks
-        ~compact_command:(Option.is_some (compact_command t))
+        ~compact_command:(Option.is_some (compact_command agent.quirks t))
         ~backend_hosted
         (Codec.agent_capabilities t.codec)
         (Codec.session_config t.codec)
@@ -557,7 +597,7 @@ let create
         ; login = None
         ; refused = false
         ; commands = []
-        ; compacting = false
+        ; compacting = No
         ; held = None
         ; watching_autonomous = false
         }
@@ -790,22 +830,25 @@ let create
     ;;
 
     (* A turn of its compact command that ends well compacted the context:
-       said before its end. *)
+       said before its end, unless the agent said so itself. *)
     let next_event t : Adapter_event.t =
       match t.held with
       | Some event ->
         t.held <- None;
         event
       | None ->
-        (match next_event' t with
-         | Turn_end { stop = Done; _ } as event when t.compacting ->
-           t.compacting <- false;
+        (match next_event' t, t.compacting with
+         | (Compacted _ as event), Running ->
+           t.compacting <- Reported;
+           event
+         | (Turn_end { stop = Done; _ } as event), Running ->
+           t.compacting <- No;
            t.held <- Some event;
            Compacted { tokens_before = None; tokens_after = None }
-         | Turn_end _ as event ->
-           t.compacting <- false;
+         | (Turn_end _ as event), (No | Running | Reported) ->
+           t.compacting <- No;
            event
-         | event -> event)
+         | event, (No | Running | Reported) -> event)
     ;;
 
     let inputs_of (input : Adapter.Input.t) =
@@ -941,7 +984,7 @@ let create
                     resume = None
                   ; fork = false
                   ; mcp_servers = []
-                  ; thinking = Off
+                  ; thinking = External_complete.Purpose.thinking input.purpose
                   ; approval = Ask
                   ; plan = false
                   })
@@ -967,7 +1010,8 @@ let create
                       |> Option.value ~default:req
                     in
                     Some resolved
-                  | None -> External_complete.pick_fast_model advertised
+                  | None ->
+                    External_complete.Purpose.model input.purpose advertised
                 in
                 let config = Codec.session_config t.codec in
                 let%bind () =
@@ -999,7 +1043,8 @@ let create
                            t.model <- Some model
                          | _ -> Ok ()
                        in
-                       (match Thought.lowest (Codec.session_config t.codec) with
+                       let config = Codec.session_config t.codec in
+                       (match Thought.for_completion config input.purpose with
                         | Some (option, value) ->
                           ignore
                             (set_option
@@ -1046,18 +1091,35 @@ let create
                   ())))
     ;;
 
-    (* Its compact command, as a prompt. Not with [instructions]: Antigravity
-       answers a message after its [/compact] as a prompt. *)
-    let compact t settings ~instructions:_ =
-      match compact_command t with
+    (* Its compact command, as a prompt, with [instructions] when it takes
+       them (Antigravity answers a message after its [/compact] as a
+       prompt). *)
+    let compact t settings ~instructions =
+      match compact_command agent.quirks t with
       | None ->
         Or_error.errorf "%s has no command to compact its context" display_name
-      | Some command ->
+      | Some { name; takes_instructions } ->
+        let instructions =
+          Option.map instructions ~f:String.strip
+          |> Option.filter ~f:(Fn.non String.is_empty)
+        in
         let text =
-          "/" ^ String.chop_prefix_if_exists command.name ~prefix:"/"
+          match instructions with
+          | Some i when takes_instructions -> sprintf "/%s %s" name i
+          | Some _ | None -> "/" ^ name
         in
         let%map.Or_error () = send t settings { text; images = [] } in
-        t.compacting <- true
+        t.compacting <- Running;
+        if Option.is_some instructions && not takes_instructions
+        then
+          Adapter.Driver.push
+            t.driver
+            (Notice
+               (sprintf
+                  "%s's /%s does not accept focus instructions; compacting \
+                   without them"
+                  display_name
+                  name))
     ;;
 
     let steer t (input : Adapter.Input.t) =

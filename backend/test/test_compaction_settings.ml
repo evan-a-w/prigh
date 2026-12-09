@@ -331,7 +331,7 @@ let%expect_test
     |}]
 ;;
 
-let with_agent ~config replies f =
+let with_agent ?external_complete ~config replies f =
   with_sandbox
   @@ fun t ->
   Eio.Switch.run
@@ -345,6 +345,7 @@ let with_agent ~config replies f =
       ~tools:[ filler ]
       ~sessions_dir:(Filename.concat t.dir "sessions")
       ~home:t.dir
+      ?external_complete
       ~cwd:t.dir
       ()
   in
@@ -412,6 +413,54 @@ let%expect_test
     (Ok "SUMMARY 2")
     spend: in=100000 out=1000 $0.1050
     spend: in=100000 out=1000 $0.1050
+    |}]
+;;
+
+let%expect_test
+    "prigh's loop, summarised by a harness's model: through its completions"
+  =
+  let external_complete
+        ~adapter
+        ~model
+        ~purpose
+        ~system:_
+        ~prompt:_
+        ~cwd:_
+        ~cancel:_
+        ~on_delta:_
+    =
+    printf
+      "summarise with %s, %s\n"
+      (External_model.name ~adapter:(Adapter_id.to_string adapter) model)
+      (Sexp.to_string [%sexp (purpose : External_complete.Purpose.t)]);
+    Ok
+      { Adapter.Completion.text = "SUMMARY"
+      ; usage = { input = 300; output = 20; cache_read = 0 }
+      ; cost_usd = 0.002
+      ; model = None
+      }
+  in
+  with_agent
+    ~external_complete
+    ~config:
+      [ "compact_at_tokens", `Number "150000"
+      ; "compaction_model", `String "acp:antigravity/gemini-3-flash"
+      ]
+    [ call "c1" 40_000; call ~input:300_000 "c2" 100; Reply.text "done" ]
+  @@ fun agent ->
+  Or_error.ok_exn (Agent.prompt agent "the task");
+  Agent.wait_idle agent;
+  print_s [%sexp (Agent.compact agent : string Or_error.t)];
+  spends agent;
+  [%expect
+    {|
+    request with deepseek/deepseek-flash
+    request with deepseek/deepseek-flash
+    summarise with acp:antigravity/gemini-3-flash, Summary
+    compacted: SUMMARY
+    request with deepseek/deepseek-flash
+    (Error "nothing to compact: conversation is short")
+    spend: in=300 out=20 $0.0020
     |}]
 ;;
 
@@ -545,5 +594,127 @@ let%expect_test "subagents compact with the session's settings" =
     subagent compacted: CHILD SUMMARY ($0.1050)
     request with deepseek/deepseek-flash
     request with deepseek/deepseek-flash
+    |}]
+;;
+
+let%expect_test "a compaction model's window, against the conversation's" =
+  let settings model =
+    { Compaction_settings.window_only with model = Some model }
+  in
+  let conversation = { flash with context_window = 200_000 } in
+  List.iter
+    [ "big enough", { haiku with context_window = 200_000 }
+    ; "too small", { haiku with context_window = 32_000 }
+    ; ( "unknown (a harness's, not yet listed)"
+      , External_model.model ~adapter:"acp:opencode" "big-pickle" )
+    ]
+    ~f:(fun (what, model) ->
+      printf
+        "%s: %s\n"
+        what
+        (Model.key
+           (Compaction_settings.summary_model (settings model) conversation)));
+  [%expect
+    {|
+    big enough: anthropic/claude-haiku-4-5
+    too small: deepseek/deepseek-flash
+    unknown (a harness's, not yet listed): acp:opencode/big-pickle
+    |}]
+;;
+
+let%expect_test
+    "a summariser: prigh's own model, or a harness's through its completions"
+  =
+  let provider = Faux_provider.create [] in
+  let complete ~adapter:_ ~model:_ ~system:_ ~prompt:_ ~cwd:_ ~cancel:_ =
+    Or_error.error_string "unused"
+  in
+  let show ?(complete_external = Some complete) ?summariser model =
+    let settings =
+      { Compaction_settings.window_only with
+        model = summariser
+      ; max_tokens = Some 100_000
+      }
+    in
+    print_s
+      [%sexp
+        (Compaction_settings.summariser
+           settings
+           model
+           ~provider
+           ~prompt:Compaction.Prompt.none
+           ~complete_external
+           ~cwd:"/w"
+         |> Or_error.map ~f:(fun s ->
+           ( (match (s : Compaction.Summariser.t) with
+              | Direct _ -> "direct"
+              | External { adapter; _ } -> Adapter_id.to_string adapter)
+           , Model.key (Compaction.Summariser.model s) ))
+         : (string * string) Or_error.t)]
+  in
+  let harness = External_model.pending ~adapter:"acp:antigravity" in
+  let backend = External_model.pending ~adapter:"backend:acp:antigravity" in
+  let small = { haiku with context_window = 50_000 } in
+  let unknown_direct = { haiku with context_window = 0 } in
+  let flash_ext =
+    External_model.model ~adapter:"acp:antigravity" "gemini-3-flash"
+  in
+  show flash;
+  show ~complete_external:None harness;
+  show harness;
+  show backend;
+  (* An explicit summariser: prigh's, or a harness's of unknown window. *)
+  show ~summariser:haiku harness;
+  show ~summariser:flash_ext flash;
+  (* Too small: the conversation's own model, on its own harness. *)
+  show ~summariser:small harness;
+  (* A direct model of unknown window is not taken on trust. *)
+  show ~summariser:unknown_direct flash;
+  [%expect
+    {|
+    (Ok (direct deepseek/deepseek-flash))
+    (Error
+     "cannot summarise with acp:antigravity/default: its harness is not available here; choose a model to summarise with: /compaction model MODEL")
+    (Ok (acp:antigravity acp:antigravity/default))
+    (Ok (backend:acp:antigravity backend:acp:antigravity/default))
+    (Ok (direct anthropic/claude-haiku-4-5))
+    (Ok (acp:antigravity acp:antigravity/gemini-3-flash))
+    (Ok (acp:antigravity acp:antigravity/default))
+    (Ok (direct deepseek/deepseek-flash))
+    |}]
+;;
+
+let%expect_test "compaction_model in config.json: an external harness's model" =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let problems model =
+    write
+      t
+      ".prigh/config.json"
+      (Jsonaf.to_string (`Object [ "compaction_model", `String model ]));
+    let registry =
+      Model_registry.create
+        ~env:t.env
+        ~sw
+        ~auto_fetch:false
+        ~home:t.dir
+        ~store:(Auth_store.create ~path:(Filename.concat t.dir "auth.json"))
+        ~getenv:(fun _ -> None)
+        ()
+    in
+    (* Without config.json's path. *)
+    List.iter (Model_registry.problems registry) ~f:(fun p ->
+      print_endline (snd (String.lsplit2_exn p ~on:')')))
+  in
+  problems "acp:antigravity/gemini-3-flash";
+  problems "codex/default";
+  problems "acp:/x";
+  problems "no-such-model";
+  [%expect
+    {|
+    : unknown adapter "acp:": expected codex, claude, prigh, opencode, gemini, antigravity, grok, goose, bridge:<adapter>, acp:<command> or acp:<name>=<command>
+    : unknown model "no-such-model"; did you mean: openai/gpt-5.3-codex (GPT-5.3 Codex), openai/gpt-5.6-sol (GPT-5.6 Sol), openai/gpt-6-sol (GPT-6 Sol)
     |}]
 ;;
