@@ -43,6 +43,10 @@ let spec =
         ; ( "from"
           , `Integer
           , "read: the first message's index (default: the last ones)" )
+        ; ( "at"
+          , `String
+          , "read: count the messages as they were at this entry (a handoff \
+             gives it), not as they are now" )
         ; ( "before"
           , `Integer
           , "outline: only prompts before this index (default: the last ones)" )
@@ -393,9 +397,13 @@ let message_text index ({ message; at } : Timed_message.t) =
   | lines -> String.concat ~sep:"\n" (head :: lines)
 ;;
 
-let read ~current (summary : Session.Summary.t) ~from ~limit =
+let read ~current (summary : Session.Summary.t) ~at ~from ~limit =
   let%bind.Or_error session = load summary in
-  let messages = Session.identified_messages session in
+  let%bind.Or_error messages =
+    match at with
+    | None -> Ok (Session.identified_messages session)
+    | Some entry -> Session.identified_messages_at session ~entry
+  in
   let count = List.length messages in
   let from = Option.value from ~default:(Int.max 0 (count - limit)) in
   if count = 0
@@ -480,6 +488,7 @@ let create ~search ~sessions_dir ~current () =
         read
           ~current
           summary
+          ~at:(Tool_args.string_opt args "at")
           ~from:(Tool_args.int_opt args "from")
           ~limit:(clamp ~default:default_read_limit ~max:max_read_limit limit)
       | other ->

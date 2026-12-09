@@ -23,6 +23,10 @@ and context =
   ; conversation : Conversation.t option
     (** the calling agent's conversation up to this call ([Agent_loop]
         fills it in), for [subagent]'s [fork] *)
+  ; transcript : Transcript.t option
+    (** the session recording the calling agent's conversation, if any: where
+        [subagent]'s [fork] reads its messages back, and copies them from
+        without a [conversation] (an agent on an external engine) *)
   ; emit : Agent_event.t -> unit
   ; background : Background_tasks.t option
     (** where [subagent] and [bash] with [background] start background work;
@@ -80,6 +84,7 @@ module Context : sig
     -> ?call_id:string
     -> ?tools:t list
     -> ?conversation:Conversation.t
+    -> ?transcript:Transcript.t
     -> ?emit:(Agent_event.t -> unit)
     -> ?background:Background_tasks.t
     -> ?cache_key:string

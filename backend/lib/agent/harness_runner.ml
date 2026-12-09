@@ -40,6 +40,7 @@ let run_turn
     ~chat:input.chat
     ~execute:services.execute
     ~background:services.background
+    ~transcript:(Session.transcript services.session)
     ~steer:services.steer
     ~compact:(fun ~model ~keep_recent_tokens ~overflowed ~cancel _messages ->
       match

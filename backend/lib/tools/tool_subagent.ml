@@ -134,7 +134,6 @@ module External = struct
     ; current : unit -> Engine_choice.t
     ; harness_model : unit -> Model.t
     ; external_models : host:string -> Adapter_id.t -> Model.t list option
-    ; parent_session : unit -> Session.t
     ; approval_mode : unit -> Approval_mode.t
     ; plan_mode : unit -> bool
     ; add_spend : usage:Usage.t -> cost_usd:float -> unit
@@ -149,7 +148,8 @@ module External = struct
         -> plan:bool
         -> developer_instructions:string option
         -> resume:string option
-        -> handoff_from:Handoff.Origin.t option
+        -> handoff_from:Engine_choice.t option
+        -> fork:Handoff.Fork.t option
         -> session:Session.t
         -> on_thread:(string -> unit)
         -> depth:int
@@ -177,6 +177,9 @@ module Fork = struct
     ; shared : bool
       (** with its caller's system prompt and tools, for the prompt cache *)
     ; refused : string list (** of those tools *)
+    ; read_back : Read_back.t option
+      (** where the copied messages are read back: the caller's session as of
+          the fork *)
     }
 end
 
@@ -357,23 +360,28 @@ let prepare
   let engine_label =
     if same_engine then None else Some (Engine_choice.key choice)
   in
+  (* The caller's own conversation: in memory on prigh's harness, else as its
+     session records it (an agent on an external engine, at any depth). *)
   let fork_source =
-    match Tool_args.bool_opt args "fork", context.conversation, engines_opt with
-    | (None | Some false), _, _ -> None
-    | Some true, Some conversation, _ -> Some (Fork.Conversation conversation)
-    | Some true, None, Some (ext : External.t) ->
-      (match Session.messages (ext.parent_session ()) with
-       | [] ->
-         raise
-           (Tool_args.Invalid
-              "fork is not available here (there is no conversation to fork): \
-               call subagent without it, with a self-contained task")
-       | msgs -> Some (Fork.Messages msgs))
-    | Some true, None, None ->
+    let unavailable () =
       raise
         (Tool_args.Invalid
            "fork is not available here (there is no conversation to fork): \
             call subagent without it, with a self-contained task")
+    in
+    match Tool_args.bool_opt args "fork" with
+    | None | Some false -> None
+    | Some true ->
+      (match context.conversation, context.transcript with
+       | Some conversation, _ -> Some (Fork.Conversation conversation)
+       | None, Some (transcript : Transcript.t) ->
+         (match transcript.messages () with
+          | [] -> unavailable ()
+          | msgs -> Some (Fork.Messages msgs))
+       | None, None -> unavailable ())
+  in
+  let read_back =
+    Option.bind context.transcript ~f:(fun (t : Transcript.t) -> t.read_back ())
   in
   let all_hosts = hosts () in
   let host, moves = host_of ~hosts:all_hosts context args in
@@ -575,7 +583,8 @@ let prepare
   ; worktree = worktree_arg args
   ; created = None
   ; fork =
-      Option.map fork_source ~f:(fun source -> { Fork.source; shared; refused })
+      Option.map fork_source ~f:(fun source ->
+        { Fork.source; shared; refused; read_back })
   }
 ;;
 
@@ -699,7 +708,8 @@ module Ext_state = struct
     ; session : Session.t
     ; developer_instructions : string option
     ; mutable thread_id : string option
-    ; mutable handoff_from : Handoff.Origin.t option
+    ; mutable handoff_from : Engine_choice.t option
+    ; fork : Handoff.Fork.t option (** for the thread's whole life *)
     }
 end
 
@@ -917,6 +927,7 @@ let run_once
             ~developer_instructions:ext_state.developer_instructions
             ~resume:ext_state.thread_id
             ~handoff_from:ext_state.handoff_from
+            ~fork:ext_state.fork
             ~session:ext_state.session
             ~on_thread:(fun tid ->
               ext_state.thread_id <- Some tid;
@@ -1142,7 +1153,7 @@ let execute
       let messages, prompt =
         match p.fork with
         | None -> [], Message.user p.task
-        | Some { source; shared; refused } ->
+        | Some { source; shared; refused; read_back = _ } ->
           ( fork_messages source ~call_id:context.call_id
           , Subagent_fork.prompt
               { task = p.task
@@ -1163,26 +1174,21 @@ let execute
     | External _ ->
       let (external_ : External.t) = Option.value_exn engines_opt in
       let session = Session.create ~dir:p.cwd ~cwd:p.cwd ~temporary:true () in
-      let handoff_from, prompt =
+      let fork, prompt =
         match p.fork with
         | None -> None, Message.user p.task
-        | Some { source; _ } ->
-          List.iter (fork_messages source ~call_id:context.call_id) ~f:(fun m ->
+        | Some { source; read_back; _ } ->
+          let copied = fork_messages source ~call_id:context.call_id in
+          List.iter copied ~f:(fun m ->
             ignore (Session.append_message session m : Session.Entry.t));
-          (* Copied with their indices from the main session's messages
-             (its harness's conversation or {!External.parent_session}),
-             which the handoff points to; a nested subagent's are not
-             kept. *)
+          (* Copied with their indices from the caller's session, which the
+             handoffs point to (unless it is temporary: a nested
+             subagent's). *)
           let parent =
-            let parent = external_.parent_session () in
-            Option.some_if
-              (p.depth = 1 && not (Session.temporary parent))
-              (Session.id parent)
+            Option.map read_back ~f:(fun (r : Read_back.t) ->
+              { r with messages = Int.min r.messages (List.length copied) })
           in
-          ( Some
-              { Handoff.Origin.engine = p.session_engine
-              ; fork = Some { parent }
-              }
+          ( Some ({ parent } : Handoff.Fork.t)
           , Subagent_fork.prompt
               { task = p.task
               ; extra_context = p.extra_context
@@ -1218,7 +1224,9 @@ let execute
           ; session
           ; developer_instructions
           ; thread_id = None
-          ; handoff_from
+          ; handoff_from =
+              Option.map fork ~f:(fun (_ : Handoff.Fork.t) -> p.session_engine)
+          ; fork
           }
       , []
       , prompt )

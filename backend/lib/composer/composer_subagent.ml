@@ -26,7 +26,6 @@ let create
       ~current
       ~harness_model
       ~external_models
-      ~parent_session
       ~approval_mode
       ~plan_mode
       ~add_spend
@@ -57,6 +56,7 @@ let create
         ~developer_instructions
         ~resume
         ~handoff_from
+        ~fork
         ~session
         ~on_thread
         ~depth
@@ -142,6 +142,7 @@ let create
           ~depth
           ~agent_id
           ?handoff_from
+          ?fork
           ~catalog:(fun () -> catalog ~host:host_id adapter_id)
           ~on_autonomous:(fun () ->
             autonomous_pending := true;
@@ -293,7 +294,6 @@ let create
   ; current
   ; harness_model
   ; external_models
-  ; parent_session
   ; approval_mode
   ; plan_mode
   ; add_spend

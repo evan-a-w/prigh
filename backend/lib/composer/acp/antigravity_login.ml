@@ -188,11 +188,18 @@ You write short texts for prigh (session titles, subagent names, message drafts)
 (* The agy agent a wrapper runs: its definition, the files beside it in the
    [config] directory, and its flags. *)
 module Profile = struct
+  module File = struct
+    type t =
+      { path : string (** under its config directory *)
+      ; content : string
+      ; executable : bool
+      }
+  end
+
   type t =
     { name : string
     ; md : string
-    ; files : (string * string) list (* name, content *)
-    ; executables : string list (* of [files] *)
+    ; files : File.t list
     ; flags : string list
     }
 
@@ -208,10 +215,15 @@ module Profile = struct
     { name = backend_agent_name
     ; md = backend_agent_md
     ; files =
-        [ "hooks.json", backend_hooks_json
-        ; "guard-read.sh", backend_guard_read_sh
+        [ { path = "hooks.json"
+          ; content = backend_hooks_json
+          ; executable = false
+          }
+        ; { path = "guard-read.sh"
+          ; content = backend_guard_read_sh
+          ; executable = true
+          }
         ]
-    ; executables = [ "guard-read.sh" ]
     ; flags =
         common_flags backend_agent_name @ [ "--dangerously-skip-permissions" ]
     }
@@ -221,7 +233,6 @@ module Profile = struct
     { name = complete_agent_name
     ; md = complete_agent_md
     ; files = []
-    ; executables = []
     ; flags = common_flags complete_agent_name
     }
   ;;
@@ -240,11 +251,11 @@ let agent_wrapper (profile : Profile.t) =
   let files =
     String.concat
       ((heredoc ~path:("agents/" ^ profile.name ^ ".md") profile.md
-        :: List.map profile.files ~f:(fun (path, content) ->
+        :: List.map profile.files ~f:(fun { path; content; executable = _ } ->
           heredoc ~path content))
-       @ List.map
-           profile.executables
-           ~f:(sprintf "chmod 700 \"$d/config/%s\"\n"))
+       @ List.filter_map profile.files ~f:(fun { path; executable; _ } ->
+         Option.some_if executable (sprintf "chmod 700 \"$d/config/%s\"\n" path))
+      )
   in
   let flags = String.concat ~sep:" " profile.flags in
   sprintf

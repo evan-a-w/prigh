@@ -26,8 +26,8 @@ type t
     [start]), each time a process does. [host]: the session's tool host now (default:
     always ["local"]): when it changes, the process stops and the next turn
     starts one there, on that host's thread. [handoff_from]: the engine the
-    session ran on before this runner, named in the first handoff, and
-    whether the session is a fork.
+    session ran on before this runner, named in the first handoff. [fork]: the
+    session is a fork, for all its handoffs.
     [request_timeout]: how long the harness may take to answer each request
     of its start (60s). [sw] bounds the processes' fibers. [checkpoint] runs
     {!Checkpoint.op} on the session's tool host: with it, the files are
@@ -87,7 +87,8 @@ val create
   -> ?wake:(unit -> Message.t list)
        (** called when a turn finishes normally with no pending steers: any
            messages returned run as the next turn on the same live process *)
-  -> ?handoff_from:Handoff.Origin.t
+  -> ?handoff_from:Engine_choice.t
+  -> ?fork:Handoff.Fork.t
   -> ?checkpoint:(Json.t -> Tool.Result.t)
   -> ?catalog:(unit -> Adapter.Catalog.t option)
   -> ?on_change:(unit -> unit)

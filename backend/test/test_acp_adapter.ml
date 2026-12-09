@@ -185,6 +185,7 @@ let with_acp
       ?(approval : Approval_mode.t option)
       ?(on_launch = ignore)
       ?start
+      ?(record_threads = false)
       ~peer
       f
   =
@@ -193,6 +194,22 @@ let with_acp
   Eio.Switch.run
   @@ fun sw ->
   let launches = ref 0 in
+  (* As [Rpc_server] records them: the session the runner hands off to. *)
+  let session = Set_once.create () in
+  let on_thread thread_id =
+    if record_threads
+    then
+      ignore
+        (Session.record_thread
+           (Set_once.get_exn session)
+           { adapter = Adapter_id.to_string (Acp agent.name)
+           ; host = "local"
+           ; thread_id
+           ; cwd = Session.cwd (Set_once.get_exn session)
+           ; fork_from = None
+           }
+         : Session.Entry.t)
+  in
   let adapter =
     Acp_adapter.create ~load_quiet:(Time_float.Span.of_sec 0.2) agent
   in
@@ -216,6 +233,7 @@ let with_acp
              ~sw
              (peer !launches)))
       ?start
+      ~on_thread
       ~interrupt_grace:(Time_float.Span.of_sec 0.5)
       ()
   in
@@ -232,6 +250,7 @@ let with_acp
       ~cwd:t.dir
       ()
   in
+  Set_once.set_exn session (Agent.session agent);
   Agent.set_engine agent { engine = Composer; adapter = Some (Acp acp.name) };
   Option.iter approval ~f:(fun approval -> Agent.set_mode agent ~approval);
   Agent.subscribe agent ~f:print_event;
@@ -1408,6 +1427,95 @@ let%expect_test "start timings, as the trace says them" =
        ]);
   [%expect
     {| login 0.0 s, process 3.2 s (spawn 0.4 s, handshake 2.8 s (initialize 0.1 s, session/resume 2.7 s)), send 0.0 s, first_output 1.8 s, checkpoint 0.6 s (alongside) |}]
+;;
+
+(* Once per thread: not again when the thread is loaded into a new process,
+   and not lost to a send that fails (the thread it was for is dropped, and
+   the next one gets it). With the thread recorded, as [Rpc_server]'s
+   [on_thread] does, later turns hand off nothing. *)
+let%expect_test "the instructions note: once per thread, kept until it is sent" =
+  let start ~cwd =
+    { (Adapter.Start.default ~cwd) with
+      developer_instructions = Some "About the user: Evan."
+    }
+  in
+  let prompts = ref 0 in
+  with_acp ~start ~record_threads:true ~peer:(fun n p ->
+    P.initialize p;
+    let rec serve () =
+      match P.next p with
+      | None -> ()
+      | Some ("session/new", j) ->
+        P.result
+          p
+          j
+          {|{"sessionId":"ses_1","models":{"currentModelId":"gemini-flash","availableModels":[{"modelId":"gemini-flash","name":"Flash"},{"modelId":"sonnet","name":"Sonnet"}]}}|};
+        serve ()
+      | Some ("session/load", j) ->
+        P.result p j "{}";
+        serve ()
+      | Some ("session/set_model", j) when n = 1 ->
+        P.error p j ~code:(-32603) "no such model"
+      | Some ("session/set_model", j) ->
+        P.result p j "{}";
+        serve ()
+      | Some ("session/prompt", j) ->
+        incr prompts;
+        let first =
+          match
+            Option.bind (Json.member "params" j) ~f:(Json.member "prompt")
+          with
+          | Some (`Array (first :: _)) ->
+            Option.value (P.str "text" first) ~default:""
+          | _ -> ""
+        in
+        printf
+          "  note=%b handoff=%b\n"
+          (String.is_substring first ~substring:"prigh's instructions")
+          (String.is_substring first ~substring:"Context handoff");
+        if !prompts = 3
+        then Line_transport.Peer.exit p ~code:1
+        else (
+          P.text p "ses_1" "Done.";
+          P.result p j {|{"stopReason":"end_turn"}|};
+          serve ())
+      | Some _ -> serve ()
+    in
+    serve ())
+  @@ fun agent _ ->
+  Agent.set_model agent (External_model.model ~adapter:"acp:opencode" "sonnet");
+  prompt agent "first";
+  prompt agent "second";
+  prompt agent "third";
+  prompt agent "fourth";
+  prompt agent "fifth";
+  [%expect
+    {|
+    spawn #1: opencode acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    agent got session/set_model sonnet
+    assistant (acp:opencode/sonnet, (Error"OpenCode refused the model (-32603): no such model")): ""
+    spawn #2: opencode acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    agent got session/set_model sonnet
+    agent got session/prompt "second"
+      note=true handoff=true
+    assistant (acp:opencode/sonnet, End_turn): "Done."
+    agent got session/prompt "third"
+      note=false handoff=false
+    assistant (acp:opencode/sonnet, End_turn): "Done."
+    agent got session/prompt "fourth"
+      note=false handoff=false
+    assistant (acp:opencode/sonnet, (Error"OpenCode exited (code 1)")): ""
+    spawn #3: opencode acp
+    agent got initialize
+    agent got session/load session=ses_1 mcp=[]
+    agent got session/prompt "fifth"
+      note=false handoff=false
+    assistant (acp:opencode/sonnet, End_turn): "Done."
+    |}]
 ;;
 
 let%expect_test

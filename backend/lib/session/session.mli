@@ -422,6 +422,20 @@ val timed_messages : t -> Timed_message.t list
     summary). *)
 val identified_messages : t -> (string option * Timed_message.t) list
 
+(** {!identified_messages} as they were when [entry] was the head: what a
+    handoff's message indices count, whatever was compacted, trimmed or
+    rewound since. *)
+val identified_messages_at
+  :  t
+  -> entry:string
+  -> (string option * Timed_message.t) list Or_error.t
+
+(** All of its {!identified_messages} as of now, at its head; [None] for a
+    temporary or an empty session. *)
+val read_back : t -> Read_back.t option
+
+val transcript : t -> Transcript.t
+
 val model : t -> (string * Thinking.t) option
 
 (** The account of the latest model choice. *)

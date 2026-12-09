@@ -283,7 +283,6 @@ let with_harness_and_engines
         match adapter with
         | Codex -> Some codex_models
         | _ -> None)
-      ~parent_session:(fun () -> Agent.session agent)
       ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
       ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
       ~add_spend:(Agent.add_spend agent)
@@ -635,7 +634,6 @@ let%expect_test
       ~current:(fun () -> Agent.engine_choice agent)
       ~harness_model:(fun () -> Agent.harness_model agent)
       ~external_models:(fun ~host:_ _ -> None)
-      ~parent_session:(fun () -> Agent.session agent)
       ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
       ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
       ~add_spend:(Agent.add_spend agent)
@@ -837,7 +835,6 @@ let with_acp_subagents
       ~current:(fun () -> Agent.engine_choice agent)
       ~harness_model:(fun () -> Agent.harness_model agent)
       ~external_models:(fun ~host:_ _ -> None)
-      ~parent_session:(fun () -> Agent.session agent)
       ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
       ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
       ~add_spend:(Agent.add_spend agent)
@@ -1111,5 +1108,109 @@ let%expect_test
     timeout notice: acp:antigravity subagent timed out waiting for background work to finish
     timeout a1: leaked tool
     [subagent: 2 turns, 0 in / 0 out tokens, $0.0000]
+    |}]
+;;
+
+(* [fork] copies the caller's own conversation, as its session records it
+   when it runs on an external engine: the main session's at depth 0, its
+   own (temporary, so not read back) one for a subagent. *)
+let%expect_test "fork from an agent on an external engine copies its session" =
+  with_sandbox
+  @@ fun t ->
+  let main = Session.create ~dir:t.dir ~cwd:t.dir () in
+  ignore (Session.append_message main (Message.user "main's") : Session.Entry.t);
+  let ext : Tool_subagent.External.t =
+    { deployed = deployed_engines
+    ; current = (fun () -> { engine = Composer; adapter = Some Claude })
+    ; harness_model = (fun () -> Model.default)
+    ; external_models = (fun ~host:_ _ -> None)
+    ; approval_mode = (fun () -> Approval_mode.Auto)
+    ; plan_mode = (fun () -> false)
+    ; add_spend = (fun ~usage:_ ~cost_usd:_ -> ())
+    ; run =
+        (fun ~adapter:_
+          ~host_id:_
+          ~host_name:_
+          ~cwd:_
+          ~model:_
+          ~thinking:_
+          ~approval:_
+          ~plan:_
+          ~developer_instructions:_
+          ~resume:_
+          ~handoff_from
+          ~fork
+          ~session
+          ~on_thread:_
+          ~depth
+          ~agent_id:_
+          ~home:_
+          ~tools:_
+          ~context:_
+          ~emit:_
+          ~steer:_
+          ~await_steer:_
+          ~wake:_
+          ~cancel:_
+          ~prompts:_ ->
+          print_s
+            [%message
+              ""
+                (depth : int)
+                ~copied:
+                  (List.filter_map (Session.messages session) ~f:(function
+                     | Message.User u -> Some u.text
+                     | Assistant _ | Tool_result _ -> None)
+                   : string list)
+                (handoff_from : Engine_choice.t option)
+                ~read_back:
+                  (Option.map fork ~f:(fun (f : Handoff.Fork.t) ->
+                     Option.map f.parent ~f:(fun r ->
+                       ( Read_back.equal
+                           r
+                           (Option.value_exn (Session.read_back main))
+                       , r.messages )))
+                   : (bool * int) option option)];
+          { messages = []; cost_usd = 0. })
+    }
+  in
+  let tool =
+    Tool_subagent.create
+      ~engines:(fun () -> Some ext)
+      ~provider:(Faux_provider.create [])
+      ~current_model:(fun () -> Model.default)
+      ~current_thinking:(fun () -> Off)
+      ~home:t.dir
+      ()
+  in
+  let fork_from ~depth session =
+    let context =
+      Tool.Context.create
+        ~depth
+        ~call_id:"c1"
+        ~transcript:(Session.transcript session)
+        ~env:t.env
+        ~cwd:t.dir
+        ()
+    in
+    let (_ : Tool.Result.t) =
+      Tool.execute
+        tool
+        context
+        (Json.of_string {|{"task":"look","engine":"codex","fork":true}|})
+    in
+    ()
+  in
+  fork_from ~depth:0 main;
+  let own = Session.create ~dir:t.dir ~cwd:t.dir ~temporary:true () in
+  ignore (Session.append_message own (Message.user "its own") : Session.Entry.t);
+  fork_from ~depth:1 own;
+  [%expect
+    {|
+    ((depth 1) (copied (main's))
+     (handoff_from (((engine Composer) (adapter (Claude)))))
+     (read_back (((true 1)))))
+    ((depth 2) (copied ("its own"))
+     (handoff_from (((engine Composer) (adapter (Claude))))) (read_back (())))
     |}]
 ;;

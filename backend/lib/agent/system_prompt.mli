@@ -14,8 +14,8 @@ module Role : sig
     | Main
     | External_backend
     (** the main agent, run by an external harness on the backend whose
-            own tools are off: prigh's tools reach it over MCP, with their
-            schemas, so the prompt does not list them *)
+        own tools are off: prigh's tools reach it over MCP, with their
+        schemas, so the prompt does not list them *)
     | Subagent
   [@@deriving sexp_of, equal]
 end
