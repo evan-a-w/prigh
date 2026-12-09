@@ -16,23 +16,27 @@ let fixed ~decimals f =
   else s
 ;;
 
-let to_string ?decimals f =
+let shortest f =
+  let s = sprintf "%.15g" f in
+  if Float.equal (Float.of_string s) f then s else sprintf "%.17g" f
+;;
+
+let number f ~to_string =
   if not (Float.is_finite f)
-  then None
+  then `Null
   else (
-    let s =
-      match decimals with
-      | None -> significant f
-      | Some decimals -> fixed ~decimals f
-    in
-    Some (if String.equal s "-0" then "0" else s))
+    let s = to_string f in
+    `Number (if String.equal s "-0" then "0" else s))
 ;;
 
 let of_float ?decimals f =
-  match to_string ?decimals f with
-  | Some s -> `Number s
-  | None -> `Null
+  number f ~to_string:(fun f ->
+    match decimals with
+    | None -> significant f
+    | Some decimals -> fixed ~decimals f)
 ;;
+
+let of_float_exact f = number f ~to_string:shortest
 
 let is_valid s =
   let len = String.length s in

@@ -822,3 +822,51 @@ let%expect_test "a ledger written with digit separators still loads" =
     , (Sys_unix.file_exists_exn path : bool)];
   [%expect {| (true false) |}]
 ;;
+
+let%expect_test "legacy repair ends strings at an escaped backslash" =
+  with_sandbox
+  @@ fun t ->
+  let now = Time_ns.of_string_with_utc_offset "2026-11-24 10:00:00Z" in
+  (* The first user name ends in an escaped backslash, so the string ends
+     there and [1_0] after it is a number; the second has an escaped quote
+     before an underscore, which stays in the name. *)
+  write
+    t
+    ".prigh/account-usage.json"
+    {|{"l":{"u\\":{"2026-11-24":{"requests":1_0,"cost_usd":1_000.5}},"x\"_y":{"2026-11-24":{"requests":2}}}}|};
+  List.iter
+    (Account_ledger.rows ~now (Account_ledger.create ~home:t.dir) ~login:"l")
+    ~f:(fun r ->
+      printf
+        "%s: %d req, $%.2f\n"
+        r.user
+        r.usage.today.requests
+        r.usage.today.cost_usd);
+  [%expect {|
+    u\: 10 req, $1000.50
+    x"_y: 2 req, $0.00
+    |}]
+;;
+
+let%expect_test "a second unreadable ledger keeps the first one's backup" =
+  with_sandbox
+  @@ fun t ->
+  let dir = t.dir ^/ ".prigh" in
+  let unreadable contents =
+    write t ".prigh/account-usage.json" contents;
+    ignore
+      (Account_ledger.usage (Account_ledger.create ~home:t.dir) ~login:"l"
+       : Account_ledger.Periods.t)
+  in
+  unreadable "{first";
+  unreadable "{second";
+  unreadable "{third";
+  List.iter
+    (Sys_unix.ls_dir dir |> List.sort ~compare:String.compare)
+    ~f:(fun name -> printf "%s: %s\n" name (In_channel.read_all (dir ^/ name)));
+  [%expect {|
+    account-usage.json.unreadable: {first
+    account-usage.json.unreadable.1: {second
+    account-usage.json.unreadable.2: {third
+    |}]
+;;

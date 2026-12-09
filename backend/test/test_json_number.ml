@@ -64,6 +64,7 @@ let%expect_test "decimals round, without trailing zeros or separators" =
     ; 6, 1_234_567.89
     ; 2, 1e21
     ; 0, 2.5
+    ; -1, 1234.5
     ; 6, Float.nan
     ]
     ~f:(fun (decimals, f) ->
@@ -82,6 +83,7 @@ let%expect_test "decimals round, without trailing zeros or separators" =
     6 1234567.89 -> 1234567.89
     2 1e+21 -> 1000000000000000000000
     0 2.5 -> 2
+    -1 1234.5 -> 1234
     6 nan -> null
     |}]
 ;;
@@ -128,5 +130,35 @@ let%expect_test "is_valid follows RFC 8259" =
     "nan"    false
     "inf"    false
     "0x10"   false
+    |}]
+;;
+
+let%expect_test "of_float_exact reads back as the same float" =
+  List.iter
+    [ 1765000000.123456
+    ; 0.1 +. 0.2
+    ; 42.
+    ; -0.
+    ; Float.max_finite_value
+    ; Float.min_positive_subnormal_value
+    ; Float.nan
+    ]
+    ~f:(fun f ->
+      match Json_number.of_float_exact f with
+      | `Number n ->
+        printf
+          "%s %b %b\n"
+          n
+          (Json_number.is_valid n)
+          (Float.equal (Float.of_string n) f)
+      | json -> print_endline (Jsonaf.to_string json));
+  [%expect {|
+    1765000000.123456 true true
+    0.30000000000000004 true true
+    42 true true
+    0 true true
+    1.7976931348623157e+308 true true
+    4.94065645841247e-324 true true
+    null
     |}]
 ;;

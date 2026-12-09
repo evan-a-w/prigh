@@ -130,10 +130,7 @@ let map_of_json json ~f =
 let repair_legacy_numbers contents =
   let buf = Buffer.create (String.length contents) in
   let len = String.length contents in
-  let word_at i w =
-    i + String.length w <= len
-    && String.equal (String.sub contents ~pos:i ~len:(String.length w)) w
-  in
+  let word_at i w = String.is_substring_at contents ~pos:i ~substring:w in
   let rec go i ~in_string =
     if i < len
     then (
@@ -172,6 +169,16 @@ let parse contents =
   | Error _ -> Json.parse (repair_legacy_numbers contents) |> Result.ok
 ;;
 
+let unused_backup path =
+  let name n =
+    if n = 0 then path ^ ".unreadable" else sprintf "%s.unreadable.%d" path n
+  in
+  let rec go n =
+    if Sys_unix.file_exists_exn (name n) then go (n + 1) else name n
+  in
+  go 0
+;;
+
 let load t =
   let mtime = mtime t in
   match t.data, mtime with
@@ -185,8 +192,9 @@ let load t =
          | Some json ->
            map_of_json json ~f:(map_of_json ~f:(map_of_json ~f:Totals.of_json))
          | None ->
-           (* Keep it for the user to look at: the next [save] replaces it. *)
-           (try Core_unix.rename ~src:t.path ~dst:(t.path ^ ".unreadable") with
+           (* Moved aside, never over an earlier one, for the user to look
+              at: the ledger starts again empty. *)
+           (try Core_unix.rename ~src:t.path ~dst:(unused_backup t.path) with
             | _ -> ());
            String.Map.empty)
     in
@@ -211,10 +219,22 @@ let save t (data : data) =
   in
   try
     Core_unix.mkdir_p ~perm:0o700 (Filename.dirname t.path);
-    let tmp = t.path ^ ".tmp" in
-    Out_channel.with_file tmp ~perm:0o600 ~f:(fun oc ->
-      Out_channel.output_string oc (Json.to_string json));
-    Core_unix.rename ~src:tmp ~dst:t.path;
+    (* Unique, so that writers in other processes never share it. *)
+    let tmp =
+      Filename_unix.temp_file
+        ~perm:0o600
+        ~in_dir:(Filename.dirname t.path)
+        (Filename.basename t.path)
+        ".tmp"
+    in
+    (try
+       Out_channel.write_all tmp ~data:(Json.to_string json);
+       Core_unix.rename ~src:tmp ~dst:t.path
+     with
+     | exn ->
+       (try Core_unix.unlink tmp with
+        | _ -> ());
+       raise exn);
     t.data <- Option.map (mtime t) ~f:(fun m -> m, data)
   with
   | _ -> t.data <- None

@@ -7,6 +7,7 @@ type t = Jsonaf.t [@@deriving sexp_of]
 val equal : t -> t -> bool
 val str : string -> t
 val int : int -> t
+
 (** An RFC 8259 number: 15 significant digits, never [_], [1.], [nan] or
     [inf]; [`Null] for a non-finite float. *)
 val float : float -> t

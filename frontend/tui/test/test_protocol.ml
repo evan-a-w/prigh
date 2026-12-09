@@ -1700,7 +1700,15 @@ let%expect_test "strict numbers, and errors show what failed" =
     |}];
   (* What the frontends send. *)
   List.iter
-    [ 1234.5; 1_234_567.89; 1765000000.; 0.1 +. 0.2; -0.; Float.nan ]
+    [ 1234.5
+    ; 1_234_567.89
+    ; 1765000000.
+    ; 0.1 +. 0.2
+    ; -0.
+    ; Float.nan
+    ; Float.max_finite_value
+    ; Float.min_positive_subnormal_value
+    ]
     ~f:(fun f ->
       let text = Json.to_string (Json.float f) in
       printf "%s %b\n" text (Result.is_ok (Json.parse text)));
@@ -1711,6 +1719,8 @@ let%expect_test "strict numbers, and errors show what failed" =
     0.3 true
     0 true
     null true
+    1.7976931348623157e+308 true
+    4.94065645841247e-324 true
     |}]
 ;;
 
