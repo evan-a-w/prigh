@@ -133,6 +133,7 @@ let fake_codex_peer
       ?(thread_id = "thr-codex-1")
       ?(reply_text = "codex report")
       ?(log_prompt = false)
+      ?(session_name = Fn.id)
       (p : Line_transport.Peer.t)
   =
   let read () =
@@ -185,10 +186,14 @@ let fake_codex_peer
          in
          printf "  [codex] turn/start model=%s effort=%s" model effort;
          if log_prompt
-         then
+         then (
            printf
              " has_handoff=%b"
              (String.is_substring text ~substring:"Context handoff");
+           (* The session its [sessions read] pointers name. *)
+           Option.iter
+             (Re.exec_opt (Re.Perl.compile_pat {|"session":"([^"]*)"|}) text)
+             ~f:(fun g -> printf " reads=%s" (session_name (Re.Group.get g 1))));
          printf "\n";
          reply
            id
@@ -278,7 +283,7 @@ let with_harness_and_engines
         match adapter with
         | Codex -> Some codex_models
         | _ -> None)
-      ~parent_messages:(fun () -> Agent.messages agent)
+      ~parent_session:(fun () -> Agent.session agent)
       ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
       ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
       ~add_spend:(Agent.add_spend agent)
@@ -460,8 +465,14 @@ let%expect_test
     "fork: true across engines hands off context, and user continuation \
      resumes thread"
   =
+  let parent = ref None in
   with_harness_and_engines
-    ~peer:(fun ~host:_ ~adapter:_ _ p -> fake_codex_peer ~log_prompt:true p)
+    ~peer:(fun ~host:_ ~adapter:_ _ p ->
+      fake_codex_peer
+        ~log_prompt:true
+        ~session_name:(fun id ->
+          if Option.mem !parent id ~equal:String.equal then "<parent>" else id)
+        p)
     ~main:
       [ call
           "subagent"
@@ -472,6 +483,7 @@ let%expect_test
       ]
     []
   @@ fun _t agent ->
+  parent := Some (Session.id (Agent.session agent));
   run agent ~prompt:"use codex to fork and analyze";
   (* User continues the finished Codex subagent from its own chat: resumes
      the recorded thread without re-sending the handoff. *)
@@ -488,7 +500,7 @@ let%expect_test
     spawn codex on <host> (backend) in $DIR
     subagent -> started agent a1 on Codex (forked: continue analysis); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
       [codex] thread/start thread=thr-codex-1
-      [codex] turn/start model=<default> effort=<default> has_handoff=true
+      [codex] turn/start model=<default> effort=<default> has_handoff=true reads=<parent>
     subagent a1 ends: codex report
     [subagent: 1 turns, 0 in / 0 out tokens, $0.0000]
     subagent a1 continues engine=codex host=<same> model=codex/gpt-5.4
@@ -623,7 +635,7 @@ let%expect_test
       ~current:(fun () -> Agent.engine_choice agent)
       ~harness_model:(fun () -> Agent.harness_model agent)
       ~external_models:(fun ~host:_ _ -> None)
-      ~parent_messages:(fun () -> Agent.messages agent)
+      ~parent_session:(fun () -> Agent.session agent)
       ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
       ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
       ~add_spend:(Agent.add_spend agent)
@@ -823,7 +835,7 @@ let with_acp_subagents
       ~current:(fun () -> Agent.engine_choice agent)
       ~harness_model:(fun () -> Agent.harness_model agent)
       ~external_models:(fun ~host:_ _ -> None)
-      ~parent_messages:(fun () -> Agent.messages agent)
+      ~parent_session:(fun () -> Agent.session agent)
       ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
       ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
       ~add_spend:(Agent.add_spend agent)

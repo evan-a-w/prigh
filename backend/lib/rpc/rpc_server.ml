@@ -2227,20 +2227,17 @@ let harness_usage t agent : Subscription_usage.Harness_usage.t list =
   | _ -> []
 ;;
 
-let composer_subagent_instructions =
-  "Subagents: always use prigh's MCP `subagent` (and `subagent_*`) tools \
-   rather than any built-in or native subagent, Agent, Task or swarm tool, so \
-   subagents appear in prigh's UI with live progress, worktree tracking and \
-   steering. Default to this session's engine, model and tool host; only pass \
-   a different engine, model or host when the user explicitly asks. Use \
-   prigh's `worktree` tool (or `subagent`'s `worktree` option) for git \
-   worktrees."
+(* For a harness on the tool host, which has a shell of its own. How to use
+   prigh's subagents is said once, by the [subagent] tool it is served. *)
+let composer_worktree_instructions =
+  "Use prigh's `worktree` tool (or `subagent`'s `worktree` option) for git \
+   worktrees, not `git worktree add`."
 ;;
 
 let composer_instructions agent =
   match Agent.user_instructions agent with
-  | None -> Some composer_subagent_instructions
-  | Some user -> Some (composer_subagent_instructions ^ "\n\n" ^ user)
+  | None -> Some composer_worktree_instructions
+  | Some user -> Some (composer_worktree_instructions ^ "\n\n" ^ user)
 ;;
 
 let composer_extra_dirs agent ~cwd =
@@ -2400,7 +2397,9 @@ let composer_runner ?handoff_from t agent (adapter_id : Adapter_id.t) =
          ~checkpoint:(fun args ->
            Agent.host_call agent ~name:Checkpoint.op args)
          ~host:(fun () -> Agent.active_host agent)
-         ?handoff_from
+         ?handoff_from:
+           (Option.map handoff_from ~f:(fun engine ->
+              { Handoff.Origin.engine; fork = None }))
          ~catalog:(fun () -> find_catalog t agent adapter_id)
          ~on_change:(fun () -> models_changed t agent)
          ~on_autonomous:(fun () -> Agent.external_woke agent)
@@ -2438,7 +2437,7 @@ let subagent_engines t agent =
       | Some (_ :: _ as models) -> Some models
       | Some [] | None ->
         Option.map (catalog_on t ~host adapter) ~f:(fun c -> c.models))
-    ~parent_messages:(fun () -> Agent.messages agent)
+    ~parent_session:(fun () -> Agent.session agent)
     ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
     ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
     ~add_spend:(Agent.add_spend agent)

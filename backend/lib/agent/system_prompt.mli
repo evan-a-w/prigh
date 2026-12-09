@@ -12,6 +12,10 @@ val read_instructions : cwd:string -> home:string -> (string * string) list
 module Role : sig
   type t =
     | Main
+    | External_backend
+    (** the main agent, run by an external harness on the backend whose
+            own tools are off: prigh's tools reach it over MCP, with their
+            schemas, so the prompt does not list them *)
     | Subagent
   [@@deriving sexp_of, equal]
 end
@@ -23,10 +27,11 @@ end
     [read] tool. [auto_background] (seconds) says when a foreground command
     is moved to the background, in the guidance on background work (given
     when the tools include [job_output] or [subagent_status]). [role]
-    (default [Main]) is whose prompt it is: the main agent's tells a model
-    with the [subagent] tool to delegate substantial work to subagents; a
-    subagent's tells it to block on commands rather than sleep, and that it
-    finishes only once its jobs have exited. Either role, given the
+    (default [Main]) is whose prompt it is: the main agent's (either role)
+    tells a model with the [subagent] tool to delegate substantial work to
+    subagents; [External_backend]'s does not list the tools; a subagent's
+    tells it to block on commands rather than sleep, and that it
+    finishes only once its jobs have exited. Any role, given the
     [worktree] tool, is told to make worktrees with it rather than with
     [git worktree add]. [user_info] is what the user set about themselves
     ({!User_info}), then the user's [custom_instructions], the last blocks;

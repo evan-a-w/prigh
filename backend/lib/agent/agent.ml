@@ -2895,7 +2895,17 @@ let build_system_prompt
     then { Host_ops.Instructions.files = []; nix = false; skills = [] }
     else instructions t ~cancel ~cwd:t.cwd
   in
+  (* Recorded for the conversation, the prompt's role is the engine's when it
+     is built: another engine taken over later still has every tool's
+     schema, with or without the list. *)
+  let role : System_prompt.Role.t =
+    match engine_choice t with
+    | { engine = Composer; adapter = Some adapter }
+      when Adapter_id.on_backend adapter -> External_backend
+    | _ -> Main
+  in
   System_prompt.build
+    ~role
     ~chat:t.chat_mode
     ~instructions:files
     ~nix

@@ -27,8 +27,14 @@ let instruction_files ~cwd ~home =
 module Role = struct
   type t =
     | Main
+    | External_backend
     | Subagent
   [@@deriving sexp_of, equal]
+
+  let is_main = function
+    | Main | External_backend -> true
+    | Subagent -> false
+  ;;
 end
 
 let job_output_note ~has =
@@ -106,13 +112,30 @@ let base ?(chat = false) ~nix ~auto_background ~(role : Role.t) ~tools () =
   let has name =
     List.exists tools ~f:(fun (t : Tool_spec.t) -> String.equal t.name name)
   in
+  let tool_section =
+    match role with
+    | External_backend ->
+      (* The harness has the tools' schemas from the MCP server. *)
+      []
+    | Main | Subagent ->
+      [ (if List.is_empty tools
+         then "No tools are available in this session."
+         else "Available tools:\n" ^ tool_list)
+      ]
+  in
   String.concat
     ~sep:"\n"
     ((if chat
       then chat_intro
       else
-        [ "You are prigh, a coding agent working in the user's project from \
-           the command line."
+        [ (match role with
+           | Main | Subagent ->
+             "You are prigh, a coding agent working in the user's project from \
+              the command line."
+           | External_backend ->
+             "You are prigh, a coding agent working in the user's project: \
+              your tools are those of the prigh MCP server, which run on the \
+              user's tool host.")
         ; ""
         ; "Guidelines:"
         ; "- Use the tools to inspect and change the project; do not guess \
@@ -203,7 +226,7 @@ let base ?(chat = false) ~nix ~auto_background ~(role : Role.t) ~tools () =
                | [] -> "")
               (if List.length uses = 1 then "it signs in" else "they sign in")
           ])
-     @ (if Role.equal role Main && has "subagent" && not chat
+     @ (if Role.is_main role && has "subagent" && not chat
         then
           [ "- You are the orchestrator: for substantial work (implementing a \
              feature, a multi-file change, a long investigation), spawn \
@@ -223,19 +246,16 @@ let base ?(chat = false) ~nix ~auto_background ~(role : Role.t) ~tools () =
              independent of your thinking (a reviewer, a second opinion, a \
              fresh investigation): then it sees only the task, so include \
              everything it needs."
-          ; "- Work on another machine or engine: subagents default to this \
-             session's host, engine and model. Only pass host, engine or a \
-             different model when the user explicitly asks for that specific \
-             machine, engine or model. For work on another machine the user \
-             named, delegate it to a subagent with host set to it (all its \
-             tools and worktree run there) rather than wrapping each call in \
-             on_host."
+          ; "- For work on another machine the user named, delegate it to a \
+             subagent with host set to it (all its tools and worktree run \
+             there) rather than wrapping each call in on_host."
           ]
         else [])
      @ [ "" ]
      @ (match role with
         | Subagent -> subagent_waiting ~has
-        | Main when has "subagent_status" || has "job_output" ->
+        | (Main | External_backend)
+          when has "subagent_status" || has "job_output" ->
           [ "Background work: never block on it." ]
           @ (if has "job_output"
              then
@@ -272,7 +292,7 @@ let base ?(chat = false) ~nix ~auto_background ~(role : Role.t) ~tools () =
               ^ job_output_note ~has
             ; ""
             ]
-        | Main -> [])
+        | Main | External_backend -> [])
      @ (if nix
         then
           [ "Get tools that are not installed from nixpkgs, not with apt or \
@@ -286,10 +306,8 @@ let base ?(chat = false) ~nix ~auto_background ~(role : Role.t) ~tools () =
           ; ""
           ]
         else [])
-     @ [ (if List.is_empty tools
-          then "No tools are available in this session."
-          else "Available tools:\n" ^ tool_list)
-       ])
+     @ tool_section)
+  |> String.rstrip
 ;;
 
 let user_info_section text =

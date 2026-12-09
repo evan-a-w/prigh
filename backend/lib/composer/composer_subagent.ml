@@ -26,7 +26,7 @@ let create
       ~current
       ~harness_model
       ~external_models
-      ~parent_messages
+      ~parent_session
       ~approval_mode
       ~plan_mode
       ~add_spend
@@ -293,7 +293,7 @@ let create
   ; current
   ; harness_model
   ; external_models
-  ; parent_messages
+  ; parent_session
   ; approval_mode
   ; plan_mode
   ; add_spend

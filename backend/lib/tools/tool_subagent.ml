@@ -134,7 +134,7 @@ module External = struct
     ; current : unit -> Engine_choice.t
     ; harness_model : unit -> Model.t
     ; external_models : host:string -> Adapter_id.t -> Model.t list option
-    ; parent_messages : unit -> Message.t list
+    ; parent_session : unit -> Session.t
     ; approval_mode : unit -> Approval_mode.t
     ; plan_mode : unit -> bool
     ; add_spend : usage:Usage.t -> cost_usd:float -> unit
@@ -149,7 +149,7 @@ module External = struct
         -> plan:bool
         -> developer_instructions:string option
         -> resume:string option
-        -> handoff_from:Engine_choice.t option
+        -> handoff_from:Handoff.Origin.t option
         -> session:Session.t
         -> on_thread:(string -> unit)
         -> depth:int
@@ -362,7 +362,7 @@ let prepare
     | (None | Some false), _, _ -> None
     | Some true, Some conversation, _ -> Some (Fork.Conversation conversation)
     | Some true, None, Some (ext : External.t) ->
-      (match ext.parent_messages () with
+      (match Session.messages (ext.parent_session ()) with
        | [] ->
          raise
            (Tool_args.Invalid
@@ -699,7 +699,7 @@ module Ext_state = struct
     ; session : Session.t
     ; developer_instructions : string option
     ; mutable thread_id : string option
-    ; mutable handoff_from : Engine_choice.t option
+    ; mutable handoff_from : Handoff.Origin.t option
     }
 end
 
@@ -1161,7 +1161,7 @@ let execute
       in
       Some config, None, messages, prompt
     | External _ ->
-      let external_ = Option.value_exn engines_opt in
+      let (external_ : External.t) = Option.value_exn engines_opt in
       let session = Session.create ~dir:p.cwd ~cwd:p.cwd ~temporary:true () in
       let handoff_from, prompt =
         match p.fork with
@@ -1169,7 +1169,20 @@ let execute
         | Some { source; _ } ->
           List.iter (fork_messages source ~call_id:context.call_id) ~f:(fun m ->
             ignore (Session.append_message session m : Session.Entry.t));
-          ( Some p.session_engine
+          (* Copied with their indices from the main session's messages
+             (its harness's conversation or {!External.parent_session}),
+             which the handoff points to; a nested subagent's are not
+             kept. *)
+          let parent =
+            let parent = external_.parent_session () in
+            Option.some_if
+              (p.depth = 1 && not (Session.temporary parent))
+              (Session.id parent)
+          in
+          ( Some
+              { Handoff.Origin.engine = p.session_engine
+              ; fork = Some { parent }
+              }
           , Subagent_fork.prompt
               { task = p.task
               ; extra_context = p.extra_context

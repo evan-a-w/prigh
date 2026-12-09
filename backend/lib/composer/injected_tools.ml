@@ -148,12 +148,7 @@ let initialize t params =
     else
       "prigh's tools for the user's session: components shown in the chat, the \
        user's memory, other sessions, pull requests, issues and CI through the \
-       user's sign-in, worktrees, and subagents. Always use prigh's subagent \
-       (and subagent_*) tools — not your own built-in or native subagent, \
-       agent, task or swarm tools — when spawning or managing subagents, so \
-       they run in prigh's UI with live progress, worktree tracking and \
-       steering (defaults to this session's engine, model and host; only \
-       switch engine, model or host when the user explicitly asks)."
+       user's sign-in, worktrees, and subagents (see the subagent tool)."
   in
   `Object
     [ "protocolVersion", `String version
