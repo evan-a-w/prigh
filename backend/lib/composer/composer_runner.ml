@@ -49,8 +49,11 @@ type t =
   ; mutable turns : int
   ; mutable thread_model : string option (* the model the CLI said it runs *)
   ; on_thread : string -> unit
-  ; on_start : Adapter.Start.t -> unit Or_error.t -> unit
-  ; on_prewarm : Adapter.Start.t -> Adapter.Catalog.t Or_error.t -> unit
+  ; on_start : Adapter.Start.t -> (unit, Adapter.Start_error.t) Result.t -> unit
+  ; on_prewarm :
+      Adapter.Start.t
+      -> (Adapter.Catalog.t, Adapter.Start_error.t) Result.t
+      -> unit
   ; mutable on_title : (string -> unit) option
   ; checkpoint : (Json.t -> Tool.Result.t) option (* runs [Checkpoint.op] *)
   ; mutable not_git : (string * string) option
@@ -622,7 +625,7 @@ let live_now
                  with the session handed over"
                 A.display_name
                 thread
-                (Error.to_string_hum e));
+                (Error.to_string_hum (Adapter.Start_error.to_error e)));
            t.thread_id <- None;
            t.fresh <- true;
            start_process
@@ -692,9 +695,13 @@ let live_now
             (Ok { Adapter.Catalog.models = L.models a; limits = L.limits a });
           t.on_change ();
           Ok live
-        | Error (`Spawn e | `Start e) ->
+        | Error (`Spawn e) ->
+          if t.epoch = epoch
+          then on_result start (Error (Adapter.Start_error.Failed e));
+          Error e
+        | Error (`Start e) ->
           if t.epoch = epoch then on_result start (Error e);
-          Error e))
+          Error (Adapter.Start_error.to_error e)))
 ;;
 
 (* A process [prewarm] is starting for the session is this turn's. *)

@@ -10,6 +10,7 @@ module Key = struct
       ; login_key : string option
       ; no_sandbox : bool
       ; argv : string list
+      ; mcp : bool
       ; env_set : (string * string) list
       ; env_unset : string list
       }
@@ -20,20 +21,13 @@ module Key = struct
   include Hashable.Make_plain (T)
 end
 
-module Token_info = struct
-  type t =
-    { token : string
-    ; expiring : now_ms:int -> bool
-    ; secret_digest : string option
-    }
-end
-
 module Entry = struct
   type t =
     { id : int
     ; key : Key.t
     ; mux : Harness_mux.t
-    ; token_info : Token_info.t option
+    ; login_token : Provider_auth.Resolved.t option
+      (** the one its process was started on, and runs on *)
     ; mutable draining : bool
     ; mutable idle_cancel : Cancellation.t option
     }
@@ -178,25 +172,12 @@ let start_idle_timer t (entry : Entry.t) =
     `Stop_daemon)
 ;;
 
-let needs_renewal
-      t
-      (entry : Entry.t)
-      ~(token_info : Token_info.t option)
-      ~login_refused
-  =
-  match entry.token_info with
+let needs_renewal t (entry : Entry.t) ~expiring ~login_refused =
+  match entry.login_token with
   | None -> false
-  | Some existing ->
-    let refused =
-      Option.equal String.equal login_refused (Some existing.token)
-    in
-    let expiring = existing.expiring ~now_ms:(t.now_ms ()) in
-    let secret_changed =
-      match existing.secret_digest, token_info with
-      | Some d1, Some { secret_digest = Some d2; _ } -> not (String.equal d1 d2)
-      | _ -> false
-    in
-    refused || expiring || secret_changed
+  | Some (token : Provider_auth.Resolved.t) ->
+    Option.equal String.equal login_refused (Some token.token)
+    || expiring token ~now_ms:(t.now_ms ())
 ;;
 
 let rec acquire
@@ -204,7 +185,7 @@ let rec acquire
           ~protocol
           ~key
           ?(poolable = true)
-          ?token_info
+          ?(expiring = fun _ ~now_ms:_ -> false)
           ?login_refused
           ?request_timeout
           ~spawn
@@ -225,12 +206,12 @@ let rec acquire
           ~protocol
           ~key
           ~poolable
-          ?token_info
+          ~expiring
           ?login_refused
           ?request_timeout
           ~spawn
           ())
-      else if needs_renewal t entry ~token_info ~login_refused
+      else if needs_renewal t entry ~expiring ~login_refused
       then (
         drain_entry t entry;
         acquire
@@ -238,7 +219,7 @@ let rec acquire
           ~protocol
           ~key
           ~poolable
-          ?token_info
+          ~expiring
           ?login_refused
           ?request_timeout
           ~spawn
@@ -259,7 +240,7 @@ let rec acquire
            ~protocol
            ~key
            ~poolable
-           ?token_info
+           ~expiring
            ?login_refused
            ?request_timeout
            ~spawn
@@ -357,7 +338,7 @@ let rec acquire
                          { id = boot_id
                          ; key
                          ; mux
-                         ; token_info
+                         ; login_token = Line_transport.login_token transport
                          ; draining = false
                          ; idle_cancel = None
                          }
@@ -418,7 +399,7 @@ let rec acquire
              ~protocol
              ~key
              ~poolable
-             ?token_info
+             ~expiring
              ?login_refused
              ?request_timeout
              ~spawn

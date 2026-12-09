@@ -36,7 +36,7 @@ val create
        (host:string
         -> adapter:Adapter_id.t
         -> Adapter.Start.t
-        -> unit Or_error.t
+        -> (unit, Adapter.Start_error.t) Result.t
         -> unit)
   -> ?login:(adapter:string -> Cli_credential.t option)
   -> ?no_sandbox:

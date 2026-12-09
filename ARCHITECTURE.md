@@ -269,8 +269,12 @@ login is restarted on the same thread at the next turn.
 `Antigravity_login` (`acp/`) runs agy through a bash wrapper that writes the
 access token (from the process's secret descriptor) into a private
 `--gemini-dir` linking the rest of `~/.gemini`, removed at exit, with D-Bus
-pointed nowhere so agy reads the file; `Acp_adapter` asks for a renewal
-(`Login_renewal`) when the token nears expiry or a turn is refused.
+pointed nowhere so agy reads the file. agy cannot renew it, so a process
+runs on the token it started with (`Line_transport.login_token`, also for
+a shared `Harness_pool` process, which a newer token never replaces):
+`Acp_adapter` asks for a renewal (`Login_renewal`) when that token nears
+expiry or a turn is refused. Completions (titles, drafts) run agy as a
+lean `prigh-complete` agent with no tools, in a pool of their own.
 `bridge:codex` (`backend:codex`), `bridge:claude` (`backend:claude`), and
 `bridge:antigravity` (`backend:acp:antigravity`, `Adapter_id.Backend`,
 **Bridge** mode; `backend:` and `acp:<known>` also work) run the CLI on the

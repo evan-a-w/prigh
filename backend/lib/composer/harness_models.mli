@@ -38,14 +38,15 @@ type t =
 [@@deriving sexp_of, equal]
 
 (** Why [label] ([Antigravity]) on [host_name] could not list its models:
-    [why], what asking said; [install], what the host's probe found;
+    [why], what asking said ([Not_logged_in] on prigh's login: it was
+    refused, or gave no token); [install], what the host's probe found;
     [prigh_login], the provider of prigh's login it runs on, if one. *)
 val failed
   :  label:string
   -> host_name:string
   -> prigh_login:string option
   -> install:Adapter_health.Install.t option
-  -> Error.t
+  -> Adapter.Start_error.t
   -> t
 
 (** [{state: "loading"}] or [{state: "failed", problem, summary, message,

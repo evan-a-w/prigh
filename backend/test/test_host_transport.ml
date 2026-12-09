@@ -24,6 +24,7 @@ let launch ?(mcp = false) ?secret argv : Adapter.Launch.t =
   ; cwd = "."
   ; mcp
   ; secret
+  ; login_token = None
   }
 ;;
 

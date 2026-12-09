@@ -55,12 +55,11 @@ module Make (Config : sig
     ; cwd = start.cwd
     ; mcp = true
     ; secret = None
+    ; login_token = None
     }
   ;;
 
-  let launch_complete (start : Adapter.Start.t) : Adapter.Launch.t =
-    { (launch start) with mcp = false }
-  ;;
+  let launch_complete = launch
 
   (* The model's efforts in Codex's names, once Codex has listed its models. *)
   let efforts models (s : Adapter.Settings.t) =
@@ -373,6 +372,8 @@ module Make (Config : sig
   ;;
 
   let catalog ~sw ?request_timeout transport (start : Adapter.Start.t) =
+    Adapter.Start_error.of_or_error
+    @@
     let%map.Or_error t =
       open_process ~sw ?request_timeout transport ~cwd:start.cwd
     in
@@ -511,6 +512,8 @@ module Make (Config : sig
         transport
         (start : Adapter.Start.t)
     =
+    Adapter.Start_error.of_or_error
+    @@
     let open Or_error.Let_syntax in
     let%bind t =
       open_process

@@ -1452,7 +1452,12 @@ let adapters_changed t ~hosts =
 
 (* Notes what starting an ACP agent on its own login on [host] showed of
    that login: whether that changed what is known. *)
-let note_seen t ~host (adapter : Adapter_id.t) (result : _ Or_error.t) =
+let note_seen
+      t
+      ~host
+      (adapter : Adapter_id.t)
+      (result : (_, Adapter.Start_error.t) Result.t)
+  =
   match Adapter_id.inner adapter with
   | Codex | Claude | Prigh | Backend _ -> false
   | Acp _ ->
@@ -1460,8 +1465,8 @@ let note_seen t ~host (adapter : Adapter_id.t) (result : _ Or_error.t) =
     let seen : Adapter_health.Seen.t =
       match result with
       | Ok _ -> Opened { at }
-      | Error e when Acp_adapter.is_not_logged_in e -> Refused { at }
-      | Error e -> Check_failed { at; why = Error.to_string_hum e }
+      | Error (Not_logged_in _) -> Refused { at }
+      | Error (Failed e) -> Check_failed { at; why = Error.to_string_hum e }
     in
     let table = t.login_seen in
     let before = Adapter_health.Seen.Table.find table ~host adapter in
@@ -1716,29 +1721,10 @@ let acquire_external
       ; login_key
       ; no_sandbox = Option.is_some start.no_sandbox
       ; argv = launch.argv
+      ; mcp = launch.mcp
       ; env_set = launch.env_set
       ; env_unset = launch.env_unset
       }
-    in
-    let token_info =
-      match Adapter_id.inner adapter_id, start.login with
-      | Acp "antigravity", Some cred ->
-        (match
-           Antigravity_login.of_launch cred ~refused:start.login_refused
-         with
-         | Error _ -> None
-         | Ok agy_login ->
-           let secret_digest =
-             Option.map launch.secret ~f:(fun s ->
-               Digestif.SHA256.to_raw_string
-                 (Digestif.SHA256.digest_string s.value))
-           in
-           Some
-             { Harness_pool.Token_info.token = Antigravity_login.token agy_login
-             ; expiring = Antigravity_login.expiring agy_login
-             ; secret_digest
-             })
-      | _ -> None
     in
     let spawn_pooled ~sw =
       match t.spawn_external with
@@ -1761,7 +1747,7 @@ let acquire_external
       t.harness_pool
       ~protocol
       ~key
-      ?token_info
+      ~expiring:Antigravity_login.expires_soon
       ?login_refused:start.login_refused
       ~spawn:spawn_pooled
       ()
@@ -1850,7 +1836,12 @@ let catalog_changed t ~host ~login adapter =
 (* Why [adapter_id]'s harness, handed prigh's login [credential], did not
    say its catalog: a refused login is that login's problem, not the
    harness's own login on the host. *)
-let catalog_login_error (adapter_id : Adapter_id.t) credential e =
+let catalog_login_error
+      (adapter_id : Adapter_id.t)
+      credential
+      (e : Adapter.Start_error.t)
+  : Adapter.Start_error.t
+  =
   let label = Cli_credential.label credential in
   let provider = Provider_id.to_string (Cli_credential.provider credential) in
   let what_next =
@@ -1859,25 +1850,23 @@ let catalog_login_error (adapter_id : Adapter_id.t) credential e =
       provider
       (Adapter_id.label adapter_id)
   in
-  let refused =
-    Acp_adapter.is_not_logged_in e
-    || String.is_substring (Error.to_string_hum e) ~substring:"refused prigh's"
-  in
-  match Cli_credential.last credential with
-  | Some (Error why) ->
-    Error.createf
-      "prigh's %s login %S gave it no token (%s): %s"
-      provider
-      label
-      (Error.to_string_hum why)
-      what_next
-  | (Some (Ok _) | None) when refused ->
-    Error.createf
-      "it was refused prigh's %s login %S, or could not use it: %s"
-      provider
-      label
-      what_next
-  | Some (Ok _) | None -> e
+  match Cli_credential.last credential, e with
+  | Some (Error why), _ ->
+    Not_logged_in
+      (Error.createf
+         "prigh's %s login %S gave it no token (%s): %s"
+         provider
+         label
+         (Error.to_string_hum why)
+         what_next)
+  | (Some (Ok _) | None), Not_logged_in _ ->
+    Not_logged_in
+      (Error.createf
+         "it was refused prigh's %s login %S, or could not use it: %s"
+         provider
+         label
+         what_next)
+  | (Some (Ok _) | None), Failed _ -> e
 ;;
 
 (* Why [adapter]'s own sandbox cannot run on [host], found out once per host
@@ -1935,7 +1924,7 @@ let fetch_catalog
   in
   let launch = A.launch start in
   let result =
-    let%bind.Or_error transport =
+    let%bind.Result transport =
       acquire_external
         t
         agent
@@ -1945,6 +1934,7 @@ let fetch_catalog
         ~adapter_id
         ~start
         ~launch
+      |> Adapter.Start_error.of_or_error
     in
     Switch.run (fun sw ->
       Exn.protect
@@ -2555,15 +2545,9 @@ let external_complete
     in
     let login = cli_credential t agent ~adapter:adapter_name in
     let no_sandbox = no_sandbox t agent ~host ~host_name ~cwd adapter_id in
-    let (module A : Adapter.S) = adapter in
     Switch.run (fun sw ->
       let spawn launch =
         let start = { (Adapter.Start.default ~cwd) with login; no_sandbox } in
-        let launch =
-          match pool_protocol_of t ~adapter_id ~start ~launch with
-          | Some _ -> A.launch start
-          | None -> launch
-        in
         let spawned =
           acquire_external
             t

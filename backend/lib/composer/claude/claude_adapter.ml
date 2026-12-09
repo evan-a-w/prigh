@@ -221,6 +221,7 @@ module Make (Config : sig
     ; mcp = false
     ; cwd = start.cwd
     ; secret = login.secret
+    ; login_token = None
     }
   ;;
 
@@ -249,6 +250,7 @@ module Make (Config : sig
     ; mcp = false
     ; cwd = start.cwd
     ; secret = login.secret
+    ; login_token = None
     }
   ;;
 
@@ -431,12 +433,14 @@ module Make (Config : sig
   ;;
 
   let catalog ~sw ?request_timeout transport start =
-    let%map.Or_error t = open_process ~sw ?request_timeout transport start in
-    { Adapter.Catalog.models = t.models; limits = read_limits t }
+    Adapter.Start_error.of_or_error
+      (let%map.Or_error t = open_process ~sw ?request_timeout transport start in
+       { Adapter.Catalog.models = t.models; limits = read_limits t })
   ;;
 
   let start ~sw ?interrupt_grace ?request_timeout ?injected transport start =
     open_process ~sw ?interrupt_grace ?request_timeout ?injected transport start
+    |> Adapter.Start_error.of_or_error
   ;;
 
   (* A turn refused with prigh's token: the next one gets a newer one. *)
