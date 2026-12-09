@@ -50,6 +50,9 @@ type t =
   ; mutable commands : Codec.Command.t list (* its slash commands *)
   ; mutable compacting : bool (* a turn running its compact command *)
   ; mutable held : Adapter_event.t option (* the next event, held back *)
+  ; mutable instructions_note : string option
+    (* [developer_instructions] its new session could not take (no
+       [systemPrompt.append]): they go with its first prompt *)
   ; mutable watching_autonomous : bool
   }
 
@@ -562,6 +565,7 @@ let create
         ; commands = []
         ; compacting = false
         ; held = None
+        ; instructions_note = None
         ; watching_autonomous = false
         }
       in
@@ -651,15 +655,17 @@ let create
       let can_resume =
         Option.value_map caps ~default:false ~f:(fun c -> c.resume_session)
       in
+      let takes_instructions =
+        Option.value_map caps ~default:false ~f:(fun c ->
+          c.system_prompt_append)
+      in
       let system_prompt_append =
-        if
-          backend_hosted
-          && Option.value_map caps ~default:false ~f:(fun c ->
-            c.system_prompt_append)
-        then start.developer_instructions
-        else None
+        if takes_instructions then start.developer_instructions else None
       in
       let fresh () =
+        (* A thread it continues was told them when it was new. *)
+        if not takes_instructions
+        then t.instructions_note <- start.developer_instructions;
         let%bind opened =
           Turn_timings.phase "session/new" (fun () ->
             Adapter.Driver.request
@@ -824,7 +830,7 @@ let create
       @ List.map input.images ~f:(fun i -> Codec.Input.Image i)
     ;;
 
-    let send t settings (input : Adapter.Input.t) =
+    let send_input t settings (input : Adapter.Input.t) =
       Adapter.Driver.await_idle t.driver;
       if not (Adapter.Driver.alive t.driver)
       then Or_error.errorf "%s is not running" agent.display_name
@@ -841,6 +847,25 @@ let create
           let%map outputs = Codec.prompt t.codec (inputs_of input) in
           Adapter.Driver.begin_turn t.driver;
           List.iter outputs ~f:(dispatch t))
+    ;;
+
+    let send t settings (input : Adapter.Input.t) =
+      match t.instructions_note with
+      | None -> send_input t settings input
+      | Some instructions ->
+        let%map.Or_error () =
+          send_input
+            t
+            settings
+            { input with
+              text =
+                sprintf
+                  "[prigh's instructions for this whole session:\n%s]\n\n%s"
+                  instructions
+                  input.text
+            }
+        in
+        t.instructions_note <- None
     ;;
 
     let limits _ = None
@@ -1066,7 +1091,7 @@ let create
         let text =
           "/" ^ String.chop_prefix_if_exists command.name ~prefix:"/"
         in
-        let%map.Or_error () = send t settings { text; images = [] } in
+        let%map.Or_error () = send_input t settings { text; images = [] } in
         t.compacting <- true
     ;;
 

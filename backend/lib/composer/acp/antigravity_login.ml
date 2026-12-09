@@ -99,7 +99,7 @@ tools: [read_file]
 hooks:
   - ../hooks.json
 ---
-You are a coding assistant driven by prigh. Use only the MCP tools provided by the `prigh` MCP server to inspect files, edit code, run commands, and interact with the user's workspace on their active tool host.
+Use only the tools of the `prigh` MCP server to inspect files, edit code, run commands, and interact with the user's workspace on their active tool host.
 When an MCP tool result includes `[Resource offloaded to file://...]`, call `read_file` on that local path (without the `file://` prefix) to view the offloaded media; never use `read_file` for workspace files (use `prigh`'s `read` MCP tool instead).
 |}
 ;;

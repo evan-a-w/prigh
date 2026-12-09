@@ -12,7 +12,7 @@ val create
   -> current:(unit -> Engine_choice.t)
   -> harness_model:(unit -> Model.t)
   -> external_models:(host:string -> Adapter_id.t -> Model.t list option)
-  -> parent_messages:(unit -> Message.t list)
+  -> parent_session:(unit -> Session.t)
   -> approval_mode:(unit -> Approval_mode.t)
   -> plan_mode:(unit -> bool)
   -> add_spend:(usage:Usage.t -> cost_usd:float -> unit)

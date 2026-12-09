@@ -1277,6 +1277,75 @@ let%expect_test "two turns: one process, one session/new, nothing replayed" =
     |}]
 ;;
 
+(* On the tool host as on the backend, the session's instructions go in
+   [systemPrompt.append] when the agent takes it, else once, with the first
+   prompt of the thread. *)
+let%expect_test "the session's instructions reach an ACP agent on the tool host"
+  =
+  let start ~cwd =
+    { (Adapter.Start.default ~cwd) with
+      developer_instructions = Some "About the user: Evan."
+    }
+  in
+  let run ~caps =
+    with_acp ~start ~peer:(fun _ p ->
+      P.initialize ~caps p;
+      let ns = P.expect p "session/new" in
+      printf
+        "systemPrompt.append=%s\n"
+        (Option.value
+           (Option.bind (Json.member "params" ns) ~f:(fun params ->
+              Option.bind (Json.member "_meta" params) ~f:(fun m ->
+                Option.bind (Json.member "antigravity" m) ~f:(fun a ->
+                  Option.bind (Json.member "systemPrompt" a) ~f:(fun s ->
+                    Option.bind (Json.member "append" s) ~f:Json.string)))))
+           ~default:"-");
+      P.result p ns (sprintf {|{"sessionId":"ses_1",%s}|} P.modes);
+      List.iteri [ "One."; "Two." ] ~f:(fun i reply ->
+        let prompt = P.expect p "session/prompt" in
+        (* The second's is a handoff: this test records no thread. *)
+        (match
+           Option.bind (Json.member "params" prompt) ~f:(Json.member "prompt")
+         with
+         | Some (`Array (first :: _)) when i = 0 ->
+           printf "  text: %S\n" (Option.value (P.str "text" first) ~default:"")
+         | _ -> ());
+        P.text p "ses_1" reply;
+        P.result p prompt {|{"stopReason":"end_turn"}|}))
+    @@ fun agent _ ->
+    prompt agent "first";
+    prompt agent "second"
+  in
+  run
+    ~caps:
+      {|{"loadSession":true,"_meta":{"antigravity":{"systemPrompt":{"append":true}}}}|};
+  [%expect
+    {|
+    spawn #1: opencode acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    systemPrompt.append=About the user: Evan.
+    agent got session/prompt "first"
+      text: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nfirst"
+    assistant (acp:opencode/default, End_turn): "One."
+    agent got session/prompt "second"
+    assistant (acp:opencode/default, End_turn): "Two."
+    |}];
+  run ~caps:{|{"loadSession":true}|};
+  [%expect
+    {|
+    spawn #1: opencode acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    systemPrompt.append=-
+    agent got session/prompt "first"
+      text: "[prigh's instructions for this whole session:\nAbout the user: Evan.]\n\n[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nfirst"
+    assistant (acp:opencode/default, End_turn): "One."
+    agent got session/prompt "second"
+    assistant (acp:opencode/default, End_turn): "Two."
+    |}]
+;;
+
 let%expect_test
     "a session opened on an ACP agent starts it before the first message"
   =

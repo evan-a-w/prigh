@@ -44,7 +44,7 @@ type t =
   ; mutable thread_id : string option
   ; mutable resumed : string option
   ; mutable fresh : bool
-  ; mutable handoff_from : Engine_choice.t option
+  ; mutable handoff_from : Handoff.Origin.t option
   ; mutable last_place : (string * string) option
   ; mutable turns : int
   ; mutable thread_model : string option (* the model the CLI said it runs *)
@@ -806,7 +806,7 @@ let handoff t (s : Engine_intf.Services.t) ~pending =
   | Ok to_ ->
     let from =
       match t.handoff_from with
-      | Some _ as from -> from
+      | Some origin -> Some origin.engine
       | None ->
         (match Session.threads s.session with
          | thread :: _ when not (String.equal thread.adapter A.id) ->
@@ -829,6 +829,7 @@ let handoff t (s : Engine_intf.Services.t) ~pending =
         ~pending
         ?from_host
         ?from_cwd
+        ?fork:(Option.bind t.handoff_from ~f:(fun origin -> origin.fork))
         ~to_
         ~host
         ~cwd:s.cwd

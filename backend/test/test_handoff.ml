@@ -493,3 +493,132 @@ let%expect_test
     Harness reply on linux.
     |}]
 ;;
+
+let%expect_test "the plan: to a returning thread only when it changed" =
+  with_dir
+  @@ fun dir ->
+  let t = codex_session dir in
+  let to_codex () =
+    match
+      Handoff.build
+        ~session:t
+        ~from:(Some codex)
+        ~to_:Codex
+        ~host:"laptop"
+        ~cwd:"/proj"
+        ()
+    with
+    | None -> print_endline "(no handoff)"
+    | Some h ->
+      print_endline
+        (match h.strategy with
+         | Full -> "full"
+         | Since _ -> "since");
+      List.iter (String.split_lines h.text) ~f:(fun l ->
+        if
+          String.is_prefix l ~prefix:"Active plan"
+          || String.is_prefix l ~prefix:"- ["
+        then print_endline l)
+  in
+  (* Codex made the plan and saw it; messages since leave it alone. *)
+  let (_ : string) = append t (Message.user "And the tests?") in
+  to_codex ();
+  [%expect {| since |}];
+  let (_ : string) =
+    append
+      t
+      (assistant
+         [ ( "p2"
+           , "update_plan"
+           , {|{"plan":[{"step":"Fix foo","status":"completed"},{"step":"Run tests","status":"in_progress"}]}|}
+           )
+         ])
+  in
+  let (_ : string) = append t (result "p2" "update_plan" "Plan updated") in
+  to_codex ();
+  [%expect
+    {|
+    since
+    Active plan:
+    - [completed] Fix foo
+    - [in_progress] Run tests
+    |}]
+;;
+
+let%expect_test "a fork: read back in its parent, on a smaller budget" =
+  with_dir
+  @@ fun dir ->
+  let t = Session.create ~dir ~cwd:"/proj" ~temporary:true () in
+  let (_ : string) = append t (Message.user "Port the parser to OCaml 5.") in
+  for i = 1 to 40 do
+    let id = sprintf "c%d" i in
+    let (_ : string) =
+      append t (assistant [ id, "bash", sprintf {|{"command":"step %d"}|} i ])
+    in
+    let (_ : string) =
+      append
+        t
+        (result
+           id
+           "bash"
+           (String.concat (List.init 300 ~f:(fun _ -> "diff line\n"))))
+    in
+    ()
+  done;
+  let show ?fork () =
+    let h =
+      Option.value_exn
+        (Handoff.build
+           ~session:t
+           ~from:(Some codex)
+           ?fork
+           ~to_:Claude
+           ~host:"laptop"
+           ~cwd:"/proj"
+           ())
+    in
+    print_s
+      [%sexp
+        (h.tokens <= Handoff.fork_budget : bool)
+      , (h.tokens <= Handoff.default_budget : bool)];
+    List.iter (String.split_lines h.text) ~f:(fun l ->
+      if
+        String.is_substring l ~substring:"moves from"
+        || String.is_prefix l ~prefix:"Read a message"
+        || String.is_prefix l ~prefix:"Messages left out"
+      then
+        print_endline
+          (String.substr_replace_all l ~pattern:(Session.id t) ~with_:"<id>"));
+    (* Cut outputs point to their message only when it can be read. *)
+    print_endline
+      (List.find_map (String.split_lines h.text) ~f:(fun l ->
+         Option.some_if (String.is_prefix l ~prefix:"[... ") l)
+       |> Option.value ~default:"(nothing cut)")
+  in
+  show ~fork:{ parent = Some "parent-id" } ();
+  [%expect
+    {|
+    (true true)
+    A fork of prigh session parent-id moves from Codex to you (Claude Code) on host laptop, working directory /proj.
+    Read a message that is left out or cut short only when the request needs it, with the sessions tool of the prigh MCP server: {"action":"read","session":"parent-id","from":<index>,"limit":1}. Quoted messages need no read.
+    [... 1000 characters left out: read message #48 for all of it]
+    |}];
+  (* A nested subagent's parent is temporary too. *)
+  show ~fork:{ parent = None } ();
+  [%expect
+    {|
+    (true true)
+    A fork of a prigh session moves from Codex to you (Claude Code) on host laptop, working directory /proj.
+    Messages left out or cut short cannot be read back.
+    [... 1000 characters left out]
+    |}];
+  (* Not a fork, but temporary: nothing to read back either. *)
+  show ();
+  [%expect
+    {|
+    (false true)
+    A prigh session moves from Codex to you (Claude Code) on host laptop, working directory /proj.
+    Messages left out or cut short cannot be read back.
+    [... 1000 characters left out]
+    |}]
+;;
