@@ -12,50 +12,6 @@ module Warming = struct
     }
 end
 
-(* Calls of prigh's tools over MCP in the running turn, by tool name, in
-   order: those approved already ([preapproved]: the harness asked prigh,
-   which need not ask again when the call arrives) and their results
-   ([injected_results], in case the harness drops the output or images on
-   [Tool_end]). An MCP call carries no id the harness's events share, so a
-   call is matched by its tool (as the harness's event names it,
-   [Canonical_tool]) and arguments (as JSON, key order aside), or else, with
-   [~oldest], the tool's oldest. *)
-module Injected_calls = struct
-  module Call = struct
-    type 'a t =
-      { args : Json.t
-      ; value : 'a
-      }
-  end
-
-  type 'a t = 'a Call.t list String.Table.t
-
-  let create () = String.Table.create ()
-  let clear t = Hashtbl.clear t
-  let is_empty t = Hashtbl.is_empty t
-
-  let add t ~tool ~args value =
-    Hashtbl.update t tool ~f:(fun calls ->
-      Option.value calls ~default:[] @ [ { Call.args; value } ])
-  ;;
-
-  let take ?(oldest = false) t ~tool ~args =
-    let calls = Option.value (Hashtbl.find t tool) ~default:[] in
-    let same (c : _ Call.t) = Json_canonical.equal c.args args in
-    let found =
-      match List.find calls ~f:same, calls with
-      | Some c, _ -> Some c
-      | None, c :: _ when oldest -> Some c
-      | None, _ -> None
-    in
-    Option.map found ~f:(fun (found : _ Call.t) ->
-      (match List.filter calls ~f:(fun c -> not (phys_equal c found)) with
-       | [] -> Hashtbl.remove t tool
-       | rest -> Hashtbl.set t ~key:tool ~data:rest);
-      found.value)
-  ;;
-end
-
 type t =
   { sw : Switch.t
   ; adapter : Adapter.t
@@ -115,10 +71,14 @@ type t =
   ; on_change : unit -> unit
   ; on_autonomous : (unit -> unit) option
   ; injected_results : Tool_result.t Injected_calls.t
+    (* prigh's tools' results in the running turn, in case the harness
+       drops the output or images on [Tool_end] *)
   ; mutable injected : Injected_tools.t option
     (* the live process's MCP server, its tools updated before every turn *)
   ; extra_dirs : unit -> string list
   ; preapproved : unit Injected_calls.t
+    (* calls approved already: the harness asked prigh, which need not ask
+       again when the call arrives *)
   ; mutable warming : Warming.t option (* a [prewarm] starting *)
   ; mutable epoch : int (* [close]s: a start that outlived one stops *)
   }

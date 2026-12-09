@@ -665,3 +665,38 @@ let%expect_test "result_to_mcp sends a tool's own bounded output whole" =
     [showing lines 1-2000 of 2001; use offset=2001 to continue]
     |}]
 ;;
+
+let%expect_test "Injected_calls: matched by arguments, key order aside" =
+  let calls = Injected_calls.create () in
+  let args json = Json.parse json |> Or_error.ok_exn in
+  Injected_calls.add calls ~tool:"bash" ~args:(args {|{"a":1,"b":2}|}) "first";
+  Injected_calls.add calls ~tool:"bash" ~args:(args {|{"c":3}|}) "second";
+  Injected_calls.add calls ~tool:"read" ~args:(args {|{}|}) "third";
+  let take ?oldest tool json =
+    printf
+      "%s %s -> %s\n"
+      tool
+      json
+      (Option.value
+         (Injected_calls.take ?oldest calls ~tool ~args:(args json))
+         ~default:"-")
+  in
+  take "bash" {|{"c":3}|};
+  take "bash" {|{"c":3}|};
+  take "bash" {|{"x":0}|};
+  take ~oldest:true "bash" {|{"x":0}|};
+  take "read" {|{}|};
+  printf "empty=%b\n" (Injected_calls.is_empty calls);
+  Injected_calls.add calls ~tool:"bash" ~args:(args {|{"b":2,"a":1}|}) "again";
+  take "bash" {|{"a":1,"b":2}|};
+  [%expect
+    {|
+    bash {"c":3} -> second
+    bash {"c":3} -> -
+    bash {"x":0} -> -
+    bash {"x":0} -> first
+    read {} -> third
+    empty=true
+    bash {"a":1,"b":2} -> again
+    |}]
+;;
