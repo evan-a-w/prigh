@@ -273,8 +273,15 @@ pointed nowhere so agy reads the file. agy cannot renew it, so a process
 runs on the token it started with (`Line_transport.login_token`, also for
 a shared `Harness_pool` process, which a newer token never replaces):
 `Acp_adapter` asks for a renewal (`Login_renewal`) when that token nears
-expiry or a turn is refused. Completions (titles, drafts) run agy as a
-lean `prigh-complete` agent with no tools, in a pool of their own.
+expiry or a turn is refused; the token travels once, in the launch's secret
+(`Login_token`, which carries its renewal margin). Where a harness answers
+one-shot completions (titles, drafts) is `Adapter.S.completion`: an
+ephemeral session of the shared session process (Codex, ACP agents), or a
+process of its own (Claude Code; Antigravity on the backend or on prigh's
+login, as a lean `prigh-complete` agent with no tools; on a tool host's own
+login it leases the session process, needing no bash there). Why a harness
+did not start is typed (`Adapter.Start_error`: not installed, host
+unreachable, not logged in, failed), set where it is known.
 `bridge:codex` (`backend:codex`), `bridge:claude` (`backend:claude`), and
 `bridge:antigravity` (`backend:acp:antigravity`, `Adapter_id.Backend`,
 **Bridge** mode; `backend:` and `acp:<known>` also work) run the CLI on the

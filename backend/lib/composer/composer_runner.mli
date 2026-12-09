@@ -53,9 +53,12 @@ type t
 val create
   :  sw:Switch.t
   -> adapter:Adapter.t
-  -> spawn:(Adapter.Launch.t -> Line_transport.t Or_error.t)
+  -> spawn:
+       (Adapter.Launch.t -> (Line_transport.t, Adapter.Start_error.t) Result.t)
   -> ?spawn_start:
-       (Adapter.Start.t -> Adapter.Launch.t -> Line_transport.t Or_error.t)
+       (Adapter.Start.t
+        -> Adapter.Launch.t
+        -> (Line_transport.t, Adapter.Start_error.t) Result.t)
        (** When provided, called instead of [spawn] with both [Start.t] and
            [Launch.t] (e.g. to acquire a pooled server transport keyed by
            login/sandbox metadata). *)

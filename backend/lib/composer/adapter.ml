@@ -213,10 +213,14 @@ module Driver = struct
     |> String.concat ~sep:"\n"
   ;;
 
-  let start_failed ?(hint = fun (_ : Line_transport.Exit.t) -> None) t e =
+  let start_failed ?(hint = fun (_ : Line_transport.Exit.t) -> None) t e
+    : Start_error.t
+    =
     let check = sprintf "Check %s in Settings → Engines (/adapters)." t.name in
     match t.exit with
     | Some exit ->
+      Start_error.of_exit exit
+      @@
       let how =
         match exit.code with
         | Some code -> sprintf "%s exited before starting (code %d)" t.name code
@@ -227,8 +231,8 @@ module Driver = struct
        | "" -> Error.of_string (sprintf "%s. %s" how what)
        | said -> Error.of_string (sprintf "%s:\n%s\n%s" how said what))
     | None ->
-      Error.of_string
-        (sprintf
+      Failed
+        (Error.createf
            "%s did not start: %s. %s"
            t.name
            (Error.to_string_hum e)
@@ -338,7 +342,11 @@ module Driver = struct
          loop ()
        with
        | Eio.Cancel.Cancelled _ as exn ->
-         finish { Line_transport.Exit.code = None; stderr_tail = "" };
+         finish
+           { Line_transport.Exit.code = None
+           ; stderr_tail = ""
+           ; unavailable = None
+           };
          raise exn
        | exn ->
          eprintf "prigh: %s reader failed: %s\n%!" t.name (Exn.to_string exn);
@@ -347,15 +355,23 @@ module Driver = struct
       let exit =
         match !failed with
         | Some exn ->
-          { Line_transport.Exit.code = None; stderr_tail = Exn.to_string exn }
+          { Line_transport.Exit.code = None
+          ; stderr_tail = Exn.to_string exn
+          ; unavailable = None
+          }
         | None ->
           (try Line_transport.ended t.transport with
            | Eio.Cancel.Cancelled _ as exn ->
-             finish { Line_transport.Exit.code = None; stderr_tail = "" };
+             finish
+               { Line_transport.Exit.code = None
+               ; stderr_tail = ""
+               ; unavailable = None
+               };
              raise exn
            | exn ->
              { Line_transport.Exit.code = None
              ; stderr_tail = Exn.to_string exn
+             ; unavailable = None
              })
       in
       finish exit)

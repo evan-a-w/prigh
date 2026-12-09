@@ -44,29 +44,12 @@ type t =
       }
 [@@deriving sexp_of, equal]
 
-let says text ~any =
-  let text = String.lowercase text in
-  List.exists any ~f:(fun substring -> String.is_substring text ~substring)
-;;
-
 let problem ~prigh_login ~install (why : Adapter.Start_error.t) : Problem.t =
-  let text = Error.to_string_hum (Adapter.Start_error.to_error why) in
   match why, (install : Adapter_health.Install.t option) with
-  | Failed _, _ when says text ~any:[ "is not connected" ] -> Unreachable
-  | _, Some (Not_installed _) -> Not_installed
-  | Failed _, _
-    when says
-           text
-           ~any:
-             [ "command not found"
-             ; "not installed"
-             ; "no such file or directory"
-             ] -> Not_installed
+  | Unreachable _, _ -> Unreachable
+  | Not_installed _, _ | _, Some (Not_installed _) -> Not_installed
   | Not_logged_in _, _ ->
     if Option.is_some prigh_login then Login_refused else Not_logged_in
-  | Failed _, _
-    when says text ~any:[ "not logged in"; "authentication required"; "log in" ]
-    -> Not_logged_in
   | Failed _, (Some (Installed _ | Unknown _) | None) -> Failed
 ;;
 

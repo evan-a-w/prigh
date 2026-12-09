@@ -12,9 +12,17 @@ module Mcp = struct
 end
 
 module Exit = struct
+  module Unavailable = struct
+    type t =
+      | Not_installed
+      | Host_gone
+    [@@deriving sexp_of]
+  end
+
   type t =
     { code : int option
     ; stderr_tail : string
+    ; unavailable : Unavailable.t option
     }
   [@@deriving sexp_of]
 end
@@ -27,7 +35,7 @@ type t =
   ; is_ended : unit -> bool
   ; mcp : Mcp.t option
   ; notice : string option
-  ; login_token : Provider_auth.Resolved.t option
+  ; login_token : Login_token.t option
   }
 
 let create
@@ -106,7 +114,10 @@ module Peer = struct
       Eio.Stream.add p.output None;
       Promise.resolve
         set_exited
-        { Exit.code; stderr_tail = Buffer.contents p.stderr });
+        { Exit.code
+        ; stderr_tail = Buffer.contents p.stderr
+        ; unavailable = None
+        });
     let finished = ref false in
     { read_line =
         (fun () ->

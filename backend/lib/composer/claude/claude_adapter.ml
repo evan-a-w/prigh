@@ -221,11 +221,10 @@ module Make (Config : sig
     ; mcp = false
     ; cwd = start.cwd
     ; secret = login.secret
-    ; login_token = None
     }
   ;;
 
-  let launch_complete (start : Adapter.Start.t) : Adapter.Launch.t =
+  let completion (start : Adapter.Start.t) : Adapter.Completion_process.t =
     let login : Claude_login.Env.t =
       match start.login with
       | None -> { set = []; unset = []; secret = None }
@@ -244,14 +243,14 @@ module Make (Config : sig
       ; max_turns = Some 1
       }
     in
-    { argv = Claude_launch.argv config
-    ; env_set = Claude_launch.env_set @ login.set
-    ; env_unset = Claude_launch.env_unset @ login.unset
-    ; mcp = false
-    ; cwd = start.cwd
-    ; secret = login.secret
-    ; login_token = None
-    }
+    Own
+      { argv = Claude_launch.argv config
+      ; env_set = Claude_launch.env_set @ login.set
+      ; env_unset = Claude_launch.env_unset @ login.unset
+      ; mcp = false
+      ; cwd = start.cwd
+      ; secret = login.secret
+      }
   ;;
 
   let dispatch t (output : Claude_codec.Output.t) =
@@ -386,7 +385,7 @@ module Make (Config : sig
     let sdk_mcp_servers =
       if Option.is_some injected then [ Injected_tools.server_name ] else []
     in
-    let%bind.Or_error init =
+    let%bind.Result init =
       Adapter.Driver.request
         driver
         (Claude_codec.initialize
@@ -401,7 +400,9 @@ module Make (Config : sig
     in
     match init with
     | Failed { message; _ } ->
-      Or_error.errorf "Claude Code refused to start: %s" message
+      Error
+        (Adapter.Start_error.Failed
+           (Error.createf "Claude Code refused to start: %s" message))
     | Initialized info ->
       t.models <- models_of info.models;
       take_login t start info;
@@ -433,14 +434,12 @@ module Make (Config : sig
   ;;
 
   let catalog ~sw ?request_timeout transport start =
-    Adapter.Start_error.of_or_error
-      (let%map.Or_error t = open_process ~sw ?request_timeout transport start in
-       { Adapter.Catalog.models = t.models; limits = read_limits t })
+    let%map.Result t = open_process ~sw ?request_timeout transport start in
+    { Adapter.Catalog.models = t.models; limits = read_limits t }
   ;;
 
   let start ~sw ?interrupt_grace ?request_timeout ?injected transport start =
     open_process ~sw ?interrupt_grace ?request_timeout ?injected transport start
-    |> Adapter.Start_error.of_or_error
   ;;
 
   (* A turn refused with prigh's token: the next one gets a newer one. *)
@@ -538,7 +537,8 @@ module Make (Config : sig
                 ; thinking = Off
                 ; approval = Ask
                 ; plan = false
-                })
+                }
+              |> Adapter.Start_error.to_or_error)
           in
           Exn.protect
             ~finally:(fun () -> Adapter.Driver.stop t.driver)

@@ -332,7 +332,10 @@ let with_server
        | Some s -> sprintf " with prigh's token in $%s" s.fd_env
        | None -> "");
     match program with
-    | "grok" -> Or_error.error_string "grok: command not found"
+    | "grok" ->
+      Error
+        (Adapter.Start_error.Not_installed
+           (Error.of_string "grok: command not found"))
     | _ ->
       Ok
         (Line_transport.Peer.spawn

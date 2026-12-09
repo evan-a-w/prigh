@@ -49,12 +49,16 @@ val drive
   -> unit
   -> Adapter.Completion.t Or_error.t
 
-(** Spawns [adapter] in lightweight completion mode ({!Adapter.S.launch_complete}),
-    runs one completion ({!Adapter.S.complete}), and guarantees the transport
-    and reader fibers are stopped on exit. *)
+(** Has [spawn] run [adapter]'s completion process ({!Adapter.S.completion},
+    for the completion's [start]), runs one completion ({!Adapter.S.complete})
+    on it, and guarantees the transport and reader fibers are stopped on
+    exit. *)
 val run
   :  adapter:Adapter.t
-  -> spawn:(Adapter.Launch.t -> Line_transport.t Or_error.t)
+  -> spawn:
+       (Adapter.Start.t
+        -> Adapter.Completion_process.t
+        -> (Line_transport.t, Adapter.Start_error.t) Result.t)
   -> ?login:Cli_credential.t
   -> ?no_sandbox:string
   -> ?catalog_models:Model.t list

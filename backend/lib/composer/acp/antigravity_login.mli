@@ -35,7 +35,7 @@ module Launch : sig
     ; env_set : (string * string) list
     ; env_unset : string list
     ; secret : Adapter.Launch.Secret.t option
-    ; login_token : Provider_auth.Resolved.t option (** the token in [secret] *)
+      (** with the {!Login_token.t} it holds, on prigh's login *)
     }
 end
 
@@ -69,12 +69,18 @@ val launch_backend
     {!launch_backend}, but as a lean agent with no tools at all ([tools:
     []]), none of agy's default components or customizations and no hooks,
     whose system prompt is the same short text on every call (so the prompt
-    cache keeps it). *)
+    cache keeps it).
+
+    [None] on a tool host without a usable token of prigh's: a completion
+    there runs where its sessions do, on agy's own login, which the wrapper
+    would only add a dependency on bash to (Windows hosts have none). On the
+    backend, it runs on the backend's own login. *)
 val launch_complete
-  :  credential:Cli_credential.t option
+  :  on_backend:bool
+  -> credential:Cli_credential.t option
   -> refused:string option
   -> command:string list
-  -> Launch.t
+  -> Launch.t option
 
 (** The login a process started on [credential] runs on: [token], the one
     it was handed ({!Line_transport.login_token}); [Error] without one,
@@ -83,7 +89,7 @@ val launch_complete
 val of_process
   :  Cli_credential.t
   -> refused:string option
-  -> token:Provider_auth.Resolved.t option
+  -> token:Login_token.t option
   -> (t, string) Result.t
 
 val credential : t -> Cli_credential.t
@@ -91,11 +97,9 @@ val credential : t -> Cli_credential.t
 (** The access token handed. *)
 val token : t -> string
 
-(** Whether [token] expires within ten minutes of [now_ms]: a process on it
-    is replaced before its next turn. *)
-val expires_soon : Provider_auth.Resolved.t -> now_ms:int -> bool
-
-(** {!expires_soon} of the token handed. *)
+(** Whether the token handed expires within ten minutes of [now_ms]
+    ({!Login_token.expires_soon}): a process on it is replaced before its
+    next turn. *)
 val expiring : t -> now_ms:int -> bool
 
 (** A turn was refused with the token: what the user is told. *)

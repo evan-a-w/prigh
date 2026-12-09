@@ -788,12 +788,12 @@ let%expect_test
     ; cwd = "/"
     ; mcp = true
     ; secret = None
-    ; login_token = None
     }
   in
   (* Routed host -> poolable = true, isolated routes. *)
   let phys =
     Host_transport.spawn ~sw ~exec:(exec ~mcp_routes:true) ~host:"laptop" launch
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   let mux, poolable_new =
@@ -853,6 +853,7 @@ let%expect_test
   (* Legacy host (mcp_routes = false) -> not poolable, falls back cleanly. *)
   let legacy_phys =
     Host_transport.spawn ~sw ~exec:(exec ~mcp_routes:false) ~host:"old" launch
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   let legacy_mux, poolable_legacy =
@@ -1015,6 +1016,7 @@ let%expect_test
              Eio.Promise.await gate;
              Ok (make_acp_peer ~sw ()))
            ()
+         |> Adapter.Start_error.to_or_error
          |> Or_error.ok_exn)
       (fun () ->
          Eio.Fiber.yield ();
@@ -1025,6 +1027,7 @@ let%expect_test
            ~key:k_a
            ~spawn:(fun ~sw -> Ok (make_acp_peer ~sw ()))
            ()
+         |> Adapter.Start_error.to_or_error
          |> Or_error.ok_exn)
   in
   printf
@@ -1053,6 +1056,7 @@ let%expect_test
           ~key
           ~spawn:(fun ~sw -> Ok (make_acp_peer ~sw ()))
           ()
+        |> Adapter.Start_error.to_or_error
         |> Or_error.ok_exn
       in
       let s = server_of tr in
@@ -1087,6 +1091,7 @@ let%expect_test
       ~key:k_a
       ~spawn:(fun ~sw -> Ok (make_acp_peer ~sw ()))
       ()
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   printf "reacquired k_a=#%d\n" (server_of t_re);
@@ -1116,6 +1121,7 @@ let%expect_test
       ~key:k_crash
       ~spawn:(fun ~sw -> Ok (make_acp_peer ~crash ~sw ()))
       ()
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   let c2 =
@@ -1125,6 +1131,7 @@ let%expect_test
       ~key:k_crash
       ~spawn:(fun ~sw -> Ok (make_acp_peer ~sw ()))
       ()
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   let s_before = server_of c1 in
@@ -1140,6 +1147,7 @@ let%expect_test
       ~key:k_crash
       ~spawn:(fun ~sw -> Ok (make_acp_peer ~sw ()))
       ()
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   let s_after = server_of c3 in
@@ -1169,9 +1177,6 @@ let%expect_test
     ; expires_ms = Some expires_ms
     }
   in
-  let expiring (tok : Provider_auth.Resolved.t) ~now_ms =
-    now_ms + 50 >= Option.value_exn tok.expires_ms
-  in
   let stopped_servers = Queue.create () in
   let pool_tok = Harness_pool.create ~sw ~now_ms:(fun () -> !now) ~sleep () in
   let acquire_tok ?login_refused tok =
@@ -1179,16 +1184,16 @@ let%expect_test
       pool_tok
       ~protocol:Acp
       ~key:k_tok
-      ~expiring
       ?login_refused
       ~spawn:(fun ~sw ->
         Ok
           (make_acp_peer
-             ~login_token:tok
+             ~login_token:(Login_token.create tok ~renew_within_ms:50)
              ~on_stop:(Queue.enqueue stopped_servers)
              ~sw
              ()))
       ()
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   let d1 = acquire_tok (token "tok-1" ~expires_ms:300) in
@@ -1201,7 +1206,7 @@ let%expect_test
     Option.value_map
       (Line_transport.login_token d_newer)
       ~default:"none"
-      ~f:(fun (r : Provider_auth.Resolved.t) -> r.token)
+      ~f:Login_token.token
   in
   let counts_newer =
     Harness_pool.active_count pool_tok, Harness_pool.draining_count pool_tok
@@ -1253,6 +1258,7 @@ let%expect_test
       ~key:k_auth
       ~spawn:(fun ~sw -> Ok (make_acp_peer ~auth_err_on_prompt:true ~sw ()))
       ()
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   write_json
@@ -1276,6 +1282,7 @@ let%expect_test
       ~key:k_other
       ~spawn:(fun ~sw -> Ok (make_acp_peer ~sw ()))
       ()
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   Harness_pool.evict_host pool_tok ~host:"h-tok";
@@ -1306,7 +1313,7 @@ let%expect_test
     active before idle=9
     active after stale timers=1
     active after idle=0
-    crash: before=#10 exits=(((code(17))(stderr_tail boom)),((code(17))(stderr_tail boom))) active_after_crash=0 fresh=#11
+    crash: before=#10 exits=(((code(17))(stderr_tail boom)(unavailable())),((code(17))(stderr_tail boom)(unavailable()))) active_after_crash=0 fresh=#11
     tokens: s1=#12 newer=#12 runs_on=tok-1 newer_counts=(1,0) expired=#13 refused=#14 after_refused=#14
     drain: s1=#12 s2=#13 s1_still=#12 mid=(1,1) after_d1=(1,0) auth_err=(1,2) after_evict_tok=1 keep_still=#16
     switch exited cleanly

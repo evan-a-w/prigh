@@ -59,7 +59,10 @@ end
 type t =
   { sw : Switch.t
   ; adapter : Adapter.t
-  ; spawn : Adapter.Start.t -> Adapter.Launch.t -> Line_transport.t Or_error.t
+  ; spawn :
+      Adapter.Start.t
+      -> Adapter.Launch.t
+      -> (Line_transport.t, Adapter.Start_error.t) Result.t
   ; start : cwd:string -> Adapter.Start.t
   ; interrupt_grace : Time_float.Span.t option
   ; request_timeout : Time_float.Span.t option
@@ -719,11 +722,7 @@ let live_now
             (Ok { Adapter.Catalog.models = L.models a; limits = L.limits a });
           t.on_change ();
           Ok live
-        | Error (`Spawn e) ->
-          if t.epoch = epoch
-          then on_result start (Error (Adapter.Start_error.Failed e));
-          Error e
-        | Error (`Start e) ->
+        | Error (`Spawn e | `Start e) ->
           if t.epoch = epoch then on_result start (Error e);
           Error (Adapter.Start_error.to_error e)))
 ;;

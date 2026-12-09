@@ -641,7 +641,9 @@ let%expect_test
       ~add_spend:(Agent.add_spend agent)
       ~notice:(Agent.notice agent)
       ~spawn:(fun ~sw:_ ~host:_ ~host_name:_ ~adapter:_ _ ->
-        Or_error.error_string "unexpected external spawn")
+        Error
+          (Adapter.Start_error.Failed
+             (Error.of_string "unexpected external spawn")))
       ()
   in
   Agent.set_subagent_engines agent (Some ext);

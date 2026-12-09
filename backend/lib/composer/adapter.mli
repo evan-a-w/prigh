@@ -116,7 +116,7 @@ module Driver : sig
     :  ?hint:(Line_transport.Exit.t -> string option)
     -> _ t
     -> Error.t
-    -> Error.t
+    -> Start_error.t
 
   (** Why the process ended, for errors: its exit code and stderr. *)
   val exit_message

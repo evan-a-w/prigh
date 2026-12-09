@@ -3,7 +3,7 @@ open! Import
 
 type t =
   { credential : Cli_credential.t
-  ; resolved : Provider_auth.Resolved.t
+  ; token : Login_token.t (** the one its process was handed *)
   }
 
 let sexp_of_t t = [%sexp { credential : Cli_credential.t = t.credential }]
@@ -314,7 +314,6 @@ module Launch = struct
     ; env_set : (string * string) list
     ; env_unset : string list
     ; secret : Adapter.Launch.Secret.t option
-    ; login_token : Provider_auth.Resolved.t option
     }
 end
 
@@ -323,7 +322,7 @@ let usable ~refused (resolved : Provider_auth.Resolved.t) =
   | Some refused, _ when String.equal refused resolved.token ->
     Error "prigh has no newer token than the one refused"
   | _, None -> Error "the login has no expiry, so it is not a Google login"
-  | (Some _ | None), Some _ -> Ok resolved
+  | (Some _ | None), Some expires_ms -> Ok (resolved, expires_ms)
 ;;
 
 let fetch credential ~refused =
@@ -334,48 +333,55 @@ let fetch credential ~refused =
 ;;
 
 (* [argv] on [resolved]'s token, handed in a secret. *)
-let on_token ~argv (resolved : Provider_auth.Resolved.t) : Launch.t =
+let on_token ~argv (resolved, expires_ms) : Launch.t =
   { argv
   ; env_set = []
   ; env_unset = competing
   ; secret =
       Some
-        { fd_env
-        ; env = token_env
-        ; value =
-            Oauth_antigravity.agy_token_document
-              ~access:resolved.token
-              ~expires_ms:(Option.value_exn resolved.expires_ms)
-        }
-  ; login_token = Some resolved
+        (Adapter.Launch.Secret.of_login
+           ~fd_env
+           ~env:token_env
+           ~encode:(fun login ->
+             Oauth_antigravity.agy_token_document
+               ~access:(Login_token.token login)
+               ~expires_ms)
+           (Login_token.create resolved ~renew_within_ms:margin_ms))
   }
 ;;
 
 let own_login ~argv : Launch.t =
-  { argv; env_set = []; env_unset = []; secret = None; login_token = None }
+  { argv; env_set = []; env_unset = []; secret = None }
 ;;
+
+let in_wrapper wrapper ~command = [ "bash"; "-c"; wrapper; "agy" ] @ command
 
 let launch credential ~refused ~command =
   match fetch credential ~refused with
   | Error _ -> own_login ~argv:command
-  | Ok resolved ->
-    on_token ~argv:([ "bash"; "-c"; wrapper; "agy" ] @ command) resolved
+  | Ok token -> on_token ~argv:(in_wrapper wrapper ~command) token
 ;;
 
-let launch_profile wrapper ~credential ~refused ~command =
-  let argv = [ "bash"; "-c"; wrapper; "agy" ] @ command in
+let launch_backend ~credential ~refused ~command =
+  let argv = in_wrapper backend_wrapper ~command in
   match Option.bind credential ~f:(fun c -> Result.ok (fetch c ~refused)) with
   | None -> own_login ~argv
-  | Some resolved -> on_token ~argv resolved
+  | Some token -> on_token ~argv token
 ;;
 
-let launch_backend = launch_profile backend_wrapper
-let launch_complete = launch_profile complete_wrapper
+let launch_complete ~on_backend ~credential ~refused ~command =
+  let argv = in_wrapper complete_wrapper ~command in
+  match Option.bind credential ~f:(fun c -> Result.ok (fetch c ~refused)) with
+  | Some token -> Some (on_token ~argv token)
+  | None when on_backend -> Some (own_login ~argv)
+  | None -> None
+;;
+
 let own = "this session runs on agy's own login on its tool host"
 
 let of_process credential ~refused ~token =
   match token with
-  | Some resolved -> Ok { credential; resolved }
+  | Some token -> Ok { credential; token }
   | None ->
     let label = Cli_credential.label credential in
     let why =
@@ -402,15 +408,8 @@ let of_process credential ~refused ~token =
 ;;
 
 let credential t = t.credential
-let token t = t.resolved.token
-
-let expires_soon (resolved : Provider_auth.Resolved.t) ~now_ms =
-  match resolved.expires_ms with
-  | Some expires_ms -> now_ms + margin_ms >= expires_ms
-  | None -> false
-;;
-
-let expiring t ~now_ms = expires_soon t.resolved ~now_ms
+let token t = Login_token.token t.token
+let expiring t ~now_ms = Login_token.expires_soon t.token ~now_ms
 
 let refused_hint t =
   sprintf

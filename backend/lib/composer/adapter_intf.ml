@@ -93,8 +93,20 @@ module Launch = struct
             that can hand it so ({!Host_process}'s [secret]) *)
       ; env : string (** the variable carrying it, on another host *)
       ; value : string [@sexp.opaque]
+      ; login : Login_token.t option
+        (** the token of prigh's login [value] holds, for a harness that
+            reads it only when it starts (Antigravity): its process runs on
+            that one for its life ({!Line_transport.login_token}) *)
       }
     [@@deriving sexp_of]
+
+    (** A secret that pins its process to no login token. *)
+    let create ~fd_env ~env value = { fd_env; env; value; login = None }
+
+    (** [login], handed as [encode login]. *)
+    let of_login ~fd_env ~env ~encode login =
+      { fd_env; env; value = encode login; login = Some login }
+    ;;
   end
 
   type t =
@@ -106,30 +118,73 @@ module Launch = struct
       (** with an MCP side channel, through which prigh's tools reach a
           harness that has no MCP of its own in its protocol *)
     ; secret : Secret.t option
-    ; login_token : (Provider_auth.Resolved.t option[@sexp.opaque])
-      (** the token of prigh's login in [secret], for a harness that reads
-          it only when it starts (Antigravity): its process runs on that one
-          for its life ({!Line_transport.login_token}) *)
     }
   [@@deriving sexp_of]
+
+  let login_token t = Option.bind t.secret ~f:(fun (s : Secret.t) -> s.login)
 end
 
 (** Why a harness's process did not open its thread ({!S.start}) or say its
-    catalog ({!S.catalog}). *)
+    catalog ({!S.catalog}), as far as what reported it could tell. *)
 module Start_error = struct
   type t =
     | Not_logged_in of Error.t
     (** it has no login, or the login it was given (its own or prigh's)
         was refused: logging in again is what helps *)
-    | Failed of Error.t
+    | Not_installed of Error.t
+    (** its program is not on the host (the host found no such program,
+        or its shell none: exit code 127) *)
+    | Unreachable of Error.t
+    (** the host it runs on is not connected, or went away *)
+    | Failed of Error.t (** anything else: what the harness or the host said *)
   [@@deriving sexp_of]
 
   let to_error = function
-    | Not_logged_in e | Failed e -> e
+    | Not_logged_in e | Not_installed e | Unreachable e | Failed e -> e
   ;;
 
   let of_or_error r = Result.map_error r ~f:(fun e -> Failed e)
   let to_or_error r = Result.map_error r ~f:to_error
+
+  (* A shell's exit code for a command it could not find. *)
+  let command_not_found = 127
+
+  (* A harness that exits for want of a login says so only on its stderr,
+     in its own words (Claude Code, Codex and ACP agents have no exit code or
+     frame for it before their handshake): the one place prigh reads a
+     third-party CLI's free text to tell what went wrong. *)
+  let stderr_says_not_logged_in stderr =
+    let stderr = String.lowercase stderr in
+    List.exists
+      [ "not logged in"; "authentication required"; "log in" ]
+      ~f:(fun substring -> String.is_substring stderr ~substring)
+  ;;
+
+  (** [e], about a process that ended as [exit]. *)
+  let of_exit (exit : Line_transport.Exit.t) e =
+    match exit with
+    | { unavailable = Some Not_installed; _ } -> Not_installed e
+    | { unavailable = Some Host_gone; _ } -> Unreachable e
+    | { code = Some code; _ } when code = command_not_found -> Not_installed e
+    | { stderr_tail; unavailable = None; code = _ }
+      when stderr_says_not_logged_in stderr_tail -> Not_logged_in e
+    | _ -> Failed e
+  ;;
+end
+
+(** Where a harness runs a one-shot text completion ({!S.complete}). *)
+module Completion_process = struct
+  type t =
+    | Session_process
+    (** in an ephemeral thread of the process its sessions run in, when
+        they share one ({!Harness_pool}: no start-up of its own); otherwise
+        in a process launched as a session's ({!S.launch}) but without the
+        MCP side channel. For a harness whose session process is already
+        lean for this (Codex's app-server, most ACP agents). *)
+    | Own of Launch.t
+    (** in a process of its own, launched so (no MCP side channel, no tools
+        or session persistence where the harness can turn them off) *)
+  [@@deriving sexp_of]
 end
 
 module Input = struct
@@ -246,13 +301,8 @@ module type S = sig
 
   val launch : Start.t -> Launch.t
 
-  (** How to launch a process for one-shot text completions ({!complete}):
-      no MCP side channel, no tools or session persistence where the harness
-      supports turning them off; as {!launch} for a harness whose
-      completions lease the shared process its sessions run in
-      ({!Harness_pool}: Codex, and ACP agents but Antigravity, which has a
-      lean tool-free profile of its own). *)
-  val launch_complete : Start.t -> Launch.t
+  (** Where its one-shot text completions ({!complete}) run. *)
+  val completion : Start.t -> Completion_process.t
 
   (** Talks to the process [transport] runs: the handshake, then the thread
       (new, resumed or forked). Fails, saying why, when the process does not
