@@ -115,7 +115,9 @@ let context t = t.context
 let last_input t = t.last_input
 
 let note_refusal t ~tool_id refusal =
-  Hashtbl.set t.refusals ~key:tool_id ~data:refusal
+  match refusal with
+  | Some refusal -> Hashtbl.set t.refusals ~key:tool_id ~data:refusal
+  | None -> Hashtbl.remove t.refusals tool_id
 ;;
 
 let error_text (kind : Adapter_event.Error_kind.t) ~message =

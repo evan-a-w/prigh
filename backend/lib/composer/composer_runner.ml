@@ -12,11 +12,48 @@ module Warming = struct
     }
 end
 
-module Injected_result = struct
-  type t =
-    { args : string
-    ; result : Tool_result.t
-    }
+(* Calls of prigh's tools over MCP in the running turn, by tool name, in
+   order: those approved already ([preapproved]: the harness asked prigh,
+   which need not ask again when the call arrives) and their results
+   ([injected_results], in case the harness drops the output or images on
+   [Tool_end]). An MCP call carries no id the harness's events share, so a
+   call is matched by its tool (as the harness's event names it,
+   [Canonical_tool]) and arguments (as JSON, key order aside), or else, with
+   [~oldest], the tool's oldest. *)
+module Injected_calls = struct
+  module Call = struct
+    type 'a t =
+      { args : Json.t
+      ; value : 'a
+      }
+  end
+
+  type 'a t = 'a Call.t list String.Table.t
+
+  let create () = String.Table.create ()
+  let clear t = Hashtbl.clear t
+  let is_empty t = Hashtbl.is_empty t
+
+  let add t ~tool ~args value =
+    Hashtbl.update t tool ~f:(fun calls ->
+      Option.value calls ~default:[] @ [ { Call.args; value } ])
+  ;;
+
+  let take ?(oldest = false) t ~tool ~args =
+    let calls = Option.value (Hashtbl.find t tool) ~default:[] in
+    let same (c : _ Call.t) = Json_canonical.equal c.args args in
+    let found =
+      match List.find calls ~f:same, calls with
+      | Some c, _ -> Some c
+      | None, c :: _ when oldest -> Some c
+      | None, _ -> None
+    in
+    Option.map found ~f:(fun (found : _ Call.t) ->
+      (match List.filter calls ~f:(fun c -> not (phys_equal c found)) with
+       | [] -> Hashtbl.remove t tool
+       | rest -> Hashtbl.set t ~key:tool ~data:rest);
+      found.value)
+  ;;
 end
 
 type t =
@@ -73,17 +110,11 @@ type t =
   ; catalog : unit -> Adapter.Catalog.t option
   ; on_change : unit -> unit
   ; on_autonomous : (unit -> unit) option
-  ; injected_results : Injected_result.t Queue.t String.Table.t
-    (* results of injected MCP tool calls in the current turn, by tool name,
-       in case the harness drops the output/images on [Tool_end] *)
+  ; injected_results : Tool_result.t Injected_calls.t
   ; mutable injected : Injected_tools.t option
-    (* live process's MCP server, updated on every turn so host switches and
-       chat-mode changes immediately add/remove tools *)
+    (* the live process's MCP server, its tools updated before every turn *)
   ; extra_dirs : unit -> string list
-  ; mutable preapproved : (string * Json.t) list
-    (** injected prigh MCP calls already approved in this turn's outer CLI
-        permission check, consumed once by {!injected} to avoid prompting
-        twice *)
+  ; preapproved : unit Injected_calls.t
   ; mutable warming : Warming.t option (* a [prewarm] starting *)
   ; mutable epoch : int (* [close]s: a start that outlived one stops *)
   }
@@ -161,10 +192,10 @@ let create
   ; catalog
   ; on_change
   ; on_autonomous
-  ; injected_results = String.Table.create ()
+  ; injected_results = Injected_calls.create ()
   ; injected = None
   ; extra_dirs
-  ; preapproved = []
+  ; preapproved = Injected_calls.create ()
   ; warming = None
   ; epoch = 0
   }
@@ -240,19 +271,6 @@ let context
 
 let mcp_calls = ref 0
 
-let take_preapproved t ~tool ~args =
-  let key = Json.to_string args in
-  let rec remove acc = function
-    | [] -> false
-    | (name, a) :: rest
-      when String.equal name tool && String.equal (Json.to_string a) key ->
-      t.preapproved <- List.rev_append acc rest;
-      true
-    | item :: rest -> remove (item :: acc) rest
-  in
-  remove [] t.preapproved
-;;
-
 let selected_injected_tools t (s : Engine_intf.Services.t) =
   let (module A : Adapter.S) = t.adapter in
   let native_questions = A.native_questions in
@@ -266,7 +284,12 @@ let selected_injected_tools t (s : Engine_intf.Services.t) =
 let injected t (s : Engine_intf.Services.t) =
   let (module A : Adapter.S) = t.adapter in
   let tools = selected_injected_tools t s in
+  (* A new process on the same thread serves what the thread was served. *)
+  let previous =
+    if Option.is_some t.thread_id && not t.fresh then t.injected else None
+  in
   (if A.all_tools then Injected_tools.create_all else Injected_tools.create)
+    ?previous
     ~tools
     ~execute:(fun tool args ->
       match t.services with
@@ -278,18 +301,18 @@ let injected t (s : Engine_intf.Services.t) =
           context t s ~cancel:t.cancel ~call_id:(sprintf "mcp-%d" !mcp_calls) ()
         in
         let refusal =
-          if take_preapproved t ~tool:(Tool.name tool) ~args
+          if
+            Option.is_some
+              (Injected_calls.take t.preapproved ~tool:(Tool.name tool) ~args)
           then None
           else s.approve ctx tool args
         in
         let record_injected result =
-          let q =
-            Hashtbl.find_or_add
-              t.injected_results
-              (Tool.name tool)
-              ~default:Queue.create
-          in
-          Queue.enqueue q { Injected_result.args = Json.to_string args; result };
+          Injected_calls.add
+            t.injected_results
+            ~tool:(Tool.name tool)
+            ~args
+            result;
           (* The session keeps the images as they were. *)
           Injected_tools.fit_images ~env:s.env ~cancel:ctx.cancel result
         in
@@ -301,6 +324,7 @@ let injected t (s : Engine_intf.Services.t) =
            (* Approved after its turn ended: nobody waits for it now. *)
            record_injected (Tool_result.error "[cancelled]: its turn ended")
          | None -> record_injected (s.execute ctx tool args)))
+    ()
 ;;
 
 let settings t (input : Engine_intf.Turn.Input.t) : Adapter.Settings.t =
@@ -999,16 +1023,16 @@ let rec run_turn
   t.services <- Some s;
   t.cancel <- turn_cancel;
   t.run_cancel <- cancel;
-  Hashtbl.clear t.injected_results;
-  t.preapproved <- [];
+  Injected_calls.clear t.injected_results;
+  Injected_calls.clear t.preapproved;
   (match Turn_timings.current () with
    | Some _ -> fun f -> f ()
    | None -> Turn_timings.with_ (Turn_timings.create ()))
   @@ fun () ->
   Exn.protect
     ~finally:(fun () ->
-      Hashtbl.clear t.injected_results;
-      t.preapproved <- [];
+      Injected_calls.clear t.injected_results;
+      Injected_calls.clear t.preapproved;
       Cancellation.cancel turn_cancel)
     ~f:(fun () ->
       match run_turn' t s ~cancel input with
@@ -1276,17 +1300,17 @@ and run_turn'
                         && is_injected
                         && not (Cancellation.is_cancelled c)
                       then
-                        t.preapproved
-                        <- (Tool.name tool, canonical.arguments)
-                           :: t.preapproved;
+                        Injected_calls.add
+                          t.preapproved
+                          ~tool:(Tool.name tool)
+                          ~args:canonical.arguments
+                          ();
                       refusal
                   in
                   if not (Cancellation.is_cancelled c)
                   then (
                     Option.iter tool_id ~f:(fun tool_id ->
-                      Option.iter
-                        refusal
-                        ~f:(Composer_recorder.note_refusal recorder ~tool_id));
+                      Composer_recorder.note_refusal recorder ~tool_id refusal);
                     L.reply_approval
                       a
                       ~request_id
@@ -1315,64 +1339,16 @@ and run_turn'
                 let e =
                   match e with
                   | Tool_end ({ id; ok = _; output; images; _ } as te)
-                    when not (Hashtbl.is_empty t.injected_results) ->
+                    when not (Injected_calls.is_empty t.injected_results) ->
                     let matched =
                       Option.bind
                         (Composer_recorder.call_canonical recorder ~tool_id:id)
-                        ~f:(fun canonical ->
-                          let matches_tool name =
-                            String.equal canonical.name name
-                            || String.is_substring
-                                 canonical.native_name
-                                 ~substring:
-                                   (sprintf
-                                      "mcp_%s_%s"
-                                      Injected_tools.server_name
-                                      name)
-                            || (String.is_substring
-                                  canonical.native_name
-                                  ~substring:
-                                    (sprintf
-                                       "mcp_%s_"
-                                       Injected_tools.server_name)
-                                && String.is_suffix
-                                     canonical.native_name
-                                     ~suffix:("_" ^ name))
-                            || String.is_substring
-                                 canonical.native_name
-                                 ~substring:
-                                   (Injected_tools.server_name ^ "_" ^ name)
-                            || String.equal canonical.native_name name
-                          in
-                          Hashtbl.keys t.injected_results
-                          |> List.find ~f:matches_tool
-                          |> Option.bind ~f:(fun name ->
-                            Option.bind
-                              (Hashtbl.find t.injected_results name)
-                              ~f:(fun q ->
-                                let want_args =
-                                  Json.to_string canonical.arguments
-                                in
-                                let items = Queue.to_list q in
-                                Queue.clear q;
-                                let rec extract acc = function
-                                  | [] -> None, List.rev acc
-                                  | (item : Injected_result.t) :: rest
-                                    when String.equal item.args want_args ->
-                                    Some item.result, List.rev_append acc rest
-                                  | item :: rest -> extract (item :: acc) rest
-                                in
-                                let found, rest =
-                                  match extract [] items with
-                                  | (Some _ as found), rest -> found, rest
-                                  | None, [] -> None, []
-                                  | None, first :: rest ->
-                                    Some first.result, rest
-                                in
-                                if List.is_empty rest
-                                then Hashtbl.remove t.injected_results name
-                                else Queue.enqueue_all q rest;
-                                found)))
+                        ~f:(fun (canonical : Canonical_tool.t) ->
+                          Injected_calls.take
+                            ~oldest:true
+                            t.injected_results
+                            ~tool:canonical.name
+                            ~args:canonical.arguments)
                     in
                     (match matched with
                      | Some result ->

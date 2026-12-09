@@ -139,7 +139,9 @@ let%expect_test "without a runner, the agent is the harness" =
 ;;
 
 (* An external engine that prints the tools it is given, then calls
-   [reply_to_comment] and [computer] as an MCP client would. *)
+   [reply_to_comment] and [computer] as an MCP client would. [computer] is
+   offered while the active host runs it: once served, the harness's MCP
+   server keeps it listed ([Injected_tools], tested there). *)
 module Tool_lister = struct
   type t = { mutable call_computer : bool }
 
@@ -160,17 +162,18 @@ module Tool_lister = struct
       (String.concat ~sep:" " (List.map services.tools ~f:Tool.name));
     let context = Tool.Context.create ~env:services.env ~cwd:services.cwd () in
     let call name args =
-      let tool =
-        List.find_exn services.tools ~f:(fun t ->
-          String.equal (Tool.name t) name)
-      in
-      let args = Jsonaf.parse args |> Or_error.ok_exn in
-      let (result : Tool_result.t) =
-        match services.approve context tool args with
-        | Some refusal -> Tool_refusal.to_result refusal
-        | None -> tool.run context args
-      in
-      printf "  %s -> %s\n" name result.text
+      match
+        List.find services.tools ~f:(fun t -> String.equal (Tool.name t) name)
+      with
+      | None -> printf "  %s: not offered\n" name
+      | Some tool ->
+        let args = Jsonaf.parse args |> Or_error.ok_exn in
+        let (result : Tool_result.t) =
+          match services.approve context tool args with
+          | Some refusal -> Tool_refusal.to_result refusal
+          | None -> tool.run context args
+        in
+        printf "  %s -> %s\n" name result.text
     in
     call Tool_review_reply.name {|{"id":"c1","text":"done"}|};
     if t.call_computer then call Tool_computer.name {|{"action":"screenshot"}|};
@@ -179,7 +182,8 @@ module Tool_lister = struct
 end
 
 let%expect_test
-    "an external engine keeps its tools: those that do not apply refuse"
+    "an external engine keeps its tools: those that do not apply refuse; \
+     computer while the host runs it"
   =
   let lister = { Tool_lister.call_computer = false } in
   let runner = Runner.create (module Tool_lister) lister in
@@ -240,15 +244,15 @@ let%expect_test
     state: running=false messages=2
     state: running=false messages=2
     state: running=true messages=2
-    chat=false tools: computer reply_to_comment goal_complete
+    chat=false tools: reply_to_comment goal_complete
       reply_to_comment -> the user has made no review comments in this session, so there is nothing to reply to: answer in your message instead
-      computer -> computer use is off on this tool host: start it with -computer (prigh tool-host -computer, prigh desktop -computer, or programs.prigh.desktop .computerUse in Home Manager)
+      computer: not offered
     state: running=false messages=3
     state: running=false messages=3
     state: running=true messages=3
-    chat=true tools: computer reply_to_comment goal_complete
+    chat=true tools: reply_to_comment goal_complete
       reply_to_comment -> reply_to_comment is not available: this is a chat (chat mode), with no access to any machine. Answer without it; only the user can leave chat mode.
-      computer -> computer is not available: this is a chat (chat mode), with no access to any machine. Answer without it; only the user can leave chat mode.
+      computer: not offered
     state: running=false messages=4
     |}]
 ;;

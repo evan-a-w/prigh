@@ -60,10 +60,11 @@ val starting : t -> unit
     calls stay next to their results. *)
 val user_message : t -> Message.t -> unit
 
-(** The call [tool_id] was refused so (denied by the user, cancelled, a
-    rule): its result, when the harness says it failed, is the refusal's
-    text, as an own-loop call's would be. *)
-val note_refusal : t -> tool_id:string -> Tool_refusal.t -> unit
+(** The answer to the latest approval asked for the call [tool_id]: [Some]
+    refused so (denied by the user, cancelled, a rule), and its result, when
+    the harness says it failed, is the refusal's text, as an own-loop call's
+    would be; [None] allowed, which forgets an earlier refusal of it. *)
+val note_refusal : t -> tool_id:string -> Tool_refusal.t option -> unit
 
 (** Ends the run: closes what is still open (as interrupted when the
     harness never ended its turn), emits [Agent_end] and returns the

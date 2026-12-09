@@ -73,28 +73,79 @@ let fit_images ~env ?cancel ?search_path (result : Tool_result.t) =
   match result.images with
   | [] -> result
   | images ->
-    let images, _ =
+    let images, (outcome : Image_fit.Outcome.t) =
       Image_fit.images ~env ?cancel ?search_path image_limit images
     in
-    { result with images }
+    (match outcome.unfit with
+     | [] -> { result with images }
+     | whys ->
+       (* Over the default limit, no model takes it: it would only break the
+          harness's thread. *)
+       let images, left_out =
+         List.partition_tf images ~f:(fun image ->
+           not (Image.exceeds Image.Limit.default image))
+       in
+       let note =
+         sprintf
+           "[%d image(s) could not be made smaller (%s)%s]"
+           (List.length whys)
+           (String.concat
+              ~sep:"; "
+              (List.dedup_and_sort whys ~compare:String.compare))
+           (match List.length left_out with
+            | 0 -> ""
+            | n ->
+              sprintf
+                ": %d over %s left out"
+                n
+                (Image.Limit.describe Image.Limit.default))
+       in
+       { result with
+         images
+       ; text =
+           (if String.is_empty result.text
+            then note
+            else result.text ^ "\n" ^ note)
+       })
 ;;
 
 type t =
-  { mutable tools : Tool.t list
+  { mutable served : Tool.t list
+  ; mutable current : Tool.t list
   ; execute : Tool.t -> Json.t -> Tool_result.t
   ; all_tools : bool
   ; mutable on_tools_changed : (unit -> unit) list
   }
 
-let create ~tools ~execute =
-  { tools; execute; all_tools = false; on_tools_changed = [] }
+let same_name a b = String.equal (Tool.name a) (Tool.name b)
+
+(* What is served once [tools] are current: what was served, each in its
+   current definition when it has one, then the tools new to it. *)
+let grow ~served tools =
+  List.map served ~f:(fun old ->
+    Option.value (List.find tools ~f:(same_name old)) ~default:old)
+  @ List.filter tools ~f:(fun tool ->
+    not (List.exists served ~f:(same_name tool)))
 ;;
 
-let create_all ~tools ~execute =
-  { tools; execute; all_tools = true; on_tools_changed = [] }
+let make ~all_tools ?previous ~tools ~execute () =
+  let served =
+    match previous with
+    | Some previous -> grow ~served:previous.served tools
+    | None -> tools
+  in
+  { served; current = tools; execute; all_tools; on_tools_changed = [] }
 ;;
 
-let tools t = t.tools
+let create ?previous ~tools ~execute () =
+  make ~all_tools:false ?previous ~tools ~execute ()
+;;
+
+let create_all ?previous ~tools ~execute () =
+  make ~all_tools:true ?previous ~tools ~execute ()
+;;
+
+let tools t = t.served
 
 let list_changed_notification =
   Json.to_string
@@ -186,18 +237,32 @@ let tool_json (tool : Tool.t) =
     ]
 ;;
 
-(* What [tools/list] serves changed: a name, a description or a schema. *)
+(* The served tools grow only: a harness may read [tools/list] once for its
+   process (Antigravity), and a tool dropped from it would cost a new
+   process and its prompt cache to take back. A change is a tool added or
+   a served definition changed (compared canonically: key order aside). *)
 let set_tools t tools =
+  let served = grow ~served:t.served tools in
   let changed =
     not
       (List.equal
-         Json.exactly_equal
-         (List.map t.tools ~f:tool_json)
-         (List.map tools ~f:tool_json))
+         Json_canonical.equal
+         (List.map t.served ~f:tool_json)
+         (List.map served ~f:tool_json))
   in
-  t.tools <- tools;
+  t.served <- served;
+  t.current <- tools;
   if changed then List.iter (List.rev t.on_tools_changed) ~f:(fun f -> f ());
   changed
+;;
+
+let unavailable name =
+  Tool_refusal.Refused
+    (sprintf
+       "%s is not available in this session now: what offered it (the active \
+        tool host, an MCP server, the session's mode) no longer does. Do \
+        without it, or ask the user."
+       name)
 ;;
 
 let call t ~id params =
@@ -208,22 +273,25 @@ let call t ~id params =
     | Some (`Object _ as args) -> Ok args
     | Some _ -> Error "arguments must be an object"
   in
+  let find tools name =
+    List.find tools ~f:(fun tool -> String.equal (Tool.name tool) name)
+  in
   match name, arguments with
   | None, _ -> error ~id Rpc_error.invalid_params "tools/call needs a tool name"
   | Some _, Error message -> error ~id Rpc_error.invalid_params message
   | Some name, Ok arguments ->
-    (match
-       List.find t.tools ~f:(fun tool -> String.equal (Tool.name tool) name)
-     with
-     | None ->
+    (match find t.current name, find t.served name with
+     | None, None ->
        error
          ~id
          Rpc_error.invalid_params
          (sprintf
             "unknown tool %s: prigh offers %s"
             name
-            (String.concat ~sep:", " (List.map t.tools ~f:Tool.name)))
-     | Some tool ->
+            (String.concat ~sep:", " (List.map t.current ~f:Tool.name)))
+     | None, Some _ ->
+       response ~id (result_to_mcp (Tool_refusal.to_result (unavailable name)))
+     | Some tool, _ ->
        let result =
          match t.execute tool arguments with
          | result -> result
@@ -254,7 +322,7 @@ let handle t (message : Json.t) =
        | "tools/list" ->
          response
            ~id
-           (`Object [ "tools", `Array (List.map t.tools ~f:tool_json) ])
+           (`Object [ "tools", `Array (List.map t.served ~f:tool_json) ])
        | "tools/call" -> call t ~id params
        | other ->
          error ~id Rpc_error.method_not_found ("method not found: " ^ other))

@@ -278,9 +278,11 @@ lean `prigh-complete` agent with no tools, in a pool of their own.
 `bridge:codex` (`backend:codex`), `bridge:claude` (`backend:claude`), and
 `bridge:antigravity` (`backend:acp:antigravity`, `Adapter_id.Backend`,
 **Bridge** mode; `backend:` and `acp:<known>` also work) run the CLI on the
-backend while serving all prigh tools (dynamically updated on every turn,
-advertising `tools.listChanged` and emitting `notifications/tools/list_changed`
-over MCP) to the session's active tool host: `bridge:claude` passes
+backend while serving all prigh tools (updated on every turn, advertising
+`tools.listChanged` and emitting `notifications/tools/list_changed` over MCP;
+the list only grows for a process, a tool no longer offered being refused
+when called, as agy reads it only when its session opens) to the session's
+active tool host: `bridge:claude` passes
 `--tools ""` and keeps Claude in `Default` permission mode while prigh enforces
 plan mode at the in-band SDK MCP boundary; `bridge:codex` forces a read-only
 sandbox, keeps `collaborationMode` default, and immediately declines built-in

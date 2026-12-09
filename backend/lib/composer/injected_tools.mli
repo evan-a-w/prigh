@@ -61,7 +61,9 @@ val result_to_mcp : Tool_result.t -> Json.t
 val image_limit : Image.Limit.t
 
 (** The result with its images within {!image_limit} ({!Image_fit}): for
-    the harness; the session records the original. *)
+    the harness; the session records the original. Images that cannot be
+    made small enough are said in the text, and left out when no model would
+    take them ({!Image.Limit.default}). *)
 val fit_images
   :  env:Env.t
   -> ?cancel:Cancellation.t
@@ -72,25 +74,38 @@ val fit_images
 type t
 
 (** [execute tool arguments] runs a call (blocking: [ask_user] waits for
-    the user). Exceptions it raises become error results. *)
+    the user). Exceptions it raises become error results.
+
+    The tools served grow only: once in [tools/list], a tool stays there
+    (a harness may read it once, when its session opens, and dropping one
+    would cost a new process and its prompt cache). One that is no longer
+    current ({!set_tools}) is refused when called ({!Tool_refusal.Refused}),
+    without running. [previous]: the server of the process this one
+    replaces on the same thread, whose served tools this one serves too. *)
 val create
-  :  tools:Tool.t list
+  :  ?previous:t
+  -> tools:Tool.t list
   -> execute:(Tool.t -> Json.t -> Tool_result.t)
+  -> unit
   -> t
 
 (** Like {!create}, for backend-hosted harnesses where all prigh tools run
     through this server. *)
 val create_all
-  :  tools:Tool.t list
+  :  ?previous:t
+  -> tools:Tool.t list
   -> execute:(Tool.t -> Json.t -> Tool_result.t)
+  -> unit
   -> t
 
+(** What [tools/list] serves: the current tools and those served before. *)
 val tools : t -> Tool.t list
 
-(** Updates the live tool list served by [tools/list] and [tools/call].
-    Returns [true] (and notifies {!on_tools_changed} listeners) when what
-    [tools/list] serves changed: a tool added, removed or moved, or a
-    description or input schema changed (compared exactly, as served). *)
+(** Makes [tools] the current ones. Returns [true] (and notifies
+    {!on_tools_changed} listeners) when what [tools/list] serves changed: a
+    tool added, or a served tool's description or input schema changed
+    (compared canonically, {!Json_canonical}); never for a tool dropped,
+    which stays served. *)
 val set_tools : t -> Tool.t list -> bool
 
 (** Registers a callback invoked whenever {!set_tools} changes the served

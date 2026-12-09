@@ -2206,8 +2206,8 @@ let%expect_test
     agent got session/new session=- mcp=[prigh]
     agent got session/prompt "continue a9"
     assistant (acp:antigravity/default, Tool_use): ""
-    tool_start Running mcp_prigh_subagent_continue
-    tool_end Running mcp_prigh_subagent_continue -> ERROR "invalid arguments: unknown subagent \"a9\": only a finished, failed, or out-of-turns subagent of yours can be continued (those that can: none)"
+    tool_start subagent_continue
+    tool_end subagent_continue -> ERROR "invalid arguments: unknown subagent \"a9\": only a finished, failed, or out-of-turns subagent of yours can be continued (those that can: none)"
     assistant (acp:antigravity/default, End_turn): "Done."
     mcp reply: {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"invalid arguments: unknown subagent \"a9\": only a finished, failed, or out-of-turns subagent of yours can be continued (those that can: none)"}],"isError":true}}
     |}]
@@ -2400,6 +2400,130 @@ let%expect_test
     assistant (backend:acp:antigravity/default, End_turn): "reply 1"
     agent got session/prompt "second on linux"
     assistant (backend:acp:antigravity/default, End_turn): "reply 2"
+    total spawns=1
+    |}]
+;;
+
+let%expect_test
+    "backend-hosted antigravity: prewarm lists the MCP servers first, so the \
+     first message does not restart it"
+  =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  write
+    t
+    ".prigh/mcp.json"
+    (Json.to_string
+       (`Object
+           [ ( "mcpServers"
+             , `Object
+                 [ ( "user"
+                   , `Object [ "command", `String Mcp_test_helpers.fake_server ]
+                   )
+                 ] )
+           ]));
+  let adapter =
+    Acp_adapter.create
+      ~backend_hosted:true
+      ~load_quiet:(Time_float.Span.of_sec 0.2)
+      antigravity
+  in
+  let spawns = ref 0 in
+  let injected_ref = ref None in
+  let opened, open_ = Eio.Promise.create () in
+  let composer =
+    Composer_runner.create
+      ~sw
+      ~adapter
+      ~spawn:(fun _launch ->
+        incr spawns;
+        printf "spawn #%d\n" !spawns;
+        let inner =
+          Line_transport.Peer.spawn ~sw (fun p ->
+            P.initialize ~caps:{|{"loadSession":true}|} p;
+            let rec serve () =
+              match P.next p with
+              | Some ("session/new", req) ->
+                let mcp =
+                  List.count
+                    (Injected_tools.tools (Option.value_exn !injected_ref))
+                    ~f:(fun tool ->
+                      String.is_prefix (Tool.name tool) ~prefix:"mcp__user__")
+                in
+                printf "session opens with %d of user's MCP tools\n" mcp;
+                P.result p req (sprintf {|{"sessionId":"ses_mcp",%s}|} P.modes);
+                ignore (Eio.Promise.try_resolve open_ () : bool);
+                serve ()
+              | Some ("session/load", req) ->
+                P.result p req {|{}|};
+                serve ()
+              | Some ("session/prompt", req) ->
+                P.text p "ses_mcp" "Hi.";
+                P.result p req {|{"stopReason":"end_turn"}|};
+                serve ()
+              | Some _ -> serve ()
+              | None -> ()
+            in
+            serve ())
+        in
+        let mcp : Line_transport.Mcp.t =
+          { bridge =
+              Injected_tools.Bridge.create
+                ~prigh:"prigh"
+                ~socket:"/tmp/test.sock"
+                ~token:"tok"
+          ; serve = (fun injected -> injected_ref := Some injected)
+          ; route = None
+          }
+        in
+        Ok
+          (Line_transport.create
+             ~read_line:(fun () -> Line_transport.read_line inner)
+             ~write_line:(Line_transport.write_line inner)
+             ~stop:(fun () -> Line_transport.stop inner)
+             ~ended:(fun () -> Line_transport.ended inner)
+             ~is_ended:(fun () -> Line_transport.is_ended inner)
+             ~mcp
+             ()))
+      ~interrupt_grace:(Time_float.Span.of_sec 0.5)
+      ()
+  in
+  let mcp = Mcp_hub.create ~env:t.env ~sw () in
+  let agent =
+    Agent.create
+      ~env:t.env
+      ~sw
+      ~provider:(Faux_provider.create [])
+      ~tools:Tools.interaction
+      ~sessions_dir:(Filename.concat t.dir "sessions")
+      ~home:t.dir
+      ~mcp
+      ~runner:(Composer_runner.runner composer)
+      ~cwd:t.dir
+      ()
+  in
+  Agent.set_engine
+    agent
+    { engine = Composer; adapter = Some (Backend (Acp "antigravity")) };
+  Agent.set_mode agent ~approval:Auto;
+  Agent.subscribe agent ~f:print_event;
+  Agent.prewarm agent;
+  Eio.Promise.await opened;
+  prompt agent "hello";
+  Composer_runner.close composer;
+  Mcp_hub.close mcp;
+  printf "total spawns=%d\n" !spawns;
+  [%expect
+    {|
+    spawn #1
+    agent got initialize
+    agent got session/new session=- mcp=[prigh]
+    session opens with 7 of user's MCP tools
+    agent got session/load session=ses_mcp mcp=[prigh]
+    agent got session/prompt "hello"
+    assistant (backend:acp:antigravity/default, End_turn): "Hi."
     total spawns=1
     |}]
 ;;

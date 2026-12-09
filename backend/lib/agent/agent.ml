@@ -302,9 +302,6 @@ type t =
     (** every connected client able to run tools, set by the server *)
   ; mutable gone_computer : (string * Computer_info.t) option
     (** the active host's screen as it was last connected, by host id *)
-  ; mutable computer_offered : bool
-    (** the session's external harness was offered [computer]: its thread
-        keeps it ([external_tools]) *)
   ; host_cwds : string String.Table.t
     (** where this session last was on each client host, connected or not,
         overriding [Host.cwd] *)
@@ -2555,8 +2552,8 @@ let approve_on_host t : Tool.approver =
   if String.equal (Tool.name tool) Tool_computer.name
   then (
     (* The consent stands for the approval mode's question too: a deny rule
-       or plan mode still refuses. An external harness keeps [computer] once
-       offered ([external_tools]): a host without it refuses before anyone is
+       or plan mode still refuses. A call on a host without it (an external
+       harness keeps it served, [Injected_tools]) refuses before anyone is
        asked. *)
     match
       ( decide ()
@@ -4246,19 +4243,21 @@ let name_subagent t ~task ~siblings ~cancel =
   |> Result.ok
 ;;
 
-(* An external harness reads prigh's tools once per thread (agy only when
-   its session opens: a change costs a new process and its prompt cache), so
-   it is offered the same ones throughout: those that do not apply now
-   refuse when called. [goal_complete] when no goal is active,
-   [reply_to_comment] without comments, the machine's tools in chat mode
-   ([approve], [executor]), and [computer], once a host offered it, on a
-   host without it. *)
+(* An external harness may read prigh's tools once per process (agy only
+   when its session opens: a change costs a new process and its prompt
+   cache). The tools it was served stay served ([Injected_tools]), refused
+   when they no longer apply; these are offered throughout, refusing when
+   called out of place, so that they never add one: [goal_complete] when no
+   goal is active, [reply_to_comment] without comments, and the machine's
+   tools in chat mode ([approve], [executor]). [computer] is offered while
+   the active host runs it, and refused on a host without it. *)
 let external_tools t =
-  if Option.is_some (active_computer t) then t.computer_offered <- true;
   Tools.for_model
     t.model
     (List.filter t.tools ~f:t.offered
-     @ (if t.computer_offered then [ Tool_computer.tool ] else [])
+     @ (if Option.is_some (active_computer t)
+        then [ Tool_computer.tool ]
+        else [])
      @ t.mcp_tools)
   @ [ reply_tool t; Tool_goal.create ~complete:(complete_goal t) ]
 ;;
@@ -4305,36 +4304,57 @@ let set_external_title t title =
 
 (* An external harness's process, started when the session is opened so
    that its first message does not wait for it: what it needs of a run's
-   services is where it works and the tools it is offered. *)
-let prewarm t =
+   services is where it works and the tools it is offered. A backend-hosted
+   one is offered the MCP servers' tools, which an Antigravity process reads
+   only when its session opens: it starts once they are listed, as a run
+   would, rather than with none and again at the first message. *)
+let rec prewarm_with ~mcp_listed t =
   match t.runner, t.unavailable with
   | Some runner, None
     when (not t.shutting_down)
          && (not (is_running t))
          && (not (own_loop t))
          && active_host_connected t ->
-    Runner.prewarm
-      runner
-      { env = t.env
-      ; cwd = t.cwd
-      ; session = t.session
-      ; emit = ignore
-      ; notice = (fun n -> broadcast t (Notice n))
-      ; approve = approve t
-      ; ask_user = ask_user t ~cancel:Cancellation.never
-      ; ui = ui_host t ~cancel:Cancellation.never
-      ; tools = run_tools t
-      ; execute = executor t
-      ; background = t.background
-      ; steer = (fun () -> [])
-      ; await_steer = (fun () -> Fiber.await_cancel ())
-      ; halt = (fun () -> None)
-      ; add_spend = (fun ~usage:_ ~cost_usd:_ -> ())
-      ; set_title = set_external_title t
-      }
-      (turn_input t ~context:[] ~prompts:[] ~kind:Prompt)
+    if
+      (not mcp_listed)
+      && on_backend_composer t
+      && Option.is_some t.mcp
+      && (not t.chat_mode)
+      && not
+           (Mcp_refresh.current
+              t.mcp_refresh
+              ~host:t.active_host
+              ~config:(mcp_config t))
+    then
+      Fiber.fork ~sw:t.sw (fun () ->
+        (* Should it fail, the process starts without them, as a run would. *)
+        refresh_mcp_for_run t ~cancel:Cancellation.never;
+        prewarm_with ~mcp_listed:true t)
+    else
+      Runner.prewarm
+        runner
+        { env = t.env
+        ; cwd = t.cwd
+        ; session = t.session
+        ; emit = ignore
+        ; notice = (fun n -> broadcast t (Notice n))
+        ; approve = approve t
+        ; ask_user = ask_user t ~cancel:Cancellation.never
+        ; ui = ui_host t ~cancel:Cancellation.never
+        ; tools = run_tools t
+        ; execute = executor t
+        ; background = t.background
+        ; steer = (fun () -> [])
+        ; await_steer = (fun () -> Fiber.await_cancel ())
+        ; halt = (fun () -> None)
+        ; add_spend = (fun ~usage:_ ~cost_usd:_ -> ())
+        ; set_title = set_external_title t
+        }
+        (turn_input t ~context:[] ~prompts:[] ~kind:Prompt)
   | _ -> ()
 ;;
+
+let prewarm t = prewarm_with ~mcp_listed:false t
 
 (* No run starts on a session this backend cannot run (its engine is not
    deployed here): neither the user's nor mail, resumes, goals or
@@ -5348,7 +5368,6 @@ let create
     ; shell_seq = 0
     ; hosts = []
     ; gone_computer = None
-    ; computer_offered = false
     ; host_cwds = String.Table.create ()
     ; host_homes = String.Table.create ()
     ; backend_cwd = cwd
@@ -6468,7 +6487,6 @@ let replace_session t session ~keep_host =
   Option.iter t.runner ~f:Runner.close;
   t.runner <- None;
   t.external_wakeup_pending <- false;
-  t.computer_offered <- false;
   t.unavailable <- None;
   t.aux_noted <- false;
   t.session <- session;

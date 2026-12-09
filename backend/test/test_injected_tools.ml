@@ -99,6 +99,7 @@ let server () =
   Injected_tools.create
     ~tools:(Injected_tools.select ~native_questions:true session_tools)
     ~execute
+    ()
 ;;
 
 let exchange t line =
@@ -368,6 +369,7 @@ let%expect_test "all_tools mode (backend-hosted)" =
       ~tools:(Injected_tools.select_all ~native_questions:false session_tools)
       ~execute:(fun tool args ->
         Tool_result.ok (sprintf "%s:%s" (Tool.name tool) (Json.to_string args)))
+      ()
   in
   exchange
     t
@@ -425,8 +427,11 @@ let%expect_test "dynamic set_tools updates tools/list, tools/call and notifies" 
   print_s [%sexp (List.map selected_all ~f:Tool.name : string list)];
   print_s [%sexp (List.map selected_host ~f:Tool.name : string list)];
   let t =
-    Injected_tools.create_all ~tools:base_tools ~execute:(fun tool args ->
-      Tool_result.ok (sprintf "%s:%s" (Tool.name tool) (Json.to_string args)))
+    Injected_tools.create_all
+      ~tools:base_tools
+      ~execute:(fun tool args ->
+        Tool_result.ok (sprintf "%s:%s" (Tool.name tool) (Json.to_string args)))
+      ()
   in
   let notifications = ref 0 in
   Injected_tools.on_tools_changed t (fun () ->
@@ -487,8 +492,10 @@ let%expect_test "dynamic set_tools updates tools/list, tools/call and notifies" 
 let%expect_test "set_tools: a description or schema change is a change" =
   let bash = fake "bash" in
   let t =
-    Injected_tools.create_all ~tools:[ bash ] ~execute:(fun _ _ ->
-      Tool_result.ok "")
+    Injected_tools.create_all
+      ~tools:[ bash ]
+      ~execute:(fun _ _ -> Tool_result.ok "")
+      ()
   in
   Injected_tools.on_tools_changed t (fun () -> print_endline "notified");
   let set label tools =
@@ -526,6 +533,65 @@ let%expect_test "set_tools: a description or schema change is a change" =
     notified
     schema: changed=true
     same again: changed=false
+    |}]
+;;
+
+let%expect_test "served tools grow only: a dropped one stays listed, refused" =
+  let schema keys =
+    `Object
+      (List.map keys ~f:(fun key ->
+         match key with
+         | "type" -> "type", `String "object"
+         | key -> key, `Object [ "a", `Number "1"; "b", `Number "2" ]))
+  in
+  let tool ?(keys = [ "type"; "properties" ]) name =
+    let tool = fake name in
+    { tool with spec = { tool.spec with parameters = schema keys } }
+  in
+  let t =
+    Injected_tools.create_all
+      ~tools:[ tool "bash"; tool "computer" ]
+      ~execute:(fun tool _ -> Tool_result.ok (Tool.name tool))
+      ()
+  in
+  let set label tools =
+    printf "%s: changed=%b\n" label (Injected_tools.set_tools t tools)
+  in
+  let names t = List.map (Injected_tools.tools t) ~f:Tool.name in
+  set
+    "reordered keys"
+    [ tool ~keys:[ "properties"; "type" ] "bash"; tool "computer" ];
+  set "computer gone" [ tool "bash" ];
+  print_s [%sexp (names t : string list)];
+  exchange
+    t
+    {|{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"computer","arguments":{}}}|};
+  set "back" [ tool "bash"; tool "computer" ];
+  exchange
+    t
+    {|{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"computer","arguments":{}}}|};
+  set "grown" [ tool "bash"; tool "computer"; tool "read" ];
+  (* The next process on the thread serves what this one did. *)
+  let next =
+    Injected_tools.create_all
+      ~previous:t
+      ~tools:[ tool "bash" ]
+      ~execute:(fun tool _ -> Tool_result.ok (Tool.name tool))
+      ()
+  in
+  print_s [%sexp (names next : string list)];
+  [%expect
+    {|
+    reordered keys: changed=false
+    computer gone: changed=false
+    (bash computer)
+    > {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"computer","arguments":{}}}
+    < {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"computer is not available in this session now: what offered it (the active tool host, an MCP server, the session's mode) no longer does. Do without it, or ask the user."}],"isError":true}}
+    back: changed=false
+    > {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"computer","arguments":{}}}
+    < {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"computer"}],"isError":false}}
+    grown: changed=true
+    (bash computer read)
     |}]
 ;;
 
