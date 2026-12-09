@@ -712,9 +712,11 @@ let%expect_test "spawn failing: the run says why" =
       ~sw
       ~adapter:(module Codex_adapter)
       ~spawn:(fun _ ->
-        Or_error.error_string
-          "Codex is not installed on laptop: install it (npm i -g \
-           @openai/codex), then try again")
+        Error
+          (Adapter.Start_error.Not_installed
+             (Error.of_string
+                "Codex is not installed on laptop: install it (npm i -g \
+                 @openai/codex), then try again")))
       ()
   in
   let agent =

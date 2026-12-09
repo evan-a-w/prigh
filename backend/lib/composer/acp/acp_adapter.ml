@@ -258,7 +258,6 @@ let create
       ; cwd
       ; mcp
       ; secret = l.secret
-      ; login_token = l.login_token
       }
     ;;
 
@@ -284,21 +283,25 @@ let create
         ; cwd = start.cwd
         ; mcp = true
         ; secret = None
-        ; login_token = None
         }
     ;;
 
-    let launch_complete (start : Adapter.Start.t) : Adapter.Launch.t =
-      if takes_login
-      then
-        of_login
-          ~mcp:false
-          ~cwd:start.cwd
-          (Antigravity_login.launch_complete
-             ~credential:start.login
-             ~refused:start.login_refused
-             ~command:agent.command)
-      else launch start
+    (* Antigravity has a lean tool-free profile for completions; other
+       agents answer them in an ephemeral session of their session process. *)
+    let completion (start : Adapter.Start.t) : Adapter.Completion_process.t =
+      let lean =
+        if takes_login
+        then
+          Antigravity_login.launch_complete
+            ~on_backend:backend_hosted
+            ~credential:start.login
+            ~refused:start.login_refused
+            ~command:agent.command
+        else None
+      in
+      match lean with
+      | Some lean -> Own (of_login ~mcp:false ~cwd:start.cwd lean)
+      | None -> Session_process
     ;;
 
     let refused what (r : Codec.Response.t)
@@ -604,9 +607,8 @@ let create
       let open Result.Let_syntax in
       let starting r =
         Result.map_error r ~f:(fun e ->
-          Adapter.Start_error.Failed
-            (Adapter.Driver.start_failed driver e ~hint:(fun exit ->
-               Acp_agent.start_hint agent ~stderr:exit.stderr_tail)))
+          Adapter.Driver.start_failed driver e ~hint:(fun exit ->
+            Acp_agent.start_hint agent ~stderr:exit.stderr_tail))
       in
       let%bind init =
         Turn_timings.phase "initialize" (fun () ->

@@ -26,7 +26,7 @@ module Entry = struct
     { id : int
     ; key : Key.t
     ; mux : Harness_mux.t
-    ; login_token : Provider_auth.Resolved.t option
+    ; login_token : Login_token.t option
       (** the one its process was started on, and runs on *)
     ; mutable draining : bool
     ; mutable idle_cancel : Cancellation.t option
@@ -43,7 +43,7 @@ module Slot = struct
   type t =
     | Booting of
         { id : int
-        ; result : Boot_outcome.t Or_error.t Promise.t
+        ; result : (Boot_outcome.t, Adapter.Start_error.t) Result.t Promise.t
         ; cancel : Cancellation.t
         }
     | Ready of Entry.t
@@ -172,27 +172,28 @@ let start_idle_timer t (entry : Entry.t) =
     `Stop_daemon)
 ;;
 
-let needs_renewal t (entry : Entry.t) ~expiring ~login_refused =
+let needs_renewal t (entry : Entry.t) ~login_refused =
   match entry.login_token with
   | None -> false
-  | Some (token : Provider_auth.Resolved.t) ->
-    Option.equal String.equal login_refused (Some token.token)
-    || expiring token ~now_ms:(t.now_ms ())
+  | Some token ->
+    Option.equal String.equal login_refused (Some (Login_token.token token))
+    || Login_token.expires_soon token ~now_ms:(t.now_ms ())
 ;;
+
+let failed message = Adapter.Start_error.Failed (Error.of_string message)
 
 let rec acquire
           t
           ~protocol
           ~key
           ?(poolable = true)
-          ?(expiring = fun _ ~now_ms:_ -> false)
           ?login_refused
           ?request_timeout
           ~spawn
           ()
   =
   if t.closed
-  then Or_error.error_string "harness server pool is shut down"
+  then Error (failed "harness server pool is shut down")
   else if not poolable
   then spawn ~sw:t.pool_sw
   else (
@@ -206,12 +207,11 @@ let rec acquire
           ~protocol
           ~key
           ~poolable
-          ~expiring
           ?login_refused
           ?request_timeout
           ~spawn
           ())
-      else if needs_renewal t entry ~expiring ~login_refused
+      else if needs_renewal t entry ~login_refused
       then (
         drain_entry t entry;
         acquire
@@ -219,7 +219,6 @@ let rec acquire
           ~protocol
           ~key
           ~poolable
-          ~expiring
           ?login_refused
           ?request_timeout
           ~spawn
@@ -240,7 +239,6 @@ let rec acquire
            ~protocol
            ~key
            ~poolable
-           ~expiring
            ?login_refused
            ?request_timeout
            ~spawn
@@ -310,7 +308,7 @@ let rec acquire
                    | exception exn ->
                      Line_transport.stop transport;
                      raise exn
-                   | Error e -> Error e
+                   | Error e -> Error (Adapter.Start_error.Failed e)
                    | Ok (mux, false) ->
                      single_use := true;
                      let still = is_still_booting () in
@@ -318,7 +316,7 @@ let rec acquire
                      if t.closed || (not still) || !initiator_cancelled
                      then (
                        Harness_mux.stop mux;
-                       Or_error.error_string "harness server boot was cancelled")
+                       Error (failed "harness server boot was cancelled"))
                      else (
                        Hashtbl.set
                          t.single_use
@@ -331,8 +329,7 @@ let rec acquire
                      then (
                        clear_booting ();
                        Harness_mux.stop mux;
-                       Or_error.error_string
-                         "harness server was evicted while booting")
+                       Error (failed "harness server was evicted while booting"))
                      else (
                        let entry : Entry.t =
                          { id = boot_id
@@ -349,7 +346,7 @@ let rec acquire
                        Ok (Boot_outcome.Pooled entry))))
             with
             | Some outcome -> outcome
-            | None -> Or_error.error_string "harness server boot was cancelled"
+            | None -> Error (failed "harness server boot was cancelled")
           with
           | Eio.Cancel.Cancelled _ as exn ->
             clear_booting ();
@@ -357,14 +354,14 @@ let rec acquire
             then
               Promise.resolve
                 resolve
-                (Or_error.error_string "harness server boot was cancelled");
+                (Error (failed "harness server boot was cancelled"));
             raise exn
           | exn ->
             eprintf
               "prigh: harness pool boot failed: %s\n%!"
               (Exn.to_string exn);
             clear_booting ();
-            Or_error.of_exn exn
+            Error (Adapter.Start_error.Failed (Error.of_exn exn))
         in
         (match outcome with
          | Error _ -> clear_booting ()
@@ -399,7 +396,6 @@ let rec acquire
              ~protocol
              ~key
              ~poolable
-             ~expiring
              ?login_refused
              ?request_timeout
              ~spawn

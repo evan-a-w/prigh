@@ -23,7 +23,7 @@ val create
         -> host_name:string
         -> adapter:Adapter_id.t
         -> Adapter.Launch.t
-        -> Line_transport.t Or_error.t)
+        -> (Line_transport.t, Adapter.Start_error.t) Result.t)
   -> ?spawn_start:
        (sw:Switch.t
         -> host:string
@@ -31,7 +31,7 @@ val create
         -> adapter:Adapter_id.t
         -> Adapter.Start.t
         -> Adapter.Launch.t
-        -> Line_transport.t Or_error.t)
+        -> (Line_transport.t, Adapter.Start_error.t) Result.t)
   -> ?on_start:
        (host:string
         -> adapter:Adapter_id.t

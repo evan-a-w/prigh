@@ -517,7 +517,7 @@ type t =
       (Agent.t
        -> host:string
        -> Adapter.Launch.t
-       -> Line_transport.t Or_error.t)
+       -> (Line_transport.t, Adapter.Start_error.t) Result.t)
         option
   ; catalog_keys : (string * string option) String.Table.t
     (** the host and login each composer session's models were last asked
@@ -1450,6 +1450,22 @@ let adapters_changed t ~hosts =
   broadcast t json
 ;;
 
+(* Records [seen] of [adapter] on [host]: whether that changed what is
+   known. *)
+let record_seen t ~host adapter (seen : Adapter_health.Seen.t) =
+  let table = t.login_seen in
+  let before = Adapter_health.Seen.Table.find table ~host adapter in
+  Adapter_health.Seen.Table.record table ~host adapter seen;
+  let after = Adapter_health.Seen.Table.find table ~host adapter in
+  let kind : Adapter_health.Seen.t option -> int = function
+    | Some (Opened _) -> 1
+    | Some (Refused _) -> 2
+    | Some (Check_failed _) -> 3
+    | None -> 0
+  in
+  kind before <> kind after
+;;
+
 (* Notes what starting an ACP agent on its own login on [host] showed of
    that login: whether that changed what is known. *)
 let note_seen
@@ -1462,23 +1478,18 @@ let note_seen
   | Codex | Claude | Prigh | Backend _ -> false
   | Acp _ ->
     let at = t.now () in
-    let seen : Adapter_health.Seen.t =
-      match result with
-      | Ok _ -> Opened { at }
-      | Error (Not_logged_in _) -> Refused { at }
-      | Error (Failed e) -> Check_failed { at; why = Error.to_string_hum e }
-    in
-    let table = t.login_seen in
-    let before = Adapter_health.Seen.Table.find table ~host adapter in
-    Adapter_health.Seen.Table.record table ~host adapter seen;
-    let after = Adapter_health.Seen.Table.find table ~host adapter in
-    let kind : Adapter_health.Seen.t option -> int = function
-      | Some (Opened _) -> 1
-      | Some (Refused _) -> 2
-      | Some (Check_failed _) -> 3
-      | None -> 0
-    in
-    kind before <> kind after
+    (match result with
+     | Error (Not_installed _ | Unreachable _) ->
+       (* It did not run: that says nothing of its login. *)
+       false
+     | Ok _ -> record_seen t ~host adapter (Opened { at })
+     | Error (Not_logged_in _) -> record_seen t ~host adapter (Refused { at })
+     | Error (Failed e) ->
+       record_seen
+         t
+         ~host
+         adapter
+         (Check_failed { at; why = Error.to_string_hum e }))
 ;;
 
 (* The session's active tool host by name, for messages. *)
@@ -1676,6 +1687,14 @@ let pool_protocol_of
   | Claude | Prigh | Backend _ -> None
 ;;
 
+(* Whether a harness can be started on [host] now: the backend, or a
+   connected tool host. A test's [spawn_external] stands in for every host. *)
+let reachable t ~host =
+  String.equal host Agent.Host.backend_id
+  || Option.is_some t.spawn_external
+  || Option.is_some (host_client t host)
+;;
+
 let acquire_external
       t
       agent
@@ -1701,6 +1720,13 @@ let acquire_external
     | None -> host_spawn_on agent ~sw ~host ~host_name launch
   in
   match pool_protocol_of t ~adapter_id ~start ~launch with
+  | _ when not (reachable t ~host) ->
+    Error
+      (Adapter.Start_error.Unreachable
+         (Error.createf
+            "tool host %S is not connected: start prigh's tool host there, or \
+             pick another host"
+            host_name))
   | None -> spawn_direct ()
   | Some protocol ->
     let member =
@@ -1747,7 +1773,6 @@ let acquire_external
       t.harness_pool
       ~protocol
       ~key
-      ~expiring:Antigravity_login.expires_soon
       ?login_refused:start.login_refused
       ~spawn:spawn_pooled
       ()
@@ -1851,6 +1876,7 @@ let catalog_login_error
       (Adapter_id.label adapter_id)
   in
   match Cli_credential.last credential, e with
+  | _, (Not_installed _ | Unreachable _) -> e
   | Some (Error why), _ ->
     Not_logged_in
       (Error.createf
@@ -1934,7 +1960,6 @@ let fetch_catalog
         ~adapter_id
         ~start
         ~launch
-      |> Adapter.Start_error.of_or_error
     in
     Switch.run (fun sw ->
       Exn.protect
@@ -2504,6 +2529,27 @@ let direct_available t (model : Model.t) =
       | Ok [] | Error _ -> false)
 ;;
 
+(* How to launch the process [adapter]'s completion runs in
+   ({!Adapter.S.completion}): its own, or the one its sessions share when the
+   pool shares one ({!pool_protocol_of}). One started for the completion alone
+   has no MCP side channel, which only a session's tools use. *)
+let completion_launch
+      t
+      ~adapter:(module A : Adapter.S)
+      ~adapter_id
+      ~start
+      (process : Adapter.Completion_process.t)
+  : Adapter.Launch.t
+  =
+  match process with
+  | Own launch -> launch
+  | Session_process ->
+    let launch = A.launch start in
+    (match pool_protocol_of t ~adapter_id ~start ~launch with
+     | Some _ -> launch
+     | None -> { launch with mcp = false })
+;;
+
 let external_complete
       t
       agent
@@ -2545,8 +2591,8 @@ let external_complete
     let login = cli_credential t agent ~adapter:adapter_name in
     let no_sandbox = no_sandbox t agent ~host ~host_name ~cwd adapter_id in
     Switch.run (fun sw ->
-      let spawn launch =
-        let start = { (Adapter.Start.default ~cwd) with login; no_sandbox } in
+      let spawn start process =
+        let launch = completion_launch t ~adapter ~adapter_id ~start process in
         let spawned =
           acquire_external
             t

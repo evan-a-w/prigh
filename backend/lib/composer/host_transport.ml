@@ -2,12 +2,29 @@ open! Core
 open! Import
 
 let exit_of (ended : Host_stream.Ended.t) : Line_transport.Exit.t =
+  let unavailable : Line_transport.Exit.Unavailable.t option =
+    match ended with
+    | Not_installed _ -> Some Not_installed
+    | Host_gone _ -> Some Host_gone
+    | Exited _ | Old_host _ | Broken _ | Stopped -> None
+  in
   match ended with
   | Exited { exit = Exited code; stderr_tail; _ } ->
-    { code = Some code; stderr_tail }
-  | Exited { stderr_tail; _ } -> { code = None; stderr_tail }
+    { code = Some code; stderr_tail; unavailable }
+  | Exited { stderr_tail; _ } -> { code = None; stderr_tail; unavailable }
   | Not_installed _ | Old_host _ | Host_gone _ | Broken _ | Stopped ->
-    { code = None; stderr_tail = Host_stream.Ended.to_message ended }
+    { code = None
+    ; stderr_tail = Host_stream.Ended.to_message ended
+    ; unavailable
+    }
+;;
+
+(* Why the program did not start, as {!Adapter.Start_error.of_exit} tells
+   from how it ended. *)
+let start_error (ended : Host_stream.Ended.t) =
+  Adapter.Start_error.of_exit
+    (exit_of ended)
+    (Error.of_string (Host_stream.Ended.to_message ended))
 ;;
 
 (* The MCP side channel: supports both legacy unrouted connections (which
@@ -156,7 +173,7 @@ let start ~sw ~exec ~host ?on_stderr (arguments : Host_process.Arguments.t) =
     (* The turn was cancelled while it started: it would run for nobody. *)
     Host_stream.stop s;
     raise exn
-  | Error ended -> Error (Error.of_string (Host_stream.Ended.to_message ended))
+  | Error ended -> Error (start_error ended)
   | Ok started -> Ok (side, s, started)
 ;;
 
@@ -177,8 +194,10 @@ let spawn ~sw ~exec ~host ?on_stderr (launch : Adapter.Launch.t) =
     ; env_unset = launch.env_unset
     ; mcp = launch.mcp
     ; secret =
-        Option.map launch.secret ~f:(fun { fd_env; value; env = _ } ->
-          { Host_process.Secret.fd_env; value })
+        Option.map
+          launch.secret
+          ~f:(fun { fd_env; value; env = _; login = _ } ->
+            { Host_process.Secret.fd_env; value })
     }
   in
   (* Its tail comes with the exit: what it writes before is only worth
@@ -191,12 +210,12 @@ let spawn ~sw ~exec ~host ?on_stderr (launch : Adapter.Launch.t) =
   let start = start ~sw ~exec ~host ?on_stderr in
   let started =
     match start arguments, launch.secret with
-    | Ok (_, s, started), Some { env; value; fd_env = _ }
+    | Ok (_, s, started), Some { env; value; fd_env = _; login = _ }
       when not started.secret ->
       (* A host too old to hand it on a descriptor started the program
          without it: again, with it in the environment. *)
       Host_stream.stop s;
-      Or_error.map
+      Result.map
         (start
            { arguments with
              secret = None
@@ -209,7 +228,7 @@ let spawn ~sw ~exec ~host ?on_stderr (launch : Adapter.Launch.t) =
                  ~host
                  ~program:(Filename.basename (List.hd_exn launch.argv))
                  ~env) ))
-    | started, _ -> Or_error.map started ~f:(fun started -> started, None)
+    | started, _ -> Result.map started ~f:(fun started -> started, None)
   in
   match started with
   | Error _ as e -> e
@@ -242,6 +261,6 @@ let spawn ~sw ~exec ~host ?on_stderr (launch : Adapter.Launch.t) =
          ~is_ended:(fun () -> Promise.is_resolved (Host_stream.ended s))
          ?mcp
          ?notice
-         ?login_token:launch.login_token
+         ?login_token:(Adapter.Launch.login_token launch)
          ())
 ;;

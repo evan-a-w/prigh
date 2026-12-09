@@ -24,7 +24,6 @@ let launch ?(mcp = false) ?secret argv : Adapter.Launch.t =
   ; cwd = "."
   ; mcp
   ; secret
-  ; login_token = None
   }
 ;;
 
@@ -41,9 +40,12 @@ let%expect_test "a harness that is not installed on the host" =
        (launch [ "codex-not-installed-anywhere"; "app-server" ])
    with
    | Ok _ -> print_endline "started?"
-   | Error e -> print_endline (Error.to_string_hum e));
+   | Error e -> print_s [%sexp (e : Adapter.Start_error.t)]);
   [%expect
-    {| codex-not-installed-anywhere is not installed on laptop, please install it |}]
+    {|
+    (Not_installed
+     "codex-not-installed-anywhere is not installed on laptop, please install it")
+    |}]
 ;;
 
 let%expect_test "lines both ways, the environment, and the exit" =
@@ -61,6 +63,7 @@ let%expect_test "lines both ways, the environment, and the exit" =
          ; "-c"
          ; {|echo "$GREETING ${HOME-unset}"; read line; echo "got $line"; echo oops >&2; exit 3|}
          ])
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   print_s [%sexp (Option.is_some (Line_transport.mcp transport) : bool)];
@@ -75,7 +78,7 @@ let%expect_test "lines both ways, the environment, and the exit" =
     ("hello unset")
     ("got ping")
     ()
-    ((code (3)) (stderr_tail oops))
+    ((code (3)) (stderr_tail oops) (unavailable ()))
     |}]
 ;;
 
@@ -99,6 +102,7 @@ let%expect_test
          ; "sh"
          ; Host_process.Placeholder.prigh
          ])
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   let mcp = Option.value_exn (Line_transport.mcp transport) in
@@ -143,7 +147,7 @@ let%expect_test
     (mcp_servers.prigh true (mcp-bridge))
     {"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"render_ui","description":"Shows rich components inline in the user's
     done
-    ((code (0)) (stderr_tail ""))
+    ((code (0)) (stderr_tail "") (unavailable ()))
     |}]
 ;;
 
@@ -158,10 +162,7 @@ if read -r s <&3 2>/dev/null; then echo "read $s"; else echo "no fd 3"; fi
 env | grep -c hunter2|}
   in
   let secret =
-    { Adapter.Launch.Secret.fd_env = "SECRET_FD"
-    ; env = "SECRET"
-    ; value = "hunter2"
-    }
+    Adapter.Launch.Secret.create ~fd_env:"SECRET_FD" ~env:"SECRET" "hunter2"
   in
   (* A host predating [secret] ignores it. *)
   let old_host ~stdin ~cancel ~on_output ~name = function
@@ -184,6 +185,7 @@ env | grep -c hunter2|}
           ~exec
           ~host:"laptop"
           (launch ~secret [ "sh"; "-c"; script ])
+        |> Adapter.Start_error.to_or_error
         |> Or_error.ok_exn
       in
       printf "%s host\n" which;

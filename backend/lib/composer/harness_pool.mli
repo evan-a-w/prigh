@@ -46,21 +46,20 @@ val create
   -> t
 
 (** Acquires a virtual {!Line_transport.t} for [key]. Reuses a warm pooled
-    server when available and healthy (not on a login token that is
-    [expiring] or was refused: [login_refused]); otherwise boots one via
-    [spawn]. When [poolable] is [false], bypasses the pool and spawns a
-    dedicated process. *)
+    server when available and healthy (not on a login token that
+    {!Login_token.expires_soon} or was refused: [login_refused]); otherwise
+    boots one via [spawn]. When [poolable] is [false], bypasses the pool and
+    spawns a dedicated process. *)
 val acquire
   :  t
   -> protocol:Harness_mux.Protocol.t
   -> key:Key.t
   -> ?poolable:bool
-  -> ?expiring:(Provider_auth.Resolved.t -> now_ms:int -> bool)
   -> ?login_refused:string
   -> ?request_timeout:Time_float.Span.t
-  -> spawn:(sw:Switch.t -> Line_transport.t Or_error.t)
+  -> spawn:(sw:Switch.t -> (Line_transport.t, Adapter.Start_error.t) Result.t)
   -> unit
-  -> Line_transport.t Or_error.t
+  -> (Line_transport.t, Adapter.Start_error.t) Result.t
 
 (** Stops and removes all pooled and draining servers running on [host]. *)
 val evict_host : t -> host:string -> unit

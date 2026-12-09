@@ -55,11 +55,10 @@ module Make (Config : sig
     ; cwd = start.cwd
     ; mcp = true
     ; secret = None
-    ; login_token = None
     }
   ;;
 
-  let launch_complete = launch
+  let completion _ : Adapter.Completion_process.t = Session_process
 
   (* The model's efforts in Codex's names, once Codex has listed its models. *)
   let efforts models (s : Adapter.Settings.t) =
@@ -272,7 +271,7 @@ module Make (Config : sig
                      }
                }));
     let fail_with_exit e = Adapter.Driver.start_failed driver e in
-    let open Or_error.Let_syntax in
+    let open Result.Let_syntax in
     let%bind init =
       Adapter.Driver.request
         driver
@@ -285,7 +284,9 @@ module Make (Config : sig
         | _ -> false)
       |> Result.map_error ~f:fail_with_exit
     in
-    let%map () = failed init ~what:"initialize" in
+    let%map () =
+      failed init ~what:"initialize" |> Adapter.Start_error.of_or_error
+    in
     (match init with
      | Initialized { version; _ } -> t.version <- version
      | _ -> ());
@@ -371,17 +372,34 @@ module Make (Config : sig
     | Ok _ | Error _ -> None
   ;;
 
+  (* Whether Codex says it has no login ([account/read]). *)
+  let logged_out t =
+    match
+      Adapter.Driver.request
+        t.driver
+        (Codex_codec.read_account t.codec)
+        ~matches:(function
+        | Account _ | Failed { kind = Account_read; _ } -> true
+        | _ -> false)
+    with
+    | Ok (Account Logged_out) -> true
+    | Ok _ | Error _ -> false
+  ;;
+
   let catalog ~sw ?request_timeout transport (start : Adapter.Start.t) =
-    Adapter.Start_error.of_or_error
-    @@
-    let%map.Or_error t =
+    let%bind.Result t =
       open_process ~sw ?request_timeout transport ~cwd:start.cwd
     in
     Option.iter start.login ~f:(fun login ->
       hand_login t (Codex_login.create login));
-    let models = list_models t.driver t.codec in
-    let limits = read_limits t in
-    { Adapter.Catalog.models; limits }
+    match list_models t.driver t.codec with
+    | [] when Option.is_none start.login && logged_out t ->
+      (* It lists no models without a login: that is what to fix. *)
+      Error
+        (Adapter.Start_error.Not_logged_in
+           (Error.of_string
+              "Codex is not logged in there: run `codex login` on its host"))
+    | models -> Ok { Adapter.Catalog.models; limits = read_limits t }
   ;;
 
   let complete
@@ -408,6 +426,7 @@ module Make (Config : sig
                   ~sandbox:(Option.is_none start.no_sandbox)
                   transport
                   ~cwd:start.cwd
+                |> Adapter.Start_error.to_or_error
               in
               Option.iter start.login ~f:(fun login ->
                 hand_login t (Codex_login.create login));
@@ -512,10 +531,7 @@ module Make (Config : sig
         transport
         (start : Adapter.Start.t)
     =
-    Adapter.Start_error.of_or_error
-    @@
-    let open Or_error.Let_syntax in
-    let%bind t =
+    let%bind.Result t =
       open_process
         ~sw
         ?interrupt_grace
@@ -524,6 +540,9 @@ module Make (Config : sig
         transport
         ~cwd:start.cwd
     in
+    Adapter.Start_error.of_or_error
+    @@
+    let open Or_error.Let_syntax in
     Option.iter start.login ~f:(fun login ->
       hand_login t (Codex_login.create login));
     let codec = t.codec

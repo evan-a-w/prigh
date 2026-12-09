@@ -212,7 +212,7 @@ let with_acp
         on_launch launch;
         Ok
           (Line_transport.Peer.spawn
-             ?login_token:launch.login_token
+             ?login_token:(Adapter.Launch.login_token launch)
              ~sw
              (peer !launches)))
       ?start
