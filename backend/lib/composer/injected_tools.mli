@@ -52,20 +52,32 @@ val canonical_of_mcp_all : server:string -> tool:string -> string option
     images) then the images, with [isError]. *)
 val result_to_mcp : Tool_result.t -> Json.t
 
+(** The longest a call may block the harness, in seconds, below the MCP
+    deadline of the harnesses (Antigravity's is 180s): a [bash] command
+    still running then is moved to the background. *)
+val wait_limit : float
+
+(** How long a harness that lets us say so (Codex: [tool_timeout_sec]) waits
+    for a call: long, as prigh bounds its calls itself ({!wait_limit} for
+    [bash]) and [ask_user] waits for the user. *)
+val client_timeout_seconds : int
+
 type t
 
-(** [execute tool arguments] runs a call (blocking: [ask_user] waits for
-    the user). Exceptions it raises become error results. *)
+(** [execute tool arguments ~cancel] runs a call (blocking: [ask_user] waits
+    for the user). Exceptions it raises become error results. [cancel] is
+    cancelled when the harness sends [notifications/cancelled] for the
+    call's id. *)
 val create
   :  tools:Tool.t list
-  -> execute:(Tool.t -> Json.t -> Tool_result.t)
+  -> execute:(Tool.t -> Json.t -> cancel:Cancellation.t -> Tool_result.t)
   -> t
 
 (** Like {!create}, for backend-hosted harnesses where all prigh tools run
     through this server. *)
 val create_all
   :  tools:Tool.t list
-  -> execute:(Tool.t -> Json.t -> Tool_result.t)
+  -> execute:(Tool.t -> Json.t -> cancel:Cancellation.t -> Tool_result.t)
   -> t
 
 val tools : t -> Tool.t list
@@ -84,14 +96,16 @@ val list_changed_notification : string
 
 (** One JSON-RPC message from the harness: the response for a request
     ([initialize], [ping], [tools/list], [tools/call]; an error for other
-    methods), [None] for a notification or a response. A [tools/call] of an
+    methods), [None] for a notification ([notifications/cancelled] cancels
+    the call it names: [client] tells apart those of different clients with
+    the same id) or a response. A [tools/call] of an
     unknown tool or with non-object arguments is an [invalid params]
     error; a tool's own failure is a result with [isError]. *)
-val handle : t -> Json.t -> Json.t option
+val handle : ?client:int -> t -> Json.t -> Json.t option
 
 (** {!handle} on one line of text: [Some line] to send back. A line that
     is not JSON gets a parse error with a null id. *)
-val handle_line : t -> string -> string option
+val handle_line : ?client:int -> t -> string -> string option
 
 (** Claude Code's in-band MCP ([mcp_message] control requests): the line to
     write back to its stdin. Messages for another server get a JSON-RPC

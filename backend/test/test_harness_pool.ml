@@ -720,7 +720,7 @@ let%expect_test
   in
   let make_tools label =
     let tool = whoami_tool label in
-    Injected_tools.create ~tools:[ tool ] ~execute:(fun _ _ ->
+    Injected_tools.create ~tools:[ tool ] ~execute:(fun _ _ ~cancel:_ ->
       Tool_result.ok label)
   in
   let mcp_replies = Eio.Stream.create Int.max_value in

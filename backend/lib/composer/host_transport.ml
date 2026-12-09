@@ -98,7 +98,7 @@ module Mcp_side = struct
              let dispatch ~conn injected line =
                Guarded.fork ~sw:mcp_sw ~what:"MCP tool call" (fun () ->
                  Option.iter
-                   (Injected_tools.handle_line injected line)
+                   (Injected_tools.handle_line ~client:conn injected line)
                    ~f:(fun reply ->
                      ignore
                        (Host_stream.mcp_write stream ~conn reply
@@ -128,7 +128,7 @@ module Mcp_side = struct
                     Guarded.fork ~sw:mcp_sw ~what:"MCP tool call" (fun () ->
                       let injected = Promise.await t.tools in
                       Option.iter
-                        (Injected_tools.handle_line injected line)
+                        (Injected_tools.handle_line ~client:conn injected line)
                         ~f:(fun reply ->
                           ignore
                             (Host_stream.mcp_write stream ~conn reply

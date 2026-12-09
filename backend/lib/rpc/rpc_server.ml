@@ -1609,12 +1609,21 @@ let server_host_exec t ~host ~cwd : Host_stream.Exec.t =
                        `Stop_daemon
                    in
                    loop ()));
-               Cancellation.protect cancel ~f:(fun () -> Promise.await promise))
+               Cancellation.protect cancel ~f:(fun () ->
+                 Host_watchdog.await
+                   ~sleep:(Eio.Time.sleep (Eio.Stdenv.clock t.env))
+                   ~name
+                   ~arguments
+                   (fun () -> Promise.await promise)))
            in
            match result with
-           | Some r ->
+           | Some (Answer r) ->
              cleanup ();
              r
+           | Some (Silent after) ->
+             send_cancel ();
+             cleanup ();
+             Host_watchdog.silent_result ~host_name:c.name after
            | None ->
              send_cancel ();
              cleanup ();

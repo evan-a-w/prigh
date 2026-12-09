@@ -661,6 +661,6 @@ let%expect_test "float settings are strict JSON numbers that round trip" =
     config.max_budget_usd must be a positive number of dollars (or null for none)
     config.ask_user_timeout_seconds must be a number of seconds (0: never time out)
     config.archive_after_days must be a number of days (0: never)
-    config.auto_background_seconds must be a number of seconds (0: never)
+    config.auto_background_seconds must be a number of seconds (0: only after 4m50s)
     |}]
 ;;

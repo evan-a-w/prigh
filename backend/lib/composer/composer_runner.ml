@@ -207,6 +207,7 @@ let context
       ?(cwd = s.cwd)
       ~call_id
       ?agent_id
+      ?wait_limit
       ()
   =
   let agent_id =
@@ -230,6 +231,7 @@ let context
     ~approve:s.approve
     ~ask_user:s.ask_user
     ~ui:s.ui
+    ?wait_limit
     ~env:s.env
     ~cwd
     ()
@@ -265,38 +267,47 @@ let injected t (s : Engine_intf.Services.t) =
   let tools = selected_injected_tools t s in
   (if A.all_tools then Injected_tools.create_all else Injected_tools.create)
     ~tools
-    ~execute:(fun tool args ->
+    ~execute:(fun tool args ~cancel:call_cancel ->
       match t.services with
       | None -> Tool_result.error "no turn is running"
       | Some s ->
         incr mcp_calls;
         let run_cancel = t.run_cancel in
-        let ctx =
-          context t s ~cancel:t.cancel ~call_id:(sprintf "mcp-%d" !mcp_calls) ()
-        in
-        let refusal =
-          if take_preapproved t ~tool:(Tool.name tool) ~args
-          then None
-          else s.approve ctx tool args
-        in
-        let record_injected result =
-          let q =
-            Hashtbl.find_or_add
-              t.injected_results
-              (Tool.name tool)
-              ~default:Queue.create
+        Cancellation.either t.cancel call_cancel ~f:(fun cancel ->
+          let ctx =
+            context
+              t
+              s
+              ~cancel
+              ~call_id:(sprintf "mcp-%d" !mcp_calls)
+              ~wait_limit:Injected_tools.wait_limit
+              ()
           in
-          Queue.enqueue q { Injected_result.args = Json.to_string args; result };
-          result
-        in
-        (match refusal with
-         | Some refused -> record_injected refused
-         | None
-           when Cancellation.is_cancelled ctx.cancel
-                || Cancellation.is_cancelled run_cancel ->
-           (* Approved after its turn ended: nobody waits for it now. *)
-           record_injected (Tool_result.error "[cancelled]: its turn ended")
-         | None -> record_injected (s.execute ctx tool args)))
+          let refusal =
+            if take_preapproved t ~tool:(Tool.name tool) ~args
+            then None
+            else s.approve ctx tool args
+          in
+          let record_injected result =
+            let q =
+              Hashtbl.find_or_add
+                t.injected_results
+                (Tool.name tool)
+                ~default:Queue.create
+            in
+            Queue.enqueue
+              q
+              { Injected_result.args = Json.to_string args; result };
+            result
+          in
+          match refusal with
+          | Some refused -> record_injected refused
+          | None
+            when Cancellation.is_cancelled ctx.cancel
+                 || Cancellation.is_cancelled run_cancel ->
+            (* Approved after its turn ended: nobody waits for it now. *)
+            record_injected (Tool_result.error "[cancelled]: its turn ended")
+          | None -> record_injected (s.execute ctx tool args)))
 ;;
 
 let settings t (input : Engine_intf.Turn.Input.t) : Adapter.Settings.t =

@@ -410,11 +410,13 @@ let%expect_test "claude: an MCP call it gives up on is stopped and not answered"
   let abandoned, abandon = Eio.Promise.create () in
   let finished, finish = Eio.Promise.create () in
   let injected =
-    Injected_tools.create ~tools:[ Tool_render_ui.tool ] ~execute:(fun _ _ ->
-      Eio.Promise.resolve run ();
-      Fun.protect
-        ~finally:(fun () -> Eio.Promise.resolve abandon ())
-        (fun () -> Eio.Fiber.await_cancel ()))
+    Injected_tools.create
+      ~tools:[ Tool_render_ui.tool ]
+      ~execute:(fun _ _ ~cancel:_ ->
+        Eio.Promise.resolve run ();
+        Fun.protect
+          ~finally:(fun () -> Eio.Promise.resolve abandon ())
+          (fun () -> Eio.Fiber.await_cancel ()))
   in
   let read p =
     Option.map (Line_transport.Peer.read_line p) ~f:(fun line ->

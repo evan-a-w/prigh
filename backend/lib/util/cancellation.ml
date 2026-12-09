@@ -26,3 +26,14 @@ let protect t ~f =
          await t;
          None)
 ;;
+
+let either a b ~f =
+  let t = create () in
+  if is_cancelled a || is_cancelled b then cancel t;
+  Fiber.first
+    (fun () -> f t)
+    (fun () ->
+       Fiber.first (fun () -> await a) (fun () -> await b);
+       cancel t;
+       Fiber.await_cancel ())
+;;

@@ -420,8 +420,14 @@ The composer (`composer/`), from the bottom up:
 - Shell jobs: `bash` with `background: true` at depth 0 starts a job
   (`j<n>`) running the same call through the executor, so it runs on the
   active host; `Tool_jobs` has `job_status`, `job_output`, `job_input`,
-  `job_kill`. `Config.auto_background_seconds` moves long foreground
-  commands to the background.
+  `job_kill`. `Config.auto_background_seconds` (any agent, subagents
+  included; at most 4m50s, `Background_tasks.max_foreground_seconds`, or
+  150s for an MCP caller, `Injected_tools.wait_limit`) moves long foreground
+  commands to the background and returns the job id; the job reports when
+  it exits. `Process.run` stops a timed-out or cancelled command's whole
+  tree (SIGTERM, then SIGKILL) without waiting on output a daemon holds,
+  and `Host_watchdog` gives up on a tool host silent past a command's
+  timeout.
 - `Background_tasks` holds both kinds per agent (in the agent's switch, so
   `abort` leaves them running) and delivers each finished task's report
   exactly once: an idle agent starts a run with it, a running loop takes

@@ -380,8 +380,8 @@ let of_json json =
     let%bind auto_background_seconds =
       let error () =
         Or_error.error_string
-          "config.auto_background_seconds must be a number of seconds (0: \
-           never)"
+          "config.auto_background_seconds must be a number of seconds (0: only \
+           after 4m50s)"
       in
       match find "auto_background_seconds" with
       | None | Some `Null -> Ok default.auto_background_seconds

@@ -186,7 +186,7 @@ let%expect_test "Anthropic: the tools offered" =
     == claude-opus-5-5 (toolset)
     {
       "name": "bash",
-      "description": "Run a shell command with bash in the working directory. Returns combined stdout and stderr (interleaved) and the exit code if non-zero. Long output keeps its beginning and end, and the full output is saved to a file you can read. Do not use for reading or editing files; use the dedicated tools. A command still running after a while (about 30 seconds by default) is moved to the background as a job, without being restarted: the call returns with its job id and output so far, and its report arrives when it exits."
+      "description": "Run a shell command with bash in the working directory. Returns combined stdout and stderr (interleaved) and the exit code if non-zero. Long output keeps its beginning and end, and the full output is saved to a file you can read. Do not use for reading or editing files; use the dedicated tools. A foreground call always returns within a while (30 seconds by default, never more than 4m50s): a command still running then is moved to the background as a job, without being restarted, and the call returns with its job id and output so far; its report arrives when it exits. It is still killed when its timeout expires."
     }
     {
       "type": "computer_toolset_20260801"
@@ -195,7 +195,7 @@ let%expect_test "Anthropic: the tools offered" =
     == claude-opus-4-6 (computer_20251124)
     {
       "name": "bash",
-      "description": "Run a shell command with bash in the working directory. Returns combined stdout and stderr (interleaved) and the exit code if non-zero. Long output keeps its beginning and end, and the full output is saved to a file you can read. Do not use for reading or editing files; use the dedicated tools. A command still running after a while (about 30 seconds by default) is moved to the background as a job, without being restarted: the call returns with its job id and output so far, and its report arrives when it exits."
+      "description": "Run a shell command with bash in the working directory. Returns combined stdout and stderr (interleaved) and the exit code if non-zero. Long output keeps its beginning and end, and the full output is saved to a file you can read. Do not use for reading or editing files; use the dedicated tools. A foreground call always returns within a while (30 seconds by default, never more than 4m50s): a command still running then is moved to the background as a job, without being restarted, and the call returns with its job id and output so far; its report arrives when it exits. It is still killed when its timeout expires."
     }
     {
       "type": "computer_20251124",
@@ -208,7 +208,7 @@ let%expect_test "Anthropic: the tools offered" =
     == claude-sonnet-4-5 (computer_20250124)
     {
       "name": "bash",
-      "description": "Run a shell command with bash in the working directory. Returns combined stdout and stderr (interleaved) and the exit code if non-zero. Long output keeps its beginning and end, and the full output is saved to a file you can read. Do not use for reading or editing files; use the dedicated tools. A command still running after a while (about 30 seconds by default) is moved to the background as a job, without being restarted: the call returns with its job id and output so far, and its report arrives when it exits."
+      "description": "Run a shell command with bash in the working directory. Returns combined stdout and stderr (interleaved) and the exit code if non-zero. Long output keeps its beginning and end, and the full output is saved to a file you can read. Do not use for reading or editing files; use the dedicated tools. A foreground call always returns within a while (30 seconds by default, never more than 4m50s): a command still running then is moved to the background as a job, without being restarted, and the call returns with its job id and output so far; its report arrives when it exits. It is still killed when its timeout expires."
     }
     {
       "type": "computer_20250124",
