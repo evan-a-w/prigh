@@ -7,6 +7,7 @@ open! Import
 
 type t =
   { messages : unit -> Message.t list
-  ; read_back : unit -> Read_back.t option
-    (** [None]: a temporary session, which cannot be read back *)
+  ; fork_point : unit -> Read_back.Fork_point.t option
+    (** where its messages are read back now; [None]: a temporary session,
+        which cannot be read back *)
   }

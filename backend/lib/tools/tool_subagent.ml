@@ -177,7 +177,7 @@ module Fork = struct
     ; shared : bool
       (** with its caller's system prompt and tools, for the prompt cache *)
     ; refused : string list (** of those tools *)
-    ; read_back : Read_back.t option
+    ; read_back : Read_back.Fork_point.t option
       (** where the copied messages are read back: the caller's session as of
           the fork *)
     }
@@ -381,7 +381,8 @@ let prepare
        | None, None -> unavailable ())
   in
   let read_back =
-    Option.bind context.transcript ~f:(fun (t : Transcript.t) -> t.read_back ())
+    Option.bind context.transcript ~f:(fun (t : Transcript.t) ->
+      t.fork_point ())
   in
   let all_hosts = hosts () in
   let host, moves = host_of ~hosts:all_hosts context args in
@@ -1181,12 +1182,11 @@ let execute
           let copied = fork_messages source ~call_id:context.call_id in
           List.iter copied ~f:(fun m ->
             ignore (Session.append_message session m : Session.Entry.t));
-          (* Copied with their indices from the caller's session, which the
-             handoffs point to (unless it is temporary: a nested
-             subagent's). *)
+          (* Copied from the caller's session, which the handoffs point to
+             for as many as it indexes alike (none when it is temporary: a
+             nested subagent's). *)
           let parent =
-            Option.map read_back ~f:(fun (r : Read_back.t) ->
-              { r with messages = Int.min r.messages (List.length copied) })
+            Option.map read_back ~f:(Read_back.of_fork_point ~copied)
           in
           ( Some ({ parent } : Handoff.Fork.t)
           , Subagent_fork.prompt

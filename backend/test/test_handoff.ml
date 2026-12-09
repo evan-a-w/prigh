@@ -629,3 +629,33 @@ let%expect_test "a fork: read back in its parent, on a smaller budget" =
     [... 1000 characters left out]
     |}]
 ;;
+
+let%expect_test "a fork's messages are readable as far as they match its point" =
+  let point indexed =
+    { Read_back.Fork_point.session = "s"; at = "e"; indexed }
+  in
+  let a = Message.user "a"
+  and b = Message.user "b"
+  and summary = Message.user "summary of a and b"
+  and c = Message.user "c" in
+  List.iter
+    [ "same", [ a; b; c ], [ a; b; c ]
+    ; "copy longer", [ a; b ], [ a; b; c ]
+    ; "point longer", [ a; b; c ], [ a; b ]
+    ; "compacted copy", [ a; b; c ], [ summary; c ]
+    ; "differs midway", [ a; b; c ], [ a; summary; c ]
+    ]
+    ~f:(fun (label, indexed, copied) ->
+      printf
+        "%s: %d\n"
+        label
+        (Read_back.of_fork_point (point indexed) ~copied).messages);
+  [%expect
+    {|
+    same: 3
+    copy longer: 2
+    point longer: 2
+    compacted copy: 0
+    differs midway: 1
+    |}]
+;;

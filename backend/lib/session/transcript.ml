@@ -3,5 +3,5 @@ open! Import
 
 type t =
   { messages : unit -> Message.t list
-  ; read_back : unit -> Read_back.t option
+  ; fork_point : unit -> Read_back.Fork_point.t option
   }

@@ -401,7 +401,10 @@ let read ~current (summary : Session.Summary.t) ~at ~from ~limit =
   let%bind.Or_error session = load summary in
   let%bind.Or_error messages =
     match at with
-    | None -> Ok (Session.identified_messages session)
+    | None ->
+      Ok
+        (List.map (Session.identified_messages session) ~f:(fun (id, m) ->
+           id, Some m))
     | Some entry -> Session.identified_messages_at session ~entry
   in
   let count = List.length messages in
@@ -420,7 +423,11 @@ let read ~current (summary : Session.Summary.t) ~at ~from ~limit =
       | [] -> List.rev acc, index
       | _ when index - from >= limit -> List.rev acc, index
       | (_, message) :: rest ->
-        let text = message_text index message in
+        let text =
+          match message with
+          | Some message -> message_text index message
+          | None -> sprintf "[%d] (deleted by the user)" index
+        in
         let size = size + String.length text in
         if size > read_budget && not (List.is_empty acc)
         then List.rev acc, index

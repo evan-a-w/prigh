@@ -555,3 +555,45 @@ let%expect_test "read at an entry: a handoff's indices, whatever came since" =
     ERROR: nope is not an entry of session <id>
     |}]
 ;;
+
+let%expect_test
+    "read at an entry: later deletions hold, a rewound branch is gone"
+  =
+  with_sandbox
+  @@ fun t ->
+  let parser, _, _ = three t in
+  let read_back = Option.value_exn (Session.read_back parser) in
+  let id n =
+    Option.value_exn (fst (List.nth_exn (Session.identified_messages parser) n))
+  in
+  let first = id 0 in
+  ignore (Or_error.ok_exn (Session.append_delete parser ~message:(id 1)));
+  Core_unix.utimes (Session.path parser) ~access:(day 1) ~modif:(day 1);
+  let read () =
+    run
+      t
+      (tool t)
+      (args
+         [ "action", {|"read"|}
+         ; "session", sprintf "%S" read_back.session
+         ; "at", sprintf "%S" read_back.at
+         ])
+  in
+  read ();
+  Or_error.ok_exn (Session.rewind parser ~to_:first);
+  ignore
+    (Session.append_message parser ~at:(day 1 +. 600.) (Message.user "redo")
+     : Session.Entry.t);
+  Core_unix.utimes (Session.path parser) ~access:(day 1) ~modif:(day 1);
+  read ();
+  [%expect
+    {|
+    <id>  2026-01-02  [Fix the parser](?session=<id>)  /work/app  2 messages
+    messages 0 to 3 of 4
+    [0] user (2026-01-02 00:00): the tokenizer drops the last token
+    [1] (deleted by the user)
+    [2] (deleted by the user)
+    [3] assistant: Fixed: the lexer now flushes at end of input.
+    ERROR: <id> is not on session <id>'s current branch (it was rewound past since): read without at
+    |}]
+;;

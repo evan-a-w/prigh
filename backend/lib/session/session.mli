@@ -423,12 +423,14 @@ val timed_messages : t -> Timed_message.t list
 val identified_messages : t -> (string option * Timed_message.t) list
 
 (** {!identified_messages} as they were when [entry] was the head: what a
-    handoff's message indices count, whatever was compacted, trimmed or
-    rewound since. *)
+    handoff's message indices count, whatever was compacted or trimmed
+    since. A message the user has deleted since is [None] (its index kept);
+    an error when [entry] is no longer on the current branch (rewound past),
+    whose messages the user has abandoned. *)
 val identified_messages_at
   :  t
   -> entry:string
-  -> (string option * Timed_message.t) list Or_error.t
+  -> (string option * Timed_message.t option) list Or_error.t
 
 (** All of its {!identified_messages} as of now, at its head; [None] for a
     temporary or an empty session. *)
