@@ -563,6 +563,13 @@ let%expect_test "served tools grow only: a dropped one stays listed, refused" =
     [ tool ~keys:[ "properties"; "type" ] "bash"; tool "computer" ];
   set "computer gone" [ tool "bash" ];
   print_s [%sexp (names t : string list)];
+  List.iter [ "bash"; "computer"; "nope" ] ~f:(fun name ->
+    printf
+      "unavailable %s: %s\n"
+      name
+      (match Injected_tools.unavailable t name with
+       | None -> "no"
+       | Some refusal -> Tool_refusal.text refusal));
   exchange
     t
     {|{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"computer","arguments":{}}}|};
@@ -585,6 +592,9 @@ let%expect_test "served tools grow only: a dropped one stays listed, refused" =
     reordered keys: changed=false
     computer gone: changed=false
     (bash computer)
+    unavailable bash: no
+    unavailable computer: computer is not available in this session now: what offered it (the active tool host, an MCP server, the session's mode) no longer does. Do without it, or ask the user.
+    unavailable nope: no
     > {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"computer","arguments":{}}}
     < {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"computer is not available in this session now: what offered it (the active tool host, an MCP server, the session's mode) no longer does. Do without it, or ask the user."}],"isError":true}}
     back: changed=false
@@ -595,12 +605,19 @@ let%expect_test "served tools grow only: a dropped one stays listed, refused" =
     |}]
 ;;
 
-let%expect_test "result_to_mcp bounds long text by its beginning and end" =
-  let text =
-    List.init 3000 ~f:(fun i -> Int.to_string i ^ "\n") |> String.concat
+let%expect_test "result_to_mcp sends a tool's own bounded output whole" =
+  Tool_test_helpers.with_sandbox
+  @@ fun t ->
+  Tool_test_helpers.write
+    t
+    "big.txt"
+    (List.init 2001 ~f:(fun i -> sprintf "line %d\n" (i + 1)) |> String.concat);
+  let context = Tool.Context.create ~env:t.env ~cwd:t.dir () in
+  let result =
+    Tool.execute Tool_read.tool context (`Object [ "path", `String "big.txt" ])
   in
   let sent =
-    Injected_tools.result_to_mcp (Tool_result.ok text)
+    Injected_tools.result_to_mcp result
     |> Json.member "content"
     |> Option.bind ~f:Json.list
     |> Option.bind ~f:List.hd
@@ -610,17 +627,16 @@ let%expect_test "result_to_mcp bounds long text by its beginning and end" =
   in
   let lines = String.split_lines sent in
   printf
-    "%d bytes of %d, %d lines: %s ... %s\n"
-    (String.length sent)
-    (String.length text)
+    "same=%b lines=%d omitted=%b\n%s\n%s\n"
+    (String.equal sent result.text)
     (List.length lines)
-    (List.hd_exn lines)
+    (List.exists lines ~f:(String.is_prefix ~prefix:"[... "))
+    (List.nth_exn lines 1999)
     (List.last_exn lines);
-  print_endline
-    (Option.value_exn (List.find lines ~f:(String.is_prefix ~prefix:"[... ")));
   [%expect
     {|
-    9266 bytes of 13890, 2001 lines: 0 ... 2999
-    [... 1000 lines (4666 bytes) omitted ...]
+    same=true lines=2002 omitted=false
+    line 2000
+    [showing lines 1-2000 of 2001; use offset=2001 to continue]
     |}]
 ;;

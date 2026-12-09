@@ -49,9 +49,7 @@ let result_to_mcp (result : Tool_result.t) =
   let text =
     if String.is_empty result.text && not (List.is_empty result.images)
     then []
-    else (
-      let shown = Truncate.head_and_tail result.text in
-      [ `Object [ "type", `String "text"; "text", `String shown.text ] ])
+    else [ `Object [ "type", `String "text"; "text", `String result.text ] ]
   in
   let images =
     List.map result.images ~f:(fun (image : Image.t) ->
@@ -256,13 +254,20 @@ let set_tools t tools =
   changed
 ;;
 
-let unavailable name =
+let withdrawn name =
   Tool_refusal.Refused
     (sprintf
        "%s is not available in this session now: what offered it (the active \
         tool host, an MCP server, the session's mode) no longer does. Do \
         without it, or ask the user."
        name)
+;;
+
+let unavailable t name =
+  let has tools =
+    List.exists tools ~f:(fun tool -> String.equal (Tool.name tool) name)
+  in
+  Option.some_if (has t.served && not (has t.current)) (withdrawn name)
 ;;
 
 let call t ~id params =
@@ -290,7 +295,7 @@ let call t ~id params =
             name
             (String.concat ~sep:", " (List.map t.current ~f:Tool.name)))
      | None, Some _ ->
-       response ~id (result_to_mcp (Tool_refusal.to_result (unavailable name)))
+       response ~id (result_to_mcp (Tool_refusal.to_result (withdrawn name)))
      | Some tool, _ ->
        let result =
          match t.execute tool arguments with

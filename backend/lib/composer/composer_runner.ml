@@ -638,6 +638,11 @@ let live_now
          ; resume
          ; fork = fork && Option.is_some resume
          ; at
+         ; thread_prompted =
+             Option.exists resume ~f:(fun thread ->
+               List.exists
+                 (Session.external_turns ~all:true s.session)
+                 ~f:(fun turn -> String.equal turn.thread_id thread))
          ; login_refused = t.login_refused
          ; extra_dirs =
              List.dedup_and_sort
@@ -1287,28 +1292,41 @@ and run_turn'
                                ~tool:mcp_tool)
                         | _ -> false
                       in
-                      let ctx =
-                        context
-                          t
-                          s
-                          ~cancel:c
-                          ?cwd
-                          ~call_id:(Option.value tool_id ~default:request_id)
-                          ?agent_id:parent
-                          ()
-                      in
-                      let refusal = s.approve ctx tool canonical.arguments in
-                      if
-                        Option.is_none refusal
-                        && is_injected
-                        && not (Cancellation.is_cancelled c)
-                      then
-                        Injected_calls.add
-                          t.preapproved
-                          ~tool:(Tool.name tool)
-                          ~args:canonical.arguments
-                          ();
-                      refusal
+                      (* A tool still listed that the session no longer
+                         offers is refused when called: nothing to ask. *)
+                      (match
+                         if is_injected
+                         then
+                           Option.bind t.injected ~f:(fun injected ->
+                             Injected_tools.unavailable
+                               injected
+                               (Tool.name tool))
+                         else None
+                       with
+                       | Some _ as refused -> refused
+                       | None ->
+                         let ctx =
+                           context
+                             t
+                             s
+                             ~cancel:c
+                             ?cwd
+                             ~call_id:(Option.value tool_id ~default:request_id)
+                             ?agent_id:parent
+                             ()
+                         in
+                         let refusal = s.approve ctx tool canonical.arguments in
+                         if
+                           Option.is_none refusal
+                           && is_injected
+                           && not (Cancellation.is_cancelled c)
+                         then
+                           Injected_calls.add
+                             t.preapproved
+                             ~tool:(Tool.name tool)
+                             ~args:canonical.arguments
+                             ();
+                         refusal)
                   in
                   if not (Cancellation.is_cancelled c)
                   then (

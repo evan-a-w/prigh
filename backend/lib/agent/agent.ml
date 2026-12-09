@@ -4326,10 +4326,13 @@ let rec prewarm_with ~mcp_listed t =
               ~host:t.active_host
               ~config:(mcp_config t))
     then
-      Fiber.fork ~sw:t.sw (fun () ->
-        (* Should it fail, the process starts without them, as a run would. *)
-        refresh_mcp_for_run t ~cancel:Cancellation.never;
-        prewarm_with ~mcp_listed:true t)
+      Guarded.fork
+        ~sw:t.sw
+        ~what:"listing MCP tools before starting an external harness"
+        (fun () ->
+           (* Should it fail, the process starts without them, as a run would. *)
+           refresh_mcp_for_run t ~cancel:Cancellation.never;
+           prewarm_with ~mcp_listed:true t)
     else
       Runner.prewarm
         runner

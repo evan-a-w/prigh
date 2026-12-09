@@ -21,6 +21,11 @@ module Start = struct
           thread is continued, so only what comes after it is new spend *)
     ; developer_instructions : string option
       (** appended to the harness's own system prompt *)
+    ; thread_prompted : bool
+      (** [resume] has had a prompt (the session records a turn of it): a
+          harness that cannot put [developer_instructions] in its system
+          prompt gave them with that thread's first prompt, so it does not
+          again *)
     ; mcp_servers : (string * Json.t) list
       (** stdio MCP servers to give it: name and [{command, args, env}] *)
     ; login : Cli_credential.t option
@@ -51,6 +56,7 @@ module Start = struct
     ; at = None
     ; cost_total = None
     ; developer_instructions = None
+    ; thread_prompted = false
     ; mcp_servers = []
     ; login = None
     ; login_refused = None

@@ -49,15 +49,15 @@ val canonical_of_mcp : server:string -> tool:string -> string option
 val canonical_of_mcp_all : server:string -> tool:string -> string option
 
 (** The tool's MCP content: [text] (when non-empty, or when there are no
-    images; past {!Truncate}'s default bounds its beginning and end, saying
-    how much was omitted between them, as [bash] keeps its output) then the
-    images, with [isError]. What a harness is sent stays in its context for
-    the rest of its thread. *)
+    images) then the images, with [isError]. The text is as the tool made
+    it: prigh's tools bound their own output, and an MCP server's results
+    are bounded where they are made ({!Mcp_tools.tools}). *)
 val result_to_mcp : Tool_result.t -> Json.t
 
 (** What a harness is sent per image: stricter than models' limits
-    ({!Image.Limit.tighten} of the default: half its bytes, 2000 px), since prigh does not know its
-    model's and every image stays in the thread's context. *)
+    ({!Image.Limit.tighten} of the default: half its bytes, 2000 px),
+    since prigh does not know its model's and every image stays in the
+    thread's context. *)
 val image_limit : Image.Limit.t
 
 (** The result with its images within {!image_limit} ({!Image_fit}): for
@@ -107,6 +107,11 @@ val tools : t -> Tool.t list
     (compared canonically, {!Json_canonical}); never for a tool dropped,
     which stays served. *)
 val set_tools : t -> Tool.t list -> bool
+
+(** The refusal a call of the tool named [name] gets when it is served but
+    no longer current, as [tools/call] answers it: a harness asking
+    approval for such a call is refused at once, the user not asked. *)
+val unavailable : t -> string -> Tool_refusal.t option
 
 (** Registers a callback invoked whenever {!set_tools} changes the served
     tools (e.g. to send {!list_changed_notification} over stdio MCP). *)

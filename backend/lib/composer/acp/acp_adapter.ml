@@ -51,8 +51,9 @@ type t =
   ; mutable compacting : bool (* a turn running its compact command *)
   ; mutable held : Adapter_event.t option (* the next event, held back *)
   ; mutable instructions_note : string option
-    (* [developer_instructions] its new session could not take (no
-       [systemPrompt.append]): they go with its first prompt *)
+    (* [developer_instructions] its session could not take (no
+       [systemPrompt.append]) and its thread was not told yet: they go with
+       its next prompt *)
   ; mutable watching_autonomous : bool
   }
 
@@ -664,10 +665,15 @@ let create
       let system_prompt_append =
         if takes_instructions then start.developer_instructions else None
       in
+      (* What it cannot take in its system prompt goes with the thread's
+         first prompt, which a thread it continues may not have had yet (its
+         process replaced before it, e.g. to see a grown tool set). *)
+      let note_instructions ~new_thread =
+        if (not takes_instructions) && (new_thread || not start.thread_prompted)
+        then t.instructions_note <- start.developer_instructions
+      in
       let fresh () =
-        (* A thread it continues was told them when it was new. *)
-        if not takes_instructions
-        then t.instructions_note <- start.developer_instructions;
+        note_instructions ~new_thread:true;
         let%bind opened =
           Turn_timings.phase "session/new" (fun () ->
             Adapter.Driver.request
@@ -711,6 +717,7 @@ let create
       let%bind opened =
         (match start.resume with
          | Some session_id when (not start.fork) && can_resume ->
+           note_instructions ~new_thread:false;
            Turn_timings.phase "session/resume" (fun () ->
              Adapter.Driver.request
                driver
@@ -725,6 +732,7 @@ let create
                | Failed { kind = Resume_session; _ } -> true
                | _ -> false))
          | Some session_id when (not start.fork) && can_load ->
+           note_instructions ~new_thread:false;
            Turn_timings.phase "session/load" (fun () ->
              load
                t

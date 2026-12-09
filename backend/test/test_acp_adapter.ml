@@ -1519,6 +1519,72 @@ let%expect_test "the instructions note: once per thread, kept until it is sent" 
 ;;
 
 let%expect_test
+    "the instructions note: a thread reopened before its first prompt is told"
+  =
+  (* As after a backend restart (or a process replaced) between opening the
+     thread and prompting it: the session names the thread, no turn of it. *)
+  let start ~cwd =
+    { (Adapter.Start.default ~cwd) with
+      developer_instructions = Some "About the user: Evan."
+    ; resume = Some "ses_1"
+    }
+  in
+  let prompts = ref 0 in
+  with_acp ~start ~record_threads:true ~peer:(fun _ p ->
+    P.initialize p;
+    let rec serve () =
+      match P.next p with
+      | None -> ()
+      | Some ("session/load", j) ->
+        P.result p j "{}";
+        serve ()
+      | Some ("session/prompt", j) ->
+        incr prompts;
+        let first =
+          match
+            Option.bind (Json.member "params" j) ~f:(Json.member "prompt")
+          with
+          | Some (`Array (first :: _)) ->
+            Option.value (P.str "text" first) ~default:""
+          | _ -> ""
+        in
+        printf
+          "  note=%b\n"
+          (String.is_substring first ~substring:"prigh's instructions");
+        if !prompts = 2
+        then Line_transport.Peer.exit p ~code:1
+        else (
+          P.text p "ses_1" "Done.";
+          P.result p j {|{"stopReason":"end_turn"}|};
+          serve ())
+      | Some _ -> serve ()
+    in
+    serve ())
+  @@ fun agent _ ->
+  prompt agent "first";
+  prompt agent "second";
+  prompt agent "third";
+  [%expect
+    {|
+    spawn #1: opencode acp
+    agent got initialize
+    agent got session/load session=ses_1 mcp=[]
+    agent got session/prompt "first"
+      note=true
+    assistant (acp:opencode/default, End_turn): "Done."
+    agent got session/prompt "second"
+      note=false
+    assistant (acp:opencode/default, (Error"OpenCode exited (code 1)")): ""
+    spawn #2: opencode acp
+    agent got initialize
+    agent got session/load session=ses_1 mcp=[]
+    agent got session/prompt "third"
+      note=false
+    assistant (acp:opencode/default, End_turn): "Done."
+    |}]
+;;
+
+let%expect_test
     "ACP autonomous wakeup after end_turn: tool, approval, text, and settle"
   =
   with_sandbox
@@ -2318,6 +2384,124 @@ let%expect_test
     tool_end subagent_continue -> ERROR "invalid arguments: unknown subagent \"a9\": only a finished, failed, or out-of-turns subagent of yours can be continued (those that can: none)"
     assistant (acp:antigravity/default, End_turn): "Done."
     mcp reply: {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"invalid arguments: unknown subagent \"a9\": only a finished, failed, or out-of-turns subagent of yours can be continued (those that can: none)"}],"isError":true}}
+    |}]
+;;
+
+let%expect_test
+    "backend-hosted antigravity: approval for a withdrawn tool is refused, the \
+     user not asked"
+  =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let adapter =
+    Acp_adapter.create
+      ~backend_hosted:true
+      ~load_quiet:(Time_float.Span.of_sec 0.2)
+      antigravity
+  in
+  let injected_ref = ref None in
+  let composer =
+    Composer_runner.create
+      ~sw
+      ~adapter
+      ~spawn:(fun _launch ->
+        let inner =
+          Line_transport.Peer.spawn ~sw (fun p ->
+            P.initialize p;
+            P.new_session p "ses_be";
+            P.result p (P.expect p "session/load") "{}";
+            let req = P.expect p "session/prompt" in
+            (* What offered bash no longer does (the host went away). *)
+            let injected = Option.value_exn !injected_ref in
+            ignore (Injected_tools.set_tools injected Tools.interaction : bool);
+            P.write
+              p
+              [ "jsonrpc", `String "2.0"
+              ; "id", `Number "7"
+              ; "method", `String "session/request_permission"
+              ; ( "params"
+                , `Object
+                    [ "sessionId", `String "ses_be"
+                    ; ( "toolCall"
+                      , `Object
+                          [ "toolCallId", `String "b1"
+                          ; "title", `String "mcp_prigh_79ce654a_bash"
+                          ; "kind", `String "other"
+                          ; ( "rawInput"
+                            , `Object [ "command", `String "rm -rf x" ] )
+                          ] )
+                    ; ( "options"
+                      , `Array
+                          [ `Object
+                              [ "optionId", `String "allow"
+                              ; "name", `String "Allow"
+                              ; "kind", `String "allow_once"
+                              ]
+                          ; `Object
+                              [ "optionId", `String "reject"
+                              ; "name", `String "Reject"
+                              ; "kind", `String "reject_once"
+                              ]
+                          ] )
+                    ] )
+              ];
+            P.answer p;
+            P.text p "ses_be" "Done.";
+            P.result p req {|{"stopReason":"end_turn"}|};
+            ignore (P.read p : Json.t option))
+        in
+        let mcp : Line_transport.Mcp.t =
+          { bridge =
+              Injected_tools.Bridge.create
+                ~prigh:"prigh"
+                ~socket:"/tmp/test.sock"
+                ~token:"tok"
+          ; serve = (fun injected -> injected_ref := Some injected)
+          ; route = None
+          }
+        in
+        Ok
+          (Line_transport.create
+             ~read_line:(fun () -> Line_transport.read_line inner)
+             ~write_line:(Line_transport.write_line inner)
+             ~stop:(fun () -> Line_transport.stop inner)
+             ~ended:(fun () -> Line_transport.ended inner)
+             ~is_ended:(fun () -> Line_transport.is_ended inner)
+             ~mcp
+             ()))
+      ~interrupt_grace:(Time_float.Span.of_sec 0.5)
+      ()
+  in
+  let agent =
+    Agent.create
+      ~env:t.env
+      ~sw
+      ~provider:(Faux_provider.create [])
+      ~tools:(Tools.all @ Tools.interaction)
+      ~sessions_dir:(Filename.concat t.dir "sessions")
+      ~home:t.dir
+      ~runner:(Composer_runner.runner composer)
+      ~cwd:t.dir
+      ()
+  in
+  Agent.set_engine
+    agent
+    { engine = Composer; adapter = Some (Backend (Acp "antigravity")) };
+  Agent.set_mode agent ~approval:Ask;
+  Agent.subscribe agent ~f:(function
+    | Loop (Tool_confirm { name; _ }) -> printf "asked the user about %s\n" name
+    | _ -> ());
+  prompt agent "go";
+  Composer_runner.close composer;
+  [%expect
+    {|
+    agent got initialize
+    agent got session/new session=- mcp=[prigh]
+    agent got session/load session=ses_be mcp=[prigh]
+    agent got session/prompt "go"
+    agent got answer {"outcome":{"outcome":"selected","optionId":"reject"}}
     |}]
 ;;
 
