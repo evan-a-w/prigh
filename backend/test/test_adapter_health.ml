@@ -1016,3 +1016,19 @@ let%expect_test "ACP agents' logins: checked by starting them, on Refresh" =
       ()
       |}])
 ;;
+
+let%expect_test "Seen.same_kind: what it says of the login, not when" =
+  let open Adapter_health.Seen in
+  List.iter
+    [ Opened { at = 1. }, Opened { at = 2. }
+    ; Opened { at = 1. }, Refused { at = 1. }
+    ; Check_failed { at = 1.; why = "a" }, Check_failed { at = 2.; why = "b" }
+    ]
+    ~f:(fun (a, b) -> printf "%b\n" (same_kind a b));
+  [%expect
+    {|
+    true
+    false
+    true
+    |}]
+;;

@@ -1457,13 +1457,7 @@ let record_seen t ~host adapter (seen : Adapter_health.Seen.t) =
   let before = Adapter_health.Seen.Table.find table ~host adapter in
   Adapter_health.Seen.Table.record table ~host adapter seen;
   let after = Adapter_health.Seen.Table.find table ~host adapter in
-  let kind : Adapter_health.Seen.t option -> int = function
-    | Some (Opened _) -> 1
-    | Some (Refused _) -> 2
-    | Some (Check_failed _) -> 3
-    | None -> 0
-  in
-  kind before <> kind after
+  not (Option.equal Adapter_health.Seen.same_kind before after)
 ;;
 
 (* Notes what starting an ACP agent on its own login on [host] showed of
