@@ -534,9 +534,13 @@ module Sim = struct
           | Some live ->
             (match
                Compaction.compact_messages
-                 ~provider:live.setup.provider
-                 ~model:live.summariser
-                 ~prompt:{ Compaction.Prompt.none with system = live.system }
+                 ~summariser:
+                   (Direct
+                      { provider = live.setup.provider
+                      ; model = live.summariser
+                      ; prompt =
+                          { Compaction.Prompt.none with system = live.system }
+                      })
                  ~keep_recent_tokens:t.config.keep_recent_tokens
                  ~cancel:live.setup.cancel
                  ~unmasked:
@@ -659,11 +663,11 @@ let session ?live ?model:given (config : Config.t) session =
     Option.value_or_thunk config.threshold_tokens ~default:(fun () ->
       Compaction_settings.threshold config.compaction model)
   in
-  (* As [Compaction_settings.summary_model], against [threshold]. *)
   let summariser (setup : Live.Setup.t) =
-    match config.compaction.model with
-    | Some summariser when summariser.context_window >= threshold -> summariser
-    | Some _ | None -> setup.model
+    Compaction_settings.summary_model_at
+      config.compaction
+      setup.model
+      ~threshold
   in
   let messages = recorded_messages session in
   let system = Session.system_prompt session in

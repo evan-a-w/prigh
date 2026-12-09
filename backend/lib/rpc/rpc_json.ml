@@ -719,6 +719,10 @@ let entry (e : Session.Entry.t) =
       ; "to_adapter", str to_adapter
       ; "text", str text
       ]
+    | Agent_compacted { tokens_after } ->
+      [ "kind", str "agent_compacted"
+      ; "tokens_after", Option.value_map tokens_after ~default:`Null ~f:int
+      ]
   in
   `Object
     ([ "id", str e.id

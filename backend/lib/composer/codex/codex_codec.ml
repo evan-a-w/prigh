@@ -895,6 +895,7 @@ let token_usage t params =
       [ event
           (Usage
              { usage = delta
+             ; scope = Request
              ; cost_usd = None
              ; context_tokens = int "totalTokens" last
              ; context_window = int "modelContextWindow" usage

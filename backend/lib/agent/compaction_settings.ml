@@ -50,9 +50,31 @@ let worth_masking t model =
   worth_masking_at ?at:None ?min_saving:None ~threshold:(threshold t model)
 ;;
 
-let summary_model t (model : Model.t) =
+let summary_model_at t (model : Model.t) ~threshold =
   match t.model with
-  | Some summariser when summariser.context_window >= threshold t model ->
+  | Some summariser
+    when summariser.context_window >= threshold
+         || (summariser.context_window = 0
+             && Option.is_some (External_model.adapter summariser)) ->
     summariser
   | Some _ | None -> model
+;;
+
+let summary_model t model =
+  summary_model_at t model ~threshold:(threshold t model)
+;;
+
+let summariser t model ~provider ~prompt ~complete_external ~cwd
+  : Compaction.Summariser.t Or_error.t
+  =
+  let model = summary_model t model in
+  match External_model.adapter model, complete_external with
+  | None, _ -> Ok (Direct { provider; model; prompt })
+  | Some adapter, Some complete ->
+    Ok (External { model; adapter; cwd; complete })
+  | Some _, None ->
+    Or_error.errorf
+      "cannot summarise with %s: its harness is not available here; choose a \
+       model to summarise with: /compaction model MODEL"
+      (Model.key model)
 ;;

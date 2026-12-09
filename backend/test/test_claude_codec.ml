@@ -211,16 +211,16 @@ let%expect_test "a resumed session's running cost total counts from its last" =
     (Event (Turn_started (turn_id turn-1)))
     (Event
      (Usage
-      ((usage ((input 10) (output 3) (cache_read 0))) (cost_usd (0.25))
-       (context_tokens ()) (context_window ()))))
+      ((usage ((input 10) (output 3) (cache_read 0))) (scope Turn)
+       (cost_usd (0.25)) (context_tokens ()) (context_window ()))))
     (Event (Turn_end (turn_id (turn-1)) (stop Done)))
     (0.75)
     ()
     (Event (Turn_started (turn_id turn-1)))
     (Event
      (Usage
-      ((usage ((input 10) (output 3) (cache_read 0))) (cost_usd (0.25))
-       (context_tokens ()) (context_window ()))))
+      ((usage ((input 10) (output 3) (cache_read 0))) (scope Turn)
+       (cost_usd (0.25)) (context_tokens ()) (context_window ()))))
     (Event (Turn_end (turn_id (turn-1)) (stop Done)))
     |}]
 ;;
@@ -238,7 +238,7 @@ let%expect_test "error results: errors first, then result, then the HTTP status"
     (Event (Turn_started (turn_id turn-1)))
     (Event
      (Usage
-      ((usage ((input 1) (output 1) (cache_read 0))) (cost_usd ())
+      ((usage ((input 1) (output 1) (cache_read 0))) (scope Turn) (cost_usd ())
        (context_tokens ()) (context_window ()))))
     (Event
      (Turn_end (turn_id (turn-1))
@@ -246,7 +246,7 @@ let%expect_test "error results: errors first, then result, then the HTTP status"
     (Event (Turn_started (turn_id turn-2)))
     (Event
      (Usage
-      ((usage ((input 1) (output 1) (cache_read 0))) (cost_usd ())
+      ((usage ((input 1) (output 1) (cache_read 0))) (scope Turn) (cost_usd ())
        (context_tokens ()) (context_window ()))))
     (Event
      (Turn_end (turn_id (turn-2))
@@ -359,8 +359,8 @@ let%expect_test "a simple turn" =
      (Text_done (item msg_01CM449j71BXKjsRZZpW2z64:0) (text "fixture simple ok")))
     (Event
      (Usage
-      ((usage ((input 11796) (output 6) (cache_read 9455))) (cost_usd (0.011703))
-       (context_tokens (11797)) (context_window (200000)))))
+      ((usage ((input 11796) (output 6) (cache_read 9455))) (scope Turn)
+       (cost_usd (0.011703)) (context_tokens (11797)) (context_window (200000)))))
     (Event (Turn_end (turn_id (turn-1)) (stop Done)))
     |}];
   print_s [%sexp (C.session_id t : string option), (C.in_turn t : bool)];
@@ -411,7 +411,7 @@ let%expect_test "streamed text and a command with its output" =
       (text "command output fixture complete")))
     (Event
      (Usage
-      ((usage ((input 271037) (output 186) (cache_read 256120)))
+      ((usage ((input 271037) (output 186) (cache_read 256120))) (scope Turn)
        (cost_usd (0.16666124999999998)) (context_tokens (135090))
        (context_window (200000)))))
     (Event (Turn_end (turn_id (turn-1)) (stop Done)))
@@ -431,7 +431,7 @@ let%expect_test "two turns: cost per turn, not the process's total" =
       (text "first fixture turn complete")))
     (Event
      (Usage
-      ((usage ((input 11795) (output 7) (cache_read 9455)))
+      ((usage ((input 11795) (output 7) (cache_read 9455))) (scope Turn)
        (cost_usd (0.01171425)) (context_tokens (11796))
        (context_window (200000)))))
     (Event (Turn_end (turn_id (turn-1)) (stop Done)))
@@ -441,7 +441,7 @@ let%expect_test "two turns: cost per turn, not the process's total" =
       (text "second fixture turn complete")))
     (Event
      (Usage
-      ((usage ((input 11814) (output 7) (cache_read 11792)))
+      ((usage ((input 11814) (output 7) (cache_read 11792))) (scope Turn)
        (cost_usd (0.0037228499999999998)) (context_tokens (11821))
        (context_window (200000)))))
     (Event (Turn_end (turn_id (turn-2)) (stop Done)))
@@ -537,7 +537,7 @@ let%expect_test "subagents: their calls name the Agent call as parent" =
        "Both subagents completed in parallel! Here's a summary of what they...")))
     (Event
      (Usage
-      ((usage ((input 62931) (output 917) (cache_read 53508)))
+      ((usage ((input 62931) (output 917) (cache_read 53508))) (scope Turn)
        (cost_usd (0.064978650000000013)) (context_tokens (12498))
        (context_window (200000)))))
     (Event (Turn_end (turn_id (turn-1)) (stop Done)))
@@ -565,8 +565,8 @@ let%expect_test "an error result" =
       (text "claude result is_error fixture recovered")))
     (Event
      (Usage
-      ((usage ((input 2) (output 2) (cache_read 0))) (cost_usd (0.001))
-       (context_tokens (2)) (context_window (200000)))))
+      ((usage ((input 2) (output 2) (cache_read 0))) (scope Turn)
+       (cost_usd (0.001)) (context_tokens (2)) (context_window (200000)))))
     (Event (Turn_end (turn_id (turn-2)) (stop Done)))
     |}]
 ;;
@@ -605,7 +605,7 @@ let%expect_test "compaction" =
       (text "compact probe first turn")))
     (Event
      (Usage
-      ((usage ((input 28453) (output 19) (cache_read 0)))
+      ((usage ((input 28453) (output 19) (cache_read 0))) (scope Turn)
        (cost_usd (0.16794900000000001)) (context_tokens (27439))
        (context_window (200000)))))
     (Event (Turn_end (turn_id (turn-1)) (stop Done)))
@@ -613,15 +613,15 @@ let%expect_test "compaction" =
     (Event (Text_done (item msg_011CfZFfrqqHPHu8XPypPQCh:0) (text PEER_ACK)))
     (Event
      (Usage
-      ((usage ((input 3) (output 4) (cache_read 0))) (cost_usd (0.012))
-       (context_tokens (7)) (context_window ()))))
+      ((usage ((input 3) (output 4) (cache_read 0))) (scope Turn)
+       (cost_usd (0.012)) (context_tokens (7)) (context_window ()))))
     (Event (Turn_end (turn_id (turn-2)) (stop Done)))
     (Event (Turn_started (turn_id turn-3)))
     (Event (Compacted (tokens_before (27445)) (tokens_after (1192))))
     (Event
      (Usage
-      ((usage ((input 28871) (output 830) (cache_read 27435)))
-       (cost_usd (0.1852365)) (context_tokens (7)) (context_window (200000)))))
+      ((usage ((input 28871) (output 830) (cache_read 27435))) (scope Turn)
+       (cost_usd (0.1852365)) (context_tokens (1192)) (context_window (200000)))))
     (Event (Turn_end (turn_id (turn-3)) (stop Done)))
     |}]
 ;;
@@ -671,7 +671,7 @@ let%expect_test "web search" =
        \n- [Tickets - FIFA World Cup 2...")))
     (Event
      (Usage
-      ((usage ((input 50988) (output 995) (cache_read 24246)))
+      ((usage ((input 50988) (output 995) (cache_read 24246))) (scope Turn)
        (cost_usd (0.093582800000000008)) (context_tokens (13512))
        (context_window (200000)))))
     (Event (Turn_end (turn_id (turn-1)) (stop Done)))
@@ -730,7 +730,7 @@ let%expect_test "an approval the user denies" =
       (text "write permission denied")))
     (Event
      (Usage
-      ((usage ((input 44410) (output 240) (cache_read 35908)))
+      ((usage ((input 44410) (output 240) (cache_read 35908))) (scope Turn)
        (cost_usd (0.060467400000000004)) (context_tokens (21867))
        (context_window (200000)))))
     (Event (Turn_end (turn_id (turn-1)) (stop Done)))
@@ -909,8 +909,8 @@ let%expect_test
     (Response (Done Interrupt))
     (Event
      (Usage
-      ((usage ((input 100) (output 3) (cache_read 0))) (cost_usd (0.02))
-       (context_tokens ()) (context_window (1000000)))))
+      ((usage ((input 100) (output 3) (cache_read 0))) (scope Turn)
+       (cost_usd (0.02)) (context_tokens ()) (context_window (1000000)))))
     (Event
      (Tool_end (id tu-1) (ok false)
       (output "The turn ended before this call finished.") (changes ())

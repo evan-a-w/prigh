@@ -103,7 +103,7 @@ let summary (config : P.Config.t) =
      else "at 80% of the model's window")
     (match config.compaction_model with
      | Some model -> model
-     | None -> "the session's model")
+     | None -> "the conversation's model")
     (if config.mask_observations then "on" else "off")
 ;;
 
@@ -135,7 +135,7 @@ let complete ~models rest =
       | "model" ->
         Some
           ( offset
-          , ("off", "the session's model writes them")
+          , ("off", "its own model and harness")
             :: List.map models ~f:(fun (m : P.Model.t) -> m.key, m.name) )
       | _ -> None)
 ;;

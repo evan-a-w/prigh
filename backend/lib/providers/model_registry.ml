@@ -277,12 +277,21 @@ let unknown_start_model t ~home =
           ]))
 ;;
 
+(* Why a config's model spec names no model; [None] for one of [t]'s or an
+   external harness's ([ADAPTER/MODEL], checked when it runs). *)
+let spec_error t name =
+  match External_model.parse_spec name with
+  | Some (Ok _) -> None
+  | Some (Error e) -> Some e
+  | None -> Result.error (resolve t name)
+;;
+
 let unknown_compaction_model t ~home =
   match Config.load ~home with
   | Ok { compaction_model = Some name; _ } ->
-    (match resolve t name with
-     | Ok _ -> []
-     | Error e ->
+    (match spec_error t name with
+     | None -> []
+     | Some e ->
        [ sprintf
            "compaction_model in %s is ignored, so each conversation's own \
             model summarises it (/compaction model MODEL sets another): %s"
@@ -304,13 +313,7 @@ let unknown_naming_model t ~home =
   in
   match Config.load ~home with
   | Ok { naming_model = Some name; _ } ->
-    (match External_model.parse_spec name with
-     | Some (Ok _) -> []
-     | Some (Error e) -> warn e
-     | None ->
-       (match resolve t name with
-        | Ok _ -> []
-        | Error e -> warn e))
+    Option.value_map (spec_error t name) ~default:[] ~f:warn
   | Ok _ | Error _ -> []
 ;;
 

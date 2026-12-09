@@ -302,6 +302,8 @@ let common_params =
           ~models
           ~worktrees_dir
           ~compaction
+          ~complete_external:(fun () ->
+            Option.bind !agent_ref ~f:Agent.complete_summary)
           ~user_info:(fun () -> User_info.text user_info)
           ~custom_instructions:(fun () ->
             Custom_instructions.for_model custom_instructions)

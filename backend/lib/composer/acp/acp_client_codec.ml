@@ -655,6 +655,7 @@ let turn_usage t =
     [ Output.Event
         (Usage
            { usage
+           ; scope = Turn
            ; cost_usd = None
            ; context_tokens = None
            ; context_window = None
@@ -1674,6 +1675,7 @@ let on_usage t update =
   [ Output.Event
       (Usage
          { usage = Usage.zero
+         ; scope = Request
          ; cost_usd
          ; context_tokens = int "used"
          ; context_window = Option.filter (int "size") ~f:(fun s -> s > 0)
@@ -1782,8 +1784,15 @@ let on_update t params =
         | Some id when Hash_set.mem t.compacted id -> []
         | id ->
           Option.iter id ~f:(Hash_set.add t.compacted);
+          let tokens camel snake =
+            List.find_map [ camel; snake ] ~f:(fun name ->
+              Option.bind (field name update) ~f:Json.int)
+          in
           [ Output.Event
-              (Compacted { tokens_before = None; tokens_after = None })
+              (Compacted
+                 { tokens_before = tokens "tokensBefore" "tokens_before"
+                 ; tokens_after = tokens "tokensAfter" "tokens_after"
+                 })
           ])
      | Some (("failed" | "cancelled") as status) ->
        [ Output.Event

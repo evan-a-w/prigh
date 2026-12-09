@@ -106,7 +106,7 @@ let%expect_test "every command does something (none is unknown)" =
     /generate-model            picker: Drafting model
     /approval-model            picker: Approval model
     /naming                    toast: Sessions and subagents are named by the drafting model, else the session's model (/naming model MODEL|off)
-    /compaction                toast: Compaction: at 200k tokens, or 80% of the model's window if that is less; summaries by the session's model; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
+    /compaction                toast: Compaction: at 200k tokens, or 80% of the model's window if that is less; summaries by the conversation's model; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
     /diff                      toast: Reading the changes…
     /review                    rpc git_diff, rpc git_status
     /init                      rpc init

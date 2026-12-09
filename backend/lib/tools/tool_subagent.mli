@@ -96,6 +96,9 @@ val create
   -> ?compaction:(unit -> Compaction_settings.t)
        (** the session's, when the tool runs (default:
            {!Compaction_settings.window_only}) *)
+  -> ?complete_external:(unit -> Compaction.Summariser.Complete.t option)
+       (** reaches an external harness's summariser, when the tool runs
+           ({!Compaction_settings.summariser}) *)
   -> ?user_info:(unit -> string option)
        (** {!User_info}'s text when the tool runs, for the system prompt of
            a subagent that has its own (default: none) *)
