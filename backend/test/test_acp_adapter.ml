@@ -2415,7 +2415,9 @@ let%expect_test
             let req = P.expect p "session/prompt" in
             (* What offered bash no longer does (the host went away). *)
             let injected = Option.value_exn !injected_ref in
-            ignore (Injected_tools.set_tools injected Tools.interaction : bool);
+            ignore
+              (Injected_tools.set_tools injected Tools.interaction
+               : Injected_tools.Change.t);
             P.write
               p
               [ "jsonrpc", `String "2.0"

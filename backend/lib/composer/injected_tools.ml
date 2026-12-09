@@ -235,23 +235,41 @@ let tool_json (tool : Tool.t) =
     ]
 ;;
 
+module Change = struct
+  type t =
+    | Unchanged
+    | Redefined
+    | Added
+  [@@deriving sexp_of, equal]
+end
+
 (* The served tools grow only: a harness may read [tools/list] once for its
    process (Antigravity), and a tool dropped from it would cost a new
-   process and its prompt cache to take back. A change is a tool added or
-   a served definition changed (compared canonically: key order aside). *)
+   process and its prompt cache to take back. A served definition changed
+   (compared canonically: key order aside) is served from now on, but only
+   a tool added is a reason to start a new process: a tool redefined (the
+   same MCP server's on another host) runs as it is now even where the old
+   definition is what the harness read. *)
 let set_tools t tools =
   let served = grow ~served:t.served tools in
-  let changed =
-    not
-      (List.equal
-         Json_canonical.equal
-         (List.map t.served ~f:tool_json)
-         (List.map served ~f:tool_json))
+  let change : Change.t =
+    if List.length served > List.length t.served
+    then Added
+    else if
+      List.equal
+        Json_canonical.equal
+        (List.map t.served ~f:tool_json)
+        (List.map served ~f:tool_json)
+    then Unchanged
+    else Redefined
   in
   t.served <- served;
   t.current <- tools;
-  if changed then List.iter (List.rev t.on_tools_changed) ~f:(fun f -> f ());
-  changed
+  (match change with
+   | Unchanged -> ()
+   | Redefined | Added ->
+     List.iter (List.rev t.on_tools_changed) ~f:(fun f -> f ()));
+  change
 ;;
 
 let withdrawn name =

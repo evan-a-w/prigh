@@ -101,12 +101,23 @@ val create_all
 (** What [tools/list] serves: the current tools and those served before. *)
 val tools : t -> Tool.t list
 
-(** Makes [tools] the current ones. Returns [true] (and notifies
-    {!on_tools_changed} listeners) when what [tools/list] serves changed: a
-    tool added, or a served tool's description or input schema changed
-    (compared canonically, {!Json_canonical}); never for a tool dropped,
-    which stays served. *)
-val set_tools : t -> Tool.t list -> bool
+module Change : sig
+  type t =
+    | Unchanged
+    | Redefined
+    (** a served tool's description or input schema changed (compared
+        canonically, {!Json_canonical}): it is served so from now on, and a
+        call runs it as it is now *)
+    | Added
+    (** a tool not served before: a harness that reads its tools
+        once must start again to see it *)
+  [@@deriving sexp_of, equal]
+end
+
+(** Makes [tools] the current ones, saying how what [tools/list] serves
+    changed (and notifying {!on_tools_changed} listeners when it did); a
+    tool dropped stays served, so it changes nothing. *)
+val set_tools : t -> Tool.t list -> Change.t
 
 (** The refusal a call of the tool named [name] gets when it is served but
     no longer current, as [tools/call] answers it: a harness asking

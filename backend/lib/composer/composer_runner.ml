@@ -742,19 +742,19 @@ let live t s input ~starting =
     Turn_timings.phase "warming_up" (fun () -> Promise.await w.done_));
   let (module A) = t.adapter in
   Option.iter t.injected ~f:(fun injected ->
-    if
-      Injected_tools.set_tools injected (selected_injected_tools t s)
-      && A.tools_fixed_at_open
-    then (
+    match Injected_tools.set_tools injected (selected_injected_tools t s) with
+    | Added when A.tools_fixed_at_open ->
       (* Its tools are read only when its session opens: drop the live
          handle (keeping t.thread_id) so live_now re-attaches with the
-         updated MCP toolset. *)
-      match t.live with
-      | Some (Live ((module L), a)) ->
-        L.stop a;
-        t.live <- None;
-        t.live_cwd <- None
-      | None -> ()));
+         grown MCP toolset. A tool only redefined (another host's MCP
+         server) runs as it is now under the definition it read. *)
+      (match t.live with
+       | Some (Live ((module L), a)) ->
+         L.stop a;
+         t.live <- None;
+         t.live_cwd <- None
+       | None -> ())
+    | Added | Redefined | Unchanged -> ());
   live_now t s input ~starting
 ;;
 

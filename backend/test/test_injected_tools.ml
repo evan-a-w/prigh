@@ -464,11 +464,13 @@ let%expect_test "dynamic set_tools updates tools/list, tools/call and notifies" 
     t
     {|{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"computer","arguments":{"action":"screenshot"}}}|};
   (* Setting the same tools does not fire notification. *)
-  printf "same changed=%b\n" (Injected_tools.set_tools t base_tools);
+  print_s
+    [%sexp (Injected_tools.set_tools t base_tools : Injected_tools.Change.t)];
   (* Switching to a host with computer adds it and fires notification. *)
-  printf
-    "added changed=%b\n"
-    (Injected_tools.set_tools t (base_tools @ [ computer_tool ]));
+  print_s
+    [%sexp
+      (Injected_tools.set_tools t (base_tools @ [ computer_tool ])
+       : Injected_tools.Change.t)];
   list_names ();
   exchange
     t
@@ -480,16 +482,16 @@ let%expect_test "dynamic set_tools updates tools/list, tools/call and notifies" 
     (bash read)
     > {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"computer","arguments":{"action":"screenshot"}}}
     < {"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"unknown tool computer: prigh offers bash, read"}}
-    same changed=false
+    Unchanged
     notify #1: {"jsonrpc":"2.0","method":"notifications/tools/list_changed"}
-    added changed=true
+    Added
     (bash read computer)
     > {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"computer","arguments":{"action":"screenshot"}}}
     < {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"computer:{\"action\":\"screenshot\"}"}],"isError":false}}
     |}]
 ;;
 
-let%expect_test "set_tools: a description or schema change is a change" =
+let%expect_test "set_tools: a description or schema change redefines" =
   let bash = fake "bash" in
   let t =
     Injected_tools.create_all
@@ -499,7 +501,11 @@ let%expect_test "set_tools: a description or schema change is a change" =
   in
   Injected_tools.on_tools_changed t (fun () -> print_endline "notified");
   let set label tools =
-    printf "%s: changed=%b\n" label (Injected_tools.set_tools t tools)
+    printf
+      "%s: %s\n"
+      label
+      (Sexp.to_string
+         [%sexp (Injected_tools.set_tools t tools : Injected_tools.Change.t)])
   in
   set "same" [ fake "bash" ];
   set
@@ -525,14 +531,29 @@ let%expect_test "set_tools: a description or schema change is a change" =
           }
       }
     ];
+  (* The same MCP server on two hosts, in two versions: switching between
+     them redefines it, never adds a tool. *)
+  let on host =
+    let tool = fake "mcp__fs__read" in
+    { tool with spec = { tool.spec with description = "reads, " ^ host } }
+  in
+  set "on mac" [ bash; on "v1" ];
+  set "on linux" [ bash; on "v2" ];
+  set "back on mac" [ bash; on "v1" ];
   [%expect
     {|
-    same: changed=false
+    same: Unchanged
     notified
-    description: changed=true
+    description: Redefined
     notified
-    schema: changed=true
-    same again: changed=false
+    schema: Redefined
+    same again: Unchanged
+    notified
+    on mac: Added
+    notified
+    on linux: Redefined
+    notified
+    back on mac: Redefined
     |}]
 ;;
 
@@ -555,7 +576,11 @@ let%expect_test "served tools grow only: a dropped one stays listed, refused" =
       ()
   in
   let set label tools =
-    printf "%s: changed=%b\n" label (Injected_tools.set_tools t tools)
+    printf
+      "%s: %s\n"
+      label
+      (Sexp.to_string
+         [%sexp (Injected_tools.set_tools t tools : Injected_tools.Change.t)])
   in
   let names t = List.map (Injected_tools.tools t) ~f:Tool.name in
   set
@@ -589,18 +614,18 @@ let%expect_test "served tools grow only: a dropped one stays listed, refused" =
   print_s [%sexp (names next : string list)];
   [%expect
     {|
-    reordered keys: changed=false
-    computer gone: changed=false
+    reordered keys: Unchanged
+    computer gone: Unchanged
     (bash computer)
     unavailable bash: no
     unavailable computer: computer is not available in this session now: what offered it (the active tool host, an MCP server, the session's mode) no longer does. Do without it, or ask the user.
     unavailable nope: no
     > {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"computer","arguments":{}}}
     < {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"computer is not available in this session now: what offered it (the active tool host, an MCP server, the session's mode) no longer does. Do without it, or ask the user."}],"isError":true}}
-    back: changed=false
+    back: Unchanged
     > {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"computer","arguments":{}}}
     < {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"computer"}],"isError":false}}
-    grown: changed=true
+    grown: Added
     (bash computer read)
     |}]
 ;;
