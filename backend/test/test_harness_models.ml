@@ -71,21 +71,35 @@ let%expect_test "failure kinds, and what to do" =
    stderr. *)
 let%expect_test "start errors are typed from how the process ended" =
   let e = Error.of_string "it did not start" in
+  let antigravity =
+    (Option.value_exn (Acp_agent.find_known "antigravity")).quirks.logged_out
+  in
+  let claude =
+    Login_phrases.create
+      [ "not logged in"; "please run /login"; "invalid api key" ]
+  in
+  let exited ?(code = 1) stderr_tail =
+    { Line_transport.Exit.code = Some code; stderr_tail; unavailable = None }
+  in
   List.iter
-    [ { Line_transport.Exit.code = None
-      ; stderr_tail = ""
-      ; unavailable = Some Not_installed
-      }
-    ; { code = None; stderr_tail = "gone"; unavailable = Some Host_gone }
-    ; { code = Some 127; stderr_tail = "agy: not found"; unavailable = None }
-    ; { code = Some 1
-      ; stderr_tail = "Error: Not logged in. Run agy acp --login"
-      ; unavailable = None
-      }
-    ; { code = Some 1; stderr_tail = "panic"; unavailable = None }
+    [ ( Login_phrases.none
+      , { Line_transport.Exit.code = None
+        ; stderr_tail = ""
+        ; unavailable = Some Not_installed
+        } )
+    ; ( Login_phrases.none
+      , { code = None; stderr_tail = "gone"; unavailable = Some Host_gone } )
+    ; antigravity, exited ~code:127 "agy: not found"
+    ; antigravity, exited "Error: Not logged in. Run agy acp --login"
+    ; antigravity, exited "panic"
+      (* A loose "log in" is not a harness's lack of one. *)
+    ; antigravity, exited "error: failed to log in to the MCP server foo"
+    ; claude, exited "Invalid API key · Please run /login"
+    ; (* What a harness says is its own: the host's words never are. *)
+      Login_phrases.none, exited "Not logged in"
     ]
-    ~f:(fun exit ->
-      match Adapter.Start_error.of_exit exit e with
+    ~f:(fun (logged_out, exit) ->
+      match Adapter.Start_error.of_exit ~logged_out exit e with
       | Not_installed _ -> print_endline "not installed"
       | Unreachable _ -> print_endline "unreachable"
       | Not_logged_in _ -> print_endline "not logged in"
@@ -95,6 +109,9 @@ let%expect_test "start errors are typed from how the process ended" =
     not installed
     unreachable
     not installed
+    not logged in
+    failed
+    failed
     not logged in
     failed
     |}]

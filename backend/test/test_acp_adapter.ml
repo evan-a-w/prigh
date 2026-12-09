@@ -562,7 +562,8 @@ let%expect_test "-adapters: ACP agents and prigh, and new sessions on them" =
       (((name opencode) (display_name OpenCode) (command (opencode acp))
         (quirks
          ((login ("opencode auth login")) (login_file ()) (min_version ())
-          (prompt_usage Ignored) (steer Between_turns) (xai_extensions false))))))
+          (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)
+          (logged_out ("not logged in" "authentication required")))))))
      (mine ()))
     |}];
   show "acp:mine=my-agent --acp --verbose,claude";
@@ -573,12 +574,14 @@ let%expect_test "-adapters: ACP agents and prigh, and new sessions on them" =
       (((name opencode) (display_name OpenCode) (command (opencode acp))
         (quirks
          ((login ("opencode auth login")) (login_file ()) (min_version ())
-          (prompt_usage Ignored) (steer Between_turns) (xai_extensions false))))))
+          (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)
+          (logged_out ("not logged in" "authentication required")))))))
      (mine
       (((name mine) (display_name mine) (command (my-agent --acp --verbose))
         (quirks
          ((login ()) (login_file ()) (min_version ()) (prompt_usage Ignored)
-          (steer Between_turns) (xai_extensions false)))))))
+          (steer Between_turns) (xai_extensions false)
+          (logged_out ("not logged in" "authentication required"))))))))
     |}];
   show "acp:unheard-of";
   [%expect
@@ -588,7 +591,8 @@ let%expect_test "-adapters: ACP agents and prigh, and new sessions on them" =
       (((name opencode) (display_name OpenCode) (command (opencode acp))
         (quirks
          ((login ("opencode auth login")) (login_file ()) (min_version ())
-          (prompt_usage Ignored) (steer Between_turns) (xai_extensions false))))))
+          (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)
+          (logged_out ("not logged in" "authentication required")))))))
      (mine ()))
     |}];
   List.iter [ Adapter_id.Prigh; Acp "opencode"; Acp "mine" ] ~f:(fun id ->
@@ -852,21 +856,26 @@ let%expect_test "versions and quirks of the known agents" =
     dev < 1.5.0: false
     (opencode
      ((login ("opencode auth login")) (login_file ()) (min_version ())
-      (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)))
+      (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)
+      (logged_out ("not logged in" "authentication required"))))
     (gemini
      ((login (gemini)) (login_file ()) (min_version ()) (prompt_usage Ignored)
-      (steer Between_turns) (xai_extensions false)))
+      (steer Between_turns) (xai_extensions false)
+      (logged_out ("not logged in" "authentication required"))))
     (antigravity
      ((login ("agy acp --login"))
       (login_file (~/.gemini/antigravity-cli/antigravity-oauth-token))
       (min_version (1.5.0)) (prompt_usage Gemini) (steer Prompt)
-      (xai_extensions false)))
+      (xai_extensions false)
+      (logged_out ("not logged in" "authentication required"))))
     (grok
      ((login ("grok login")) (login_file ()) (min_version ())
-      (prompt_usage Ignored) (steer Xai_interject) (xai_extensions true)))
+      (prompt_usage Ignored) (steer Xai_interject) (xai_extensions true)
+      (logged_out ("not logged in" "authentication required"))))
     (goose
      ((login ("goose configure")) (login_file ()) (min_version ())
-      (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)))
+      (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)
+      (logged_out ("not logged in" "authentication required"))))
     |}]
 ;;
 

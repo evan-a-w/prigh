@@ -23,6 +23,7 @@ let exit_of (ended : Host_stream.Ended.t) : Line_transport.Exit.t =
    from how it ended. *)
 let start_error (ended : Host_stream.Ended.t) =
   Adapter.Start_error.of_exit
+    ~logged_out:Login_phrases.none
     (exit_of ended)
     (Error.of_string (Host_stream.Ended.to_message ended))
 ;;

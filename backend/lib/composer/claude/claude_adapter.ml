@@ -25,6 +25,12 @@ module Make (Config : sig
   let id = if backend_hosted then "backend:claude" else "claude"
   let display_name = "Claude Code"
 
+  (* As Claude Code says it has no (valid) login when it exits for it. *)
+  let logged_out =
+    Login_phrases.create
+      [ "not logged in"; "please run /login"; "invalid api key" ]
+  ;;
+
   let capabilities : Capabilities.t =
     { fork = Native
     ; rewind = Native
@@ -345,6 +351,7 @@ module Make (Config : sig
       Adapter.Driver.create
         ~sw
         ~name:display_name
+        ~logged_out
         ?interrupt_grace
         ?request_timeout
         transport

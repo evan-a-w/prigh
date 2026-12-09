@@ -18,6 +18,7 @@ module Driver = struct
   type 'r t =
     { sw : Switch.t
     ; name : string
+    ; logged_out : Login_phrases.t
     ; transport : Line_transport.t
     ; interrupt_grace : Time_float.Span.t
     ; request_timeout : Time_float.Span.t
@@ -40,6 +41,7 @@ module Driver = struct
   let create
         ~sw
         ~name
+        ~logged_out
         ?(interrupt_grace = Time_float.Span.of_sec 10.)
         ?(request_timeout = Time_float.Span.of_sec 60.)
         transport
@@ -47,6 +49,7 @@ module Driver = struct
     let exited, resolve_exit = Promise.create () in
     { sw
     ; name
+    ; logged_out
     ; transport
     ; interrupt_grace
     ; request_timeout
@@ -219,7 +222,7 @@ module Driver = struct
     let check = sprintf "Check %s in Settings → Engines (/adapters)." t.name in
     match t.exit with
     | Some exit ->
-      Start_error.of_exit exit
+      Start_error.of_exit ~logged_out:t.logged_out exit
       @@
       let how =
         match exit.code with

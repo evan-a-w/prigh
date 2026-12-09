@@ -548,6 +548,7 @@ let create
         Adapter.Driver.create
           ~sw
           ~name:agent.display_name
+          ~logged_out:agent.quirks.logged_out
           ?interrupt_grace
           ?request_timeout
           transport

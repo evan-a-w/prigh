@@ -29,6 +29,7 @@ let with_driver ?interrupt_grace ?request_timeout f =
     Adapter.Driver.create
       ~sw
       ~name:"Codex"
+      ~logged_out:Login_phrases.none
       ?interrupt_grace
       ?request_timeout
       transport

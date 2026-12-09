@@ -24,11 +24,14 @@ module Quirks = struct
     ; prompt_usage : Prompt_usage.t
     ; steer : Steer.t
     ; xai_extensions : bool
+    ; logged_out : Login_phrases.t
     }
   [@@deriving sexp_of, equal]
 
   let none =
     { login = None
+    ; logged_out =
+        Login_phrases.create [ "not logged in"; "authentication required" ]
     ; login_file = None
     ; min_version = None
     ; prompt_usage = Ignored

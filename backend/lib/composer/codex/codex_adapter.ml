@@ -25,6 +25,9 @@ module Make (Config : sig
   let id = if backend_hosted then "backend:codex" else "codex"
   let display_name = "Codex"
 
+  (* As Codex says it has no login when it exits for want of one. *)
+  let logged_out = Login_phrases.create [ "not logged in"; "codex login" ]
+
   let capabilities : Capabilities.t =
     { fork = Native
     ; rewind = Native
@@ -224,6 +227,7 @@ module Make (Config : sig
       Adapter.Driver.create
         ~sw
         ~name:display_name
+        ~logged_out
         ?interrupt_grace
         ?request_timeout
         transport

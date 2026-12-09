@@ -155,25 +155,15 @@ module Start_error = struct
   (* A shell's exit code for a command it could not find. *)
   let command_not_found = 127
 
-  (* A harness that exits for want of a login says so only on its stderr,
-     in its own words (Claude Code, Codex and ACP agents have no exit code or
-     frame for it before their handshake): the one place prigh reads a
-     third-party CLI's free text to tell what went wrong. *)
-  let stderr_says_not_logged_in stderr =
-    let stderr = String.lowercase stderr in
-    List.exists
-      [ "not logged in"; "authentication required"; "log in" ]
-      ~f:(fun substring -> String.is_substring stderr ~substring)
-  ;;
-
-  (** [e], about a process that ended as [exit]. *)
-  let of_exit (exit : Line_transport.Exit.t) e =
+  (** [e], about a process that ended as [exit]: not logged in when its
+      stderr says so in [logged_out]'s words (its harness's). *)
+  let of_exit ~logged_out (exit : Line_transport.Exit.t) e =
     match exit with
     | { unavailable = Some Not_installed; _ } -> Not_installed e
     | { unavailable = Some Host_gone; _ } -> Unreachable e
     | { code = Some code; _ } when code = command_not_found -> Not_installed e
     | { stderr_tail; unavailable = None; code = _ }
-      when stderr_says_not_logged_in stderr_tail -> Not_logged_in e
+      when Login_phrases.said logged_out stderr_tail -> Not_logged_in e
     | _ -> Failed e
   ;;
 end

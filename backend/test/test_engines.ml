@@ -595,7 +595,8 @@ let%expect_test "adapter syntax: bare known ACP, bridge:, acp:<command>, compat"
        (((name my-agent) (display_name my-agent) (command (my-agent --acp))
          (quirks
           ((login ()) (login_file ()) (min_version ()) (prompt_usage Ignored)
-           (steer Between_turns) (xai_extensions false)))))))
+           (steer Between_turns) (xai_extensions false)
+           (logged_out ("not logged in" "authentication required"))))))))
      (Ok ()) ((engine Composer) (adapter ((Acp my-agent)))))
     |}];
   flags ~engines:"composer" ~adapters:"acp:/usr/local/bin/my-agent --acp" ();
@@ -607,7 +608,8 @@ let%expect_test "adapter syntax: bare known ACP, bridge:, acp:<command>, compat"
          (command (/usr/local/bin/my-agent --acp))
          (quirks
           ((login ()) (login_file ()) (min_version ()) (prompt_usage Ignored)
-           (steer Between_turns) (xai_extensions false)))))))
+           (steer Between_turns) (xai_extensions false)
+           (logged_out ("not logged in" "authentication required"))))))))
      (Ok ()) ((engine Composer) (adapter ((Acp my-agent)))))
     |}];
   flags ~engines:"composer" ~adapters:"acp:mine=my-agent --acp" ();
@@ -618,7 +620,8 @@ let%expect_test "adapter syntax: bare known ACP, bridge:, acp:<command>, compat"
        (((name mine) (display_name mine) (command (my-agent --acp))
          (quirks
           ((login ()) (login_file ()) (min_version ()) (prompt_usage Ignored)
-           (steer Between_turns) (xai_extensions false)))))))
+           (steer Between_turns) (xai_extensions false)
+           (logged_out ("not logged in" "authentication required"))))))))
      (Ok ()) ((engine Composer) (adapter ((Acp mine)))))
     |}];
   flags ~engines:"composer" ~adapters:"acp:my-agent --acp --mode=stdio" ();
@@ -630,7 +633,8 @@ let%expect_test "adapter syntax: bare known ACP, bridge:, acp:<command>, compat"
          (command (my-agent --acp --mode=stdio))
          (quirks
           ((login ()) (login_file ()) (min_version ()) (prompt_usage Ignored)
-           (steer Between_turns) (xai_extensions false)))))))
+           (steer Between_turns) (xai_extensions false)
+           (logged_out ("not logged in" "authentication required"))))))))
      (Ok ()) ((engine Composer) (adapter ((Acp my-agent)))))
     |}];
   flags

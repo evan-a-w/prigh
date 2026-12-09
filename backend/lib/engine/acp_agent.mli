@@ -41,6 +41,8 @@ module Quirks : sig
     ; xai_extensions : bool
       (** Grok's [x.ai/*] requests and notifications (questions, plans,
           background tasks) *)
+    ; logged_out : Login_phrases.t
+      (** what it says on its stderr when it exits for want of a login *)
     }
   [@@deriving sexp_of, equal]
 
