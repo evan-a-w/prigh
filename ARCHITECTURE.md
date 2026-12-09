@@ -138,28 +138,26 @@ switches the cwd, and `~` means the host's home.
   `$git_actions`, `$fs_*`. Older hosts answer "unknown host tool".
 - Long-lived programs: `$process` (`Host_process`) runs a line-oriented
   program (an agent CLI on stdio) for as long as its exec lasts, over the
-  same `tool_exec` channel, so it needs nothing new in the protocol. Its
-  chunks are JSON frames, one per line: up `started`, `out` (numbered
-  stdout lines), rate-capped `err`/`err_dropped`; down `in`, `ack`,
-  `close`, `signal`. Stdout is read only while fewer than the window's lines
-  are unacknowledged, so a slow backend blocks the program on its pipe.
-  Cancelling closes its stdin, sends SIGTERM and kills the tree after
-  `term_grace`; the result says how it ended, with its stderr's end. With
-  `mcp`, the host relays as `mcp`/`mcp_in` frames (outside the window) each
-  connection to a Unix socket in a private directory that first presents
-  the token reported in `started`: a `prigh mcp-bridge` the program runs as
-  an MCP server, given socket and token only in its MCP config (`{{prigh}}`
-  and `{{mcp_socket}}` in the arguments name them). With `secret`, the program
-  gets it as one line on a socket at fd 3 (named by a variable the caller
-  chose), never in its environment; `started` says so. An older host
-  ignores it: `Host_transport` restarts the program with it in the
-  environment and a notice. `Host_stream` is the
-  backend's end: lines in and out (at most 12 MiB each), `stop`,
-  `interrupt` and an `ended` saying why (exited, not installed or only on a
-  login shell's `PATH`, an older host, the host gone). `$probe_programs`
-  (`Host_probe`) checks without side effects which programs a host has,
-  their `--version` and status command, and whether given files exist and
-  variables are set, never their contents.
+  same `tool_exec` channel. Its chunks are JSON frames, one per line: up
+  `started`, `out` (numbered stdout lines), rate-capped `err`/`err_dropped`;
+  down `in`, `ack`, `close`, `signal`. Stdout is read only while fewer than
+  a window of lines are unacknowledged, so a slow backend blocks the program
+  on its pipe. Cancelling closes stdin, sends SIGTERM and kills the tree
+  after `term_grace`; the result says how it ended, with its stderr's end.
+  With `mcp`, the host relays (as `mcp`/`mcp_in` frames, outside the
+  window) each connection to a socket in a private directory that first
+  presents the token reported in `started`: a `prigh mcp-bridge` the
+  program runs as an MCP server, given socket and token only in its MCP
+  config (`{{prigh}}`, `{{mcp_socket}}` in the arguments). With `secret`,
+  the program gets it as one line on a socket at fd 3 (named by a variable
+  the caller chose), never in its environment; an older host ignores it,
+  and `Host_transport` restarts the program with it in the environment and
+  a notice. `Host_stream` is the backend's end: lines (at most 12 MiB each),
+  `stop`, `interrupt` and an `ended` saying why (exited, not installed or
+  only on a login shell's `PATH`, an older host, the host gone).
+  `$probe_programs` (`Host_probe`) checks without side effects which
+  programs a host has, their `--version` and status command, and whether
+  given files exist and variables are set, never their contents.
 - Choice: a new session starts on a host chosen from the client's context
   (`Rpc_server.start_location`): the client itself if it is a tool host
   (or its `hello`'s `prefer_host`), else where its current session runs.
@@ -241,72 +239,64 @@ be read but not run (`state`'s `unavailable`). `hello` lists `engines` and
 `state` carries `engine`, `adapter` and `capabilities` off the harness.
 
 `Adapter_health` (`composer/`) says whether each adapter's CLI can run on a
-host: one `$probe_programs` call per host runs its `--version` and its
+host: one `$probe_programs` call per host runs its `--version` and
 login-status command (`codex login status`, `claude auth status`), never a
-login or a turn. `Rpc_server` caches the statuses per host and adapter for
-a minute, forgets a host's when it (re)connects (`adapters_changed`), and
+login or a turn. `Rpc_server` caches statuses per host and adapter for a
+minute, forgets a host's when it (re)connects (`adapters_changed`), and
 answers `list_adapters {refresh?}` (every connected host, the session's
 first), each with the `problem` to show ("Claude Code on laptop is not
 logged in: run `claude auth login` there"); prigh never installs a CLI or
-logs in. ACP agents have no login-status command: their login is what
-starting them showed (`session/new` in the model-list check or a session:
-opened, or `-32000 Authentication required`), the prigh login they run on,
-or Antigravity's token file; with none of that the row says "Login not
-checked yet", and opening the page or Refresh/Check runs the model-list
-check. prigh-web shows them in Settings → Engines (composer deployed
-only), the TUI with `/adapters`.
+logs in. An ACP agent's login is what starting it showed (`session/new` in
+the model-list check or a session, or `-32000 Authentication required`),
+the prigh login it runs on, or Antigravity's token file; else "Login not
+checked yet" until the page, Refresh or Check runs the model-list check.
+prigh-web shows them in Settings → Engines, the TUI with `/adapters`.
 
 Codex can run on one of prigh's ChatGPT logins (`Cli_login`: the user's
-choice per adapter in their config's `adapters`; `Cli_credential`: an
-`Account_ref`, own or shared through `Account_shares`, resolved and
-refreshed on the owner's store, its usage in that login's ledger).
-`Codex_login` sends `account/login/start {type: chatgptAuthTokens}` after
-`initialize`, answers `account/chatgptAuthTokens/refresh` with freshly
-refreshed tokens, and pushes new ones before a turn when they near expiry;
-a Codex refusing the mode keeps its own login and the session gets a
-notice. `set_adapter_login` changes the choice; a live process on another
-login is restarted on the same thread at the next turn.
-`Antigravity_login` (`acp/`) runs agy through a bash wrapper that writes the
+choice per adapter; `Cli_credential`: an `Account_ref`, own or shared
+through `Account_shares`, refreshed on the owner's store, its usage in that
+login's ledger): `Codex_login` sends `account/login/start {type:
+chatgptAuthTokens}`, answers `account/chatgptAuthTokens/refresh` and pushes
+new tokens before a turn near expiry; a Codex refusing it keeps its own
+login, with a notice. `set_adapter_login` changes the choice (a live
+process on another login restarts on the same thread at the next turn).
+`Antigravity_login` (`acp/`) runs agy through a bash wrapper writing the
 access token (from the process's secret descriptor) into a private
-`--gemini-dir` linking the rest of `~/.gemini`, removed at exit, with D-Bus
-pointed nowhere so agy reads the file. agy cannot renew it, so a process
-runs on the token it started with (`Line_transport.login_token`, also for
-a shared `Harness_pool` process, which a newer token never replaces):
-`Acp_adapter` asks for a renewal (`Login_renewal`) when that token nears
-expiry or a turn is refused; the token travels once, in the launch's secret
-(`Login_token`, which carries its renewal margin). Where a harness answers
-one-shot completions (titles, drafts) is `Adapter.S.completion`: an
-ephemeral session of the shared session process (Codex, ACP agents), or a
-process of its own (Claude Code; Antigravity on the backend or on prigh's
-login, as a lean `prigh-complete` agent with no tools; on a tool host's own
-login it leases the session process, needing no bash there). Why a harness
-did not start is typed (`Adapter.Start_error`: not installed, host
-unreachable, not logged in, failed), set where it is known.
-`bridge:codex` (`backend:codex`), `bridge:claude` (`backend:claude`), and
-`bridge:antigravity` (`backend:acp:antigravity`, `Adapter_id.Backend`,
-**Bridge** mode; `backend:` and `acp:<known>` also work) run the CLI on the
-backend while serving all prigh tools to the session's active tool host (a
-process's tool set only grows: tools that come and go stay listed and refuse
-when they do not apply; Antigravity, which fixes its tools at `session/new`,
-restarts and reloads its thread when the set grows): `bridge:claude` passes
-`--tools ""` and keeps Claude in `Default` permission mode while prigh enforces
-plan mode at the in-band SDK MCP boundary; `bridge:codex` forces a read-only
-sandbox, keeps `collaborationMode` default, and immediately declines built-in
-local tool approvals while auto-accepting `prigh` MCP tool calls;
-`bridge:antigravity` runs
-`agy acp` on the backend with a minimal agent (`tools: []`,
-`excludeDefaultComponents: true`, `--include-default-customizations=false`,
-`--disable-telemetry`), reloads fresh sessions via `session/load` so the
-custom agent applies the `mcpServers` overlay in a single pooled process,
-and appends prigh's system prompt via `_meta.antigravity.systemPrompt.append`.
-All three share their underlying adapter's login and are returned by
-`list_models` alongside Native and Host models (switching engines transparently
-via `set_model`).
-When multiple modes are deployed, prigh-web's model menu offers a Native /
-Bridge / Host mode selector and flat pickers (web and TUI) format models
-with `@ native` / `@ bridge` / `@ host`.
-`Oauth_antigravity` (`auth/`) holds Google's client (found in agy's binary
-by hash, never shipped) and refreshes; `Subscription_usage` reads Code
+`--gemini-dir` linking the rest of `~/.gemini`, D-Bus pointed nowhere. agy
+cannot renew it, so a process (also a shared `Harness_pool` one, which a
+newer token never replaces) runs on the token it started with
+(`Line_transport.login_token`; `Login_token` carries its renewal margin):
+`Acp_adapter` asks for a renewal (`Login_renewal`) when it nears expiry or
+a turn is refused. One-shot completions (titles, drafts) run where
+`Adapter.S.completion` says: an ephemeral session of the shared process
+(Codex, ACP agents), or a process of their own (Claude Code; Antigravity on
+the backend or prigh's login, as a lean tool-free `prigh-complete` agent;
+on a tool host's own login, a lease of the session process).
+Why a harness did not start is typed (`Adapter.Start_error`), set where it
+is known; a missing login only from the harness's own stderr words
+(`Login_phrases`, per harness).
+
+`bridge:codex`, `bridge:claude` and `bridge:antigravity` (`backend:codex`,
+`backend:claude`, `backend:acp:antigravity`; `Adapter_id.Backend`,
+**Bridge** mode) run the CLI on the backend while serving all prigh tools
+to the session's active tool host. A process's tools only grow: one that
+comes and goes stays listed and refuses (approval requests too) when it
+does not apply; Antigravity, which reads its tools at `session/new`,
+restarts and reloads its thread only when a tool is added, not when one is
+redefined (another host's MCP server). `bridge:claude` passes `--tools ""`
+in `Default` permission mode, prigh enforcing plan mode at the in-band MCP
+boundary; `bridge:codex` forces a read-only sandbox and declines built-in
+tool approvals while accepting `prigh` MCP calls; `bridge:antigravity` runs
+`agy acp` with a minimal agent (`tools: []`, `excludeDefaultComponents`,
+`--include-default-customizations=false`, `--disable-telemetry`), reloads
+fresh sessions with `session/load` so the agent applies the `mcpServers`
+overlay in one pooled process, and appends prigh's system prompt (its
+`External_backend` role: no tool list) via
+`_meta.antigravity.systemPrompt.append`. They share their adapter's login
+and are listed by `list_models` with Native and Host models (`set_model`
+switches); with several modes, model pickers say `@ native` / `@ bridge` /
+`@ host`. `Oauth_antigravity` (`auth/`) holds Google's client (found in
+agy's binary by hash, never shipped); `Subscription_usage` reads Code
 Assist's `loadCodeAssist` and `retrieveUserQuotaSummary`.
 
 `Engine_gate` (`rpc/`) refuses, before dispatch, the methods the attached
@@ -361,17 +351,18 @@ The composer (`composer/`), from the bottom up:
   message and makes `Adapter_health` check that host again.
 - **`Composer_runner`** is the composer's `Runner`: it starts the CLI on
   the first turn and keeps it between turns, restarting it and resuming the
-  recorded thread (a `Thread` entry per adapter and host) when it exited or
-  its host went; routes approval requests through `Services.approve`,
+  recorded thread (a `Thread` entry per adapter and host) when it exited
+  or its host went; routes approval requests through `Services.approve`,
   questions and the plan a CLI proposes on leaving plan mode (Claude Code's
-  `ExitPlanMode`, Grok's `x.ai/exit_plan_mode`) through `ask_user`; steers mid-turn where the CLI can (Codex;
-  Antigravity with another `session/prompt`, Grok with `_x.ai/interject`,
-  per `Acp_agent.Quirks`), between turns otherwise; and records the cost the CLI reports as spend
+  `ExitPlanMode`, Grok's `x.ai/exit_plan_mode`) through `ask_user`;
+  steers mid-turn where the CLI can (Codex; Antigravity with another
+  `session/prompt`, Grok with `_x.ai/interject`, per `Acp_agent.Quirks`),
+  between turns otherwise; and records the cost the CLI reports as spend
   (`External_model` names its replies `codex/MODEL`, priced at zero).
-  A session always names a model the CLI listed (its default first, under
-  its real id); only until the CLI or its catalog lists them does it run on
-  a placeholder (`ADAPTER/default`, shown "loading models…"), which then
-  takes the default, as a session recorded on it before does.
+  A session always names a model the CLI listed (its default first,
+  under its real id); only until the CLI or its catalog lists them does
+  it run on a placeholder (`ADAPTER/default`, shown "loading models…"),
+  which then takes the default, as a session recorded on it before does.
 - **`Adapter_catalog`** holds, per host and adapter, the models and usage
   limits the CLI's own login offers (Codex's `model/list` and
   `account/rateLimits/read`, Claude Code's `initialize` and `get_usage`),
@@ -390,32 +381,32 @@ The composer (`composer/`), from the bottom up:
   the frontends show as "Starting Codex…" or "Waiting for Codex…".
 - **`Injected_tools`** serves prigh's tools the agents lack (`render_ui`,
   `memory`, `custom_instructions`, `sessions`, `ask_session`, the forge
-  tools, `worktree`; `ask_user` for agents without questions of their own)
-  as the MCP server `prigh`: in band for Claude Code, through `prigh
-  mcp-bridge` on the tool host (`Mcp_bridge`, relaying stdio to
-  `$PRIGH_MCP_SOCKET`) for Codex and ACP agents. Text results are capped
-  (head and tail kept, with a marker) and images fitted (`Image_fit`). Custom
-  instructions and user info go as developer instructions (Codex),
-  `initialize`'s `appendSystemPrompt` (Claude Code) or ACP's
-  `systemPrompt.append`, else as a note on a new thread's first prompt;
-  never on the command line. The CLIs
+  tools, `worktree`; `ask_user` for agents without questions of their
+  own) as the MCP server `prigh`: in band for Claude Code, through
+  `prigh mcp-bridge` on the tool host (`Mcp_bridge`, relaying stdio to
+  `$PRIGH_MCP_SOCKET`) for Codex and ACP agents. Results go as the tools
+  bound them (an MCP server's are bounded in `Mcp_tools`), images fitted
+  (`Image_fit`). Custom instructions and user info go as developer
+  instructions (Codex), `appendSystemPrompt` (Claude Code) or ACP's
+  `systemPrompt.append`, else as a note on a thread's first prompt (also a
+  thread reopened before it had one); never on the command line.  The CLIs
   always ask before acting (Codex `untrusted`, Claude Code `default` with
   `--setting-sources=user --strict-mcp-config`, so a repository's `.claude`
   settings and hooks do not apply): prigh's approval mode, rules and Smart
-  judge decide, the mode only picking Codex's sandbox (Codex still runs
-  commands it knows to be read-only without asking). Where that sandbox
-  cannot run (no user namespaces, as in Docker), `Codex_sandbox` finds out
-  once per host and binary and Codex runs without one
-  (`Adapter.Start.no_sandbox`), still asking, the session told once.
+  judge decide, the mode only picking Codex's sandbox (which runs commands
+  it knows to be read-only without asking).  Where that sandbox cannot run
+  (no user namespaces, as in Docker), `Codex_sandbox` finds out once per
+  host and binary and Codex runs without one (`Adapter.Start.no_sandbox`),
+  still asking, the session told once.
 - **`Handoff`** quotes the session for an adapter taking over (another
   adapter or host, a thread it cannot resume; `set_adapter` switches):
   within a token budget, the latest messages verbatim under a header saying
   where the session came from and how to read what was left out
-  (`sessions` `read` at the head it was built at, so compaction does not
-  shift the indices), or only what that adapter has not seen when switching
-  back. The plan goes to a newcomer, else only when it changed. A forked
-  subagent's handoffs (for its thread's life) have a smaller budget and
-  point to the caller's session as of the fork.
+  (`sessions` `read` at the head it was built at, which keeps indices and
+  later deletions, on the current branch only), or only what that adapter
+  has not seen when switching back. The plan goes to a newcomer, else only
+  when it changed. A forked subagent's handoffs have a smaller budget and
+  point to the caller's session as of the fork, as far as the copy matches.
 - **`Checkpoint`** (`$checkpoint`) keeps each run's files under hidden refs:
   rewind restores them and rolls the agent's thread back; forks fork it.
 - **`Fake_cli`** (`prigh fake-cli codex|claude --script FILE`, hidden)
