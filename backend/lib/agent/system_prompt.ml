@@ -53,7 +53,18 @@ let no_detached_or_loops ~has =
     (if has "job_output" then "for a job's exit report instead, or " else "")
 ;;
 
-let subagent_waiting ~has =
+let moved_note ~auto_background =
+  Option.value_map auto_background ~default:[] ~f:(fun s ->
+    [ sprintf
+        "- A foreground bash command still running after %s is moved to the \
+         background automatically (it keeps running as a job, not restarted), \
+         so a long command never stalls you: you get its job id and output so \
+         far at once, and its report when it exits."
+        (Background_tasks.seconds_text s)
+    ])
+;;
+
+let subagent_waiting ~has ~auto_background =
   if not (has "bash")
   then []
   else
@@ -77,6 +88,7 @@ let subagent_waiting ~has =
          ; "- You finish when you end your turn with no jobs running: kill the \
             ones you no longer need (servers) before your final report."
          ]
+         @ moved_note ~auto_background
        else [])
     @ [ "" ]
 ;;
@@ -234,7 +246,7 @@ let base ?(chat = false) ~nix ~auto_background ~(role : Role.t) ~tools () =
         else [])
      @ [ "" ]
      @ (match role with
-        | Subagent -> subagent_waiting ~has
+        | Subagent -> subagent_waiting ~has ~auto_background
         | Main when has "subagent_status" || has "job_output" ->
           [ "Background work: never block on it." ]
           @ (if has "job_output"
@@ -245,14 +257,7 @@ let base ?(chat = false) ~nix ~auto_background ~(role : Role.t) ~tools () =
                   background: true. Stop servers with job_kill when done."
                ; no_detached_or_loops ~has
                ]
-               @ Option.value_map auto_background ~default:[] ~f:(fun s ->
-                 [ sprintf
-                     "- A foreground bash command still running after %s is \
-                      moved to the background automatically (it keeps running \
-                      as a job, not restarted), so a long command never stalls \
-                      you: you get its job id and output so far at once."
-                     (Background_tasks.seconds_text s)
-                 ])
+               @ moved_note ~auto_background
              else [])
           @ (if has "subagent_status"
              then

@@ -65,19 +65,48 @@ let result_to_mcp (result : Tool_result.t) =
     ]
 ;;
 
+(* A call by the client it came from and its JSON-RPC id. *)
+module Call_key = struct
+  module T = struct
+    type t = int * string [@@deriving compare, hash, sexp_of]
+  end
+
+  include T
+  include Hashable.Make_plain (T)
+
+  let create ~client id = client, Json.to_string id
+end
+
+(* Antigravity gives up on an MCP call after 180s. *)
+let wait_limit = 150.
+
+(* A day. *)
+let client_timeout_seconds = 86_400
+
 type t =
   { mutable tools : Tool.t list
-  ; execute : Tool.t -> Json.t -> Tool_result.t
+  ; execute : Tool.t -> Json.t -> cancel:Cancellation.t -> Tool_result.t
+  ; in_flight : Cancellation.t list Call_key.Table.t (** the calls running *)
   ; all_tools : bool
   ; mutable on_tools_changed : (unit -> unit) list
   }
 
 let create ~tools ~execute =
-  { tools; execute; all_tools = false; on_tools_changed = [] }
+  { tools
+  ; execute
+  ; in_flight = Call_key.Table.create ()
+  ; all_tools = false
+  ; on_tools_changed = []
+  }
 ;;
 
 let create_all ~tools ~execute =
-  { tools; execute; all_tools = true; on_tools_changed = [] }
+  { tools
+  ; execute
+  ; in_flight = Call_key.Table.create ()
+  ; all_tools = true
+  ; on_tools_changed = []
+  }
 ;;
 
 let tools t = t.tools
@@ -186,7 +215,7 @@ let tool_json (tool : Tool.t) =
     ]
 ;;
 
-let call t ~id params =
+let call t ~client ~id params =
   let name = Option.bind params ~f:(string_member "name") in
   let arguments =
     match Option.bind params ~f:(Json.member "arguments") with
@@ -210,16 +239,39 @@ let call t ~id params =
             name
             (String.concat ~sep:", " (List.map t.tools ~f:Tool.name)))
      | Some tool ->
+       let key = Call_key.create ~client id in
+       let cancel = Cancellation.create () in
+       Hashtbl.add_multi t.in_flight ~key ~data:cancel;
        let result =
-         match t.execute tool arguments with
-         | result -> result
-         | exception (Eio.Cancel.Cancelled _ as exn) -> raise exn
-         | exception exn -> Tool_result.error (Exn.to_string exn)
+         Exn.protect
+           ~finally:(fun () ->
+             Hashtbl.change t.in_flight key ~f:(fun calls ->
+               match
+                 List.filter (Option.value calls ~default:[]) ~f:(fun c ->
+                   not (phys_equal c cancel))
+               with
+               | [] -> None
+               | calls -> Some calls))
+           ~f:(fun () ->
+             match t.execute tool arguments ~cancel with
+             | result -> result
+             | exception (Eio.Cancel.Cancelled _ as exn) -> raise exn
+             | exception exn -> Tool_result.error (Exn.to_string exn))
        in
        response ~id (result_to_mcp result))
 ;;
 
-let handle t (message : Json.t) =
+(* The client gave up on a call: it stops, and its result goes unread. *)
+let cancelled t ~client params =
+  Option.iter
+    (Option.bind params ~f:(Json.member "requestId"))
+    ~f:(fun id ->
+      List.iter
+        (Hashtbl.find_multi t.in_flight (Call_key.create ~client id))
+        ~f:Cancellation.cancel)
+;;
+
+let handle ?(client = 0) t (message : Json.t) =
   let id = Json.member "id" message in
   let method_ = string_member "method" message in
   let params = Json.member "params" message in
@@ -231,7 +283,10 @@ let handle t (message : Json.t) =
      | Some id, None, None ->
        Some (error ~id Rpc_error.invalid_request "no method")
      | _ -> None)
-  | Some _, None -> None (* notifications: initialized, cancelled, ... *)
+  | Some "notifications/cancelled", None ->
+    cancelled t ~client params;
+    None
+  | Some _, None -> None (* other notifications: initialized, ... *)
   | Some method_, Some id ->
     Some
       (match method_ with
@@ -241,14 +296,14 @@ let handle t (message : Json.t) =
          response
            ~id
            (`Object [ "tools", `Array (List.map t.tools ~f:tool_json) ])
-       | "tools/call" -> call t ~id params
+       | "tools/call" -> call t ~client ~id params
        | other ->
          error ~id Rpc_error.method_not_found ("method not found: " ^ other))
 ;;
 
-let handle_line t line =
+let handle_line ?client t line =
   match Json.parse line with
-  | Ok json -> Option.map (handle t json) ~f:Json.to_string
+  | Ok json -> Option.map (handle ?client t json) ~f:Json.to_string
   | Error err ->
     Some
       (Json.to_string

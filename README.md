@@ -484,7 +484,7 @@ Common `config.json` keys:
 | `compact_at_tokens`, `mask_observations` | when to compact, and whether to mask old tool output | `/compaction` |
 | `max_budget_usd` | default cost budget | `/default-budget` |
 | `worktrees_dir` | where `/worktree new` puts worktrees (default `~/.prigh/worktrees`) | |
-| `notify`, `snippets`, `ask_user_timeout_seconds`, `auto_background_seconds` | notifications, snippets, question timeout, when commands go to the background | `/notify`, `/snippet` |
+| `notify`, `snippets`, `ask_user_timeout_seconds`, `auto_background_seconds` | notifications, snippets, question timeout, when commands go to the background (0: only after 4m50s) | `/notify`, `/snippet` |
 | `providers`, `forges` | custom providers; git host OAuth apps | `/login custom`; see [Git hosting](#git-hosting) |
 
 Thinking is `off`, `default` (the provider decides) or an effort level

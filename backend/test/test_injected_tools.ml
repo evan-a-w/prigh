@@ -81,7 +81,7 @@ let%expect_test "default set" =
 ;;
 
 let server () =
-  let execute tool args =
+  let execute tool args ~cancel:_ =
     print_s
       [%sexp
         "executed", (Tool.name tool : string), (Json.to_string args : string)];
@@ -366,7 +366,7 @@ let%expect_test "all_tools mode (backend-hosted)" =
   let t =
     Injected_tools.create_all
       ~tools:(Injected_tools.select_all ~native_questions:false session_tools)
-      ~execute:(fun tool args ->
+      ~execute:(fun tool args ~cancel:_ ->
         Tool_result.ok (sprintf "%s:%s" (Tool.name tool) (Json.to_string args)))
   in
   exchange
@@ -425,8 +425,10 @@ let%expect_test "dynamic set_tools updates tools/list, tools/call and notifies" 
   print_s [%sexp (List.map selected_all ~f:Tool.name : string list)];
   print_s [%sexp (List.map selected_host ~f:Tool.name : string list)];
   let t =
-    Injected_tools.create_all ~tools:base_tools ~execute:(fun tool args ->
-      Tool_result.ok (sprintf "%s:%s" (Tool.name tool) (Json.to_string args)))
+    Injected_tools.create_all
+      ~tools:base_tools
+      ~execute:(fun tool args ~cancel:_ ->
+        Tool_result.ok (sprintf "%s:%s" (Tool.name tool) (Json.to_string args)))
   in
   let notifications = ref 0 in
   Injected_tools.on_tools_changed t (fun () ->
@@ -481,5 +483,52 @@ let%expect_test "dynamic set_tools updates tools/list, tools/call and notifies" 
     (bash read computer)
     > {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"computer","arguments":{"action":"screenshot"}}}
     < {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"computer:{\"action\":\"screenshot\"}"}],"isError":false}}
+    |}]
+;;
+
+let%expect_test "notifications/cancelled cancels the call it names" =
+  Eio_mock.Backend.run
+  @@ fun () ->
+  let t =
+    Injected_tools.create
+      ~tools:(Injected_tools.select ~native_questions:true session_tools)
+      ~execute:(fun tool _ ~cancel ->
+        printf "%s running\n" (Tool.name tool);
+        Cancellation.await cancel;
+        Tool_result.error "[cancelled]")
+  in
+  let call id =
+    sprintf
+      {|{"jsonrpc":"2.0","id":%s,"method":"tools/call","params":{"name":"memory","arguments":{}}}|}
+      id
+  in
+  Eio.Fiber.all
+    [ (fun () -> exchange t (call "7"))
+    ; (fun () -> exchange t (call {|"s"|}))
+    ; (fun () ->
+        (* Another id, then neither: nothing happens. *)
+        exchange
+          t
+          {|{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":8}}|};
+        exchange
+          t
+          {|{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7,"reason":"timed out"}}|};
+        exchange
+          t
+          {|{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"s"}}|})
+    ];
+  [%expect {|
+    > {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"memory","arguments":{}}}
+    memory running
+    > {"jsonrpc":"2.0","id":"s","method":"tools/call","params":{"name":"memory","arguments":{}}}
+    memory running
+    > {"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":8}}
+    < (nothing)
+    > {"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7,"reason":"timed out"}}
+    < (nothing)
+    > {"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"s"}}
+    < (nothing)
+    < {"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"[cancelled]"}],"isError":true}}
+    < {"jsonrpc":"2.0","id":"s","result":{"content":[{"type":"text","text":"[cancelled]"}],"isError":true}}
     |}]
 ;;

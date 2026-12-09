@@ -618,7 +618,14 @@ let with_jobs (context : Tool.Context.t) ~emit f =
       ~first_job_id:1
       ()
   in
-  Background_tasks.connect jobs ~emit ~on_change:ignore;
+  Background_tasks.connect
+    jobs
+    ~auto_background:(fun () ->
+      Option.bind
+        context.background
+        ~f:Background_tasks.auto_background_setting)
+    ~emit
+    ~on_change:ignore;
   let result = f jobs in
   let left =
     List.filter
@@ -1112,6 +1119,10 @@ let execute
                ~nix
                ~skills
                ~role:Subagent
+               ?auto_background:
+                 (Option.map
+                    context.background
+                    ~f:Background_tasks.auto_background)
                ?user_info:(user_info ())
                ~custom_instructions:(custom_instructions ())
                ?host:(Option.map p.host ~f:(fun h -> h.name))

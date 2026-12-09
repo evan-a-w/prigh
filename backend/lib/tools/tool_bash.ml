@@ -1,7 +1,12 @@
 open! Core
 open! Import
 
-let default_timeout = Time_ns.Span.of_min 10.
+let default_timeout_seconds = 600
+
+(* The timeout of a command moved to the background from a foreground call
+   that gave none: it is a job now, not killed after
+   [default_timeout_seconds]. *)
+let moved_timeout_seconds = 3600
 
 (* "No timeout" for background jobs, as a number every host understands. *)
 let job_timeout_seconds = 30 * 24 * 3600
@@ -15,18 +20,20 @@ let description =
 
 let auto_description =
   description
-  ^ " A command still running after a while (about 30 seconds by default) is \
-     moved to the background as a job, without being restarted: the call \
-     returns with its job id and output so far, and its report arrives when it \
-     exits."
+  ^ " A foreground call always returns within a while (30 seconds by default, \
+     never more than 4m50s): a command still running then is moved to the \
+     background as a job, without being restarted, and the call returns with \
+     its job id and output so far; its report arrives when it exits. It is \
+     still killed when its timeout expires."
 ;;
 
 let command_parameters =
   [ "command", `String, "The command to run"
   ; ( "timeout"
     , `Integer
-    , "Timeout in seconds (default 600, none in the background). The command \
-       is killed when it expires." )
+    , "Timeout in seconds (default 600, or 3600 once moved to the background; \
+       none with background). The command is killed when it expires, even once \
+       moved to the background." )
   ]
 ;;
 
@@ -69,6 +76,7 @@ let spec =
 (* A subagent finishes only once its jobs have exited. *)
 let subagent_spec =
   spec_with
+    ~description:auto_description
     (command_parameters
      @ [ ( "background"
          , `Boolean
@@ -178,12 +186,23 @@ module For_testing = struct
   let save_output = save_output_in
 end
 
+(* The [timeout] argument: from a second to 30 days. *)
+let timeout_seconds args =
+  match Tool_args.int_opt args "timeout" with
+  | Some seconds when seconds < 1 || seconds > job_timeout_seconds ->
+    raise
+      (Tool_args.Invalid
+         (sprintf
+            "argument \"timeout\" must be from 1 to %d (seconds)"
+            job_timeout_seconds))
+  | timeout -> timeout
+;;
+
 let run_foreground (context : Tool.Context.t) args =
   let command = Tool_args.string args "command" in
   let timeout =
-    match Tool_args.int_opt args "timeout" with
-    | Some seconds -> Time_ns.Span.of_int_sec seconds
-    | None -> default_timeout
+    Time_ns.Span.of_int_sec
+      (Option.value (timeout_seconds args) ~default:default_timeout_seconds)
   in
   let output = Buffer.create 1024 in
   let pending = ref "" in
@@ -275,18 +294,52 @@ let fields = function
   | _ -> []
 ;;
 
-let starts_job (context : Tool.Context.t) args =
-  Option.is_some context.background
-  &&
+let asks_background args =
   match List.Assoc.find (fields args) ~equal:String.equal "background" with
   | Some `True -> true
   | _ -> false
 ;;
 
+let starts_job (context : Tool.Context.t) args =
+  Option.is_some context.background && asks_background args
+;;
+
+(* The longest a foreground call may block its caller. *)
+let foreground_limit (context : Tool.Context.t) =
+  Option.value_map
+    context.wait_limit
+    ~default:Background_tasks.max_foreground_seconds
+    ~f:(Float.min Background_tasks.max_foreground_seconds)
+;;
+
 let auto_background (context : Tool.Context.t) args =
-  if context.depth = 0 && not (starts_job context args)
-  then Option.bind context.background ~f:Background_tasks.auto_background
-  else None
+  if starts_job context args
+  then None
+  else
+    Option.map context.background ~f:(fun background ->
+      Float.min
+        (Background_tasks.auto_background background)
+        (foreground_limit context))
+;;
+
+let with_timeout args seconds =
+  let timeout = `Number (Int.to_string seconds) in
+  let fields = fields args in
+  `Object
+    (if List.Assoc.mem fields ~equal:String.equal "timeout"
+     then
+       List.map fields ~f:(fun (name, value) ->
+         name, if String.equal name "timeout" then timeout else value)
+     else fields @ [ "timeout", timeout ])
+;;
+
+let unmovable_arguments context args =
+  let limit = Float.iround_down_exn (foreground_limit context) in
+  with_timeout
+    args
+    (Int.min
+       limit
+       (Option.value (timeout_seconds args) ~default:default_timeout_seconds))
 ;;
 
 let runs_in_backend context args =
@@ -416,7 +469,7 @@ let started_message ?(subagent = false) ~id ~command () =
 let moved_prefix = "moved to the background as job "
 let moved_tail_lines = 10
 
-let moved_message ~id ~after ~output =
+let moved_message ~id ~after ~timeout ~output =
   let lines = Output_tail.lines output in
   let shown = List.drop lines (List.length lines - moved_tail_lines) in
   let so_far =
@@ -442,13 +495,15 @@ let moved_message ~id ~after ~output =
     "still running after %s, so it was %s%s (not restarted: it keeps running). \
      %s\n\
      Its report ([job %s exited ...] and its last lines) is delivered to you \
-     when it exits: keep working on something else or end your turn. \
-     job_output shows more output, job_kill stops it."
+     when it exits (it is killed if still running %ds after it started): keep \
+     working on something else or end your turn. job_output shows more output, \
+     job_kill stops it."
     (Background_tasks.seconds_text after)
     moved_prefix
     id
     so_far
     id
+    timeout
 ;;
 
 let moved_job_id text =
@@ -460,16 +515,10 @@ let moved_job_id text =
   Option.some_if (not (String.is_empty id)) id
 ;;
 
-(* Without its own timeout a command is not killed after [default_timeout]
-   once it has moved to the background, like a job. *)
-let auto_arguments args ~after =
-  if
-    List.Assoc.mem (fields args) ~equal:String.equal "timeout"
-    || Float.( >= ) after (Time_ns.Span.to_sec default_timeout)
-  then args
-  else
-    `Object
-      (fields args @ [ "timeout", `Number (Int.to_string job_timeout_seconds) ])
+(* A command that may be moved to the background keeps its timeout, else
+   gets [moved_timeout_seconds]. *)
+let moved_timeout args =
+  Option.value (timeout_seconds args) ~default:moved_timeout_seconds
 ;;
 
 let refused_stdin () =
@@ -485,8 +534,8 @@ let refused_stdin () =
 
 let run_auto (context : Tool.Context.t) background args ~after =
   let command = Tool_args.string args "command" in
-  ignore (Tool_args.int_opt args "timeout" : int option);
-  let arguments = auto_arguments args ~after in
+  let timeout = moved_timeout args in
+  let arguments = with_timeout args timeout in
   match
     Background_tasks.run_foreground
       background
@@ -509,20 +558,16 @@ let run_auto (context : Tool.Context.t) background args ~after =
       (moved_message
          ~id:(Background_tasks.Task.id task)
          ~after
+         ~timeout
          ~output:(Background_tasks.Task.output task))
 ;;
 
 let run_checked (context : Tool.Context.t) args =
-  match context.background with
-  | Some background when Option.is_some (auto_background context args) ->
-    run_auto
-      context
-      background
-      args
-      ~after:(Option.value_exn (auto_background context args))
-  | Some background when starts_job context args ->
+  match context.background, auto_background context args with
+  | Some background, Some after -> run_auto context background args ~after
+  | Some background, None when starts_job context args ->
     let command = Tool_args.string args "command" in
-    ignore (Tool_args.int_opt args "timeout" : int option);
+    ignore (timeout_seconds args : int option);
     let arguments = foreground_arguments args in
     let keep_stdin =
       Option.value (Tool_args.bool_opt args "stdin") ~default:false
@@ -546,13 +591,13 @@ let run_checked (context : Tool.Context.t) args =
     in
     Tool.Result.ok
       (started_message ~subagent:(context.depth > 0) ~id ~command ())
-  | _ -> run_foreground context args
+  | _, _ -> run_foreground context args
 ;;
 
 let run context args =
   match
     Polling_wait.check
-      ?timeout:(Tool_args.int_opt args "timeout")
+      ?timeout:(timeout_seconds args)
       (Tool_args.string args "command")
   with
   | Some refusal -> Tool.Result.error refusal
@@ -561,3 +606,19 @@ let run context args =
 
 let tool = { Tool.spec; run }
 let subagent_tool = { Tool.spec = subagent_spec; run }
+
+(* What a host may take past a command's timeout to answer: its kill (2s
+   after SIGTERM), the end of its output and the network. *)
+let host_grace_seconds = 30.
+
+let host_deadline args =
+  let timeout =
+    match timeout_seconds args with
+    | timeout -> timeout
+    | exception Tool_args.Invalid _ -> None
+  in
+  match timeout with
+  | Some seconds -> Some (Float.of_int seconds +. host_grace_seconds)
+  | None when asks_background args -> None
+  | None -> Some (Float.of_int default_timeout_seconds +. host_grace_seconds)
+;;

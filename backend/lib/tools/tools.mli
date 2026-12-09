@@ -40,8 +40,9 @@ val unavailable : depth:int -> string -> string option
     [subagent_continue]) is dropped at depth 2 and beyond so that delegation
     cannot recurse further, and the subagent controls ([subagent_status], ...), {!interaction}, [goal_complete] and [memory] at
     depth 1 and beyond, where subagents run synchronously and nobody can be
-    asked. There [bash] is {!Tool_bash.subagent_tool}: never moved to the
-    background by itself. *)
+    asked. There [bash] is {!Tool_bash.subagent_tool}. [only] with [bash]
+    also gets the job tools ([job_output], [job_kill], ...) [parent] has:
+    a long command may become a job. *)
 val for_context
   :  parent:Tool.t list
   -> depth:int

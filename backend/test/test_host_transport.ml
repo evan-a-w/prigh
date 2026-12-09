@@ -109,8 +109,9 @@ let%expect_test
     , (mcp.bridge.args : string list)];
   ignore (config : Jsonaf.t);
   mcp.serve
-    (Injected_tools.create ~tools:[ Tool_render_ui.tool ] ~execute:(fun _ _ ->
-       Tool_result.ok "unused"));
+    (Injected_tools.create
+       ~tools:[ Tool_render_ui.tool ]
+       ~execute:(fun _ _ ~cancel:_ -> Tool_result.ok "unused"));
   (* The harness learns the socket from the bridge's MCP config, as Codex
      and ACP agents do, not from its own environment. *)
   Line_transport.write_line

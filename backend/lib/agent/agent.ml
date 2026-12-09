@@ -1570,17 +1570,28 @@ let host_exec_with_stdin
              ; stdin = Option.is_some stdin
              });
         sent := true;
+        let sleep after =
+          t.sleep_until (Eio.Time.now (Eio.Stdenv.clock t.env) +. after)
+        in
         let result =
           Switch.run (fun sw ->
             forward_input sw;
-            Cancellation.protect cancel ~f:(fun () -> Promise.await promise))
+            Cancellation.protect cancel ~f:(fun () ->
+              Host_watchdog.await ~sleep ~name ~arguments (fun () ->
+                Promise.await promise)))
         in
         completed := true;
-        match result with
-        | Some result -> older_host_note host ~name result
-        | None ->
+        let give_up () =
           Hashtbl.remove t.pending_execs exec_id;
-          broadcast t (Tool_exec_cancel { host = host.id; exec_id });
+          broadcast t (Tool_exec_cancel { host = host.id; exec_id })
+        in
+        match result with
+        | Some (Answer result) -> older_host_note host ~name result
+        | Some (Silent after) ->
+          give_up ();
+          Host_watchdog.silent_result ~host_name:host.name after
+        | None ->
+          give_up ();
           Tool.Result.error "[cancelled]")
       ~finally:(fun () ->
         Option.iter stdin ~f:Stdin_feed.finish;
@@ -2901,7 +2912,7 @@ let build_system_prompt
     ~instructions:files
     ~nix
     ~skills
-    ?auto_background:(Config.auto_background t.config)
+    ~auto_background:(Background_tasks.auto_background t.background)
     ?user_info:now.user_info
     ?session:
       (Option.some_if

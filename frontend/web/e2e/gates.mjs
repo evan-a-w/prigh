@@ -4,7 +4,7 @@
 // background after `auto_background_seconds` (30s by default) and the agent
 // carries on, taking the next reply out of turn: on a slow browser or a busy
 // machine a gate may be held longer than that, so the backends of scripts
-// with gates never move commands to the background.
+// with gates move commands only after 4m50s (`auto_background_seconds`: 0).
 // Call holdGates with a backend's HOME before starting the backend.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

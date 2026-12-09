@@ -1419,7 +1419,7 @@ let%expect_test "what a thread and a turn are started with" =
               ])));
   [%expect
     {|
-    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","model":"gpt-5.5","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"read-only","developerInstructions":"Be brief.","config":{"tools.update_plan.enabled":true,"mcp_servers.prigh":{"command":"prigh","args":["mcp"]},"features.x":true},"dynamicTools":[{"type":"function","name":"ask_user","description":"Ask the user","inputSchema":{"type":"object"}}]}}
+    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","model":"gpt-5.5","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"read-only","developerInstructions":"Be brief.","config":{"tools.update_plan.enabled":true,"mcp_servers.prigh":{"command":"prigh","args":["mcp"],"tool_timeout_sec":86400},"features.x":true},"dynamicTools":[{"type":"function","name":"ask_user","description":"Ask the user","inputSchema":{"type":"object"}}]}}
     (Error "Codex has no thread yet")
     (Thread_started (thread_id th-1) (model (gpt-5.5)))
     (response
