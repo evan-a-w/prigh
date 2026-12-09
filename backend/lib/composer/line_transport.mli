@@ -6,9 +6,18 @@ open! Import
     in tests, a scripted peer in memory. *)
 
 module Exit : sig
+  (** Why the host could not run the process, or stopped reaching it. *)
+  module Unavailable : sig
+    type t =
+      | Not_installed (** the host has no such program *)
+      | Host_gone (** the host disconnected or is not connected *)
+    [@@deriving sexp_of]
+  end
+
   type t =
     { code : int option (** [None]: killed by a signal, or never started *)
     ; stderr_tail : string
+    ; unavailable : Unavailable.t option
     }
   [@@deriving sexp_of]
 end
@@ -58,6 +67,13 @@ val mcp : t -> Mcp.t option
     environment. *)
 val notice : t -> string option
 
+(** The token of prigh's login the process was started on, for a harness
+    that reads it only then ({!Adapter.Launch.login_token}). A shared
+    process ({!Harness_pool}) keeps the one it was started on, which may be
+    older than the one a later session's launch fetched: this is the one it
+    runs on. *)
+val login_token : t -> Login_token.t option
+
 (** A transport from its operations, for [Host_stream] and other
     implementations. [ended] blocks until the process exited. *)
 val create
@@ -68,6 +84,7 @@ val create
   -> is_ended:(unit -> bool)
   -> ?mcp:Mcp.t
   -> ?notice:string
+  -> ?login_token:Login_token.t
   -> unit
   -> t
 
@@ -82,5 +99,10 @@ module Peer : sig
   val write_line : t -> string -> unit
   val write_stderr : t -> string -> unit
   val exit : t -> code:int -> 'a
-  val spawn : sw:Switch.t -> (t -> unit) -> transport
+
+  val spawn
+    :  ?login_token:Login_token.t
+    -> sw:Switch.t
+    -> (t -> unit)
+    -> transport
 end

@@ -17,6 +17,7 @@ and context =
   ; call_id : string
   ; tools : t list
   ; conversation : Conversation.t option
+  ; transcript : Transcript.t option
   ; emit : Agent_event.t -> unit
   ; background : Background_tasks.t option
   ; execute : executor
@@ -37,7 +38,7 @@ and context =
   }
 
 and executor = context -> t -> Json.t -> Tool_result.t
-and approver = context -> t -> Json.t -> Tool_result.t option
+and approver = context -> t -> Json.t -> Tool_refusal.t option
 
 module Result = Tool_result
 
@@ -67,6 +68,7 @@ module Context = struct
         ?(call_id = "")
         ?(tools = [])
         ?conversation
+        ?transcript
         ?(emit = ignore)
         ?background
         ?cache_key
@@ -96,6 +98,7 @@ module Context = struct
     ; call_id
     ; tools
     ; conversation
+    ; transcript
     ; emit
     ; background
     ; execute

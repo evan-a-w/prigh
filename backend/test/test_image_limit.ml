@@ -162,6 +162,71 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test
+    "images sent to an external harness are fitted to a tighter limit"
+  =
+  with_sandbox
+  @@ fun t ->
+  Image_fit.reset ();
+  print_endline (Image.Limit.describe Injected_tools.image_limit);
+  let result =
+    { (Tool_result.ok "shot") with
+      images = [ image ~width:3000 ~height:2000; image ~width:800 ~height:600 ]
+    }
+  in
+  let sent =
+    Injected_tools.fit_images
+      ~env:t.env
+      ~search_path:(fake_magick t (F.png_header ~width:2000 ~height:1333))
+      result
+  in
+  let show (r : Tool_result.t) =
+    sizes
+      [ Tool_result
+          { tool_call_id = ""
+          ; tool_name = ""
+          ; text = r.text
+          ; is_error = false
+          ; images = r.images
+          }
+      ]
+  in
+  printf "sent %s; kept %s\n" (show sent) (show result);
+  Image_fit.reset ();
+  [%expect
+    {|
+    1.7 MB, 2000 px
+    sent 2000x1333 800x600; kept 3000x2000 800x600
+    |}]
+;;
+
+let%expect_test "an image the harness's limit cannot fit is said, not hidden" =
+  with_sandbox
+  @@ fun t ->
+  Image_fit.reset ();
+  let result =
+    { (Tool_result.ok "shot") with
+      images = [ image ~width:3000 ~height:2000; image ~width:9000 ~height:100 ]
+    }
+  in
+  (* No ImageMagick to downscale with. *)
+  let sent =
+    Injected_tools.fit_images ~env:t.env ~search_path:[ t.dir ] result
+  in
+  print_endline sent.text;
+  printf
+    "sent %d of %d images\n"
+    (List.length sent.images)
+    (List.length result.images);
+  Image_fit.reset ();
+  [%expect
+    {|
+    shot
+    [2 image(s) could not be made smaller (no image tool to downscale it with: install ImageMagick (magick) where the backend runs): 1 over 3.4 MB, 8000 px left out]
+    sent 1 of 2 images
+    |}]
+;;
+
 let%expect_test "the downscaled images kept are bounded" =
   with_sandbox
   @@ fun t ->

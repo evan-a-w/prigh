@@ -517,7 +517,7 @@ type t =
       (Agent.t
        -> host:string
        -> Adapter.Launch.t
-       -> Line_transport.t Or_error.t)
+       -> (Line_transport.t, Adapter.Start_error.t) Result.t)
         option
   ; catalog_keys : (string * string option) String.Table.t
     (** the host and login each composer session's models were last asked
@@ -1450,30 +1450,40 @@ let adapters_changed t ~hosts =
   broadcast t json
 ;;
 
+(* Records [seen] of [adapter] on [host]: whether that changed what is
+   known. *)
+let record_seen t ~host adapter (seen : Adapter_health.Seen.t) =
+  let table = t.login_seen in
+  let before = Adapter_health.Seen.Table.find table ~host adapter in
+  Adapter_health.Seen.Table.record table ~host adapter seen;
+  let after = Adapter_health.Seen.Table.find table ~host adapter in
+  not (Option.equal Adapter_health.Seen.same_kind before after)
+;;
+
 (* Notes what starting an ACP agent on its own login on [host] showed of
    that login: whether that changed what is known. *)
-let note_seen t ~host (adapter : Adapter_id.t) (result : _ Or_error.t) =
+let note_seen
+      t
+      ~host
+      (adapter : Adapter_id.t)
+      (result : (_, Adapter.Start_error.t) Result.t)
+  =
   match Adapter_id.inner adapter with
   | Codex | Claude | Prigh | Backend _ -> false
   | Acp _ ->
     let at = t.now () in
-    let seen : Adapter_health.Seen.t =
-      match result with
-      | Ok _ -> Opened { at }
-      | Error e when Acp_adapter.is_not_logged_in e -> Refused { at }
-      | Error e -> Check_failed { at; why = Error.to_string_hum e }
-    in
-    let table = t.login_seen in
-    let before = Adapter_health.Seen.Table.find table ~host adapter in
-    Adapter_health.Seen.Table.record table ~host adapter seen;
-    let after = Adapter_health.Seen.Table.find table ~host adapter in
-    let kind : Adapter_health.Seen.t option -> int = function
-      | Some (Opened _) -> 1
-      | Some (Refused _) -> 2
-      | Some (Check_failed _) -> 3
-      | None -> 0
-    in
-    kind before <> kind after
+    (match result with
+     | Error (Not_installed _ | Unreachable _) ->
+       (* It did not run: that says nothing of its login. *)
+       false
+     | Ok _ -> record_seen t ~host adapter (Opened { at })
+     | Error (Not_logged_in _) -> record_seen t ~host adapter (Refused { at })
+     | Error (Failed e) ->
+       record_seen
+         t
+         ~host
+         adapter
+         (Check_failed { at; why = Error.to_string_hum e }))
 ;;
 
 (* The session's active tool host by name, for messages. *)
@@ -1680,6 +1690,14 @@ let pool_protocol_of
   | Claude | Prigh | Backend _ -> None
 ;;
 
+(* Whether a harness can be started on [host] now: the backend, or a
+   connected tool host. A test's [spawn_external] stands in for every host. *)
+let reachable t ~host =
+  String.equal host Agent.Host.backend_id
+  || Option.is_some t.spawn_external
+  || Option.is_some (host_client t host)
+;;
+
 let acquire_external
       t
       agent
@@ -1705,6 +1723,13 @@ let acquire_external
     | None -> host_spawn_on agent ~sw ~host ~host_name launch
   in
   match pool_protocol_of t ~adapter_id ~start ~launch with
+  | _ when not (reachable t ~host) ->
+    Error
+      (Adapter.Start_error.Unreachable
+         (Error.createf
+            "tool host %S is not connected: start prigh's tool host there, or \
+             pick another host"
+            host_name))
   | None -> spawn_direct ()
   | Some protocol ->
     let member =
@@ -1725,29 +1750,10 @@ let acquire_external
       ; login_key
       ; no_sandbox = Option.is_some start.no_sandbox
       ; argv = launch.argv
+      ; mcp = launch.mcp
       ; env_set = launch.env_set
       ; env_unset = launch.env_unset
       }
-    in
-    let token_info =
-      match Adapter_id.inner adapter_id, start.login with
-      | Acp "antigravity", Some cred ->
-        (match
-           Antigravity_login.of_launch cred ~refused:start.login_refused
-         with
-         | Error _ -> None
-         | Ok agy_login ->
-           let secret_digest =
-             Option.map launch.secret ~f:(fun s ->
-               Digestif.SHA256.to_raw_string
-                 (Digestif.SHA256.digest_string s.value))
-           in
-           Some
-             { Harness_pool.Token_info.token = Antigravity_login.token agy_login
-             ; expiring = Antigravity_login.expiring agy_login
-             ; secret_digest
-             })
-      | _ -> None
     in
     let spawn_pooled ~sw =
       match t.spawn_external with
@@ -1770,7 +1776,6 @@ let acquire_external
       t.harness_pool
       ~protocol
       ~key
-      ?token_info
       ?login_refused:start.login_refused
       ~spawn:spawn_pooled
       ()
@@ -1859,7 +1864,12 @@ let catalog_changed t ~host ~login adapter =
 (* Why [adapter_id]'s harness, handed prigh's login [credential], did not
    say its catalog: a refused login is that login's problem, not the
    harness's own login on the host. *)
-let catalog_login_error (adapter_id : Adapter_id.t) credential e =
+let catalog_login_error
+      (adapter_id : Adapter_id.t)
+      credential
+      (e : Adapter.Start_error.t)
+  : Adapter.Start_error.t
+  =
   let label = Cli_credential.label credential in
   let provider = Provider_id.to_string (Cli_credential.provider credential) in
   let what_next =
@@ -1868,25 +1878,24 @@ let catalog_login_error (adapter_id : Adapter_id.t) credential e =
       provider
       (Adapter_id.label adapter_id)
   in
-  let refused =
-    Acp_adapter.is_not_logged_in e
-    || String.is_substring (Error.to_string_hum e) ~substring:"refused prigh's"
-  in
-  match Cli_credential.last credential with
-  | Some (Error why) ->
-    Error.createf
-      "prigh's %s login %S gave it no token (%s): %s"
-      provider
-      label
-      (Error.to_string_hum why)
-      what_next
-  | (Some (Ok _) | None) when refused ->
-    Error.createf
-      "it was refused prigh's %s login %S, or could not use it: %s"
-      provider
-      label
-      what_next
-  | Some (Ok _) | None -> e
+  match Cli_credential.last credential, e with
+  | _, (Not_installed _ | Unreachable _) -> e
+  | Some (Error why), _ ->
+    Not_logged_in
+      (Error.createf
+         "prigh's %s login %S gave it no token (%s): %s"
+         provider
+         label
+         (Error.to_string_hum why)
+         what_next)
+  | (Some (Ok _) | None), Not_logged_in _ ->
+    Not_logged_in
+      (Error.createf
+         "it was refused prigh's %s login %S, or could not use it: %s"
+         provider
+         label
+         what_next)
+  | (Some (Ok _) | None), Failed _ -> e
 ;;
 
 (* Why [adapter]'s own sandbox cannot run on [host], found out once per host
@@ -1944,7 +1953,7 @@ let fetch_catalog
   in
   let launch = A.launch start in
   let result =
-    let%bind.Or_error transport =
+    let%bind.Result transport =
       acquire_external
         t
         agent
@@ -2236,20 +2245,17 @@ let harness_usage t agent : Subscription_usage.Harness_usage.t list =
   | _ -> []
 ;;
 
-let composer_subagent_instructions =
-  "Subagents: always use prigh's MCP `subagent` (and `subagent_*`) tools \
-   rather than any built-in or native subagent, Agent, Task or swarm tool, so \
-   subagents appear in prigh's UI with live progress, worktree tracking and \
-   steering. Default to this session's engine, model and tool host; only pass \
-   a different engine, model or host when the user explicitly asks. Use \
-   prigh's `worktree` tool (or `subagent`'s `worktree` option) for git \
-   worktrees."
+(* For a harness on the tool host, which has a shell of its own. How to use
+   prigh's subagents is said once, by the [subagent] tool it is served. *)
+let composer_worktree_instructions =
+  "Use prigh's `worktree` tool (or `subagent`'s `worktree` option) for git \
+   worktrees, not `git worktree add`."
 ;;
 
 let composer_instructions agent =
   match Agent.user_instructions agent with
-  | None -> Some composer_subagent_instructions
-  | Some user -> Some (composer_subagent_instructions ^ "\n\n" ^ user)
+  | None -> Some composer_worktree_instructions
+  | Some user -> Some (composer_worktree_instructions ^ "\n\n" ^ user)
 ;;
 
 let composer_extra_dirs agent ~cwd =
@@ -2447,7 +2453,6 @@ let subagent_engines t agent =
       | Some (_ :: _ as models) -> Some models
       | Some [] | None ->
         Option.map (catalog_on t ~host adapter) ~f:(fun c -> c.models))
-    ~parent_messages:(fun () -> Agent.messages agent)
     ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
     ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
     ~add_spend:(Agent.add_spend agent)
@@ -2524,6 +2529,27 @@ let direct_available t (model : Model.t) =
       | Ok [] | Error _ -> false)
 ;;
 
+(* How to launch the process [adapter]'s completion runs in
+   ({!Adapter.S.completion}): its own, or the one its sessions share when the
+   pool shares one ({!pool_protocol_of}). One started for the completion alone
+   has no MCP side channel, which only a session's tools use. *)
+let completion_launch
+      t
+      ~adapter:(module A : Adapter.S)
+      ~adapter_id
+      ~start
+      (process : Adapter.Completion_process.t)
+  : Adapter.Launch.t
+  =
+  match process with
+  | Own launch -> launch
+  | Session_process ->
+    let launch = A.launch start in
+    (match pool_protocol_of t ~adapter_id ~start ~launch with
+     | Some _ -> launch
+     | None -> { launch with mcp = false })
+;;
+
 let external_complete
       t
       agent
@@ -2565,15 +2591,9 @@ let external_complete
     in
     let login = cli_credential t agent ~adapter:adapter_name in
     let no_sandbox = no_sandbox t agent ~host ~host_name ~cwd adapter_id in
-    let (module A : Adapter.S) = adapter in
     Switch.run (fun sw ->
-      let spawn launch =
-        let start = { (Adapter.Start.default ~cwd) with login; no_sandbox } in
-        let launch =
-          match pool_protocol_of t ~adapter_id ~start ~launch with
-          | Some _ -> A.launch start
-          | None -> launch
-        in
+      let spawn start process =
+        let launch = completion_launch t ~adapter ~adapter_id ~start process in
         let spawned =
           acquire_external
             t

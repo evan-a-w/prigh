@@ -21,6 +21,11 @@ module Start = struct
           thread is continued, so only what comes after it is new spend *)
     ; developer_instructions : string option
       (** appended to the harness's own system prompt *)
+    ; thread_prompted : bool
+      (** [resume] has had a prompt (the session records a turn of it): a
+          harness that cannot put [developer_instructions] in its system
+          prompt gave them with that thread's first prompt, so it does not
+          again *)
     ; mcp_servers : (string * Json.t) list
       (** stdio MCP servers to give it: name and [{command, args, env}] *)
     ; login : Cli_credential.t option
@@ -51,6 +56,7 @@ module Start = struct
     ; at = None
     ; cost_total = None
     ; developer_instructions = None
+    ; thread_prompted = false
     ; mcp_servers = []
     ; login = None
     ; login_refused = None
@@ -86,15 +92,46 @@ end
 module Launch = struct
   (** A secret for the process, kept out of its environment where its host
       can: there the commands it runs would inherit it. *)
-  module Secret = struct
-    type t =
+  module Secret : sig
+    (** Made by {!create} or {!of_login} only, so that [value] is always
+        what [login] says it holds. *)
+    type t = private
       { fd_env : string
         (** the variable naming the descriptor it is read from, on a host
             that can hand it so ({!Host_process}'s [secret]) *)
       ; env : string (** the variable carrying it, on another host *)
       ; value : string [@sexp.opaque]
+      ; login : Login_token.t option
+        (** the token of prigh's login [value] holds, for a harness that
+            reads it only when it starts (Antigravity): its process runs on
+            that one for its life ({!Line_transport.login_token}) *)
       }
     [@@deriving sexp_of]
+
+    (** A secret that pins its process to no login token. *)
+    val create : fd_env:string -> env:string -> string -> t
+
+    (** [login], handed as [encode login]. *)
+    val of_login
+      :  fd_env:string
+      -> env:string
+      -> encode:(Login_token.t -> string)
+      -> Login_token.t
+      -> t
+  end = struct
+    type t =
+      { fd_env : string
+      ; env : string
+      ; value : string [@sexp.opaque]
+      ; login : Login_token.t option
+      }
+    [@@deriving sexp_of]
+
+    let create ~fd_env ~env value = { fd_env; env; value; login = None }
+
+    let of_login ~fd_env ~env ~encode login =
+      { fd_env; env; value = encode login; login = Some login }
+    ;;
   end
 
   type t =
@@ -107,6 +144,61 @@ module Launch = struct
           harness that has no MCP of its own in its protocol *)
     ; secret : Secret.t option
     }
+  [@@deriving sexp_of]
+
+  let login_token t = Option.bind t.secret ~f:(fun (s : Secret.t) -> s.login)
+end
+
+(** Why a harness's process did not open its thread ({!S.start}) or say its
+    catalog ({!S.catalog}), as far as what reported it could tell. *)
+module Start_error = struct
+  type t =
+    | Not_logged_in of Error.t
+    (** it has no login, or the login it was given (its own or prigh's)
+        was refused: logging in again is what helps *)
+    | Not_installed of Error.t
+    (** its program is not on the host (the host found no such program,
+        or its shell none: exit code 127) *)
+    | Unreachable of Error.t
+    (** the host it runs on is not connected, or went away *)
+    | Failed of Error.t (** anything else: what the harness or the host said *)
+  [@@deriving sexp_of]
+
+  let to_error = function
+    | Not_logged_in e | Not_installed e | Unreachable e | Failed e -> e
+  ;;
+
+  let of_or_error r = Result.map_error r ~f:(fun e -> Failed e)
+  let to_or_error r = Result.map_error r ~f:to_error
+
+  (* A shell's exit code for a command it could not find. *)
+  let command_not_found = 127
+
+  (** [e], about a process that ended as [exit]: not logged in when its
+      stderr says so in [logged_out]'s words (its harness's). *)
+  let of_exit ~logged_out (exit : Line_transport.Exit.t) e =
+    match exit with
+    | { unavailable = Some Not_installed; _ } -> Not_installed e
+    | { unavailable = Some Host_gone; _ } -> Unreachable e
+    | { code = Some code; _ } when code = command_not_found -> Not_installed e
+    | { stderr_tail; unavailable = None; code = _ }
+      when Login_phrases.said logged_out stderr_tail -> Not_logged_in e
+    | _ -> Failed e
+  ;;
+end
+
+(** Where a harness runs a one-shot text completion ({!S.complete}). *)
+module Completion_process = struct
+  type t =
+    | Session_process
+    (** in an ephemeral thread of the process its sessions run in, when
+        they share one ({!Harness_pool}: no start-up of its own); otherwise
+        in a process launched as a session's ({!S.launch}) but without the
+        MCP side channel. For a harness whose session process is already
+        lean for this (Codex's app-server, most ACP agents). *)
+    | Own of Launch.t
+    (** in a process of its own, launched so (no MCP side channel, no tools
+        or session persistence where the harness can turn them off) *)
   [@@deriving sexp_of]
 end
 
@@ -226,12 +318,16 @@ module type S = sig
       and thread alive while tools route to the active host. *)
   val on_backend : bool
 
+  (** Whether it reads prigh's MCP tools only when its session opens (agy
+      caches [tools/list] at [session/load] and ignores
+      [notifications/tools/list_changed]): a change to them needs a new
+      process on the same thread, so they should change rarely. *)
+  val tools_fixed_at_open : bool
+
   val launch : Start.t -> Launch.t
 
-  (** How to launch a lightweight process for a one-shot text completion
-      ({!complete}): no MCP side channel, no tools or session persistence
-      where the harness supports turning them off. *)
-  val launch_complete : Start.t -> Launch.t
+  (** Where its one-shot text completions ({!complete}) run. *)
+  val completion : Start.t -> Completion_process.t
 
   (** Talks to the process [transport] runs: the handshake, then the thread
       (new, resumed or forked). Fails, saying why, when the process does not
@@ -247,7 +343,7 @@ module type S = sig
     -> ?injected:Injected_tools.t
     -> Line_transport.t
     -> Start.t
-    -> t Or_error.t
+    -> (t, Start_error.t) Result.t
 
   val next_event : t -> Adapter_event.t
 
@@ -283,7 +379,7 @@ module type S = sig
     -> ?request_timeout:Time_float.Span.t
     -> Line_transport.t
     -> Start.t
-    -> Catalog.t Or_error.t
+    -> (Catalog.t, Start_error.t) Result.t
 
   (** Runs one tool-less text completion over [transport] in an ephemeral
       session/thread, auto-denying any unexpected approval or question request,

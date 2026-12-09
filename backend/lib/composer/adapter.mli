@@ -35,6 +35,9 @@ module Driver : sig
   val create
     :  sw:Switch.t
     -> name:string
+    -> logged_out:Login_phrases.t
+         (** what the harness says on its stderr when it exits for want of a
+             login ({!start_failed}) *)
     -> ?interrupt_grace:Time_float.Span.t
     -> ?request_timeout:Time_float.Span.t
     -> Line_transport.t
@@ -116,7 +119,7 @@ module Driver : sig
     :  ?hint:(Line_transport.Exit.t -> string option)
     -> _ t
     -> Error.t
-    -> Error.t
+    -> Start_error.t
 
   (** Why the process ended, for errors: its exit code and stderr. *)
   val exit_message

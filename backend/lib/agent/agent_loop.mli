@@ -101,6 +101,8 @@ val run
   -> ?host:string
   -> ?execute:Tool.executor
   -> ?background:Background_tasks.t
+  -> ?transcript:Transcript.t
+       (** the session recording this conversation, for its tools *)
   -> ?sleep:(float -> unit)
   -> ?compact:
        (summariser:Compaction.Summariser.t

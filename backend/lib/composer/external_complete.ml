@@ -230,9 +230,9 @@ let run
       ; no_sandbox
       }
     in
-    let launch = A.launch_complete start in
     let spawned =
-      with_cancel_timeout ~cancel ~timeout (fun () -> spawn launch)
+      with_cancel_timeout ~cancel ~timeout (fun () ->
+        spawn start (A.completion start) |> Adapter.Start_error.to_or_error)
     in
     match spawned with
     | Error _ as e -> e

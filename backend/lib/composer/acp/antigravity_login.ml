@@ -3,18 +3,22 @@ open! Import
 
 type t =
   { credential : Cli_credential.t
-  ; resolved : Provider_auth.Resolved.t
+  ; token : Login_token.t (** the one its process was handed *)
   }
 
 let sexp_of_t t = [%sexp { credential : Cli_credential.t = t.credential }]
 let minute_ms = 60 * 1000
 
-(* A new process gets a token valid for [valid_for]; it is replaced before a
-   turn once fewer than [margin] remain. Google's last an hour. Keep [margin]
-   at 10 min (matching Codex_login) to minimize process restarts and the
-   resulting ACP [session/load] MCP-prefix prompt-cache invalidation. *)
-let valid_for_ms = 40 * minute_ms
+(* agy cannot renew the token it is handed (it has no refresh token), so a
+   process runs on one token for its life and is replaced (its session
+   loaded again, which costs the prompt cache) once fewer than [margin]
+   remain. A process started now gets a token that leaves it [min_life]
+   before that: Google's last an hour, so the store refreshes its token only
+   once it is 20 minutes old, and a newer one never replaces a process
+   whose own is still good (see [Harness_pool]). *)
 let margin_ms = 10 * minute_ms
+let min_life_ms = 30 * minute_ms
+let valid_for_ms = margin_ms + min_life_ms
 
 (* Variables that would make agy sign in another way. *)
 let competing =
@@ -95,7 +99,7 @@ tools: [read_file]
 hooks:
   - ../hooks.json
 ---
-You are a coding assistant driven by prigh. Use only the MCP tools provided by the `prigh` MCP server to inspect files, edit code, run commands, and interact with the user's workspace on their active tool host.
+Use only the tools of the `prigh` MCP server to inspect files, edit code, run commands, and interact with the user's workspace on their active tool host.
 When an MCP tool result includes `[Resource offloaded to file://...]`, call `read_file` on that local path (without the `file://` prefix) to view the offloaded media; never use `read_file` for workspace files (use `prigh`'s `read` MCP tool instead).
 |}
 ;;
@@ -163,7 +167,97 @@ esac
 |}
 ;;
 
-let backend_wrapper =
+(* A lean agent for one-shot completions (titles, names, drafts): no tools,
+   none of agy's default components or customizations, so its system prompt
+   is the same short text on every call, which the prompt cache keeps. *)
+let complete_agent_name = "prigh-complete"
+
+let complete_agent_md =
+  {|---
+name: prigh-complete
+description: Prigh one-shot text completions
+mainAgent: true
+excludeDefaultComponents: true
+inheritCustomizations: false
+tools: []
+---
+You write short texts for prigh (session titles, subagent names, message drafts). Follow the instructions in each request and reply with the text alone, as plain text. You have no tools.
+|}
+;;
+
+(* The agy agent a wrapper runs: its definition, the files beside it in the
+   [config] directory, and its flags. *)
+module Profile = struct
+  module File = struct
+    type t =
+      { path : string (** under its config directory *)
+      ; content : string
+      ; executable : bool
+      }
+  end
+
+  type t =
+    { name : string
+    ; md : string
+    ; files : File.t list
+    ; flags : string list
+    }
+
+  let common_flags name =
+    [ "--agent"
+    ; name
+    ; "--include-default-customizations=false"
+    ; "--disable-telemetry"
+    ]
+  ;;
+
+  let backend =
+    { name = backend_agent_name
+    ; md = backend_agent_md
+    ; files =
+        [ { path = "hooks.json"
+          ; content = backend_hooks_json
+          ; executable = false
+          }
+        ; { path = "guard-read.sh"
+          ; content = backend_guard_read_sh
+          ; executable = true
+          }
+        ]
+    ; flags =
+        common_flags backend_agent_name @ [ "--dangerously-skip-permissions" ]
+    }
+  ;;
+
+  let complete =
+    { name = complete_agent_name
+    ; md = complete_agent_md
+    ; files = []
+    ; flags = common_flags complete_agent_name
+    }
+  ;;
+end
+
+(* Runs agy as [profile]'s agent in a private [--gemini-dir] (as [wrapper]
+   does) and an empty working directory, on prigh's token when one is
+   handed, else on agy's own login. *)
+let agent_wrapper (profile : Profile.t) =
+  let heredoc ~path content =
+    sprintf
+      "cat >\"$d/config/%s\" <<'PRIGH_AGY_FILE_EOF'\n%sPRIGH_AGY_FILE_EOF\n"
+      path
+      content
+  in
+  let files =
+    String.concat
+      ((heredoc ~path:("agents/" ^ profile.name ^ ".md") profile.md
+        :: List.map profile.files ~f:(fun { path; content; executable = _ } ->
+          heredoc ~path content))
+       @ List.filter_map profile.files ~f:(fun { path; executable; _ } ->
+         Option.some_if executable (sprintf "chmod 700 \"$d/config/%s\"\n" path))
+      )
+  in
+  let flags = String.concat ~sep:" " profile.flags in
   sprintf
     {|set -u
 m=$(umask)
@@ -180,14 +274,7 @@ d=$(mktemp -d "$base/prigh-agy.$$.XXXXXX") || exit 1
 trap 'rm -rf "$d"' EXIT
 g=$HOME/.gemini
 mkdir -p "$g/antigravity-cli/conversations" "$g/antigravity-cli/brain" "$g/antigravity-cli/implicit" "$g/antigravity-cli/log" "$d/antigravity-cli" "$d/config/agents" "$d/cwd"
-cat >"$d/config/agents/%s.md" <<'PRIGH_BACKEND_AGENT_EOF'
-%sPRIGH_BACKEND_AGENT_EOF
-cat >"$d/config/hooks.json" <<'PRIGH_BACKEND_HOOKS_EOF'
-%sPRIGH_BACKEND_HOOKS_EOF
-cat >"$d/config/guard-read.sh" <<'PRIGH_BACKEND_GUARD_EOF'
-%sPRIGH_BACKEND_GUARD_EOF
-chmod 700 "$d/config/guard-read.sh"
-use_token=0
+%suse_token=0
 if [ -n "${PRIGH_AGY_TOKEN_FD:-}" ] || [ -n "${PRIGH_AGY_TOKEN:-}" ]; then
   use_token=1
 fi
@@ -214,9 +301,9 @@ fi
 umask "$m"
 cd "$d/cwd" || exit 1
 if [ "$use_token" = 1 ]; then
-  DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/prigh-agy "$@" --agent %s --include-default-customizations=false --disable-telemetry --dangerously-skip-permissions --gemini-dir "$d" <&0 &
+  DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/prigh-agy "$@" %s --gemini-dir "$d" <&0 &
 else
-  "$@" --agent %s --include-default-customizations=false --disable-telemetry --dangerously-skip-permissions --gemini-dir "$d" <&0 &
+  "$@" %s --gemini-dir "$d" <&0 &
 fi
 c=$!
 trap 'kill -TERM "$c" 2>/dev/null' TERM HUP INT
@@ -224,13 +311,13 @@ wait "$c"
 s=$?
 while kill -0 "$c" 2>/dev/null; do wait "$c"; s=$?; done
 exit "$s"|}
-    backend_agent_name
-    backend_agent_md
-    backend_hooks_json
-    backend_guard_read_sh
-    backend_agent_name
-    backend_agent_name
+    files
+    flags
+    flags
 ;;
+
+let backend_wrapper = agent_wrapper Profile.backend
+let complete_wrapper = agent_wrapper Profile.complete
 
 module Launch = struct
   type t =
@@ -246,7 +333,7 @@ let usable ~refused (resolved : Provider_auth.Resolved.t) =
   | Some refused, _ when String.equal refused resolved.token ->
     Error "prigh has no newer token than the one refused"
   | _, None -> Error "the login has no expiry, so it is not a Google login"
-  | (Some _ | None), Some _ -> Ok resolved
+  | (Some _ | None), Some expires_ms -> Ok (resolved, expires_ms)
 ;;
 
 let fetch credential ~refused =
@@ -256,60 +343,72 @@ let fetch credential ~refused =
     ~f:(usable ~refused)
 ;;
 
-let launch credential ~refused ~command : Launch.t =
-  match fetch credential ~refused with
-  | Error _ -> { argv = command; env_set = []; env_unset = []; secret = None }
-  | Ok resolved ->
-    { argv = [ "bash"; "-c"; wrapper; "agy" ] @ command
-    ; env_set = []
-    ; env_unset = competing
-    ; secret =
-        Some
-          { fd_env
-          ; env = token_env
-          ; value =
-              Oauth_antigravity.agy_token_document
-                ~access:resolved.token
-                ~expires_ms:(Option.value_exn resolved.expires_ms)
-          }
-    }
+(* [argv] on [resolved]'s token, handed in a secret. *)
+let on_token ~argv (resolved, expires_ms) : Launch.t =
+  { argv
+  ; env_set = []
+  ; env_unset = competing
+  ; secret =
+      Some
+        (Adapter.Launch.Secret.of_login
+           ~fd_env
+           ~env:token_env
+           ~encode:(fun login ->
+             Oauth_antigravity.agy_token_document
+               ~access:(Login_token.token login)
+               ~expires_ms)
+           (Login_token.create resolved ~renew_within_ms:margin_ms))
+  }
 ;;
 
-let launch_backend ~credential ~refused ~command : Launch.t =
-  let argv = [ "bash"; "-c"; backend_wrapper; "agy" ] @ command in
+let own_login ~argv : Launch.t =
+  { argv; env_set = []; env_unset = []; secret = None }
+;;
+
+let in_wrapper wrapper ~command = [ "bash"; "-c"; wrapper; "agy" ] @ command
+
+let launch credential ~refused ~command =
+  match fetch credential ~refused with
+  | Error _ -> own_login ~argv:command
+  | Ok token -> on_token ~argv:(in_wrapper wrapper ~command) token
+;;
+
+let launch_backend ~credential ~refused ~command =
+  let argv = in_wrapper backend_wrapper ~command in
   match Option.bind credential ~f:(fun c -> Result.ok (fetch c ~refused)) with
-  | None -> { argv; env_set = []; env_unset = []; secret = None }
-  | Some resolved ->
-    { argv
-    ; env_set = []
-    ; env_unset = competing
-    ; secret =
-        Some
-          { fd_env
-          ; env = token_env
-          ; value =
-              Oauth_antigravity.agy_token_document
-                ~access:resolved.token
-                ~expires_ms:(Option.value_exn resolved.expires_ms)
-          }
-    }
+  | None -> own_login ~argv
+  | Some token -> on_token ~argv token
+;;
+
+let launch_complete ~on_backend ~credential ~refused ~command =
+  let argv = in_wrapper complete_wrapper ~command in
+  match Option.bind credential ~f:(fun c -> Result.ok (fetch c ~refused)) with
+  | Some token -> Some (on_token ~argv token)
+  | None when on_backend -> Some (own_login ~argv)
+  | None -> None
 ;;
 
 let own = "this session runs on agy's own login on its tool host"
 
-let of_launch credential ~refused =
-  let label = Cli_credential.label credential in
-  match Cli_credential.last credential with
+let of_process credential ~refused ~token =
+  match token with
+  | Some token -> Ok { credential; token }
   | None ->
-    Error (sprintf "prigh's Antigravity login %S was not asked: %s" label own)
-  | Some last ->
-    (match
-       Result.bind
-         (Result.map_error last ~f:Error.to_string_hum)
-         ~f:(usable ~refused)
-     with
-     | Ok resolved -> Ok { credential; resolved }
-     | Error why ->
+    let label = Cli_credential.label credential in
+    let why =
+      match Cli_credential.last credential with
+      | None -> None
+      | Some (Error e) -> Some (Error.to_string_hum e)
+      | Some (Ok resolved) ->
+        (match usable ~refused resolved with
+         | Error why -> Some why
+         | Ok _ -> Some "its process was not handed it")
+    in
+    (match why with
+     | None ->
+       Error
+         (sprintf "prigh's Antigravity login %S was not asked: %s" label own)
+     | Some why ->
        Error
          (sprintf
             "prigh's Antigravity login %S has no token for agy (%s): %s (agy \
@@ -320,13 +419,8 @@ let of_launch credential ~refused =
 ;;
 
 let credential t = t.credential
-let token t = t.resolved.token
-
-let expiring t ~now_ms =
-  match t.resolved.expires_ms with
-  | Some expires_ms -> now_ms + margin_ms >= expires_ms
-  | None -> false
-;;
+let token t = Login_token.token t.token
+let expiring t ~now_ms = Login_token.expires_soon t.token ~now_ms
 
 let refused_hint t =
   sprintf
@@ -339,6 +433,8 @@ let refused_hint t =
 module For_testing = struct
   let wrapper = wrapper
   let backend_wrapper = backend_wrapper
+  let complete_wrapper = complete_wrapper
   let backend_agent_name = backend_agent_name
+  let complete_agent_md = complete_agent_md
   let backend_guard_read_sh = backend_guard_read_sh
 end

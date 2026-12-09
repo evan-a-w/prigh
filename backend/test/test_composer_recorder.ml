@@ -19,8 +19,8 @@ let run ?(deltas = true) ?(approvals = []) ?model events =
       ~notice:(fun n -> print_endline ("notice: " ^ n))
       ~prompts:[ Message.user "do it" ]
   in
-  List.iter approvals ~f:(fun (tool_id, reply) ->
-    Composer_recorder.note_approval recorder ~tool_id reply);
+  List.iter approvals ~f:(fun (tool_id, refusal) ->
+    Composer_recorder.note_refusal recorder ~tool_id refusal);
   List.iter events ~f:(Composer_recorder.feed recorder);
   let added = Composer_recorder.finish recorder in
   print_endline "--- messages";
@@ -449,7 +449,7 @@ let%expect_test "a usage limit fails the turn" =
 let%expect_test "interrupted mid-command, and a denied call" =
   run
     ~deltas:false
-    ~approvals:[ "c2", Deny (Some "not that") ]
+    ~approvals:[ "c2", Some (Tool_refusal.Denied (Some "not that")) ]
     [ tool ~native_name:"Bash" "c2" (`Object [ "command", `String "rm -rf /" ])
     ; Tool_end
         { id = "c2"; ok = false; output = "denied"; changes = []; images = [] }
@@ -719,6 +719,72 @@ let%expect_test
     message_end assistant "Done."
     turn_end stop=End_turn tool_results=0
     agent_end (4 new messages)
+    |}]
+;;
+
+let%expect_test "refusals: the model's text and the harness's answer" =
+  List.iter
+    [ None
+    ; Some Tool_refusal.Cancelled
+    ; Some (Denied None)
+    ; Some (Denied (Some "not that"))
+    ; Some (Refused "plan mode: no edits")
+    ]
+    ~f:(fun refusal ->
+      printf
+        "%s -> %s\n"
+        (Option.value_map refusal ~default:"(allowed)" ~f:Tool_refusal.text)
+        (Sexp.to_string
+           [%sexp
+             (Adapter_event.Approval_reply.of_refusal refusal
+              : Adapter_event.Approval_reply.t)]));
+  [%expect
+    {|
+    (allowed) -> Allow
+    [cancelled] -> Cancel
+    [denied by user] -> (Deny())
+    [denied by user] Their reason: not that -> (Deny("not that"))
+    plan mode: no edits -> (Deny("plan mode: no edits"))
+    |}]
+;;
+
+let%expect_test
+    "a call denied, then allowed when asked again, keeps its own result"
+  =
+  run
+    ~deltas:false
+    ~approvals:[ "c2", Some (Tool_refusal.Denied None); "c2", None ]
+    [ tool ~native_name:"Bash" "c2" (`Object [ "command", `String "false" ])
+    ; Tool_end
+        { id = "c2"; ok = false; output = "exit 1"; changes = []; images = [] }
+    ; done_
+    ];
+  [%expect
+    {|
+    agent_start
+    message_start user "do it"
+    message_end
+    turn_start
+    agent_waiting Codex
+    message_start assistant
+    message_end assistant ""
+    tool_start bash {"command":"false"}
+    tool_end ERROR "exit 1"
+    message_start tool_result c2
+    message_end
+    turn_end stop=Tool_use tool_results=1
+    agent_end (3 new messages)
+    --- messages
+    (User ((text "do it")))
+    (Assistant
+     ((content
+       ((Tool_call ((id c2) (name bash) (arguments "{\"command\":\"false\"}")))))
+      (stop_reason Tool_use) (usage ((input 0) (output 0) (cache_read 0)))
+      (model codex/default)))
+    (Tool_result
+     ((tool_call_id c2) (tool_name bash) (text "exit 1") (is_error true)))
+    ((stop (Done)) (thread ()) (cost_usd 0) (context ((tokens ()) (window ())))
+     (last_input ()) (compacted false))
     |}]
 ;;
 

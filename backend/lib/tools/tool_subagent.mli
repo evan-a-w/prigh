@@ -44,9 +44,6 @@ module External : sig
           harness subagent without naming a model *)
     ; external_models : host:string -> Adapter_id.t -> Model.t list option
       (** the models [adapter] listed on [host], if known *)
-    ; parent_messages : unit -> Message.t list
-      (** the main session's messages, for [fork] when the caller runs on
-          the composer *)
     ; approval_mode : unit -> Approval_mode.t
     ; plan_mode : unit -> bool
     ; add_spend : usage:Usage.t -> cost_usd:float -> unit
@@ -64,6 +61,7 @@ module External : sig
         -> developer_instructions:string option
         -> resume:string option
         -> handoff_from:Engine_choice.t option
+        -> fork:Handoff.Fork.t option
         -> session:Session.t
         -> on_thread:(string -> unit)
         -> depth:int

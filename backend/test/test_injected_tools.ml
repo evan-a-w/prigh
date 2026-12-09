@@ -99,6 +99,7 @@ let server () =
   Injected_tools.create
     ~tools:(Injected_tools.select ~native_questions:true session_tools)
     ~execute
+    ()
 ;;
 
 let exchange t line =
@@ -125,7 +126,7 @@ let%expect_test "initialize and list" =
   [%expect
     {|
     > {"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"codex","version":"0.166.0"}}}
-    < {"jsonrpc":"2.0","id":0,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{"listChanged":true}},"serverInfo":{"name":"prigh","version":"VERSION"},"instructions":"prigh's tools for the user's session: components shown in the chat, the user's memory, other sessions, pull requests, issues and CI through the user's sign-in, worktrees, and subagents. Always use prigh's subagent (and subagent_*) tools — not your own built-in or native subagent, agent, task or swarm tools — when spawning or managing subagents, so they run in prigh's UI with live progress, worktree tracking and steering (defaults to this session's engine, model and host; only switch engine, model or host when the user explicitly asks)."}}
+    < {"jsonrpc":"2.0","id":0,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{"listChanged":true}},"serverInfo":{"name":"prigh","version":"VERSION"},"instructions":"prigh's tools for the user's session: components shown in the chat, the user's memory, other sessions, pull requests, issues and CI through the user's sign-in, worktrees, and subagents (see the subagent tool)."}}
     > {"jsonrpc":"2.0","method":"notifications/initialized"}
     < (nothing)
     > {"jsonrpc":"2.0","id":"p","method":"ping"}
@@ -138,7 +139,7 @@ let%expect_test "initialize and list" =
   [%expect
     {|
     > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}
-    < {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{"listChanged":true}},"serverInfo":{"name":"prigh","version":"VERSION"},"instructions":"prigh's tools for the user's session: components shown in the chat, the user's memory, other sessions, pull requests, issues and CI through the user's sign-in, worktrees, and subagents. Always use prigh's subagent (and subagent_*) tools — not your own built-in or native subagent, agent, task or swarm tools — when spawning or managing subagents, so they run in prigh's UI with live progress, worktree tracking and steering (defaults to this session's engine, model and host; only switch engine, model or host when the user explicitly asks)."}}
+    < {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{"listChanged":true}},"serverInfo":{"name":"prigh","version":"VERSION"},"instructions":"prigh's tools for the user's session: components shown in the chat, the user's memory, other sessions, pull requests, issues and CI through the user's sign-in, worktrees, and subagents (see the subagent tool)."}}
     |}];
   (match
      Injected_tools.handle
@@ -368,6 +369,7 @@ let%expect_test "all_tools mode (backend-hosted)" =
       ~tools:(Injected_tools.select_all ~native_questions:false session_tools)
       ~execute:(fun tool args ~cancel:_ ->
         Tool_result.ok (sprintf "%s:%s" (Tool.name tool) (Json.to_string args)))
+      ()
   in
   exchange
     t
@@ -429,6 +431,7 @@ let%expect_test "dynamic set_tools updates tools/list, tools/call and notifies" 
       ~tools:base_tools
       ~execute:(fun tool args ~cancel:_ ->
         Tool_result.ok (sprintf "%s:%s" (Tool.name tool) (Json.to_string args)))
+      ()
   in
   let notifications = ref 0 in
   Injected_tools.on_tools_changed t (fun () ->
@@ -461,11 +464,13 @@ let%expect_test "dynamic set_tools updates tools/list, tools/call and notifies" 
     t
     {|{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"computer","arguments":{"action":"screenshot"}}}|};
   (* Setting the same tools does not fire notification. *)
-  printf "same changed=%b\n" (Injected_tools.set_tools t base_tools);
+  print_s
+    [%sexp (Injected_tools.set_tools t base_tools : Injected_tools.Change.t)];
   (* Switching to a host with computer adds it and fires notification. *)
-  printf
-    "added changed=%b\n"
-    (Injected_tools.set_tools t (base_tools @ [ computer_tool ]));
+  print_s
+    [%sexp
+      (Injected_tools.set_tools t (base_tools @ [ computer_tool ])
+       : Injected_tools.Change.t)];
   list_names ();
   exchange
     t
@@ -477,12 +482,222 @@ let%expect_test "dynamic set_tools updates tools/list, tools/call and notifies" 
     (bash read)
     > {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"computer","arguments":{"action":"screenshot"}}}
     < {"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"unknown tool computer: prigh offers bash, read"}}
-    same changed=false
+    Unchanged
     notify #1: {"jsonrpc":"2.0","method":"notifications/tools/list_changed"}
-    added changed=true
+    Added
     (bash read computer)
     > {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"computer","arguments":{"action":"screenshot"}}}
     < {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"computer:{\"action\":\"screenshot\"}"}],"isError":false}}
+    |}]
+;;
+
+let%expect_test "set_tools: a description or schema change redefines" =
+  let bash = fake "bash" in
+  let t =
+    Injected_tools.create_all
+      ~tools:[ bash ]
+      ~execute:(fun _ _ ~cancel:_ -> Tool_result.ok "")
+      ()
+  in
+  Injected_tools.on_tools_changed t (fun () -> print_endline "notified");
+  let set label tools =
+    printf
+      "%s: %s\n"
+      label
+      (Sexp.to_string
+         [%sexp (Injected_tools.set_tools t tools : Injected_tools.Change.t)])
+  in
+  set "same" [ fake "bash" ];
+  set
+    "description"
+    [ { bash with spec = { bash.spec with description = "runs commands" } } ];
+  set
+    "schema"
+    [ { bash with
+        spec =
+          { bash.spec with
+            description = "runs commands"
+          ; parameters = `Object [ "type", `String "object" ]
+          }
+      }
+    ];
+  set
+    "same again"
+    [ { bash with
+        spec =
+          { bash.spec with
+            description = "runs commands"
+          ; parameters = `Object [ "type", `String "object" ]
+          }
+      }
+    ];
+  (* The same MCP server on two hosts, in two versions: switching between
+     them redefines it, never adds a tool. *)
+  let on host =
+    let tool = fake "mcp__fs__read" in
+    { tool with spec = { tool.spec with description = "reads, " ^ host } }
+  in
+  set "on mac" [ bash; on "v1" ];
+  set "on linux" [ bash; on "v2" ];
+  set "back on mac" [ bash; on "v1" ];
+  [%expect
+    {|
+    same: Unchanged
+    notified
+    description: Redefined
+    notified
+    schema: Redefined
+    same again: Unchanged
+    notified
+    on mac: Added
+    notified
+    on linux: Redefined
+    notified
+    back on mac: Redefined
+    |}]
+;;
+
+let%expect_test "served tools grow only: a dropped one stays listed, refused" =
+  let schema keys =
+    `Object
+      (List.map keys ~f:(fun key ->
+         match key with
+         | "type" -> "type", `String "object"
+         | key -> key, `Object [ "a", `Number "1"; "b", `Number "2" ]))
+  in
+  let tool ?(keys = [ "type"; "properties" ]) name =
+    let tool = fake name in
+    { tool with spec = { tool.spec with parameters = schema keys } }
+  in
+  let t =
+    Injected_tools.create_all
+      ~tools:[ tool "bash"; tool "computer" ]
+      ~execute:(fun tool _ ~cancel:_ -> Tool_result.ok (Tool.name tool))
+      ()
+  in
+  let set label tools =
+    printf
+      "%s: %s\n"
+      label
+      (Sexp.to_string
+         [%sexp (Injected_tools.set_tools t tools : Injected_tools.Change.t)])
+  in
+  let names t = List.map (Injected_tools.tools t) ~f:Tool.name in
+  set
+    "reordered keys"
+    [ tool ~keys:[ "properties"; "type" ] "bash"; tool "computer" ];
+  set "computer gone" [ tool "bash" ];
+  print_s [%sexp (names t : string list)];
+  List.iter [ "bash"; "computer"; "nope" ] ~f:(fun name ->
+    printf
+      "unavailable %s: %s\n"
+      name
+      (match Injected_tools.unavailable t name with
+       | None -> "no"
+       | Some refusal -> Tool_refusal.text refusal));
+  exchange
+    t
+    {|{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"computer","arguments":{}}}|};
+  set "back" [ tool "bash"; tool "computer" ];
+  exchange
+    t
+    {|{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"computer","arguments":{}}}|};
+  set "grown" [ tool "bash"; tool "computer"; tool "read" ];
+  (* The next process on the thread serves what this one did. *)
+  let next =
+    Injected_tools.create_all
+      ~previous:t
+      ~tools:[ tool "bash" ]
+      ~execute:(fun tool _ ~cancel:_ -> Tool_result.ok (Tool.name tool))
+      ()
+  in
+  print_s [%sexp (names next : string list)];
+  [%expect
+    {|
+    reordered keys: Unchanged
+    computer gone: Unchanged
+    (bash computer)
+    unavailable bash: no
+    unavailable computer: computer is not available in this session now: what offered it (the active tool host, an MCP server, the session's mode) no longer does. Do without it, or ask the user.
+    unavailable nope: no
+    > {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"computer","arguments":{}}}
+    < {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"computer is not available in this session now: what offered it (the active tool host, an MCP server, the session's mode) no longer does. Do without it, or ask the user."}],"isError":true}}
+    back: Unchanged
+    > {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"computer","arguments":{}}}
+    < {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"computer"}],"isError":false}}
+    grown: Added
+    (bash computer read)
+    |}]
+;;
+
+let%expect_test "result_to_mcp sends a tool's own bounded output whole" =
+  Tool_test_helpers.with_sandbox
+  @@ fun t ->
+  Tool_test_helpers.write
+    t
+    "big.txt"
+    (List.init 2001 ~f:(fun i -> sprintf "line %d\n" (i + 1)) |> String.concat);
+  let context = Tool.Context.create ~env:t.env ~cwd:t.dir () in
+  let result =
+    Tool.execute Tool_read.tool context (`Object [ "path", `String "big.txt" ])
+  in
+  let sent =
+    Injected_tools.result_to_mcp result
+    |> Json.member "content"
+    |> Option.bind ~f:Json.list
+    |> Option.bind ~f:List.hd
+    |> Option.bind ~f:(Json.member "text")
+    |> Option.bind ~f:Json.string
+    |> Option.value_exn
+  in
+  let lines = String.split_lines sent in
+  printf
+    "same=%b lines=%d omitted=%b\n%s\n%s\n"
+    (String.equal sent result.text)
+    (List.length lines)
+    (List.exists lines ~f:(String.is_prefix ~prefix:"[... "))
+    (List.nth_exn lines 1999)
+    (List.last_exn lines);
+  [%expect
+    {|
+    same=true lines=2002 omitted=false
+    line 2000
+    [showing lines 1-2000 of 2001; use offset=2001 to continue]
+    |}]
+;;
+
+let%expect_test "Injected_calls: matched by arguments, key order aside" =
+  let calls = Injected_calls.create () in
+  let args json = Json.parse json |> Or_error.ok_exn in
+  Injected_calls.add calls ~tool:"bash" ~args:(args {|{"a":1,"b":2}|}) "first";
+  Injected_calls.add calls ~tool:"bash" ~args:(args {|{"c":3}|}) "second";
+  Injected_calls.add calls ~tool:"read" ~args:(args {|{}|}) "third";
+  let take ?oldest tool json =
+    printf
+      "%s %s -> %s\n"
+      tool
+      json
+      (Option.value
+         (Injected_calls.take ?oldest calls ~tool ~args:(args json))
+         ~default:"-")
+  in
+  take "bash" {|{"c":3}|};
+  take "bash" {|{"c":3}|};
+  take "bash" {|{"x":0}|};
+  take ~oldest:true "bash" {|{"x":0}|};
+  take "read" {|{}|};
+  printf "empty=%b\n" (Injected_calls.is_empty calls);
+  Injected_calls.add calls ~tool:"bash" ~args:(args {|{"b":2,"a":1}|}) "again";
+  take "bash" {|{"a":1,"b":2}|};
+  [%expect
+    {|
+    bash {"c":3} -> second
+    bash {"c":3} -> -
+    bash {"x":0} -> -
+    bash {"x":0} -> first
+    read {} -> third
+    empty=true
+    bash {"a":1,"b":2} -> again
     |}]
 ;;
 
@@ -496,6 +711,7 @@ let%expect_test "notifications/cancelled cancels the call it names" =
         printf "%s running\n" (Tool.name tool);
         Cancellation.await cancel;
         Tool_result.error "[cancelled]")
+      ()
   in
   let call id =
     sprintf

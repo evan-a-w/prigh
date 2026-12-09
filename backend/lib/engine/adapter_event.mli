@@ -75,6 +75,11 @@ module Approval_reply : sig
     | Deny of string option (** with the user's reason, told to the model *)
     | Cancel (** stop the turn *)
   [@@deriving sexp_of, equal]
+
+  (** The answer to a call prigh's approvals refused ([Some]) or let run
+      ([None]: [Allow]): a refusal of prigh's own (a rule, plan or chat
+      mode) is a denial with its text as the reason. *)
+  val of_refusal : Tool_refusal.t option -> t
 end
 
 module Usage_report : sig

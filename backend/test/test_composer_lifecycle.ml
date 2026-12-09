@@ -29,6 +29,7 @@ let with_driver ?interrupt_grace ?request_timeout f =
     Adapter.Driver.create
       ~sw
       ~name:"Codex"
+      ~logged_out:Login_phrases.none
       ?interrupt_grace
       ?request_timeout
       transport
@@ -417,6 +418,7 @@ let%expect_test "claude: an MCP call it gives up on is stopped and not answered"
         Fun.protect
           ~finally:(fun () -> Eio.Promise.resolve abandon ())
           (fun () -> Eio.Fiber.await_cancel ()))
+      ()
   in
   let read p =
     Option.map (Line_transport.Peer.read_line p) ~f:(fun line ->
@@ -459,6 +461,7 @@ let%expect_test "claude: an MCP call it gives up on is stopped and not answered"
       ~injected
       transport
       (Adapter.Start.default ~cwd:"/work")
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   Eio.Promise.await abandoned;

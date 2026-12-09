@@ -60,8 +60,9 @@ val tool_name : server:string -> tool:string -> string
 
 (** The tools of the servers that are not awaiting approval (a failed one
     lists none, unless {!Listing.keep_tools} kept them), in the listing's
-    order; [call] runs one on the host. Names that collide after sanitising
-    keep the first. *)
+    order; [call] runs one on the host, its text bounded as prigh's own
+    tools bound theirs ({!Truncate.head_and_tail}). Names that collide after
+    sanitising keep the first. *)
 val tools
   :  Listing.t
   -> call:

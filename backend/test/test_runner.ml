@@ -137,3 +137,122 @@ let%expect_test "without a runner, the agent is the harness" =
        (model_fallback true) (images true) (ask_user true))))
     |}]
 ;;
+
+(* An external engine that prints the tools it is given, then calls
+   [reply_to_comment] and [computer] as an MCP client would. [computer] is
+   offered while the active host runs it: once served, the harness's MCP
+   server keeps it listed ([Injected_tools], tested there). *)
+module Tool_lister = struct
+  type t = { mutable call_computer : bool }
+
+  let engine = Scripted.engine
+  let capabilities (_ : t) = Scripted.capabilities { reply = "" }
+  let models (_ : t) = None
+  let context (_ : t) = Context_size.unknown
+
+  let run_turn
+        t
+        (services : Engine_intf.Services.t)
+        ~cancel:_
+        (input : Engine_intf.Turn.Input.t)
+    =
+    printf
+      "chat=%b tools: %s\n"
+      input.chat
+      (String.concat ~sep:" " (List.map services.tools ~f:Tool.name));
+    let context = Tool.Context.create ~env:services.env ~cwd:services.cwd () in
+    let call name args =
+      match
+        List.find services.tools ~f:(fun t -> String.equal (Tool.name t) name)
+      with
+      | None -> printf "  %s: not offered\n" name
+      | Some tool ->
+        let args = Jsonaf.parse args |> Or_error.ok_exn in
+        let (result : Tool_result.t) =
+          match services.approve context tool args with
+          | Some refusal -> Tool_refusal.to_result refusal
+          | None -> tool.run context args
+        in
+        printf "  %s -> %s\n" name result.text
+    in
+    call Tool_review_reply.name {|{"id":"c1","text":"done"}|};
+    if t.call_computer then call Tool_computer.name {|{"action":"screenshot"}|};
+    []
+  ;;
+end
+
+let%expect_test
+    "an external engine keeps its tools: those that do not apply refuse; \
+     computer while the host runs it"
+  =
+  let lister = { Tool_lister.call_computer = false } in
+  let runner = Runner.create (module Tool_lister) lister in
+  with_agent ~runner
+  @@ fun agent ->
+  let host computer =
+    { Agent.Host.id = "h"
+    ; name = "desk"
+    ; cwd = "/"
+    ; session_id = None
+    ; session_name = None
+    ; home = None
+    ; exec_input = true
+    ; git_location = false
+    ; computer
+    }
+  in
+  let screen : Computer_info.t =
+    { backend = "fake"
+    ; detail = None
+    ; platform = "linux"
+    ; output = None
+    ; width = 1280
+    ; height = 720
+    ; scale = 1.0
+    ; scaled_width = 1280
+    ; scaled_height = 720
+    ; monitors = []
+    }
+  in
+  let turn () =
+    Or_error.ok_exn (Agent.prompt agent "go");
+    Agent.wait_idle agent
+  in
+  turn ();
+  Agent.set_hosts agent [ host (Some screen) ];
+  ignore
+    (Or_error.ok_exn (Agent.set_active_host agent "h" ~cwd:None)
+     : Dir_change.Outcome.t);
+  turn ();
+  Agent.set_hosts agent [ host None ];
+  lister.call_computer <- true;
+  turn ();
+  Agent.set_mode agent ~chat:true;
+  turn ();
+  [%expect
+    {|
+    state: running=true messages=0
+    chat=false tools: reply_to_comment goal_complete
+      reply_to_comment -> the user has made no review comments in this session, so there is nothing to reply to: answer in your message instead
+    state: running=false messages=1
+    state: running=false messages=1
+    notice: tools now run on desk in /
+    state: running=false messages=1
+    state: running=true messages=1
+    chat=false tools: computer reply_to_comment goal_complete
+      reply_to_comment -> the user has made no review comments in this session, so there is nothing to reply to: answer in your message instead
+    state: running=false messages=2
+    state: running=false messages=2
+    state: running=true messages=2
+    chat=false tools: reply_to_comment goal_complete
+      reply_to_comment -> the user has made no review comments in this session, so there is nothing to reply to: answer in your message instead
+      computer: not offered
+    state: running=false messages=3
+    state: running=false messages=3
+    state: running=true messages=3
+    chat=true tools: reply_to_comment goal_complete
+      reply_to_comment -> reply_to_comment is not available: this is a chat (chat mode), with no access to any machine. Answer without it; only the user can leave chat mode.
+      computer: not offered
+    state: running=false messages=4
+    |}]
+;;

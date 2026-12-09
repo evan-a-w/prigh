@@ -20,4 +20,4 @@ val spawn
   -> host:string
   -> ?on_stderr:(string -> unit)
   -> Adapter.Launch.t
-  -> Line_transport.t Or_error.t
+  -> (Line_transport.t, Adapter.Start_error.t) Result.t

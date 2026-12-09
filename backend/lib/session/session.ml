@@ -1006,8 +1006,9 @@ let make t ~head ~position (s : Path_state.t) : Derived.t =
   }
 ;;
 
-(* The path from the root to [head], following the parents. *)
-let walk t =
+(* The path from the root to [head] (default: the session's), following the
+   parents. *)
+let walk ?head t =
   let rec go id acc =
     match id with
     | None -> acc
@@ -1019,7 +1020,7 @@ let walk t =
           | Some parent -> go parent acc
           | None -> acc))
   in
-  go t.head []
+  go (Option.first_some head t.head) []
 ;;
 
 let derived t =
@@ -1604,7 +1605,77 @@ let context_cwds t =
 ;;
 
 let identified_messages = context
+
+let identified_messages_at t ~entry =
+  let current = derived t in
+  if not (Hashtbl.mem t.by_id entry)
+  then Or_error.errorf "%s is not an entry of session %s" entry t.id
+  else if
+    not
+      (List.exists (force current.path) ~f:(fun (e : Entry.t) ->
+         String.equal e.id entry))
+  then
+    Or_error.errorf
+      "%s is not on session %s's current branch (it was rewound past since): \
+       read without at"
+      entry
+      t.id
+  else (
+    (* What the user deleted since stays deleted: its index is kept. *)
+    let deleted =
+      List.concat_map current.state.hidden ~f:(fun (r : Folded.Range.t) ->
+        if Hidden.Kind.is_trim r.kind
+        then []
+        else List.filter_map r.items ~f:fst)
+      |> String.Set.of_list
+    in
+    let then_ =
+      if Option.equal String.equal t.head (Some entry)
+      then force current.context
+      else (
+        let position = String.Table.create () in
+        let state =
+          derive_path
+            ~find:(Hashtbl.find t.by_id)
+            ~position
+            (walk ~head:entry t)
+        in
+        force (make t ~head:(Some entry) ~position state).context)
+    in
+    Ok
+      (List.map then_ ~f:(fun (id, message) ->
+         ( id
+         , if Option.exists id ~f:(Set.mem deleted) then None else Some message
+         ))))
+;;
+
 let messages t = force (derived t).messages
+
+let read_back t : Read_back.t option =
+  match t.head with
+  | Some at when not t.temporary ->
+    Some { session = t.id; at; messages = List.length (identified_messages t) }
+  | Some _ | None -> None
+;;
+
+let fork_point t : Read_back.Fork_point.t option =
+  match t.head with
+  | Some at when not t.temporary ->
+    Some
+      { session = t.id
+      ; at
+      ; indexed =
+          List.map (identified_messages t) ~f:(fun (_, m) ->
+            m.Timed_message.message)
+      }
+  | Some _ | None -> None
+;;
+
+let transcript t =
+  { Transcript.messages = (fun () -> messages t)
+  ; fork_point = (fun () -> fork_point t)
+  }
+;;
 
 let messages_since_forget_all t =
   let d = derived t in

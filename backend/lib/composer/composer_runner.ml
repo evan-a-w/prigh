@@ -12,17 +12,13 @@ module Warming = struct
     }
 end
 
-module Injected_result = struct
-  type t =
-    { args : string
-    ; result : Tool_result.t
-    }
-end
-
 type t =
   { sw : Switch.t
   ; adapter : Adapter.t
-  ; spawn : Adapter.Start.t -> Adapter.Launch.t -> Line_transport.t Or_error.t
+  ; spawn :
+      Adapter.Start.t
+      -> Adapter.Launch.t
+      -> (Line_transport.t, Adapter.Start_error.t) Result.t
   ; start : cwd:string -> Adapter.Start.t
   ; interrupt_grace : Time_float.Span.t option
   ; request_timeout : Time_float.Span.t option
@@ -45,12 +41,16 @@ type t =
   ; mutable resumed : string option
   ; mutable fresh : bool
   ; mutable handoff_from : Engine_choice.t option
+  ; fork : Handoff.Fork.t option
   ; mutable last_place : (string * string) option
   ; mutable turns : int
   ; mutable thread_model : string option (* the model the CLI said it runs *)
   ; on_thread : string -> unit
-  ; on_start : Adapter.Start.t -> unit Or_error.t -> unit
-  ; on_prewarm : Adapter.Start.t -> Adapter.Catalog.t Or_error.t -> unit
+  ; on_start : Adapter.Start.t -> (unit, Adapter.Start_error.t) Result.t -> unit
+  ; on_prewarm :
+      Adapter.Start.t
+      -> (Adapter.Catalog.t, Adapter.Start_error.t) Result.t
+      -> unit
   ; mutable on_title : (string -> unit) option
   ; checkpoint : (Json.t -> Tool.Result.t) option (* runs [Checkpoint.op] *)
   ; mutable not_git : (string * string) option
@@ -70,17 +70,15 @@ type t =
   ; catalog : unit -> Adapter.Catalog.t option
   ; on_change : unit -> unit
   ; on_autonomous : (unit -> unit) option
-  ; injected_results : Injected_result.t Queue.t String.Table.t
-    (* results of injected MCP tool calls in the current turn, by tool name,
-       in case the harness drops the output/images on [Tool_end] *)
+  ; injected_results : Tool_result.t Injected_calls.t
+    (* prigh's tools' results in the running turn, in case the harness
+       drops the output or images on [Tool_end] *)
   ; mutable injected : Injected_tools.t option
-    (* live process's MCP server, updated on every turn so host switches and
-       chat-mode changes immediately add/remove tools *)
+    (* the live process's MCP server, its tools updated before every turn *)
   ; extra_dirs : unit -> string list
-  ; mutable preapproved : (string * Json.t) list
-    (** injected prigh MCP calls already approved in this turn's outer CLI
-        permission check, consumed once by {!injected} to avoid prompting
-        twice *)
+  ; preapproved : unit Injected_calls.t
+    (* calls approved already: the harness asked prigh, which need not ask
+       again when the call arrives *)
   ; mutable warming : Warming.t option (* a [prewarm] starting *)
   ; mutable epoch : int (* [close]s: a start that outlived one stops *)
   }
@@ -103,6 +101,7 @@ let create
       ?agent_id
       ?(wake = fun () -> [])
       ?handoff_from
+      ?fork
       ?checkpoint
       ?(catalog = fun () -> None)
       ?(on_change = ignore)
@@ -135,6 +134,7 @@ let create
   ; resumed = None
   ; fresh = false
   ; handoff_from
+  ; fork
   ; last_place = None
   ; turns = 0
   ; thread_model = None
@@ -158,10 +158,10 @@ let create
   ; catalog
   ; on_change
   ; on_autonomous
-  ; injected_results = String.Table.create ()
+  ; injected_results = Injected_calls.create ()
   ; injected = None
   ; extra_dirs
-  ; preapproved = []
+  ; preapproved = Injected_calls.create ()
   ; warming = None
   ; epoch = 0
   }
@@ -229,6 +229,7 @@ let context
     ~background:s.background
     ~halt:s.halt
     ~approve:s.approve
+    ~transcript:(Session.transcript s.session)
     ~ask_user:s.ask_user
     ~ui:s.ui
     ?wait_limit
@@ -238,19 +239,6 @@ let context
 ;;
 
 let mcp_calls = ref 0
-
-let take_preapproved t ~tool ~args =
-  let key = Json.to_string args in
-  let rec remove acc = function
-    | [] -> false
-    | (name, a) :: rest
-      when String.equal name tool && String.equal (Json.to_string a) key ->
-      t.preapproved <- List.rev_append acc rest;
-      true
-    | item :: rest -> remove (item :: acc) rest
-  in
-  remove [] t.preapproved
-;;
 
 let selected_injected_tools t (s : Engine_intf.Services.t) =
   let (module A : Adapter.S) = t.adapter in
@@ -265,7 +253,12 @@ let selected_injected_tools t (s : Engine_intf.Services.t) =
 let injected t (s : Engine_intf.Services.t) =
   let (module A : Adapter.S) = t.adapter in
   let tools = selected_injected_tools t s in
+  (* A new process on the same thread serves what the thread was served. *)
+  let previous =
+    if Option.is_some t.thread_id && not t.fresh then t.injected else None
+  in
   (if A.all_tools then Injected_tools.create_all else Injected_tools.create)
+    ?previous
     ~tools
     ~execute:(fun tool args ~cancel:call_cancel ->
       match t.services with
@@ -284,30 +277,30 @@ let injected t (s : Engine_intf.Services.t) =
               ()
           in
           let refusal =
-            if take_preapproved t ~tool:(Tool.name tool) ~args
+            if
+              Option.is_some
+                (Injected_calls.take t.preapproved ~tool:(Tool.name tool) ~args)
             then None
             else s.approve ctx tool args
           in
           let record_injected result =
-            let q =
-              Hashtbl.find_or_add
-                t.injected_results
-                (Tool.name tool)
-                ~default:Queue.create
-            in
-            Queue.enqueue
-              q
-              { Injected_result.args = Json.to_string args; result };
-            result
+            Injected_calls.add
+              t.injected_results
+              ~tool:(Tool.name tool)
+              ~args
+              result;
+            (* The session keeps the images as they were. *)
+            Injected_tools.fit_images ~env:s.env ~cancel:ctx.cancel result
           in
           match refusal with
-          | Some refused -> record_injected refused
+          | Some refused -> record_injected (Tool_refusal.to_result refused)
           | None
             when Cancellation.is_cancelled ctx.cancel
                  || Cancellation.is_cancelled run_cancel ->
             (* Approved after its turn ended: nobody waits for it now. *)
             record_injected (Tool_result.error "[cancelled]: its turn ended")
           | None -> record_injected (s.execute ctx tool args)))
+    ()
 ;;
 
 let settings t (input : Engine_intf.Turn.Input.t) : Adapter.Settings.t =
@@ -614,6 +607,11 @@ let live_now
          ; resume
          ; fork = fork && Option.is_some resume
          ; at
+         ; thread_prompted =
+             Option.exists resume ~f:(fun thread ->
+               List.exists
+                 (Session.external_turns ~all:true s.session)
+                 ~f:(fun turn -> String.equal turn.thread_id thread))
          ; login_refused = t.login_refused
          ; extra_dirs =
              List.dedup_and_sort
@@ -632,7 +630,7 @@ let live_now
                  with the session handed over"
                 A.display_name
                 thread
-                (Error.to_string_hum e));
+                (Error.to_string_hum (Adapter.Start_error.to_error e)));
            t.thread_id <- None;
            t.fresh <- true;
            start_process
@@ -704,7 +702,7 @@ let live_now
           Ok live
         | Error (`Spawn e | `Start e) ->
           if t.epoch = epoch then on_result start (Error e);
-          Error e))
+          Error (Adapter.Start_error.to_error e)))
 ;;
 
 (* A process [prewarm] is starting for the session is this turn's. *)
@@ -713,21 +711,19 @@ let live t s input ~starting =
     Turn_timings.phase "warming_up" (fun () -> Promise.await w.done_));
   let (module A) = t.adapter in
   Option.iter t.injected ~f:(fun injected ->
-    if
-      Injected_tools.set_tools injected (selected_injected_tools t s)
-      && A.on_backend
-      && String.is_prefix A.id ~prefix:"backend:acp:"
-    then (
-      (* Harnesses like agy acp cache MCP tools/list at session/load rather
-         than re-querying on notifications/tools/list_changed: drop the live
+    match Injected_tools.set_tools injected (selected_injected_tools t s) with
+    | Added when A.tools_fixed_at_open ->
+      (* Its tools are read only when its session opens: drop the live
          handle (keeping t.thread_id) so live_now re-attaches with the
-         updated MCP toolset. *)
-      match t.live with
-      | Some (Live ((module L), a)) ->
-        L.stop a;
-        t.live <- None;
-        t.live_cwd <- None
-      | None -> ()));
+         grown MCP toolset. A tool only redefined (another host's MCP
+         server) runs as it is now under the definition it read. *)
+      (match t.live with
+       | Some (Live ((module L), a)) ->
+         L.stop a;
+         t.live <- None;
+         t.live_cwd <- None
+       | None -> ())
+    | Added | Redefined | Unchanged -> ());
   live_now t s input ~starting
 ;;
 
@@ -834,6 +830,7 @@ let handoff t (s : Engine_intf.Services.t) ~pending =
         ~pending
         ?from_host
         ?from_cwd
+        ?fork:t.fork
         ~to_
         ~host
         ~cwd:s.cwd
@@ -885,18 +882,6 @@ let stand_in name : Tool.t =
   }
 ;;
 
-let reply_of_refusal (r : Tool_result.t) : Adapter_event.Approval_reply.t =
-  match r.text with
-  | "[cancelled]" -> Cancel
-  | "[denied by user]" -> Deny None
-  | text ->
-    (match
-       String.chop_prefix text ~prefix:"[denied by user] Their reason: "
-     with
-     | Some reason -> Deny (Some reason)
-     | None -> Deny (Some text))
-;;
-
 let kind_name : Adapter_event.Tool_kind.t -> string = function
   | Command -> "command"
   | File_change -> "file_change"
@@ -912,7 +897,7 @@ let kind_name : Adapter_event.Tool_kind.t -> string = function
 (* The harness's plan, put to the user: plan mode's refusals would deny
    leaving it otherwise. *)
 let approve_plan (s : Engine_intf.Services.t) ~display_name ~request_id ~summary
-  : Adapter_event.Approval_reply.t
+  : Tool_refusal.t option
   =
   let yes = "Start working" in
   match
@@ -929,12 +914,12 @@ let approve_plan (s : Engine_intf.Services.t) ~display_name ~request_id ~summary
         }
       ]
   with
-  | Answered [ [ answer ] ] when String.equal answer yes -> Allow
-  | Answered [ [ "Keep planning" ] ] -> Deny None
+  | Answered [ [ answer ] ] when String.equal answer yes -> None
+  | Answered [ [ "Keep planning" ] ] -> Some (Denied None)
   | Answered answers ->
-    Deny (Some (String.concat ~sep:"\n" (List.concat answers)))
-  | Declined -> Deny None
-  | Cancelled | Timed_out _ | Unavailable _ -> Cancel
+    Some (Denied (Some (String.concat ~sep:"\n" (List.concat answers))))
+  | Declined -> Some (Denied None)
+  | Cancelled | Timed_out _ | Unavailable _ -> Some Cancelled
 ;;
 
 let checkpoints_made = ref 0
@@ -1015,16 +1000,16 @@ let rec run_turn
   t.services <- Some s;
   t.cancel <- turn_cancel;
   t.run_cancel <- cancel;
-  Hashtbl.clear t.injected_results;
-  t.preapproved <- [];
+  Injected_calls.clear t.injected_results;
+  Injected_calls.clear t.preapproved;
   (match Turn_timings.current () with
    | Some _ -> fun f -> f ()
    | None -> Turn_timings.with_ (Turn_timings.create ()))
   @@ fun () ->
   Exn.protect
     ~finally:(fun () ->
-      Hashtbl.clear t.injected_results;
-      t.preapproved <- [];
+      Injected_calls.clear t.injected_results;
+      Injected_calls.clear t.preapproved;
       Cancellation.cancel turn_cancel)
     ~f:(fun () ->
       match run_turn' t s ~cancel input with
@@ -1218,7 +1203,7 @@ and run_turn'
               | Approval_request
                   { request_id; tool_id; kind; summary; input; _ } ->
                 handle_request ~sw request_id (fun c ->
-                  let reply =
+                  let refusal =
                     match kind with
                     | Other "ExitPlanMode" ->
                       approve_plan
@@ -1276,31 +1261,50 @@ and run_turn'
                                ~tool:mcp_tool)
                         | _ -> false
                       in
-                      let ctx =
-                        context
-                          t
-                          s
-                          ~cancel:c
-                          ?cwd
-                          ~call_id:(Option.value tool_id ~default:request_id)
-                          ?agent_id:parent
-                          ()
-                      in
-                      (match s.approve ctx tool canonical.arguments with
-                       | None ->
-                         if is_injected && not (Cancellation.is_cancelled c)
+                      (* A tool still listed that the session no longer
+                         offers is refused when called: nothing to ask. *)
+                      (match
+                         if is_injected
                          then
-                           t.preapproved
-                           <- (Tool.name tool, canonical.arguments)
-                              :: t.preapproved;
-                         Allow
-                       | Some refused -> reply_of_refusal refused)
+                           Option.bind t.injected ~f:(fun injected ->
+                             Injected_tools.unavailable
+                               injected
+                               (Tool.name tool))
+                         else None
+                       with
+                       | Some _ as refused -> refused
+                       | None ->
+                         let ctx =
+                           context
+                             t
+                             s
+                             ~cancel:c
+                             ?cwd
+                             ~call_id:(Option.value tool_id ~default:request_id)
+                             ?agent_id:parent
+                             ()
+                         in
+                         let refusal = s.approve ctx tool canonical.arguments in
+                         if
+                           Option.is_none refusal
+                           && is_injected
+                           && not (Cancellation.is_cancelled c)
+                         then
+                           Injected_calls.add
+                             t.preapproved
+                             ~tool:(Tool.name tool)
+                             ~args:canonical.arguments
+                             ();
+                         refusal)
                   in
                   if not (Cancellation.is_cancelled c)
                   then (
                     Option.iter tool_id ~f:(fun tool_id ->
-                      Composer_recorder.note_approval recorder ~tool_id reply);
-                    L.reply_approval a ~request_id reply));
+                      Composer_recorder.note_refusal recorder ~tool_id refusal);
+                    L.reply_approval
+                      a
+                      ~request_id
+                      (Adapter_event.Approval_reply.of_refusal refusal)));
                 events ~sw
               | User_question { request_id; questions } ->
                 handle_request ~sw request_id (fun c ->
@@ -1325,64 +1329,16 @@ and run_turn'
                 let e =
                   match e with
                   | Tool_end ({ id; ok = _; output; images; _ } as te)
-                    when not (Hashtbl.is_empty t.injected_results) ->
+                    when not (Injected_calls.is_empty t.injected_results) ->
                     let matched =
                       Option.bind
                         (Composer_recorder.call_canonical recorder ~tool_id:id)
-                        ~f:(fun canonical ->
-                          let matches_tool name =
-                            String.equal canonical.name name
-                            || String.is_substring
-                                 canonical.native_name
-                                 ~substring:
-                                   (sprintf
-                                      "mcp_%s_%s"
-                                      Injected_tools.server_name
-                                      name)
-                            || (String.is_substring
-                                  canonical.native_name
-                                  ~substring:
-                                    (sprintf
-                                       "mcp_%s_"
-                                       Injected_tools.server_name)
-                                && String.is_suffix
-                                     canonical.native_name
-                                     ~suffix:("_" ^ name))
-                            || String.is_substring
-                                 canonical.native_name
-                                 ~substring:
-                                   (Injected_tools.server_name ^ "_" ^ name)
-                            || String.equal canonical.native_name name
-                          in
-                          Hashtbl.keys t.injected_results
-                          |> List.find ~f:matches_tool
-                          |> Option.bind ~f:(fun name ->
-                            Option.bind
-                              (Hashtbl.find t.injected_results name)
-                              ~f:(fun q ->
-                                let want_args =
-                                  Json.to_string canonical.arguments
-                                in
-                                let items = Queue.to_list q in
-                                Queue.clear q;
-                                let rec extract acc = function
-                                  | [] -> None, List.rev acc
-                                  | (item : Injected_result.t) :: rest
-                                    when String.equal item.args want_args ->
-                                    Some item.result, List.rev_append acc rest
-                                  | item :: rest -> extract (item :: acc) rest
-                                in
-                                let found, rest =
-                                  match extract [] items with
-                                  | (Some _ as found), rest -> found, rest
-                                  | None, [] -> None, []
-                                  | None, first :: rest ->
-                                    Some first.result, rest
-                                in
-                                if List.is_empty rest
-                                then Hashtbl.remove t.injected_results name
-                                else Queue.enqueue_all q rest;
-                                found)))
+                        ~f:(fun (canonical : Canonical_tool.t) ->
+                          Injected_calls.take
+                            ~oldest:true
+                            t.injected_results
+                            ~tool:canonical.name
+                            ~args:canonical.arguments)
                     in
                     (match matched with
                      | Some result ->

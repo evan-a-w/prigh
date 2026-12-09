@@ -105,6 +105,93 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test
+    "External_complete.combine_prompt: the same instructions, the same prefix"
+  =
+  let system = "Name the session in three to six words." in
+  let a = External_complete.combine_prompt ~system ~prompt:"fix the login" in
+  let b = External_complete.combine_prompt ~system ~prompt:"add dark mode" in
+  printf
+    "shared prefix ends with the instructions=%b\n"
+    (String.is_suffix
+       (String.common_prefix [ a; b ])
+       ~suffix:(system ^ "\n</instructions>\n\n"));
+  [%expect {| shared prefix ends with the instructions=true |}]
+;;
+
+let%expect_test "Antigravity completions run a lean agent with no tools" =
+  let agy = Option.value_exn (Acp_agent.find_known "antigravity") in
+  let complete = Antigravity_login.For_testing.complete_wrapper in
+  let login =
+    Cli_credential.create
+      ~provider:Google_antigravity
+      ~account:(Own (Account_id.of_string "g" |> Or_error.ok_exn))
+      ~label:"g"
+      ~fetch:(fun ?refused:_ ?valid_for_ms:_ () ->
+        Ok
+          { Provider_auth.Resolved.token = "ya29.1"
+          ; method_ = Oauth
+          ; account_id = None
+          ; source = "oauth"
+          ; account = None
+          ; expires_ms = Some (Credential.now_ms () + (60 * 60_000))
+          })
+      ()
+  in
+  List.iter
+    [ "backend", true; "tool host", false ]
+    ~f:(fun (where, b) ->
+      let (module A : Adapter.S) = Acp_adapter.create ~backend_hosted:b agy in
+      List.iter
+        [ "agy's own login", None; "prigh's login", Some login ]
+        ~f:(fun (on, login) ->
+          let start = { (Adapter.Start.default ~cwd:"/empty") with login } in
+          match A.completion start with
+          | Own launch ->
+            printf
+              "%s, %s: own process, lean profile=%b mcp=%b token=%s\n"
+              where
+              on
+              (List.mem launch.argv complete ~equal:String.equal)
+              launch.mcp
+              (Option.value_map
+                 (Adapter.Launch.login_token launch)
+                 ~default:"none"
+                 ~f:Login_token.token)
+          | Session_process -> printf "%s, %s: the session's process\n" where on));
+  print_string Antigravity_login.For_testing.complete_agent_md;
+  (* On agy's own login the wrapper links its token files through and keeps
+     the session bus (its keyring). *)
+  String.split_lines complete
+  |> List.filter ~f:(fun l ->
+    List.exists
+      [ "--agent"; "hooks"; "use_token="; "antigravity-oauth-token*"; "ln -s" ]
+      ~f:(fun substring -> String.is_substring l ~substring))
+  |> List.iter ~f:print_endline;
+  [%expect
+    {|
+    backend, agy's own login: own process, lean profile=true mcp=false token=none
+    backend, prigh's login: own process, lean profile=true mcp=false token=ya29.1
+    tool host, agy's own login: the session's process
+    tool host, prigh's login: own process, lean profile=true mcp=false token=ya29.1
+    ---
+    name: prigh-complete
+    description: Prigh one-shot text completions
+    mainAgent: true
+    excludeDefaultComponents: true
+    inheritCustomizations: false
+    tools: []
+    ---
+    You write short texts for prigh (session titles, subagent names, message drafts). Follow the instructions in each request and reply with the text alone, as plain text. You have no tools.
+    use_token=0
+      use_token=1
+          antigravity-oauth-token*) continue ;;
+      ln -s "$f" "$d/antigravity-cli/"
+      DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/prigh-agy "$@" --agent prigh-complete --include-default-customizations=false --disable-telemetry --gemini-dir "$d" <&0 &
+      "$@" --agent prigh-complete --include-default-customizations=false --disable-telemetry --gemini-dir "$d" <&0 &
+    |}]
+;;
+
 (* --- Helpers for scripted in-memory ACP / Codex / Claude peers --- *)
 
 let read_json p =
@@ -121,6 +208,16 @@ let write_json p fields =
 ;;
 
 let acp_antigravity () = Option.value_exn (Acp_agent.find_known "antigravity")
+
+let print_completion_process : Adapter.Completion_process.t -> unit = function
+  | Session_process -> print_endline "completion process: the session's"
+  | Own launch -> printf "completion process: its own, mcp=%b\n" launch.mcp
+;;
+
+let own_launch : Adapter.Completion_process.t -> Adapter.Launch.t = function
+  | Own launch -> launch
+  | Session_process -> failwith "expected a process of its own"
+;;
 
 let acp_complete ~purpose =
   Eio_main.run
@@ -268,8 +365,8 @@ let acp_complete ~purpose =
   let result =
     External_complete.run
       ~adapter
-      ~spawn:(fun launch ->
-        printf "launch mcp=%b\n" launch.mcp;
+      ~spawn:(fun _ process ->
+        print_completion_process process;
         Ok (Line_transport.Peer.spawn ~sw peer))
       ~cancel:Cancellation.never
       ~on_delta:(Queue.enqueue deltas)
@@ -295,7 +392,7 @@ let%expect_test
   acp_complete ~purpose:Short;
   [%expect
     {|
-    launch mcp=false
+    completion process: the session's
     acp got initialize
     acp got session/new mcp=0
     acp got set_config_option thought=off
@@ -404,8 +501,8 @@ let codex_complete ~purpose =
   let result =
     External_complete.run
       ~adapter:(module Codex_adapter)
-      ~spawn:(fun launch ->
-        printf "launch mcp=%b\n" launch.mcp;
+      ~spawn:(fun _ process ->
+        print_completion_process process;
         Ok (Line_transport.Peer.spawn ~sw peer))
       ~cancel:Cancellation.never
       ~on_delta:(Queue.enqueue deltas)
@@ -427,7 +524,7 @@ let%expect_test
   codex_complete ~purpose:Short;
   [%expect
     {|
-    launch mcp=false
+    completion process: the session's
     codex got model/list
     codex thread/start ephemeral=true model=gpt-5.4-mini sandbox=read-only has_dynamic=false config_keys=0 has_no_tools=true
     codex approval reply: {"decision":"decline"}
@@ -508,7 +605,8 @@ let claude_complete ~purpose =
   let result =
     External_complete.run
       ~adapter:(module Claude_adapter)
-      ~spawn:(fun launch ->
+      ~spawn:(fun _ process ->
+        let launch = own_launch process in
         let has flag = List.mem launch.argv flag ~equal:String.equal in
         let rec flag_val flag = function
           | a :: b :: _ when String.equal a flag -> Some b
@@ -574,9 +672,9 @@ let%expect_test
   let r1 =
     External_complete.run
       ~adapter
-      ~spawn:(fun _ ->
+      ~spawn:(fun _ _ ->
         incr spawned;
-        Or_error.error_string "should not spawn")
+        Error (Adapter.Start_error.Failed (Error.of_string "should not spawn")))
       ~cancel:pre_cancel
       ~cwd:"/work"
       ~model:None
@@ -628,7 +726,7 @@ let%expect_test
   let r2 =
     External_complete.run
       ~adapter
-      ~spawn:(fun _ -> Ok (Line_transport.Peer.spawn ~sw peer_cancel))
+      ~spawn:(fun _ _ -> Ok (Line_transport.Peer.spawn ~sw peer_cancel))
       ~cancel
       ~cwd:"/work"
       ~model:None
@@ -681,7 +779,7 @@ let%expect_test
   let r3 =
     External_complete.run
       ~adapter
-      ~spawn:(fun _ -> Ok (Line_transport.Peer.spawn ~sw peer_hang))
+      ~spawn:(fun _ _ -> Ok (Line_transport.Peer.spawn ~sw peer_hang))
       ~timeout:(Time_float.Span.of_ms 20.)
       ~cancel:Cancellation.never
       ~cwd:"/work"
@@ -1172,7 +1270,14 @@ let%expect_test
       ~engines
       ~spawn_external:(fun _agent ~host:_ launch ->
         incr spawn_count;
-        printf "rpc spawn #%d mcp=%b\n" !spawn_count launch.mcp;
+        printf
+          "rpc spawn #%d mcp=%b lean profile=%b\n"
+          !spawn_count
+          launch.mcp
+          (List.mem
+             launch.argv
+             Antigravity_login.For_testing.complete_wrapper
+             ~equal:String.equal);
         Ok (Line_transport.Peer.spawn ~sw fake_acp))
       ~new_agent:(fun ?session ~cwd () ->
         Agent.create
@@ -1219,7 +1324,7 @@ let%expect_test
   Rpc_server.shutdown server;
   [%expect
     {|
-    rpc spawn #1 mcp=true
+    rpc spawn #1 mcp=true lean profile=false
     {"type":"response","id":"r","ok":true,"result":{"gen_id":"gen-1","kind":"branch_name","text":"feat/rpc-external-draft","model":"acp:antigravity/gemini-3-flash","cost_usd":0}}
     {"type":"response","id":"r","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","default_chat_mode":false,"permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":"acp:antigravity/gemini-3-flash","approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
     spawns=1 sessions=2 closes_before_shutdown=1
@@ -1247,7 +1352,7 @@ let%expect_test
     {|
     ((purpose Short) (timeout 1m) (thinking Off))
     ((purpose Summary) (timeout 3m) (thinking (On ())))
-    launch mcp=false
+    completion process: the session's
     acp got initialize
     acp got session/new mcp=0
     acp got prompt has_no_tools=true has_system=true has_user=true
@@ -1258,7 +1363,7 @@ let%expect_test
      ((text "Fix parser crash") (usage ((input 20) (output 5) (cache_read 0)))
       (cost_usd 0) (model (acp:antigravity/gemini-3-pro))))
     peer_eof=true
-    launch mcp=false
+    completion process: the session's
     codex got model/list
     codex thread/start ephemeral=true model=- sandbox=read-only has_dynamic=false config_keys=0 has_no_tools=true
     codex approval reply: {"decision":"decline"}

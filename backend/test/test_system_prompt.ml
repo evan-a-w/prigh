@@ -111,7 +111,7 @@ let%expect_test "background guidance follows the tools" =
     - You are the orchestrator: for substantial work (implementing a feature, a multi-file change, a long investigation), spawn subagents with self-contained tasks rather than doing it all yourself, and run independent tasks in parallel. Keep your own context for planning, coordinating, reviewing their reports and talking to the user; do small, quick things directly.
     - Delegate wide exploration (searching a large codebase, reading many files, long investigations) to subagents too, asking for a concise report: only the report enters your context, which stays small and sharp.
     - Fork (subagent with fork: true) for work that builds on what you have explored, such as implementing what you investigated: the subagent starts from your conversation so far, so it needs little exploration and a short task. Do not fork when your conversation holds nothing useful for it, or when it should be independent of your thinking (a reviewer, a second opinion, a fresh investigation): then it sees only the task, so include everything it needs.
-    - Work on another machine or engine: subagents default to this session's host, engine and model. Only pass host, engine or a different model when the user explicitly asks for that specific machine, engine or model. For work on another machine the user named, delegate it to a subagent with host set to it (all its tools and worktree run there) rather than wrapping each call in on_host.
+    - For work on another machine the user named, delegate it to a subagent with host set to it (all its tools and worktree run there) rather than wrapping each call in on_host.
 
     Background work: never block on it.
     - Commands that may take long (builds, test suites, installs, image builds, deployments) or that keep running (servers, watchers) go in the background: bash with background: true. Stop servers with job_kill when done.
@@ -439,5 +439,57 @@ let%expect_test "agents with the pull_request tool are told to use it, not gh" =
     {|
     - On the git host, use the pull_request tool for pull requests (listing, reading, opening, checking out, commenting, reviewing, merging), not gh: it signs in to the host as the user.
     (no pull request guidance)
+    |}]
+;;
+
+let%expect_test "a backend-hosted harness is not told its tools again" =
+  let subagent =
+    Tool_subagent.create
+      ~provider:(Faux_provider.create [])
+      ~current_model:(fun () -> Model.default)
+      ~current_thinking:(fun () -> Off)
+      ~home:"/home"
+      ()
+  in
+  let build ~role =
+    System_prompt.build
+      ~date:"2026-01-02"
+      ~instructions:[]
+      ~role
+      ~cwd:"/proj"
+      ~home:"/home"
+      ~tools:(Tools.specs (Tools.all @ [ subagent ]))
+      ~user_info:"Name: Evan"
+      ~custom_instructions:
+        [ { Custom_instruction.id = "ci1"; title = None; text = "Be brief." } ]
+      ()
+  in
+  let main = build ~role:Main in
+  let external_ = build ~role:External_backend in
+  (* Built again, byte for byte: the harness's prompt cache holds. *)
+  print_s [%sexp (String.equal external_ (build ~role:External_backend) : bool)];
+  let only_in a b =
+    let b = String.Set.of_list (String.split_lines b) in
+    List.filter (String.split_lines a) ~f:(fun l -> not (Set.mem b l))
+    |> List.map ~f:(fun l -> String.prefix l 70)
+  in
+  print_s [%sexp (only_in main external_ : string list)];
+  print_s [%sexp (only_in external_ main : string list)];
+  [%expect
+    {|
+    true
+    ("You are prigh, a coding agent working in the user's project from the c"
+     "Available tools:"
+     "- bash: Run a shell command with bash in the working directory. Return"
+     "- read: Read a text or image file. Returns the content; large text fil"
+     "- write: Write a file, creating it (and parent directories) or overwri"
+     "- edit: Edit a file by exact text replacement. Each old_text must occu"
+     "- ls: List a directory. Directories are shown with a trailing slash."
+     "- grep: Search file contents with a regular expression (ripgrep syntax"
+     "- find: Find files by glob pattern (e.g. *.ml, src/**/*.ts). Respects "
+     "- web_fetch: Fetch a URL (http or https) and return its content as rea"
+     "- web_search: Search the web for current information (documentation, e"
+     "- subagent: Start a subagent on a task, in the background. Set fork to")
+    ("You are prigh, a coding agent working in the user's project: your tool")
     |}]
 ;;

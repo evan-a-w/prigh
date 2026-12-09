@@ -155,6 +155,7 @@ let execute_tool
       ?host
       ?execute
       ?background
+      ?transcript
       ~conversation
       (call : Content.Tool_call.t)
   =
@@ -188,12 +189,13 @@ let execute_tool
              ~tools:config.tools
              ~conversation
              ?background
+             ?transcript
              ~env
              ~cwd
              ()
          in
          (match context.approve context tool args with
-          | Some refusal -> refusal
+          | Some refusal -> Tool_refusal.to_result refusal
           | None -> Tool.execute_via context tool args))
   in
   { Message.Tool_result.tool_call_id = call.id
@@ -321,6 +323,7 @@ let run
       ?host
       ?execute
       ?background
+      ?transcript
       ?sleep
       ?compact
       ?complete_external
@@ -661,6 +664,7 @@ let run
                 ?host
                 ?execute
                 ?background
+                ?transcript
                 ~conversation
                 call)
           in

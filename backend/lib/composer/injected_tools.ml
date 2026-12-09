@@ -65,6 +65,48 @@ let result_to_mcp (result : Tool_result.t) =
     ]
 ;;
 
+let image_limit = Image.Limit.tighten Image.Limit.default
+
+let fit_images ~env ?cancel ?search_path (result : Tool_result.t) =
+  match result.images with
+  | [] -> result
+  | images ->
+    let images, (outcome : Image_fit.Outcome.t) =
+      Image_fit.images ~env ?cancel ?search_path image_limit images
+    in
+    (match outcome.unfit with
+     | [] -> { result with images }
+     | whys ->
+       (* Over the default limit, no model takes it: it would only break the
+          harness's thread. *)
+       let images, left_out =
+         List.partition_tf images ~f:(fun image ->
+           not (Image.exceeds Image.Limit.default image))
+       in
+       let note =
+         sprintf
+           "[%d image(s) could not be made smaller (%s)%s]"
+           (List.length whys)
+           (String.concat
+              ~sep:"; "
+              (List.dedup_and_sort whys ~compare:String.compare))
+           (match List.length left_out with
+            | 0 -> ""
+            | n ->
+              sprintf
+                ": %d over %s left out"
+                n
+                (Image.Limit.describe Image.Limit.default))
+       in
+       { result with
+         images
+       ; text =
+           (if String.is_empty result.text
+            then note
+            else result.text ^ "\n" ^ note)
+       })
+;;
+
 (* A call by the client it came from and its JSON-RPC id. *)
 module Call_key = struct
   module T = struct
@@ -84,32 +126,49 @@ let wait_limit = 150.
 let client_timeout_seconds = 86_400
 
 type t =
-  { mutable tools : Tool.t list
+  { mutable served : Tool.t list
+  ; mutable current : Tool.t list
   ; execute : Tool.t -> Json.t -> cancel:Cancellation.t -> Tool_result.t
   ; in_flight : Cancellation.t list Call_key.Table.t (** the calls running *)
   ; all_tools : bool
   ; mutable on_tools_changed : (unit -> unit) list
   }
 
-let create ~tools ~execute =
-  { tools
+let same_name a b = String.equal (Tool.name a) (Tool.name b)
+
+(* What is served once [tools] are current: what was served, each in its
+   current definition when it has one, then the tools new to it. *)
+let grow ~served tools =
+  List.map served ~f:(fun old ->
+    Option.value (List.find tools ~f:(same_name old)) ~default:old)
+  @ List.filter tools ~f:(fun tool ->
+    not (List.exists served ~f:(same_name tool)))
+;;
+
+let make ~all_tools ?previous ~tools ~execute () =
+  let served =
+    match previous with
+    | Some previous -> grow ~served:previous.served tools
+    | None -> tools
+  in
+  { served
+  ; current = tools
   ; execute
   ; in_flight = Call_key.Table.create ()
-  ; all_tools = false
+  ; all_tools
   ; on_tools_changed = []
   }
 ;;
 
-let create_all ~tools ~execute =
-  { tools
-  ; execute
-  ; in_flight = Call_key.Table.create ()
-  ; all_tools = true
-  ; on_tools_changed = []
-  }
+let create ?previous ~tools ~execute () =
+  make ~all_tools:false ?previous ~tools ~execute ()
 ;;
 
-let tools t = t.tools
+let create_all ?previous ~tools ~execute () =
+  make ~all_tools:true ?previous ~tools ~execute ()
+;;
+
+let tools t = t.served
 
 let list_changed_notification =
   Json.to_string
@@ -120,15 +179,6 @@ let list_changed_notification =
 ;;
 
 let on_tools_changed t f = t.on_tools_changed <- f :: t.on_tools_changed
-
-let set_tools t tools =
-  let old_names = List.map t.tools ~f:Tool.name in
-  let new_names = List.map tools ~f:Tool.name in
-  t.tools <- tools;
-  let changed = not (List.equal String.equal old_names new_names) in
-  if changed then List.iter (List.rev t.on_tools_changed) ~f:(fun f -> f ());
-  changed
-;;
 
 (* MCP revisions we can speak; the client's is echoed when it is one. *)
 let protocol_versions = [ "2025-06-18"; "2025-03-26"; "2024-11-05" ]
@@ -177,12 +227,7 @@ let initialize t params =
     else
       "prigh's tools for the user's session: components shown in the chat, the \
        user's memory, other sessions, pull requests, issues and CI through the \
-       user's sign-in, worktrees, and subagents. Always use prigh's subagent \
-       (and subagent_*) tools — not your own built-in or native subagent, \
-       agent, task or swarm tools — when spawning or managing subagents, so \
-       they run in prigh's UI with live progress, worktree tracking and \
-       steering (defaults to this session's engine, model and host; only \
-       switch engine, model or host when the user explicitly asks)."
+       user's sign-in, worktrees, and subagents (see the subagent tool)."
   in
   `Object
     [ "protocolVersion", `String version
@@ -215,6 +260,59 @@ let tool_json (tool : Tool.t) =
     ]
 ;;
 
+module Change = struct
+  type t =
+    | Unchanged
+    | Redefined
+    | Added
+  [@@deriving sexp_of, equal]
+end
+
+(* The served tools grow only: a harness may read [tools/list] once for its
+   process (Antigravity), and a tool dropped from it would cost a new
+   process and its prompt cache to take back. A served definition changed
+   (compared canonically: key order aside) is served from now on, but only
+   a tool added is a reason to start a new process: a tool redefined (the
+   same MCP server's on another host) runs as it is now even where the old
+   definition is what the harness read. *)
+let set_tools t tools =
+  let served = grow ~served:t.served tools in
+  let change : Change.t =
+    if List.length served > List.length t.served
+    then Added
+    else if
+      List.equal
+        Json_canonical.equal
+        (List.map t.served ~f:tool_json)
+        (List.map served ~f:tool_json)
+    then Unchanged
+    else Redefined
+  in
+  t.served <- served;
+  t.current <- tools;
+  (match change with
+   | Unchanged -> ()
+   | Redefined | Added ->
+     List.iter (List.rev t.on_tools_changed) ~f:(fun f -> f ()));
+  change
+;;
+
+let withdrawn name =
+  Tool_refusal.Refused
+    (sprintf
+       "%s is not available in this session now: what offered it (the active \
+        tool host, an MCP server, the session's mode) no longer does. Do \
+        without it, or ask the user."
+       name)
+;;
+
+let unavailable t name =
+  let has tools =
+    List.exists tools ~f:(fun tool -> String.equal (Tool.name tool) name)
+  in
+  Option.some_if (has t.served && not (has t.current)) (withdrawn name)
+;;
+
 let call t ~client ~id params =
   let name = Option.bind params ~f:(string_member "name") in
   let arguments =
@@ -223,22 +321,25 @@ let call t ~client ~id params =
     | Some (`Object _ as args) -> Ok args
     | Some _ -> Error "arguments must be an object"
   in
+  let find tools name =
+    List.find tools ~f:(fun tool -> String.equal (Tool.name tool) name)
+  in
   match name, arguments with
   | None, _ -> error ~id Rpc_error.invalid_params "tools/call needs a tool name"
   | Some _, Error message -> error ~id Rpc_error.invalid_params message
   | Some name, Ok arguments ->
-    (match
-       List.find t.tools ~f:(fun tool -> String.equal (Tool.name tool) name)
-     with
-     | None ->
+    (match find t.current name, find t.served name with
+     | None, None ->
        error
          ~id
          Rpc_error.invalid_params
          (sprintf
             "unknown tool %s: prigh offers %s"
             name
-            (String.concat ~sep:", " (List.map t.tools ~f:Tool.name)))
-     | Some tool ->
+            (String.concat ~sep:", " (List.map t.current ~f:Tool.name)))
+     | None, Some _ ->
+       response ~id (result_to_mcp (Tool_refusal.to_result (withdrawn name)))
+     | Some tool, _ ->
        let key = Call_key.create ~client id in
        let cancel = Cancellation.create () in
        Hashtbl.add_multi t.in_flight ~key ~data:cancel;
@@ -295,7 +396,7 @@ let handle ?(client = 0) t (message : Json.t) =
        | "tools/list" ->
          response
            ~id
-           (`Object [ "tools", `Array (List.map t.tools ~f:tool_json) ])
+           (`Object [ "tools", `Array (List.map t.served ~f:tool_json) ])
        | "tools/call" -> call t ~client ~id params
        | other ->
          error ~id Rpc_error.method_not_found ("method not found: " ^ other))

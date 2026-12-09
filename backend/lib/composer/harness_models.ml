@@ -44,35 +44,13 @@ type t =
       }
 [@@deriving sexp_of, equal]
 
-let says text ~any =
-  let text = String.lowercase text in
-  List.exists any ~f:(fun substring -> String.is_substring text ~substring)
-;;
-
-let problem ~prigh_login ~install why : Problem.t =
-  let text = Error.to_string_hum why in
-  match (install : Adapter_health.Install.t option) with
-  | _ when says text ~any:[ "is not connected" ] -> Unreachable
-  | Some (Not_installed _) -> Not_installed
-  | _
-    when says
-           text
-           ~any:
-             [ "command not found"
-             ; "not installed"
-             ; "no such file or directory"
-             ] -> Not_installed
-  | _
-    when Option.is_some prigh_login
-         && says text ~any:[ "refused prigh's"; "gave it no token" ] ->
-    Login_refused
-  | _
-    when Acp_adapter.is_not_logged_in why
-         || says
-              text
-              ~any:[ "not logged in"; "authentication required"; "log in" ] ->
-    Not_logged_in
-  | Some (Installed _ | Unknown _) | None -> Failed
+let problem ~prigh_login ~install (why : Adapter.Start_error.t) : Problem.t =
+  match why, (install : Adapter_health.Install.t option) with
+  | Unreachable _, _ -> Unreachable
+  | Not_installed _, _ | _, Some (Not_installed _) -> Not_installed
+  | Not_logged_in _, _ ->
+    if Option.is_some prigh_login then Login_refused else Not_logged_in
+  | Failed _, (Some (Installed _ | Unknown _) | None) -> Failed
 ;;
 
 let failed ~label ~host_name ~prigh_login ~install why =
@@ -104,7 +82,7 @@ let failed ~label ~host_name ~prigh_login ~install why =
       "%s on %s could not list its models: %s.%s"
       label
       host_name
-      (Error.to_string_hum why)
+      (Error.to_string_hum (Adapter.Start_error.to_error why))
       (Option.value_map what_next ~default:"" ~f:(fun s -> " " ^ s))
   in
   let fixes : Fix.t list =

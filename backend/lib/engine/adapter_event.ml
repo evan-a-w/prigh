@@ -64,6 +64,13 @@ module Approval_reply = struct
     | Deny of string option
     | Cancel
   [@@deriving sexp_of, equal]
+
+  let of_refusal : Tool_refusal.t option -> t = function
+    | None -> Allow
+    | Some Cancelled -> Cancel
+    | Some (Denied reason) -> Deny reason
+    | Some (Refused text) -> Deny (Some text)
+  ;;
 end
 
 module Usage_report = struct

@@ -1248,16 +1248,17 @@ let mcp_of_name ~all_tools name =
 ;;
 
 (* What a call is, and the name it goes by: when not sure, [Other] with the
-   agent's own title, rather than a wrong prigh tool. *)
+   agent's own title, rather than a wrong prigh tool. An MCP tool may be
+   named only in the title (Antigravity's "Running mcp_prigh_<tool>"). *)
 let tool_kind ~all_tools ~acp_kind ~name ~meta ~title ~raw_input
   : Adapter_event.Tool_kind.t * string
   =
   let tool_name = Tool_class.tool_name ~name ~meta ~title in
   let native default = Option.value tool_name ~default in
   match
-    Option.first_some
-      (Option.bind tool_name ~f:(mcp_of_name ~all_tools))
-      (mcp_of_name ~all_tools title)
+    List.find_map
+      (Option.to_list tool_name @ (title :: Tool_class.label_words title))
+      ~f:(mcp_of_name ~all_tools)
   with
   | Some mcp -> mcp, native title
   | None ->

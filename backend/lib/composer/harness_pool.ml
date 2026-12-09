@@ -10,6 +10,7 @@ module Key = struct
       ; login_key : string option
       ; no_sandbox : bool
       ; argv : string list
+      ; mcp : bool
       ; env_set : (string * string) list
       ; env_unset : string list
       }
@@ -20,20 +21,13 @@ module Key = struct
   include Hashable.Make_plain (T)
 end
 
-module Token_info = struct
-  type t =
-    { token : string
-    ; expiring : now_ms:int -> bool
-    ; secret_digest : string option
-    }
-end
-
 module Entry = struct
   type t =
     { id : int
     ; key : Key.t
     ; mux : Harness_mux.t
-    ; token_info : Token_info.t option
+    ; login_token : Login_token.t option
+      (** the one its process was started on, and runs on *)
     ; mutable draining : bool
     ; mutable idle_cancel : Cancellation.t option
     }
@@ -49,7 +43,7 @@ module Slot = struct
   type t =
     | Booting of
         { id : int
-        ; result : Boot_outcome.t Or_error.t Promise.t
+        ; result : (Boot_outcome.t, Adapter.Start_error.t) Result.t Promise.t
         ; cancel : Cancellation.t
         }
     | Ready of Entry.t
@@ -178,40 +172,28 @@ let start_idle_timer t (entry : Entry.t) =
     `Stop_daemon)
 ;;
 
-let needs_renewal
-      t
-      (entry : Entry.t)
-      ~(token_info : Token_info.t option)
-      ~login_refused
-  =
-  match entry.token_info with
+let needs_renewal t (entry : Entry.t) ~login_refused =
+  match entry.login_token with
   | None -> false
-  | Some existing ->
-    let refused =
-      Option.equal String.equal login_refused (Some existing.token)
-    in
-    let expiring = existing.expiring ~now_ms:(t.now_ms ()) in
-    let secret_changed =
-      match existing.secret_digest, token_info with
-      | Some d1, Some { secret_digest = Some d2; _ } -> not (String.equal d1 d2)
-      | _ -> false
-    in
-    refused || expiring || secret_changed
+  | Some token ->
+    Option.equal String.equal login_refused (Some (Login_token.token token))
+    || Login_token.expires_soon token ~now_ms:(t.now_ms ())
 ;;
+
+let failed message = Adapter.Start_error.Failed (Error.of_string message)
 
 let rec acquire
           t
           ~protocol
           ~key
           ?(poolable = true)
-          ?token_info
           ?login_refused
           ?request_timeout
           ~spawn
           ()
   =
   if t.closed
-  then Or_error.error_string "harness server pool is shut down"
+  then Error (failed "harness server pool is shut down")
   else if not poolable
   then spawn ~sw:t.pool_sw
   else (
@@ -225,12 +207,11 @@ let rec acquire
           ~protocol
           ~key
           ~poolable
-          ?token_info
           ?login_refused
           ?request_timeout
           ~spawn
           ())
-      else if needs_renewal t entry ~token_info ~login_refused
+      else if needs_renewal t entry ~login_refused
       then (
         drain_entry t entry;
         acquire
@@ -238,7 +219,6 @@ let rec acquire
           ~protocol
           ~key
           ~poolable
-          ?token_info
           ?login_refused
           ?request_timeout
           ~spawn
@@ -259,7 +239,6 @@ let rec acquire
            ~protocol
            ~key
            ~poolable
-           ?token_info
            ?login_refused
            ?request_timeout
            ~spawn
@@ -329,7 +308,7 @@ let rec acquire
                    | exception exn ->
                      Line_transport.stop transport;
                      raise exn
-                   | Error e -> Error e
+                   | Error e -> Error (Adapter.Start_error.Failed e)
                    | Ok (mux, false) ->
                      single_use := true;
                      let still = is_still_booting () in
@@ -337,7 +316,7 @@ let rec acquire
                      if t.closed || (not still) || !initiator_cancelled
                      then (
                        Harness_mux.stop mux;
-                       Or_error.error_string "harness server boot was cancelled")
+                       Error (failed "harness server boot was cancelled"))
                      else (
                        Hashtbl.set
                          t.single_use
@@ -350,14 +329,13 @@ let rec acquire
                      then (
                        clear_booting ();
                        Harness_mux.stop mux;
-                       Or_error.error_string
-                         "harness server was evicted while booting")
+                       Error (failed "harness server was evicted while booting"))
                      else (
                        let entry : Entry.t =
                          { id = boot_id
                          ; key
                          ; mux
-                         ; token_info
+                         ; login_token = Line_transport.login_token transport
                          ; draining = false
                          ; idle_cancel = None
                          }
@@ -368,7 +346,7 @@ let rec acquire
                        Ok (Boot_outcome.Pooled entry))))
             with
             | Some outcome -> outcome
-            | None -> Or_error.error_string "harness server boot was cancelled"
+            | None -> Error (failed "harness server boot was cancelled")
           with
           | Eio.Cancel.Cancelled _ as exn ->
             clear_booting ();
@@ -376,14 +354,14 @@ let rec acquire
             then
               Promise.resolve
                 resolve
-                (Or_error.error_string "harness server boot was cancelled");
+                (Error (failed "harness server boot was cancelled"));
             raise exn
           | exn ->
             eprintf
               "prigh: harness pool boot failed: %s\n%!"
               (Exn.to_string exn);
             clear_booting ();
-            Or_error.of_exn exn
+            Error (Adapter.Start_error.Failed (Error.of_exn exn))
         in
         (match outcome with
          | Error _ -> clear_booting ()
@@ -418,7 +396,6 @@ let rec acquire
              ~protocol
              ~key
              ~poolable
-             ?token_info
              ?login_refused
              ?request_timeout
              ~spawn

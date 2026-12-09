@@ -41,6 +41,8 @@ module Quirks : sig
     ; xai_extensions : bool
       (** Grok's [x.ai/*] requests and notifications (questions, plans,
           background tasks) *)
+    ; logged_out : Login_phrases.t
+      (** what it says on its stderr when it exits for want of a login *)
     ; compact_command : string option
       (** the command (without [/]) that compacts its context, when it always
           has one, also before it lists its commands, taking no instructions

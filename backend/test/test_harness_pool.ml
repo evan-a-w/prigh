@@ -34,6 +34,7 @@ let base_key ?(host = "h1") ?(adapter = "acp:antigravity") ()
   ; login_key = None
   ; no_sandbox = false
   ; argv = [ "agy"; "acp" ]
+  ; mcp = true
   ; env_set = []
   ; env_unset = []
   }
@@ -720,8 +721,10 @@ let%expect_test
   in
   let make_tools label =
     let tool = whoami_tool label in
-    Injected_tools.create ~tools:[ tool ] ~execute:(fun _ _ ~cancel:_ ->
-      Tool_result.ok label)
+    Injected_tools.create
+      ~tools:[ tool ]
+      ~execute:(fun _ _ ~cancel:_ -> Tool_result.ok label)
+      ()
   in
   let mcp_replies = Eio.Stream.create Int.max_value in
   let mcp_closes = Eio.Stream.create Int.max_value in
@@ -790,6 +793,7 @@ let%expect_test
   (* Routed host -> poolable = true, isolated routes. *)
   let phys =
     Host_transport.spawn ~sw ~exec:(exec ~mcp_routes:true) ~host:"laptop" launch
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   let mux, poolable_new =
@@ -849,6 +853,7 @@ let%expect_test
   (* Legacy host (mcp_routes = false) -> not poolable, falls back cleanly. *)
   let legacy_phys =
     Host_transport.spawn ~sw ~exec:(exec ~mcp_routes:false) ~host:"old" launch
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   let legacy_mux, poolable_legacy =
@@ -900,10 +905,17 @@ let%expect_test
   Eio_main.run
   @@ fun _ ->
   let spawns = ref 0 in
-  let make_acp_peer ?crash ?(auth_err_on_prompt = false) ?on_stop ~sw () =
+  let make_acp_peer
+        ?crash
+        ?(auth_err_on_prompt = false)
+        ?on_stop
+        ?login_token
+        ~sw
+        ()
+    =
     incr spawns;
     let id = !spawns in
-    Line_transport.Peer.spawn ~sw (fun p ->
+    Line_transport.Peer.spawn ?login_token ~sw (fun p ->
       let next_ses = ref 0 in
       let rec loop () =
         match peer_read p with
@@ -1004,6 +1016,7 @@ let%expect_test
              Eio.Promise.await gate;
              Ok (make_acp_peer ~sw ()))
            ()
+         |> Adapter.Start_error.to_or_error
          |> Or_error.ok_exn)
       (fun () ->
          Eio.Fiber.yield ();
@@ -1014,6 +1027,7 @@ let%expect_test
            ~key:k_a
            ~spawn:(fun ~sw -> Ok (make_acp_peer ~sw ()))
            ()
+         |> Adapter.Start_error.to_or_error
          |> Or_error.ok_exn)
   in
   printf
@@ -1030,6 +1044,7 @@ let%expect_test
     ; "argv", { k_a with argv = [ "agy"; "acp"; "--alt" ] }
     ; "env_set", { k_a with env_set = [ "FOO", "1" ] }
     ; "env_unset", { k_a with env_unset = [ "BAR" ] }
+    ; "mcp", { k_a with mcp = false }
     ]
   in
   let isolated =
@@ -1041,6 +1056,7 @@ let%expect_test
           ~key
           ~spawn:(fun ~sw -> Ok (make_acp_peer ~sw ()))
           ()
+        |> Adapter.Start_error.to_or_error
         |> Or_error.ok_exn
       in
       let s = server_of tr in
@@ -1075,6 +1091,7 @@ let%expect_test
       ~key:k_a
       ~spawn:(fun ~sw -> Ok (make_acp_peer ~sw ()))
       ()
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   printf "reacquired k_a=#%d\n" (server_of t_re);
@@ -1104,6 +1121,7 @@ let%expect_test
       ~key:k_crash
       ~spawn:(fun ~sw -> Ok (make_acp_peer ~crash ~sw ()))
       ()
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   let c2 =
@@ -1113,6 +1131,7 @@ let%expect_test
       ~key:k_crash
       ~spawn:(fun ~sw -> Ok (make_acp_peer ~sw ()))
       ()
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   let s_before = server_of c1 in
@@ -1128,6 +1147,7 @@ let%expect_test
       ~key:k_crash
       ~spawn:(fun ~sw -> Ok (make_acp_peer ~sw ()))
       ()
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   let s_after = server_of c3 in
@@ -1139,52 +1159,62 @@ let%expect_test
     (Sexp.to_string [%sexp (e2 : Line_transport.Exit.t)])
     active_after_crash
     s_after;
-  (* 3. Token renewal draining: old server drains while its active session
-     finishes, new session boots fresh immediately, draining stops on last
-     session close. *)
+  (* 3. Login tokens: a server runs on the token it was started on. A newer
+     one fetched for a later lease does not replace it; only its own token
+     nearing expiry or being refused does: it drains while its active
+     session finishes, a new session boots fresh, and the draining one stops
+     on its last session's close. *)
   let now = ref 100 in
   let k_tok =
     { (base_key ~host:"h-tok" ()) with login_key = Some "google/a" }
   in
-  let tok1 : Harness_pool.Token_info.t =
-    { token = "tok-1"
-    ; expiring = (fun ~now_ms -> now_ms >= 200)
-    ; secret_digest = Some "d1"
-    }
-  in
-  let tok2 : Harness_pool.Token_info.t =
-    { token = "tok-2"
-    ; expiring = (fun ~now_ms -> now_ms >= 500)
-    ; secret_digest = Some "d2"
+  let token name ~expires_ms : Provider_auth.Resolved.t =
+    { token = name
+    ; method_ = Oauth
+    ; account_id = None
+    ; source = "test"
+    ; account = None
+    ; expires_ms = Some expires_ms
     }
   in
   let stopped_servers = Queue.create () in
   let pool_tok = Harness_pool.create ~sw ~now_ms:(fun () -> !now) ~sleep () in
-  let d1 =
+  let acquire_tok ?login_refused tok =
     Harness_pool.acquire
       pool_tok
       ~protocol:Acp
       ~key:k_tok
-      ~token_info:tok1
+      ?login_refused
       ~spawn:(fun ~sw ->
-        Ok (make_acp_peer ~on_stop:(Queue.enqueue stopped_servers) ~sw ()))
+        Ok
+          (make_acp_peer
+             ~login_token:(Login_token.create tok ~renew_within_ms:50)
+             ~on_stop:(Queue.enqueue stopped_servers)
+             ~sw
+             ()))
       ()
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
+  let d1 = acquire_tok (token "tok-1" ~expires_ms:300) in
   let s_d1 = server_of d1 in
-  (* Token becomes expiring -> d2 drains old server and boots fresh. *)
-  now := 250;
-  let d2 =
-    Harness_pool.acquire
-      pool_tok
-      ~protocol:Acp
-      ~key:k_tok
-      ~token_info:tok2
-      ~spawn:(fun ~sw ->
-        Ok (make_acp_peer ~on_stop:(Queue.enqueue stopped_servers) ~sw ()))
-      ()
-    |> Or_error.ok_exn
+  (* A newer token (another digest) while tok-1 is still good: reused. *)
+  now := 200;
+  let d_newer = acquire_tok (token "tok-2" ~expires_ms:900) in
+  let s_newer = server_of d_newer in
+  let runs_on =
+    Option.value_map
+      (Line_transport.login_token d_newer)
+      ~default:"none"
+      ~f:Login_token.token
   in
+  let counts_newer =
+    Harness_pool.active_count pool_tok, Harness_pool.draining_count pool_tok
+  in
+  Line_transport.stop d_newer;
+  (* tok-1 expires within the margin: d2 drains the old server, boots fresh. *)
+  now := 260;
+  let d2 = acquire_tok (token "tok-2" ~expires_ms:900) in
   let s_d2 = server_of d2 in
   (* d1 can STILL finish work on the draining server! *)
   let s_d1_still = server_of d1 in
@@ -1196,6 +1226,29 @@ let%expect_test
   let counts_after_d1 =
     Harness_pool.active_count pool_tok, Harness_pool.draining_count pool_tok
   in
+  (* tok-2 was refused: the next lease, with a fresh token, boots fresh. *)
+  let d3 =
+    acquire_tok ~login_refused:"tok-2" (token "tok-3" ~expires_ms:1500)
+  in
+  let s_d3 = server_of d3 in
+  (* The refused token is not refused again once the server on it went. *)
+  let d4 =
+    acquire_tok ~login_refused:"tok-2" (token "tok-4" ~expires_ms:1500)
+  in
+  let s_d4 = server_of d4 in
+  printf
+    "tokens: s1=#%d newer=#%d runs_on=%s newer_counts=(%d,%d) expired=#%d \
+     refused=#%d after_refused=#%d\n"
+    s_d1
+    s_newer
+    runs_on
+    (fst counts_newer)
+    (snd counts_newer)
+    s_d2
+    s_d3
+    s_d4;
+  Line_transport.stop d3;
+  Line_transport.stop d4;
   (* Auth error (-32000) also triggers draining via on_drain. *)
   let k_auth = base_key ~host:"h-auth" () in
   let a1 =
@@ -1205,6 +1258,7 @@ let%expect_test
       ~key:k_auth
       ~spawn:(fun ~sw -> Ok (make_acp_peer ~auth_err_on_prompt:true ~sw ()))
       ()
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   write_json
@@ -1228,6 +1282,7 @@ let%expect_test
       ~key:k_other
       ~spawn:(fun ~sw -> Ok (make_acp_peer ~sw ()))
       ()
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   Harness_pool.evict_host pool_tok ~host:"h-tok";
@@ -1253,13 +1308,14 @@ let%expect_test
   [%expect
     {|
     coalesced: servers=(1,1) spawns=1
-    isolated: host=#2 login=#3 member=#4 sandbox=#5 argv=#6 env_set=#7 env_unset=#8
+    isolated: host=#2 login=#3 member=#4 sandbox=#5 argv=#6 env_set=#7 env_unset=#8 mcp=#9
     reacquired k_a=#1
-    active before idle=8
+    active before idle=9
     active after stale timers=1
     active after idle=0
-    crash: before=#9 exits=(((code(17))(stderr_tail boom)),((code(17))(stderr_tail boom))) active_after_crash=0 fresh=#10
-    drain: s1=#11 s2=#12 s1_still=#11 mid=(1,1) after_d1=(1,0) auth_err=(1,1) after_evict_tok=1 keep_still=#14
+    crash: before=#10 exits=(((code(17))(stderr_tail boom)(unavailable())),((code(17))(stderr_tail boom)(unavailable()))) active_after_crash=0 fresh=#11
+    tokens: s1=#12 newer=#12 runs_on=tok-1 newer_counts=(1,0) expired=#13 refused=#14 after_refused=#14
+    drain: s1=#12 s2=#13 s1_still=#12 mid=(1,1) after_d1=(1,0) auth_err=(1,2) after_evict_tok=1 keep_still=#16
     switch exited cleanly
     |}]
 ;;
