@@ -27,14 +27,26 @@ type t =
   ; is_ended : unit -> bool
   ; mcp : Mcp.t option
   ; notice : string option
+  ; login_token : Provider_auth.Resolved.t option
   }
 
-let create ~read_line ~write_line ~stop ~ended ~is_ended ?mcp ?notice () =
-  { read_line; write_line; stop; ended; is_ended; mcp; notice }
+let create
+      ~read_line
+      ~write_line
+      ~stop
+      ~ended
+      ~is_ended
+      ?mcp
+      ?notice
+      ?login_token
+      ()
+  =
+  { read_line; write_line; stop; ended; is_ended; mcp; notice; login_token }
 ;;
 
 let mcp t = t.mcp
 let notice t = t.notice
+let login_token t = t.login_token
 let read_line t = t.read_line ()
 let write_line t line = t.write_line line
 let stop t = t.stop ()
@@ -62,7 +74,7 @@ module Peer = struct
   let write_stderr t s = Buffer.add_string t.stderr s
   let exit _ ~code = raise (Exited code)
 
-  let spawn ~sw f =
+  let spawn ?login_token ~sw f =
     let p =
       { input = Eio.Stream.create Int.max_value
       ; output = Eio.Stream.create Int.max_value
@@ -119,6 +131,7 @@ module Peer = struct
     ; is_ended = (fun () -> Promise.is_resolved exited)
     ; mcp = None
     ; notice = None
+    ; login_token
     }
   ;;
 end

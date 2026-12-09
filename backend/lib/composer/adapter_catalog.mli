@@ -36,7 +36,7 @@ val refresh
   -> login:string option
   -> string
   -> max_age:float
-  -> fetch:(unit -> Adapter.Catalog.t Or_error.t)
+  -> fetch:(unit -> (Adapter.Catalog.t, Adapter.Start_error.t) Result.t)
   -> on_done:(unit -> unit)
   -> unit
 
@@ -47,7 +47,7 @@ val record
   -> host:string
   -> login:string option
   -> string
-  -> Adapter.Catalog.t Or_error.t
+  -> (Adapter.Catalog.t, Adapter.Start_error.t) Result.t
   -> unit
 
 (** Why asking [adapter]'s catalog on [host] failed last, if it did. *)
@@ -56,7 +56,7 @@ val failure
   -> host:string
   -> login:string option
   -> string
-  -> Error.t option
+  -> Adapter.Start_error.t option
 
 (** Whether {!refresh} is asking [adapter]'s catalog on [host]. *)
 val asking : t -> host:string -> login:string option -> string -> bool

@@ -686,6 +686,7 @@ let lease t =
     ~is_ended:(fun () -> Promise.is_resolved session.ended)
     ?mcp
     ?notice:(Line_transport.notice t.transport)
+    ?login_token:(Line_transport.login_token t.transport)
     ()
 ;;
 

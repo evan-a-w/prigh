@@ -105,6 +105,57 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test
+    "External_complete.combine_prompt: the same instructions, the same prefix"
+  =
+  let system = "Name the session in three to six words." in
+  let a = External_complete.combine_prompt ~system ~prompt:"fix the login" in
+  let b = External_complete.combine_prompt ~system ~prompt:"add dark mode" in
+  printf
+    "shared prefix ends with the instructions=%b\n"
+    (String.is_suffix
+       (String.common_prefix [ a; b ])
+       ~suffix:(system ^ "\n</instructions>\n\n"));
+  [%expect {| shared prefix ends with the instructions=true |}]
+;;
+
+let%expect_test "Antigravity completions run a lean agent with no tools" =
+  let agy = Option.value_exn (Acp_agent.find_known "antigravity") in
+  let complete = Antigravity_login.For_testing.complete_wrapper in
+  List.iter
+    [ "backend", true; "tool host", false ]
+    ~f:(fun (where, b) ->
+      let (module A : Adapter.S) = Acp_adapter.create ~backend_hosted:b agy in
+      let launch = A.launch_complete (Adapter.Start.default ~cwd:"/empty") in
+      printf
+        "%s: lean profile=%b mcp=%b\n"
+        where
+        (List.mem launch.argv complete ~equal:String.equal)
+        launch.mcp);
+  print_string Antigravity_login.For_testing.complete_agent_md;
+  String.split_lines complete
+  |> List.filter ~f:(fun l ->
+    String.is_substring l ~substring:"--agent"
+    || String.is_substring l ~substring:"hooks")
+  |> List.iter ~f:print_endline;
+  [%expect
+    {|
+    backend: lean profile=true mcp=false
+    tool host: lean profile=true mcp=false
+    ---
+    name: prigh-complete
+    description: Prigh one-shot text completions
+    mainAgent: true
+    excludeDefaultComponents: true
+    inheritCustomizations: false
+    tools: []
+    ---
+    You write short texts for prigh (session titles, subagent names, message drafts). Follow the instructions in each request and reply with the text alone, as plain text. You have no tools.
+      DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/prigh-agy "$@" --agent prigh-complete --include-default-customizations=false --disable-telemetry --gemini-dir "$d" <&0 &
+      "$@" --agent prigh-complete --include-default-customizations=false --disable-telemetry --gemini-dir "$d" <&0 &
+    |}]
+;;
+
 (* --- Helpers for scripted in-memory ACP / Codex / Claude peers --- *)
 
 let read_json p =
@@ -415,7 +466,7 @@ let%expect_test
   print_s [%sexp (result : Adapter.Completion.t Or_error.t)];
   [%expect
     {|
-    launch mcp=false
+    launch mcp=true
     codex got model/list
     codex thread/start ephemeral=true model=gpt-5.4-mini sandbox=read-only has_dynamic=false config_keys=0 has_no_tools=true
     codex approval reply: {"decision":"decline"}
@@ -1149,7 +1200,14 @@ let%expect_test
       ~engines
       ~spawn_external:(fun _agent ~host:_ launch ->
         incr spawn_count;
-        printf "rpc spawn #%d mcp=%b\n" !spawn_count launch.mcp;
+        printf
+          "rpc spawn #%d mcp=%b lean profile=%b\n"
+          !spawn_count
+          launch.mcp
+          (List.mem
+             launch.argv
+             Antigravity_login.For_testing.complete_wrapper
+             ~equal:String.equal);
         Ok (Line_transport.Peer.spawn ~sw fake_acp))
       ~new_agent:(fun ?session ~cwd () ->
         Agent.create
@@ -1196,9 +1254,10 @@ let%expect_test
   Rpc_server.shutdown server;
   [%expect
     {|
-    rpc spawn #1 mcp=true
+    rpc spawn #1 mcp=true lean profile=false
+    rpc spawn #2 mcp=false lean profile=true
     {"type":"response","id":"r","ok":true,"result":{"gen_id":"gen-1","kind":"branch_name","text":"feat/rpc-external-draft","model":"acp:antigravity/gemini-3-flash","cost_usd":0}}
     {"type":"response","id":"r","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","default_chat_mode":false,"permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":"acp:antigravity/gemini-3-flash","approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
-    spawns=1 sessions=2 closes_before_shutdown=1
+    spawns=2 sessions=2 closes_before_shutdown=1
     |}]
 ;;

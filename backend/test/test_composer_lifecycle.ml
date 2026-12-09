@@ -456,6 +456,7 @@ let%expect_test "claude: an MCP call it gives up on is stopped and not answered"
       ~injected
       transport
       (Adapter.Start.default ~cwd:"/work")
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   Eio.Promise.await abandoned;

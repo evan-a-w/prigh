@@ -58,6 +58,13 @@ val mcp : t -> Mcp.t option
     environment. *)
 val notice : t -> string option
 
+(** The token of prigh's login the process was started on, for a harness
+    that reads it only then ({!Adapter.Launch.t}'s [login_token]). A shared
+    process ({!Harness_pool}) keeps the one it was started on, which may be
+    older than the one a later session's launch fetched: this is the one it
+    runs on. *)
+val login_token : t -> Provider_auth.Resolved.t option
+
 (** A transport from its operations, for [Host_stream] and other
     implementations. [ended] blocks until the process exited. *)
 val create
@@ -68,6 +75,7 @@ val create
   -> is_ended:(unit -> bool)
   -> ?mcp:Mcp.t
   -> ?notice:string
+  -> ?login_token:Provider_auth.Resolved.t
   -> unit
   -> t
 
@@ -82,5 +90,10 @@ module Peer : sig
   val write_line : t -> string -> unit
   val write_stderr : t -> string -> unit
   val exit : t -> code:int -> 'a
-  val spawn : sw:Switch.t -> (t -> unit) -> transport
+
+  val spawn
+    :  ?login_token:Provider_auth.Resolved.t
+    -> sw:Switch.t
+    -> (t -> unit)
+    -> transport
 end

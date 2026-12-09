@@ -20,9 +20,12 @@ open! Import
     - deletes the directory when agy exits (and, at its next start, any a
       killed one left).
 
-    Google's access tokens last an hour: the process is replaced (its session
-    resumed) before a turn when its token expires within ten minutes
-    ({!Adapter.Login_renewal}). *)
+    Google's access tokens last an hour, and agy cannot renew the one it is
+    handed: a process runs on one token for its life ({!Line_transport.login_token};
+    a shared one keeps it however many newer tokens prigh fetched since) and
+    is replaced (its session resumed) before a turn when that token expires
+    within ten minutes ({!Adapter.Login_renewal}). A new process gets a
+    token that leaves it at least thirty minutes before then. *)
 
 type t [@@deriving sexp_of]
 
@@ -32,6 +35,7 @@ module Launch : sig
     ; env_set : (string * string) list
     ; env_unset : string list
     ; secret : Adapter.Launch.Secret.t option
+    ; login_token : Provider_auth.Resolved.t option (** the token in [secret] *)
     }
 end
 
@@ -60,11 +64,26 @@ val launch_backend
   -> command:string list
   -> Launch.t
 
-(** What {!launch} handed the process, read back from [credential];
-    [Error]: nothing, saying why the session runs on agy's own login. *)
-val of_launch
+(** How to run [command] ([agy acp]) for one-shot completions
+    ({!Adapter.S.complete}), on the backend or a tool host: as
+    {!launch_backend}, but as a lean agent with no tools at all ([tools:
+    []]), none of agy's default components or customizations and no hooks,
+    whose system prompt is the same short text on every call (so the prompt
+    cache keeps it). *)
+val launch_complete
+  :  credential:Cli_credential.t option
+  -> refused:string option
+  -> command:string list
+  -> Launch.t
+
+(** The login a process started on [credential] runs on: [token], the one
+    it was handed ({!Line_transport.login_token}); [Error] without one,
+    saying why it runs on agy's own login ([refused]: the token the last
+    process was refused with). *)
+val of_process
   :  Cli_credential.t
   -> refused:string option
+  -> token:Provider_auth.Resolved.t option
   -> (t, string) Result.t
 
 val credential : t -> Cli_credential.t
@@ -72,7 +91,11 @@ val credential : t -> Cli_credential.t
 (** The access token handed. *)
 val token : t -> string
 
-(** Whether the token expires within ten minutes of [now_ms]. *)
+(** Whether [token] expires within ten minutes of [now_ms]: a process on it
+    is replaced before its next turn. *)
+val expires_soon : Provider_auth.Resolved.t -> now_ms:int -> bool
+
+(** {!expires_soon} of the token handed. *)
 val expiring : t -> now_ms:int -> bool
 
 (** A turn was refused with the token: what the user is told. *)
@@ -81,6 +104,8 @@ val refused_hint : t -> string
 module For_testing : sig
   val wrapper : string
   val backend_wrapper : string
+  val complete_wrapper : string
   val backend_agent_name : string
+  val complete_agent_md : string
   val backend_guard_read_sh : string
 end

@@ -210,7 +210,11 @@ let with_acp
              (List.map launch.argv ~f:(fun a ->
                 if String.mem a '\n' then "<script>" else a)));
         on_launch launch;
-        Ok (Line_transport.Peer.spawn ~sw (peer !launches)))
+        Ok
+          (Line_transport.Peer.spawn
+             ?login_token:launch.login_token
+             ~sw
+             (peer !launches)))
       ?start
       ~interrupt_grace:(Time_float.Span.of_sec 0.5)
       ()
@@ -752,7 +756,7 @@ let%expect_test "an ACP agent's catalog: a session opened to read its models" =
       session_with_models p "ses_1")
   in
   (match A.catalog ~sw transport (Adapter.Start.default ~cwd:t.dir) with
-   | Error e -> print_s [%sexp (e : Error.t)]
+   | Error e -> print_s [%sexp (e : Adapter.Start_error.t)]
    | Ok { models; _ } ->
      List.iter models ~f:(fun (m : Model.t) ->
        printf "%s %S\n" (Model.key m) m.name));

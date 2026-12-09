@@ -21,7 +21,7 @@ type t =
   { now : unit -> float
   ; entries : (Key.t, Entry.t) Hashtbl.t
   ; asking : (Key.t, unit Promise.t) Hashtbl.t
-  ; failed : (Key.t, float * Error.t) Hashtbl.t
+  ; failed : (Key.t, float * Adapter.Start_error.t) Hashtbl.t
   }
 
 let create ~now () =
@@ -67,7 +67,7 @@ let refresh ?(force = false) t ~sw ~host ~login adapter ~max_age ~fetch ~on_done
       let result =
         match fetch () with
         | result -> result
-        | exception exn -> Or_error.of_exn exn
+        | exception exn -> Error (Adapter.Start_error.Failed (Error.of_exn exn))
       in
       Hashtbl.remove t.asking key;
       match result with

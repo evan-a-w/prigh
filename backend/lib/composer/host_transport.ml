@@ -242,5 +242,6 @@ let spawn ~sw ~exec ~host ?on_stderr (launch : Adapter.Launch.t) =
          ~is_ended:(fun () -> Promise.is_resolved (Host_stream.ended s))
          ?mcp
          ?notice
+         ?login_token:launch.login_token
          ())
 ;;

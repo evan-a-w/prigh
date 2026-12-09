@@ -62,8 +62,12 @@ val create
   -> ?interrupt_grace:Time_float.Span.t
   -> ?request_timeout:Time_float.Span.t
   -> ?on_thread:(string -> unit)
-  -> ?on_start:(Adapter.Start.t -> unit Or_error.t -> unit)
-  -> ?on_prewarm:(Adapter.Start.t -> Adapter.Catalog.t Or_error.t -> unit)
+  -> ?on_start:
+       (Adapter.Start.t -> (unit, Adapter.Start_error.t) Result.t -> unit)
+  -> ?on_prewarm:
+       (Adapter.Start.t
+        -> (Adapter.Catalog.t, Adapter.Start_error.t) Result.t
+        -> unit)
        (** called when {!Runner.prewarm} finishes starting (or fails to start)
            the process, unless cancelled first *)
   -> ?host:(unit -> string)

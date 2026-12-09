@@ -210,12 +210,6 @@ let not_logged_in (agent : Acp_agent.t) methods =
   sprintf "%s is not logged in on this host: %s" agent.display_name how
 ;;
 
-let is_not_logged_in e =
-  String.is_substring
-    (Error.to_string_hum e)
-    ~substring:" is not logged in on this host: "
-;;
-
 let create
       ?(load_quiet = Time_float.Span.of_sec 2.)
       ?(load_timeout = Time_float.Span.of_sec 90.)
@@ -253,63 +247,71 @@ let create
     let on_backend = backend_hosted
     let takes_login = String.equal agent.name "antigravity"
 
+    let of_login ~mcp ~cwd (l : Antigravity_login.Launch.t) : Adapter.Launch.t =
+      { argv = l.argv
+      ; env_set = l.env_set
+      ; env_unset = l.env_unset
+      ; cwd
+      ; mcp
+      ; secret = l.secret
+      ; login_token = l.login_token
+      }
+    ;;
+
     let launch (start : Adapter.Start.t) : Adapter.Launch.t =
-      if backend_hosted && takes_login
-      then (
-        let l =
-          Antigravity_login.launch_backend
-            ~credential:start.login
-            ~refused:start.login_refused
-            ~command:agent.command
-        in
-        { argv = l.argv
-        ; env_set = l.env_set
-        ; env_unset = l.env_unset
+      let of_login = of_login ~mcp:true ~cwd:start.cwd in
+      match start.login with
+      | _ when backend_hosted && takes_login ->
+        of_login
+          (Antigravity_login.launch_backend
+             ~credential:start.login
+             ~refused:start.login_refused
+             ~command:agent.command)
+      | Some login when takes_login ->
+        of_login
+          (Antigravity_login.launch
+             login
+             ~refused:start.login_refused
+             ~command:agent.command)
+      | Some _ | None ->
+        { argv = agent.command
+        ; env_set = []
+        ; env_unset = []
         ; cwd = start.cwd
         ; mcp = true
-        ; secret = l.secret
-        })
-      else (
-        match start.login with
-        | Some login when takes_login ->
-          let l =
-            Antigravity_login.launch
-              login
-              ~refused:start.login_refused
-              ~command:agent.command
-          in
-          { argv = l.argv
-          ; env_set = l.env_set
-          ; env_unset = l.env_unset
-          ; cwd = start.cwd
-          ; mcp = true
-          ; secret = l.secret
-          }
-        | Some _ | None ->
-          { argv = agent.command
-          ; env_set = []
-          ; env_unset = []
-          ; cwd = start.cwd
-          ; mcp = true
-          ; secret = None
-          })
+        ; secret = None
+        ; login_token = None
+        }
     ;;
 
     let launch_complete (start : Adapter.Start.t) : Adapter.Launch.t =
-      { (launch start) with mcp = false }
+      if takes_login
+      then
+        of_login
+          ~mcp:false
+          ~cwd:start.cwd
+          (Antigravity_login.launch_complete
+             ~credential:start.login
+             ~refused:start.login_refused
+             ~command:agent.command)
+      else launch start
     ;;
 
-    let refused what (r : Codec.Response.t) =
+    let refused what (r : Codec.Response.t)
+      : (unit, Adapter.Start_error.t) Result.t
+      =
       match r with
       | Failed { code = -32000; _ } ->
-        Or_error.error_string (not_logged_in agent [])
+        Error (Not_logged_in (Error.of_string (not_logged_in agent [])))
       | Failed { message; code; _ } ->
-        Or_error.errorf
-          "%s refused %s (%d): %s"
-          agent.display_name
-          what
-          code
-          message
+        Error
+          (Failed
+             (Error.createf
+                "%s refused %s (%d): %s"
+                agent.display_name
+                what
+                code
+                message))
       | _ -> Ok ()
     ;;
 
@@ -375,7 +377,7 @@ let create
               | Mode_set _ | Failed { kind = Set_mode; _ } -> true
               | _ -> false))
         in
-        refused "the mode" r
+        refused "the mode" r |> Adapter.Start_error.to_or_error
     ;;
 
     (* Plan mode is the agent's [plan] mode; the model, its [model] option
@@ -428,7 +430,7 @@ let create
                 | Config_set _ | Failed { kind = Set_config_option; _ } -> true
                 | _ -> false))
           in
-          refused what r
+          refused what r |> Adapter.Start_error.to_or_error
       in
       (* Its default (no model chosen) is the model it started with. *)
       let%bind () =
@@ -594,13 +596,12 @@ let create
                ~code:exit.code
                ~stderr_tail:exit.stderr_tail)
             ~f:(dispatch t));
-      let open Or_error.Let_syntax in
+      let open Result.Let_syntax in
       let starting r =
-        Result.map_error
-          r
-          ~f:
-            (Adapter.Driver.start_failed driver ~hint:(fun exit ->
-               Acp_agent.start_hint agent ~stderr:exit.stderr_tail))
+        Result.map_error r ~f:(fun e ->
+          Adapter.Start_error.Failed
+            (Adapter.Driver.start_failed driver e ~hint:(fun exit ->
+               Acp_agent.start_hint agent ~stderr:exit.stderr_tail)))
       in
       let%bind init =
         Turn_timings.phase "initialize" (fun () ->
@@ -620,19 +621,24 @@ let create
         | Initialized { protocol_version = 1; auth_methods; _ } ->
           Ok auth_methods
         | Initialized { protocol_version; _ } ->
-          Or_error.errorf
-            "%s speaks ACP version %d, and prigh speaks version 1: update \
-             prigh or %s"
-            agent.display_name
-            protocol_version
-            agent.display_name
+          Error
+            (Adapter.Start_error.Failed
+               (Error.createf
+                  "%s speaks ACP version %d, and prigh speaks version 1: \
+                   update prigh or %s"
+                  agent.display_name
+                  protocol_version
+                  agent.display_name))
         | r -> refused "to start" r >>| fun () -> []
       in
       if takes_login
       then
         Option.iter start.login ~f:(fun credential ->
           match
-            Antigravity_login.of_launch credential ~refused:start.login_refused
+            Antigravity_login.of_process
+              credential
+              ~refused:start.login_refused
+              ~token:(Line_transport.login_token transport)
           with
           | Ok login -> t.login <- Some login
           | Error why -> Adapter.Driver.push driver (Notice why));
@@ -734,10 +740,12 @@ let create
       let%map () =
         match opened with
         | Failed { code = -32000; _ } ->
-          (match t.login with
-           | Some login ->
-             Or_error.error_string (Antigravity_login.refused_hint login)
-           | None -> Or_error.error_string (not_logged_in agent auth_methods))
+          Error
+            (Adapter.Start_error.Not_logged_in
+               (Error.of_string
+                  (match t.login with
+                   | Some login -> Antigravity_login.refused_hint login
+                   | None -> not_logged_in agent auth_methods)))
         | r -> refused "to open a session" r
       in
       t.agent_default
@@ -759,16 +767,16 @@ let create
           transport
           (start : Adapter.Start.t)
       =
-      let%bind.Or_error t =
+      let%bind.Result t =
         open_session ~sw ?interrupt_grace ?request_timeout transport start
       in
       (* Apply initial mode/model/thinking during startup/prewarm so the first
          [session/prompt] does not pay serial config roundtrips. *)
       match apply t (Adapter.Settings.of_start start) with
       | Ok () -> Ok t
-      | Error _ as e ->
+      | Error e ->
         Adapter.Driver.stop t.driver;
-        e
+        Error (Adapter.Start_error.Failed e)
     ;;
 
     let next_event' t : Adapter_event.t =
@@ -872,7 +880,7 @@ let create
 
     (* A session opened only to read its models. *)
     let catalog ~sw ?request_timeout transport (s : Adapter.Start.t) =
-      let%map.Or_error t =
+      let%map.Result t =
         open_session
           ~sw
           ?request_timeout
@@ -895,7 +903,7 @@ let create
             | Config_set _ | Failed { kind = Set_config_option; _ } -> true
             | _ -> false)
         in
-        refused what r
+        refused what r |> Adapter.Start_error.to_or_error
     ;;
 
     let close_session t =
@@ -944,7 +952,8 @@ let create
                   ; thinking = Off
                   ; approval = Ask
                   ; plan = false
-                  })
+                  }
+                |> Adapter.Start_error.to_or_error)
             in
             Exn.protect
               ~finally:(fun () ->

@@ -106,8 +106,30 @@ module Launch = struct
       (** with an MCP side channel, through which prigh's tools reach a
           harness that has no MCP of its own in its protocol *)
     ; secret : Secret.t option
+    ; login_token : (Provider_auth.Resolved.t option[@sexp.opaque])
+      (** the token of prigh's login in [secret], for a harness that reads
+          it only when it starts (Antigravity): its process runs on that one
+          for its life ({!Line_transport.login_token}) *)
     }
   [@@deriving sexp_of]
+end
+
+(** Why a harness's process did not open its thread ({!S.start}) or say its
+    catalog ({!S.catalog}). *)
+module Start_error = struct
+  type t =
+    | Not_logged_in of Error.t
+    (** it has no login, or the login it was given (its own or prigh's)
+        was refused: logging in again is what helps *)
+    | Failed of Error.t
+  [@@deriving sexp_of]
+
+  let to_error = function
+    | Not_logged_in e | Failed e -> e
+  ;;
+
+  let of_or_error r = Result.map_error r ~f:(fun e -> Failed e)
+  let to_or_error r = Result.map_error r ~f:to_error
 end
 
 module Input = struct
@@ -218,9 +240,12 @@ module type S = sig
 
   val launch : Start.t -> Launch.t
 
-  (** How to launch a lightweight process for a one-shot text completion
-      ({!complete}): no MCP side channel, no tools or session persistence
-      where the harness supports turning them off. *)
+  (** How to launch a process for one-shot text completions ({!complete}):
+      no MCP side channel, no tools or session persistence where the harness
+      supports turning them off; as {!launch} for a harness whose
+      completions lease the shared process its sessions run in
+      ({!Harness_pool}: Codex, and ACP agents but Antigravity, which has a
+      lean tool-free profile of its own). *)
   val launch_complete : Start.t -> Launch.t
 
   (** Talks to the process [transport] runs: the handshake, then the thread
@@ -237,7 +262,7 @@ module type S = sig
     -> ?injected:Injected_tools.t
     -> Line_transport.t
     -> Start.t
-    -> t Or_error.t
+    -> (t, Start_error.t) Result.t
 
   val next_event : t -> Adapter_event.t
 
@@ -273,7 +298,7 @@ module type S = sig
     -> ?request_timeout:Time_float.Span.t
     -> Line_transport.t
     -> Start.t
-    -> Catalog.t Or_error.t
+    -> (Catalog.t, Start_error.t) Result.t
 
   (** Runs one tool-less text completion over [transport] in an ephemeral
       session/thread, auto-denying any unexpected approval or question request,

@@ -4,7 +4,8 @@ open! Prigh
 (* What the model chip and picker say of an agent CLI that could not list
    its models, by what asking it said. *)
 
-let show ?prigh_login ?install why =
+let show ?(not_logged_in = false) ?prigh_login ?install why =
+  let why = Error.of_string why in
   print_s
     [%sexp
       (Harness_models.failed
@@ -12,7 +13,9 @@ let show ?prigh_login ?install why =
          ~host_name:"desktop"
          ~prigh_login
          ~install
-         (Error.of_string why)
+         (if not_logged_in
+          then Adapter.Start_error.Not_logged_in why
+          else Failed why)
        : Harness_models.t)]
 ;;
 
@@ -22,8 +25,11 @@ let%expect_test "failure kinds, and what to do" =
     ~install:(Not_installed { login_shell_path = None })
     "exited before answering";
   show "agy: command not found";
-  show "Antigravity is not logged in on this host: run `agy acp --login` there";
   show
+    ~not_logged_in:true
+    "Antigravity is not logged in on this host: run `agy acp --login` there";
+  show
+    ~not_logged_in:true
     ~prigh_login:"google-antigravity"
     "it was refused prigh's google-antigravity login \"Work\", or could not \
      use it: /login google-antigravity logs in again, or Settings → Engines \
