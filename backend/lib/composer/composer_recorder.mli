@@ -17,8 +17,8 @@ open! Import
     [update_plan] calls. Usage is attached to the next assistant message
     that ends; reported cost is summed ({!cost_usd}) for the runner to
     record as spend. Approvals and questions are the runner's; it tells the
-    recorder how approvals went ({!note_approval}) so a denied call's
-    result says so. *)
+    recorder which calls its approvals refused ({!note_refusal}) so a
+    refused call's result says why. *)
 
 type t
 
@@ -60,12 +60,10 @@ val starting : t -> unit
     calls stay next to their results. *)
 val user_message : t -> Message.t -> unit
 
-(** How the user answered the approval of the call [tool_id]. *)
-val note_approval
-  :  t
-  -> tool_id:string
-  -> Adapter_event.Approval_reply.t
-  -> unit
+(** The call [tool_id] was refused so (denied by the user, cancelled, a
+    rule): its result, when the harness says it failed, is the refusal's
+    text, as an own-loop call's would be. *)
+val note_refusal : t -> tool_id:string -> Tool_refusal.t -> unit
 
 (** Ends the run: closes what is still open (as interrupted when the
     harness never ended its turn), emits [Agent_end] and returns the

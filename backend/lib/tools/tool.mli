@@ -66,9 +66,9 @@ and context =
     the session's active tool host (or the context's [host]). *)
 and executor = context -> t -> Json.t -> Tool_result.t
 
-(** [Some result] refuses the call with that result (denied, cancelled);
+(** [Some refusal] refuses the call (denied, cancelled, refused by a rule);
     [None] lets it run. *)
-and approver = context -> t -> Json.t -> Tool_result.t option
+and approver = context -> t -> Json.t -> Tool_refusal.t option
 
 module Context : sig
   val create

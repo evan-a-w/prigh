@@ -302,6 +302,9 @@ type t =
     (** every connected client able to run tools, set by the server *)
   ; mutable gone_computer : (string * Computer_info.t) option
     (** the active host's screen as it was last connected, by host id *)
+  ; mutable computer_offered : bool
+    (** the session's external harness was offered [computer]: its thread
+        keeps it ([external_tools]) *)
   ; host_cwds : string String.Table.t
     (** where this session last was on each client host, connected or not,
         overriding [Host.cwd] *)
@@ -332,9 +335,10 @@ type t =
   ; mcp_auth : Mcp_auth.t option
     (** the backend's own servers; [None] turns MCP off on every host *)
   ; mutable mcp_tools : Tool.t list (** as of the latest run's start *)
-  ; mutable mcp_listing : Mcp_tools.Listing.t
-    (** [mcp_host]'s latest, with the tools of servers that went down kept *)
-  ; mutable mcp_host : string
+  ; mcp_listings : Mcp_tools.Listing.t String.Table.t
+    (** each tool host's latest listing (by host id), with the tools of
+        servers that went down kept, so that a server down or a host away
+        for a while changes no tool *)
   ; mcp_refresh : Mcp_refresh.t
   ; mutable mcp_noticed : String.Set.t
     (** MCP problems already reported, so each is told once *)
@@ -498,6 +502,16 @@ let active_computer t =
     (match t.gone_computer with
      | Some (id, info) when String.equal id t.active_host -> Some info
      | Some _ | None -> None)
+;;
+
+(* The screen of tool host [host] (by id), if it runs computer use. *)
+let host_computer t ~host =
+  if String.equal host t.active_host
+  then active_computer t
+  else
+    Option.bind
+      (List.find t.hosts ~f:(fun (h : Host.t) -> String.equal h.id host))
+      ~f:(fun h -> h.computer)
 ;;
 
 (* The built-in tools, with [computer] while the active host runs it; in
@@ -1147,11 +1161,6 @@ let respond_confirm ?agent_id t ~call_id (answer : Confirm_answer.t) =
        if not (List.is_empty added) then state_changed t
      | Allow | Deny _ -> Promise.resolve w.resolver answer);
     Ok ()
-;;
-
-let denied_text = function
-  | None -> "[denied by user]"
-  | Some reason -> sprintf "[denied by user] Their reason: %s" reason
 ;;
 
 let ask_user t ~cancel ~call_id ~timeout_seconds questions =
@@ -2000,7 +2009,7 @@ let rec computer_consent t (context : Tool.Context.t) ~name ~summary =
   let consent = t.computer_consent in
   let host = t.active_host in
   let host_name = t.active_host_name in
-  let refuse text = Some (Tool.Result.error text) in
+  let refuse text = Some (Tool_refusal.Refused text) in
   if Computer_consent.is_granted consent ~host
   then None
   else (
@@ -2018,7 +2027,7 @@ let rec computer_consent t (context : Tool.Context.t) ~name ~summary =
            ~rules:[]
            ~recheck:(fun () -> Computer_consent.is_granted consent ~host)
        with
-       | None -> refuse "[cancelled]"
+       | None -> Some Tool_refusal.Cancelled
        | Some (Error after) ->
          broadcast
            t
@@ -2445,13 +2454,13 @@ let approve_on_host t : Tool.approver =
     in
     let rules = if elsewhere || other_engine then [] else rules in
     match confirm t context ~kind ~name ~summary ~rules ~recheck with
-    | None -> Some (Tool.Result.error "[cancelled]")
+    | None -> Some Tool_refusal.Cancelled
     | Some (Error _) -> assert false (* no timeout *)
-    | Some (Ok (Deny reason)) -> Some (Tool.Result.error (denied_text reason))
+    | Some (Ok (Deny reason)) -> Some (Tool_refusal.Denied reason)
     | Some (Ok (Allow | Always)) ->
       (* Plan mode may have started while the user was deciding. *)
       (match decide () with
-       | Deny text -> Some (Tool.Result.error text)
+       | Deny text -> Some (Tool_refusal.Refused text)
        | Allow | Ask _ | Judge _ ->
          (* which permits its host ([host_permitted]) or engine
             ([engine_permitted]) *)
@@ -2488,7 +2497,7 @@ let approve_on_host t : Tool.approver =
   let rec decided (decision : Approval.Decision.t) =
     match decision with
     | Allow -> None
-    | Deny text -> Some (Tool.Result.error text)
+    | Deny text -> Some (Tool_refusal.Refused text)
     | Ask { rules } -> ask rules
     | Judge { rules } ->
       (match Hashtbl.find t.allowed_calls (force call) with
@@ -2515,7 +2524,7 @@ let approve_on_host t : Tool.approver =
            Cancellation.protect context.cancel ~f:(fun () ->
              Promise.await judgement))
        with
-       | None -> Some (Tool.Result.error "[cancelled]")
+       | None -> Some Tool_refusal.Cancelled
        | Some verdict ->
          (* The mode may have changed while the model judged. *)
          (match decide () with
@@ -2546,15 +2555,22 @@ let approve_on_host t : Tool.approver =
   if String.equal (Tool.name tool) Tool_computer.name
   then (
     (* The consent stands for the approval mode's question too: a deny rule
-       or plan mode still refuses. *)
-    match decide () with
-    | Deny text -> Some (Tool.Result.error text)
-    | Allow | Ask _ | Judge _ ->
+       or plan mode still refuses. An external harness keeps [computer] once
+       offered ([external_tools]): a host without it refuses before anyone is
+       asked. *)
+    match
+      ( decide ()
+      , host_computer t ~host:(Option.value context.host ~default:t.active_host)
+      )
+    with
+    | Deny text, _ -> Some (Tool_refusal.Refused text)
+    | (Allow | Ask _ | Judge _), None -> Some (Refused Tool_computer.off_error)
+    | (Allow | Ask _ | Judge _), Some _ ->
       (match computer_consent t context ~name ~summary with
        | Some _ as refused -> refused
        | None ->
          (match decide () with
-          | Deny text -> Some (Tool.Result.error text)
+          | Deny text -> Some (Tool_refusal.Refused text)
           | Allow | Ask _ | Judge _ -> None)))
   else decided (decide ())
 ;;
@@ -2599,7 +2615,7 @@ let approve t : Tool.approver =
                 || wants_external_engine t args)))
   then
     Some
-      (Tool.Result.error
+      (Tool_refusal.Refused
          (if Chat_mode.allowed name
           then
             "a subagent cannot have an external engine, a worktree or a tool \
@@ -2975,15 +2991,25 @@ let mcp_call t (context : Tool.Context.t) ~source ~server ~tool arguments =
          arguments)
 ;;
 
+(* The active host's MCP tools, as it listed them last. *)
+let use_last_listing t =
+  t.mcp_tools
+  <- (match Hashtbl.find t.mcp_listings t.active_host with
+      | Some listing -> Mcp_tools.tools listing ~call:(mcp_call t)
+      | None -> [])
+;;
+
 let use_listing t (listing : Mcp_tools.Listing.t) =
   let previous =
-    if String.equal t.mcp_host t.active_host
-    then t.mcp_listing
-    else Mcp_tools.Listing.empty
+    Option.value
+      (Hashtbl.find t.mcp_listings t.active_host)
+      ~default:Mcp_tools.Listing.empty
   in
-  t.mcp_listing <- Mcp_tools.Listing.keep_tools listing ~previous;
-  t.mcp_host <- t.active_host;
-  t.mcp_tools <- Mcp_tools.tools t.mcp_listing ~call:(mcp_call t);
+  Hashtbl.set
+    t.mcp_listings
+    ~key:t.active_host
+    ~data:(Mcp_tools.Listing.keep_tools listing ~previous);
+  use_last_listing t;
   List.iter (Mcp_tools.Listing.notices listing) ~f:(fun notice ->
     if not (Set.mem t.mcp_noticed notice)
     then (
@@ -3031,7 +3057,8 @@ let mcp_exec t ?(cancel = Cancellation.never) name args =
 
 (* The host's MCP servers as of now; whether the host answered. A host that
    cannot tell (an older tool host, none connected) keeps the tools it
-   listed last (calls fail while it is away), another host's are dropped. *)
+   listed last (calls fail while it is away): also after the session was on
+   another host meanwhile. *)
 let refresh_mcp t ~cancel =
   let host = t.active_host in
   match
@@ -3048,10 +3075,7 @@ let refresh_mcp t ~cancel =
     use_listing t listing;
     true
   | Ok _ | Error _ ->
-    if not (String.equal t.mcp_host t.active_host)
-    then (
-      t.mcp_listing <- Mcp_tools.Listing.empty;
-      t.mcp_tools <- []);
+    use_last_listing t;
     false
 ;;
 
@@ -3320,22 +3344,30 @@ let update_review_file ?by ?text t ~root ~path ~action ~f =
     result)
 ;;
 
+let reply_tool t =
+  Tool_review_reply.create ~reply:(fun ~id ~text ~edits ~resolve ->
+    if List.is_empty t.review.comments
+    then
+      Or_error.error_string
+        "the user has made no review comments in this session, so there is \
+         nothing to reply to: answer in your message instead"
+    else
+      update_review t ~f:(fun review ->
+        Review_state.reply
+          review
+          ~id
+          ~author:Agent
+          ~text
+          ~edits
+          ~resolve
+          ~at:(now t)
+          ()))
+;;
+
 let reply_tools t =
   if List.is_empty t.review.comments || t.chat_mode
   then []
-  else
-    [ Tool_review_reply.create ~reply:(fun ~id ~text ~edits ~resolve ->
-        update_review t ~f:(fun review ->
-          Review_state.reply
-            review
-            ~id
-            ~author:Agent
-            ~text
-            ~edits
-            ~resolve
-            ~at:(now t)
-            ()))
-    ]
+  else [ reply_tool t ]
 ;;
 
 (* Offered only while a goal is active, and never to subagents. *)
@@ -4204,12 +4236,25 @@ let name_subagent t ~task ~siblings ~cancel =
   |> Result.ok
 ;;
 
+(* An external harness reads prigh's tools once per thread (agy only when
+   its session opens: a change costs a new process and its prompt cache), so
+   it is offered the same ones throughout: those that do not apply now
+   refuse when called. [goal_complete] when no goal is active,
+   [reply_to_comment] without comments, the machine's tools in chat mode
+   ([approve], [executor]), and [computer], once a host offered it, on a
+   host without it. *)
+let external_tools t =
+  if Option.is_some (active_computer t) then t.computer_offered <- true;
+  Tools.for_model
+    t.model
+    (List.filter t.tools ~f:t.offered
+     @ (if t.computer_offered then [ Tool_computer.tool ] else [])
+     @ t.mcp_tools)
+  @ [ reply_tool t; Tool_goal.create ~complete:(complete_goal t) ]
+;;
+
 let run_tools t =
-  (tools t @ reply_tools t)
-  @
-  (* An external harness is told of [goal_complete] at its start: it has it
-     always, and it refuses when no goal is active. *)
-  if own_loop t then [] else [ Tool_goal.create ~complete:(complete_goal t) ]
+  if own_loop t then tools t @ reply_tools t else external_tools t
 ;;
 
 let turn_input t ~context ~prompts ~kind : Engine_intf.Turn.Input.t =
@@ -5293,6 +5338,7 @@ let create
     ; shell_seq = 0
     ; hosts = []
     ; gone_computer = None
+    ; computer_offered = false
     ; host_cwds = String.Table.create ()
     ; host_homes = String.Table.create ()
     ; backend_cwd = cwd
@@ -5325,8 +5371,7 @@ let create
     ; subagent_engines = None
     ; mcp
     ; mcp_tools = []
-    ; mcp_listing = Mcp_tools.Listing.empty
-    ; mcp_host = ""
+    ; mcp_listings = String.Table.create ()
     ; mcp_refresh = Mcp_refresh.create ()
     ; mcp_settings
     ; mcp_auth
@@ -6413,6 +6458,7 @@ let replace_session t session ~keep_host =
   Option.iter t.runner ~f:Runner.close;
   t.runner <- None;
   t.external_wakeup_pending <- false;
+  t.computer_offered <- false;
   t.unavailable <- None;
   t.aux_noted <- false;
   t.session <- session;

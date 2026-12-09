@@ -36,7 +36,7 @@ and context =
   }
 
 and executor = context -> t -> Json.t -> Tool_result.t
-and approver = context -> t -> Json.t -> Tool_result.t option
+and approver = context -> t -> Json.t -> Tool_refusal.t option
 
 module Result = Tool_result
 

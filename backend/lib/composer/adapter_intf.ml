@@ -216,6 +216,12 @@ module type S = sig
       and thread alive while tools route to the active host. *)
   val on_backend : bool
 
+  (** Whether it reads prigh's MCP tools only when its session opens (agy
+      caches [tools/list] at [session/load] and ignores
+      [notifications/tools/list_changed]): a change to them needs a new
+      process on the same thread, so they should change rarely. *)
+  val tools_fixed_at_open : bool
+
   val launch : Start.t -> Launch.t
 
   (** How to launch a lightweight process for a one-shot text completion

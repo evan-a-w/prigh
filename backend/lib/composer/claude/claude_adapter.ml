@@ -46,6 +46,7 @@ module Make (Config : sig
   let starts_early = false
   let all_tools = backend_hosted
   let on_backend = backend_hosted
+  let tools_fixed_at_open = false
 
   (* Claude Code asks ([can_use_tool]) before every tool that is not
      read-only, in every prigh mode: prigh's approval (the session's mode, its

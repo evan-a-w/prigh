@@ -483,3 +483,78 @@ let%expect_test "dynamic set_tools updates tools/list, tools/call and notifies" 
     < {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"computer:{\"action\":\"screenshot\"}"}],"isError":false}}
     |}]
 ;;
+
+let%expect_test "set_tools: a description or schema change is a change" =
+  let bash = fake "bash" in
+  let t =
+    Injected_tools.create_all ~tools:[ bash ] ~execute:(fun _ _ ->
+      Tool_result.ok "")
+  in
+  Injected_tools.on_tools_changed t (fun () -> print_endline "notified");
+  let set label tools =
+    printf "%s: changed=%b\n" label (Injected_tools.set_tools t tools)
+  in
+  set "same" [ fake "bash" ];
+  set
+    "description"
+    [ { bash with spec = { bash.spec with description = "runs commands" } } ];
+  set
+    "schema"
+    [ { bash with
+        spec =
+          { bash.spec with
+            description = "runs commands"
+          ; parameters = `Object [ "type", `String "object" ]
+          }
+      }
+    ];
+  set
+    "same again"
+    [ { bash with
+        spec =
+          { bash.spec with
+            description = "runs commands"
+          ; parameters = `Object [ "type", `String "object" ]
+          }
+      }
+    ];
+  [%expect
+    {|
+    same: changed=false
+    notified
+    description: changed=true
+    notified
+    schema: changed=true
+    same again: changed=false
+    |}]
+;;
+
+let%expect_test "result_to_mcp bounds long text by its beginning and end" =
+  let text =
+    List.init 3000 ~f:(fun i -> Int.to_string i ^ "\n") |> String.concat
+  in
+  let sent =
+    Injected_tools.result_to_mcp (Tool_result.ok text)
+    |> Json.member "content"
+    |> Option.bind ~f:Json.list
+    |> Option.bind ~f:List.hd
+    |> Option.bind ~f:(Json.member "text")
+    |> Option.bind ~f:Json.string
+    |> Option.value_exn
+  in
+  let lines = String.split_lines sent in
+  printf
+    "%d bytes of %d, %d lines: %s ... %s\n"
+    (String.length sent)
+    (String.length text)
+    (List.length lines)
+    (List.hd_exn lines)
+    (List.last_exn lines);
+  print_endline
+    (Option.value_exn (List.find lines ~f:(String.is_prefix ~prefix:"[... ")));
+  [%expect
+    {|
+    9266 bytes of 13890, 2001 lines: 0 ... 2999
+    [... 1000 lines (4666 bytes) omitted ...]
+    |}]
+;;

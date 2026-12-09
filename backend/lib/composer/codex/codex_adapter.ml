@@ -46,6 +46,7 @@ module Make (Config : sig
   let starts_early = false
   let all_tools = backend_hosted
   let on_backend = backend_hosted
+  let tools_fixed_at_open = false
 
   let launch (start : Adapter.Start.t) : Adapter.Launch.t =
     { argv = [ "codex"; "app-server" ]

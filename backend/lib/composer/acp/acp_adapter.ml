@@ -251,6 +251,7 @@ let create
     let starts_early = true
     let all_tools = backend_hosted
     let on_backend = backend_hosted
+    let tools_fixed_at_open = backend_hosted
     let takes_login = String.equal agent.name "antigravity"
 
     let launch (start : Adapter.Start.t) : Adapter.Launch.t =

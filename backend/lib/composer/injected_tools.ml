@@ -49,7 +49,9 @@ let result_to_mcp (result : Tool_result.t) =
   let text =
     if String.is_empty result.text && not (List.is_empty result.images)
     then []
-    else [ `Object [ "type", `String "text"; "text", `String result.text ] ]
+    else (
+      let shown = Truncate.head_and_tail result.text in
+      [ `Object [ "type", `String "text"; "text", `String shown.text ] ])
   in
   let images =
     List.map result.images ~f:(fun (image : Image.t) ->
@@ -63,6 +65,18 @@ let result_to_mcp (result : Tool_result.t) =
     [ "content", `Array (text @ images)
     ; ("isError", if result.is_error then `True else `False)
     ]
+;;
+
+let image_limit = Image.Limit.tighten Image.Limit.default
+
+let fit_images ~env ?cancel ?search_path (result : Tool_result.t) =
+  match result.images with
+  | [] -> result
+  | images ->
+    let images, _ =
+      Image_fit.images ~env ?cancel ?search_path image_limit images
+    in
+    { result with images }
 ;;
 
 type t =
@@ -91,15 +105,6 @@ let list_changed_notification =
 ;;
 
 let on_tools_changed t f = t.on_tools_changed <- f :: t.on_tools_changed
-
-let set_tools t tools =
-  let old_names = List.map t.tools ~f:Tool.name in
-  let new_names = List.map tools ~f:Tool.name in
-  t.tools <- tools;
-  let changed = not (List.equal String.equal old_names new_names) in
-  if changed then List.iter (List.rev t.on_tools_changed) ~f:(fun f -> f ());
-  changed
-;;
 
 (* MCP revisions we can speak; the client's is echoed when it is one. *)
 let protocol_versions = [ "2025-06-18"; "2025-03-26"; "2024-11-05" ]
@@ -184,6 +189,20 @@ let tool_json (tool : Tool.t) =
     ; "description", `String description
     ; "inputSchema", tool.spec.parameters
     ]
+;;
+
+(* What [tools/list] serves changed: a name, a description or a schema. *)
+let set_tools t tools =
+  let changed =
+    not
+      (List.equal
+         Json.exactly_equal
+         (List.map t.tools ~f:tool_json)
+         (List.map tools ~f:tool_json))
+  in
+  t.tools <- tools;
+  if changed then List.iter (List.rev t.on_tools_changed) ~f:(fun f -> f ());
+  changed
 ;;
 
 let call t ~id params =

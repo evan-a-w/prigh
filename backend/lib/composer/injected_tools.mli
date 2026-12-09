@@ -49,8 +49,25 @@ val canonical_of_mcp : server:string -> tool:string -> string option
 val canonical_of_mcp_all : server:string -> tool:string -> string option
 
 (** The tool's MCP content: [text] (when non-empty, or when there are no
-    images) then the images, with [isError]. *)
+    images; past {!Truncate}'s default bounds its beginning and end, saying
+    how much was omitted between them, as [bash] keeps its output) then the
+    images, with [isError]. What a harness is sent stays in its context for
+    the rest of its thread. *)
 val result_to_mcp : Tool_result.t -> Json.t
+
+(** What a harness is sent per image: stricter than models' limits
+    ({!Image.Limit.tighten} of the default: half its bytes, 2000 px), since prigh does not know its
+    model's and every image stays in the thread's context. *)
+val image_limit : Image.Limit.t
+
+(** The result with its images within {!image_limit} ({!Image_fit}): for
+    the harness; the session records the original. *)
+val fit_images
+  :  env:Env.t
+  -> ?cancel:Cancellation.t
+  -> ?search_path:string list
+  -> Tool_result.t
+  -> Tool_result.t
 
 type t
 
@@ -71,12 +88,13 @@ val create_all
 val tools : t -> Tool.t list
 
 (** Updates the live tool list served by [tools/list] and [tools/call].
-    Returns [true] (and notifies {!on_tools_changed} listeners) when the
-    exposed tool names changed. *)
+    Returns [true] (and notifies {!on_tools_changed} listeners) when what
+    [tools/list] serves changed: a tool added, removed or moved, or a
+    description or input schema changed (compared exactly, as served). *)
 val set_tools : t -> Tool.t list -> bool
 
-(** Registers a callback invoked whenever {!set_tools} changes the exposed
-    tool names (e.g. to send {!list_changed_notification} over stdio MCP). *)
+(** Registers a callback invoked whenever {!set_tools} changes the served
+    tools (e.g. to send {!list_changed_notification} over stdio MCP). *)
 val on_tools_changed : t -> (unit -> unit) -> unit
 
 (** JSON-RPC 2.0 [notifications/tools/list_changed] line. *)

@@ -207,7 +207,7 @@ let run_on (context : Tool.Context.t) (host : Host.t) ~tool ~args ~cwd =
          }
        in
        (match context.approve context inner args with
-        | Some refusal -> refusal
+        | Some refusal -> Tool_refusal.to_result refusal
         | None -> Tool.execute_via context inner args))
 ;;
 

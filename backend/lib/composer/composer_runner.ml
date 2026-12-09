@@ -287,10 +287,11 @@ let injected t (s : Engine_intf.Services.t) =
               ~default:Queue.create
           in
           Queue.enqueue q { Injected_result.args = Json.to_string args; result };
-          result
+          (* The session keeps the images as they were. *)
+          Injected_tools.fit_images ~env:s.env ~cancel:ctx.cancel result
         in
         (match refusal with
-         | Some refused -> record_injected refused
+         | Some refused -> record_injected (Tool_refusal.to_result refused)
          | None
            when Cancellation.is_cancelled ctx.cancel
                 || Cancellation.is_cancelled run_cancel ->
@@ -704,11 +705,9 @@ let live t s input ~starting =
   Option.iter t.injected ~f:(fun injected ->
     if
       Injected_tools.set_tools injected (selected_injected_tools t s)
-      && A.on_backend
-      && String.is_prefix A.id ~prefix:"backend:acp:"
+      && A.tools_fixed_at_open
     then (
-      (* Harnesses like agy acp cache MCP tools/list at session/load rather
-         than re-querying on notifications/tools/list_changed: drop the live
+      (* Its tools are read only when its session opens: drop the live
          handle (keeping t.thread_id) so live_now re-attaches with the
          updated MCP toolset. *)
       match t.live with
@@ -874,18 +873,6 @@ let stand_in name : Tool.t =
   }
 ;;
 
-let reply_of_refusal (r : Tool_result.t) : Adapter_event.Approval_reply.t =
-  match r.text with
-  | "[cancelled]" -> Cancel
-  | "[denied by user]" -> Deny None
-  | text ->
-    (match
-       String.chop_prefix text ~prefix:"[denied by user] Their reason: "
-     with
-     | Some reason -> Deny (Some reason)
-     | None -> Deny (Some text))
-;;
-
 let kind_name : Adapter_event.Tool_kind.t -> string = function
   | Command -> "command"
   | File_change -> "file_change"
@@ -901,7 +888,7 @@ let kind_name : Adapter_event.Tool_kind.t -> string = function
 (* The harness's plan, put to the user: plan mode's refusals would deny
    leaving it otherwise. *)
 let approve_plan (s : Engine_intf.Services.t) ~display_name ~request_id ~summary
-  : Adapter_event.Approval_reply.t
+  : Tool_refusal.t option
   =
   let yes = "Start working" in
   match
@@ -918,12 +905,12 @@ let approve_plan (s : Engine_intf.Services.t) ~display_name ~request_id ~summary
         }
       ]
   with
-  | Answered [ [ answer ] ] when String.equal answer yes -> Allow
-  | Answered [ [ "Keep planning" ] ] -> Deny None
+  | Answered [ [ answer ] ] when String.equal answer yes -> None
+  | Answered [ [ "Keep planning" ] ] -> Some (Denied None)
   | Answered answers ->
-    Deny (Some (String.concat ~sep:"\n" (List.concat answers)))
-  | Declined -> Deny None
-  | Cancelled | Timed_out _ | Unavailable _ -> Cancel
+    Some (Denied (Some (String.concat ~sep:"\n" (List.concat answers))))
+  | Declined -> Some (Denied None)
+  | Cancelled | Timed_out _ | Unavailable _ -> Some Cancelled
 ;;
 
 let checkpoints_made = ref 0
@@ -1207,7 +1194,7 @@ and run_turn'
               | Approval_request
                   { request_id; tool_id; kind; summary; input; _ } ->
                 handle_request ~sw request_id (fun c ->
-                  let reply =
+                  let refusal =
                     match kind with
                     | Other "ExitPlanMode" ->
                       approve_plan
@@ -1275,21 +1262,27 @@ and run_turn'
                           ?agent_id:parent
                           ()
                       in
-                      (match s.approve ctx tool canonical.arguments with
-                       | None ->
-                         if is_injected && not (Cancellation.is_cancelled c)
-                         then
-                           t.preapproved
-                           <- (Tool.name tool, canonical.arguments)
-                              :: t.preapproved;
-                         Allow
-                       | Some refused -> reply_of_refusal refused)
+                      let refusal = s.approve ctx tool canonical.arguments in
+                      if
+                        Option.is_none refusal
+                        && is_injected
+                        && not (Cancellation.is_cancelled c)
+                      then
+                        t.preapproved
+                        <- (Tool.name tool, canonical.arguments)
+                           :: t.preapproved;
+                      refusal
                   in
                   if not (Cancellation.is_cancelled c)
                   then (
                     Option.iter tool_id ~f:(fun tool_id ->
-                      Composer_recorder.note_approval recorder ~tool_id reply);
-                    L.reply_approval a ~request_id reply));
+                      Option.iter
+                        refusal
+                        ~f:(Composer_recorder.note_refusal recorder ~tool_id));
+                    L.reply_approval
+                      a
+                      ~request_id
+                      (Adapter_event.Approval_reply.of_refusal refusal)));
                 events ~sw
               | User_question { request_id; questions } ->
                 handle_request ~sw request_id (fun c ->

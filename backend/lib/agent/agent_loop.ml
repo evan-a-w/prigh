@@ -193,7 +193,7 @@ let execute_tool
              ()
          in
          (match context.approve context tool args with
-          | Some refusal -> refusal
+          | Some refusal -> Tool_refusal.to_result refusal
           | None -> Tool.execute_via context tool args))
   in
   { Message.Tool_result.tool_call_id = call.id

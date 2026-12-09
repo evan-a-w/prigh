@@ -53,7 +53,7 @@ type t =
   ; calls : Call.t String.Table.t
   ; mutable next_order : int
   ; streamed : Buffer.t String.Table.t (* text and thinking items *)
-  ; approvals : Adapter_event.Approval_reply.t String.Table.t
+  ; refusals : Tool_refusal.t String.Table.t
   ; mutable usage : Usage.t (* not yet attached to a message *)
   ; mutable cost_usd : float
   ; mutable context : int option * int option
@@ -85,7 +85,7 @@ let create_with ~all_tools ~adapter ~model ~cwd ~emit ~notice ~prompts =
   ; calls = String.Table.create ()
   ; next_order = 0
   ; streamed = String.Table.create ()
-  ; approvals = String.Table.create ()
+  ; refusals = String.Table.create ()
   ; usage = Usage.zero
   ; cost_usd = 0.
   ; context = None, None
@@ -114,8 +114,8 @@ let cost_usd t = t.cost_usd
 let context t = t.context
 let last_input t = t.last_input
 
-let note_approval t ~tool_id reply =
-  Hashtbl.set t.approvals ~key:tool_id ~data:reply
+let note_refusal t ~tool_id refusal =
+  Hashtbl.set t.refusals ~key:tool_id ~data:refusal
 ;;
 
 let error_text (kind : Adapter_event.Error_kind.t) ~message =
@@ -369,15 +369,6 @@ let tool_start t ~id ~kind ~native_name ~input ~parent =
     delta t o (Tool_call_delta { index; arguments = call.arguments })
 ;;
 
-let denied_text : Adapter_event.Approval_reply.t option -> string option =
-  function
-  | Some (Deny None) -> Some "[denied by user]"
-  | Some (Deny (Some reason)) ->
-    Some (sprintf "[denied by user] Their reason: %s" reason)
-  | Some Cancel -> Some "[cancelled]"
-  | Some (Allow | Allow_always) | None -> None
-;;
-
 let flush_steered t =
   let steered = List.rev t.steered in
   t.steered <- [];
@@ -391,7 +382,9 @@ let rec end_call t (c : Call.t) ~ok ~output ~changes ~images =
     c.ended <- true;
     let text =
       let denied =
-        if ok then None else denied_text (Hashtbl.find t.approvals c.call.id)
+        if ok
+        then None
+        else Option.map (Hashtbl.find t.refusals c.call.id) ~f:Tool_refusal.text
       in
       match denied with
       | Some text -> text
