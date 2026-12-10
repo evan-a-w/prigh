@@ -266,8 +266,15 @@ access token (from the process's secret descriptor) into a private
 cannot renew it, so a process (also a shared `Harness_pool` one, which a
 newer token never replaces) runs on the token it started with
 (`Line_transport.login_token`; `Login_token` carries its renewal margin):
-`Acp_adapter` asks for a renewal (`Login_renewal`) when it nears expiry or
-a turn is refused. One-shot completions (titles, drafts) run where
+`Acp_adapter` asks for a renewal (`Login_renewal`) when it nears expiry,
+expired, or a turn lost the login (refused; failed once the token expired;
+agy's `unknown model key`, `Acp_agent.Quirks.lost_login_errors`), which
+marks the shared `Login_token` refused so the pool and every session on
+the process replace it. agy's in-band executor errors ending a turn as
+`end_turn` are failures (`Quirks.in_band_errors`). `Composer_runner`
+retries a turn that lost the login once on a new process: the same input
+if it did nothing, else a request to carry on. One-shot completions
+(titles, drafts) run where
 `Adapter.S.completion` says: an ephemeral session of the shared process
 (Codex, ACP agents), or a process of their own (Claude Code; Antigravity on
 the backend or prigh's login, as a lean tool-free `prigh-complete` agent;

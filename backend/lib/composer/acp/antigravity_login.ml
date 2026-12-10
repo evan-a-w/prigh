@@ -421,6 +421,9 @@ let of_process credential ~refused ~token =
 let credential t = t.credential
 let token t = Login_token.token t.token
 let expiring t ~now_ms = Login_token.expires_soon t.token ~now_ms
+let expired t ~now_ms = Login_token.expired t.token ~now_ms
+let refuse t = Login_token.refuse t.token
+let refused t = Login_token.refused t.token
 
 let refused_hint t =
   sprintf

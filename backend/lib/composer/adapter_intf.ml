@@ -258,12 +258,21 @@ end
 
 (** Why a harness on one of prigh's logins wants its process replaced
     before the next turn, its thread continued ({!S.renewal}): for a harness
-    that takes the login only when it starts (Claude Code). *)
+    that takes the login only when it starts (Claude Code, Antigravity). *)
 module Login_renewal = struct
   type t =
     | Expiring (** the token it was given expires soon *)
-    | Refused of string (** it was refused with this token *)
+    | Expired (** the token it was given expired: it can do nothing more *)
+    | Refused of string
+    (** it was refused with this token, or lost the use of it *)
   [@@deriving sexp_of, equal]
+
+  (** Whether a turn the harness started by itself ({!S.on_autonomous}) can
+      still run on the process: not once it can do nothing more. *)
+  let usable = function
+    | None | Some Expiring -> true
+    | Some (Expired | Refused _) -> false
+  ;;
 end
 
 (** How a harness takes its conversation back to an earlier turn. *)

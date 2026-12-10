@@ -51,7 +51,6 @@ type t =
   ; mutable agent_default : string option (* its model before we set one *)
   ; mutable login : Antigravity_login.t option
     (* prigh's login, when the process runs on it (Antigravity's) *)
-  ; mutable refused : bool (* a turn was refused with its token *)
   ; mutable plan : bool option
     (* prigh's plan mode as last applied: the agent may leave plan mode
        itself (Grok, its plan approved) and is not put back *)
@@ -606,7 +605,6 @@ let create
         ; agent_default = None
         ; plan = None
         ; login = None
-        ; refused = false
         ; commands = []
         ; compacting = No
         ; held = None
@@ -837,11 +835,25 @@ let create
         Error (Adapter.Start_error.Failed e)
     ;;
 
+    (* A turn on prigh's login that failed for want of it: refused (an
+       authentication error), on a token that expired by the clock, or saying
+       its process lost it (agy's [unknown model key] once its token expired,
+       its models refreshed on it). Its process is replaced, on a newer
+       token, by every session on it. *)
+    let lost_login login ~(kind : Adapter_event.Error_kind.t) ~message =
+      match kind with
+      | Auth_required _ -> true
+      | Usage_limit _ | Not_installed _ | Crashed _ -> false
+      | Protocol | Other ->
+        Antigravity_login.expired login ~now_ms:(Credential.now_ms ())
+        || Acp_agent.Quirks.lost_login agent.quirks ~message
+    ;;
+
     let next_event' t : Adapter_event.t =
       match Adapter.Driver.next_event t.driver, t.login with
-      | ( Turn_end { turn_id; stop = Failed { kind = Auth_required _; message } }
-        , Some login ) ->
-        t.refused <- true;
+      | Turn_end { turn_id; stop = Failed { kind; message } }, Some login
+        when lost_login login ~kind ~message ->
+        Antigravity_login.refuse login;
         Turn_end
           { turn_id
           ; stop =
@@ -1224,12 +1236,15 @@ let create
     let renewal t : Adapter.Login_renewal.t option =
       match t.login with
       | None -> None
-      | Some login when t.refused ->
+      | Some login when Antigravity_login.refused login ->
         Some (Refused (Antigravity_login.token login))
       | Some login ->
-        Option.some_if
-          (Antigravity_login.expiring login ~now_ms:(Credential.now_ms ()))
-          Adapter.Login_renewal.Expiring
+        let now_ms = Credential.now_ms () in
+        if Antigravity_login.expired login ~now_ms
+        then Some Expired
+        else if Antigravity_login.expiring login ~now_ms
+        then Some Expiring
+        else None
     ;;
 
     let stop t = Adapter.Driver.stop t.driver

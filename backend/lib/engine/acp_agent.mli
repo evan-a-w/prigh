@@ -48,11 +48,33 @@ module Quirks : sig
           has one, also before it lists its commands, taking no instructions
           even if it says it takes input: Antigravity's [compact], which
           answers a message after it as a prompt *)
+    ; in_band_errors : string list
+      (** how a reply starts that reports the turn failed, though the agent
+          ends it as done ([end_turn]): Antigravity's executor errors *)
+    ; lost_login_errors : string list
+      (** what a failed turn's error says (any of them) when the process
+          lost the use of its login or, with it, its models: Antigravity's
+          on an expired token ([unknown model key]) *)
     }
   [@@deriving sexp_of, equal]
 
   (** An agent prigh knows nothing particular about. *)
   val none : t
+
+  (** What a reply's text is, as far as [in_band_errors] go. *)
+  module Reply_text : sig
+    type t =
+      | Reply
+      | Maybe_error (** the start of one: more text may make it one *)
+      | Error of string (** one, stripped *)
+    [@@deriving sexp_of, equal]
+  end
+
+  val reply_text : t -> string -> Reply_text.t
+
+  (** Whether a failed turn's [message] says the process lost its login
+      ([lost_login_errors]). *)
+  val lost_login : t -> message:string -> bool
 end
 
 (** An ACP agent the composer can drive ([acp:<name>]): the command that

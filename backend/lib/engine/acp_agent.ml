@@ -26,6 +26,8 @@ module Quirks = struct
     ; xai_extensions : bool
     ; logged_out : Login_phrases.t
     ; compact_command : string option
+    ; in_band_errors : string list
+    ; lost_login_errors : string list
     }
   [@@deriving sexp_of, equal]
 
@@ -39,7 +41,35 @@ module Quirks = struct
     ; steer = Between_turns
     ; xai_extensions = false
     ; compact_command = None
+    ; in_band_errors = []
+    ; lost_login_errors = []
     }
+  ;;
+
+  module Reply_text = struct
+    type t =
+      | Reply
+      | Maybe_error
+      | Error of string
+    [@@deriving sexp_of, equal]
+  end
+
+  let reply_text t text : Reply_text.t =
+    let text = String.strip text in
+    if
+      List.exists t.in_band_errors ~f:(fun prefix ->
+        String.is_prefix text ~prefix)
+    then Error text
+    else if
+      List.exists t.in_band_errors ~f:(fun prefix ->
+        String.is_prefix prefix ~prefix:text)
+    then Maybe_error
+    else Reply
+  ;;
+
+  let lost_login t ~message =
+    List.exists t.lost_login_errors ~f:(fun substring ->
+      String.is_substring message ~substring)
   ;;
 end
 
@@ -73,6 +103,17 @@ let known =
         ; prompt_usage = Gemini
         ; steer = Prompt
         ; compact_command = Some "compact"
+        ; in_band_errors =
+            [ "⚠️ agent executor error:"
+            ; "agent executor error:"
+            ; "failed to construct executor:"
+            ]
+        ; lost_login_errors =
+            [ "failed to construct executor"
+            ; "unknown model key"
+            ; "token expired"
+            ; "refresh token is not set"
+            ]
         }
     }
   ; { name = "grok"

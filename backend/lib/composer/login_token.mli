@@ -19,3 +19,13 @@ val token : t -> string
     is replaced before its next turn. A token without an expiry never
     does. *)
 val expires_soon : t -> now_ms:int -> bool
+
+(** Whether it expired by [now_ms]: a process on it can do nothing more. *)
+val expired : t -> now_ms:int -> bool
+
+(** A turn of a process on it was refused, or failed in a way that says
+    the process lost the use of it: every holder of the process (a shared
+    one's sessions, {!Harness_pool}) replaces it, on a newer token. *)
+val refuse : t -> unit
+
+val refused : t -> bool
