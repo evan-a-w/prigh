@@ -836,6 +836,103 @@ let%expect_test "Grok: questions after a stop or outside a turn; typed answers" 
     |}]
 ;;
 
+let%expect_test "Antigravity: replies that may be executor errors are held" =
+  let t = started ~quirks:(quirks "antigravity") () in
+  ignore ([%expect.output] : string);
+  let id = ref 1 in
+  (* Prints only the events: chunks as sent, then how the turn ends. *)
+  let turn ?(stop = {|"result":{"stopReason":"end_turn"}|}) updates =
+    incr id;
+    ignore (C.prompt t [ Text "x" ] : _ Or_error.t);
+    let events line =
+      List.iter (C.handle_line t line) ~f:(function
+        | Event (Turn_started _) -> ()
+        | o -> print_output o)
+    in
+    List.iter updates ~f:(fun update ->
+      events
+        (sprintf
+           {|{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_1","update":%s}}|}
+           update));
+    events (sprintf {|{"jsonrpc":"2.0","id":%d,%s}|} !id stop)
+  in
+  let text s =
+    sprintf
+      {|{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":%s}}|}
+      (Jsonaf.to_string (`String s))
+  in
+  let error = "\u{26A0}\u{FE0F} agent executor error: boom" in
+  (* A reply only of a warning sign: passed on at the end. *)
+  turn [ text "\u{26A0}\u{FE0F}" ];
+  [%expect
+    {|
+    (Text_delta (item turn-1-m1) (text "\226\154\160\239\184\143"))
+    (Text_done (item turn-1-m1) (text "\226\154\160\239\184\143"))
+    (Turn_end (turn_id (turn-1)) (stop Done))
+    |}];
+  (* A warning that is not an executor error: passed on once it is not. *)
+  turn [ text "\u{26A0}\u{FE0F} agent exec"; text "ution paused"; text "." ];
+  [%expect
+    {|
+    (Text_delta (item turn-2-m1)
+     (text "\226\154\160\239\184\143 agent execution paused"))
+    (Text_delta (item turn-2-m1) (text .))
+    (Text_done (item turn-2-m1)
+     (text "\226\154\160\239\184\143 agent execution paused."))
+    (Turn_end (turn_id (turn-2)) (stop Done))
+    |}];
+  (* An executor error a byte at a time: the turn's failure. *)
+  turn (String.to_list error |> List.map ~f:(fun c -> text (String.of_char c)));
+  [%expect
+    {|
+    (Turn_end (turn_id (turn-3))
+     (stop (Failed (kind Other) (message "agent executor error: boom"))))
+    |}];
+  (* Without the emoji selector, or the sign. *)
+  turn [ text "\u{26A0} agent executor error: boom" ];
+  turn [ text "failed to construct executor: boom" ];
+  [%expect
+    {|
+    (Turn_end (turn_id (turn-4))
+     (stop (Failed (kind Other) (message "agent executor error: boom"))))
+    (Turn_end (turn_id (turn-5))
+     (stop (Failed (kind Other) (message "failed to construct executor: boom"))))
+    |}];
+  (* A start held when a call, or a thought, follows: passed on. *)
+  turn
+    [ text "agent exec"
+    ; {|{"sessionUpdate":"tool_call","toolCallId":"c1","title":"ls","kind":"read","status":"completed","rawInput":{}}|}
+    ];
+  turn
+    [ text "\u{26A0}"
+    ; {|{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"hm"}}|}
+    ];
+  [%expect
+    {|
+    (Text_delta (item turn-6-m1) (text "agent exec"))
+    (Text_done (item turn-6-m1) (text "agent exec"))
+    (Tool_start (id c1) (kind Read) (native_name read) (title ls)
+     (input (Object ())) (parent ()))
+    (Tool_end (id c1) (ok true) (output "") (changes ()) (images ()))
+    (Turn_end (turn_id (turn-6)) (stop Done))
+    (Text_delta (item turn-7-m1) (text "\226\154\160"))
+    (Text_done (item turn-7-m1) (text "\226\154\160"))
+    (Thinking_delta (item turn-7-t2) (text hm))
+    (Thinking_done (item turn-7-t2) (text hm))
+    (Turn_end (turn_id (turn-7)) (stop Done))
+    |}];
+  (* Interrupted while it is held, even an error: passed on, interrupted. *)
+  turn ~stop:{|"result":{"stopReason":"cancelled"}|} [ text error ];
+  [%expect
+    {|
+    (Text_delta (item turn-8-m1)
+     (text "\226\154\160\239\184\143 agent executor error: boom"))
+    (Text_done (item turn-8-m1)
+     (text "\226\154\160\239\184\143 agent executor error: boom"))
+    (Turn_end (turn_id (turn-8)) (stop Interrupted))
+    |}]
+;;
+
 let%expect_test "a message for the running turn that the agent refuses" =
   let check name =
     let t = started ~quirks:(quirks name) () in

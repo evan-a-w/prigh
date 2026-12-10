@@ -47,7 +47,8 @@ val create
 
 (** Acquires a virtual {!Line_transport.t} for [key]. Reuses a warm pooled
     server when available and healthy (not on a login token that
-    {!Login_token.expires_soon} or was refused: [login_refused]); otherwise
+    {!Login_token.expires_soon} or was refused: [login_refused], or
+    lost by any session on it: {!Login_token.loss}); otherwise
     boots one via [spawn]. When [poolable] is [false], bypasses the pool and
     spawns a dedicated process. *)
 val acquire

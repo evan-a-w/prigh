@@ -421,12 +421,24 @@ let of_process credential ~refused ~token =
 let credential t = t.credential
 let token t = Login_token.token t.token
 let expiring t ~now_ms = Login_token.expires_soon t.token ~now_ms
+let expired t ~now_ms = Login_token.expired t.token ~now_ms
+let refuse t = Login_token.refuse t.token
+let lose t = Login_token.lose t.token
+let loss t = Login_token.loss t.token
 
 let refused_hint t =
   sprintf
     "Google refused prigh's Antigravity login %S: prigh refreshes it and \
      restarts agy on your next message (/login google-antigravity if it is \
      refused again)"
+    (Cli_credential.label t.credential)
+;;
+
+let lost_hint t =
+  sprintf
+    "agy lost the use of prigh's Antigravity login %S (its token expired, or \
+     its models with it): prigh restarts agy on a fresh token on your next \
+     message"
     (Cli_credential.label t.credential)
 ;;
 

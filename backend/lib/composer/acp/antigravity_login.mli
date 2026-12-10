@@ -102,8 +102,25 @@ val token : t -> string
     next turn. *)
 val expiring : t -> now_ms:int -> bool
 
+(** Whether the token handed expired by [now_ms]: agy cannot renew it, so a
+    process on it fails every turn (its model list, refreshed on the dead
+    token, loses its models: [unknown model key]). *)
+val expired : t -> now_ms:int -> bool
+
+(** A turn on the token was refused, or lost the use of it
+    ({!Login_token.Loss}): every session on its process replaces it, on a
+    newer token. *)
+val refuse : t -> unit
+
+val lose : t -> unit
+val loss : t -> Login_token.Loss.t option
+
 (** A turn was refused with the token: what the user is told. *)
 val refused_hint : t -> string
+
+(** A turn lost the use of the token ({!Login_token.Loss.Lost}): what the user
+    is told. *)
+val lost_hint : t -> string
 
 module For_testing : sig
   val wrapper : string

@@ -1236,9 +1236,14 @@ let%expect_test
     acquire_tok ~login_refused:"tok-2" (token "tok-4" ~expires_ms:1500)
   in
   let s_d4 = server_of d4 in
+  (* A session on it says its process lost the login (agy's models gone with
+     an expired token): not leased again, though the token is not due. *)
+  Option.iter (Line_transport.login_token d4) ~f:Login_token.lose;
+  let d5 = acquire_tok (token "tok-5" ~expires_ms:1500) in
+  let s_d5 = server_of d5 in
   printf
     "tokens: s1=#%d newer=#%d runs_on=%s newer_counts=(%d,%d) expired=#%d \
-     refused=#%d after_refused=#%d\n"
+     refused=#%d after_refused=#%d lost=#%d\n"
     s_d1
     s_newer
     runs_on
@@ -1246,9 +1251,11 @@ let%expect_test
     (snd counts_newer)
     s_d2
     s_d3
-    s_d4;
+    s_d4
+    s_d5;
   Line_transport.stop d3;
   Line_transport.stop d4;
+  Line_transport.stop d5;
   (* Auth error (-32000) also triggers draining via on_drain. *)
   let k_auth = base_key ~host:"h-auth" () in
   let a1 =
@@ -1314,8 +1321,8 @@ let%expect_test
     active after stale timers=1
     active after idle=0
     crash: before=#10 exits=(((code(17))(stderr_tail boom)(unavailable())),((code(17))(stderr_tail boom)(unavailable()))) active_after_crash=0 fresh=#11
-    tokens: s1=#12 newer=#12 runs_on=tok-1 newer_counts=(1,0) expired=#13 refused=#14 after_refused=#14
-    drain: s1=#12 s2=#13 s1_still=#12 mid=(1,1) after_d1=(1,0) auth_err=(1,2) after_evict_tok=1 keep_still=#16
+    tokens: s1=#12 newer=#12 runs_on=tok-1 newer_counts=(1,0) expired=#13 refused=#14 after_refused=#14 lost=#15
+    drain: s1=#12 s2=#13 s1_still=#12 mid=(1,1) after_d1=(1,0) auth_err=(1,2) after_evict_tok=1 keep_still=#17
     switch exited cleanly
     |}]
 ;;

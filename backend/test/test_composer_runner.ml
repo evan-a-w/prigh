@@ -1022,7 +1022,8 @@ let%expect_test "claude on prigh's login: on a descriptor, renewed, refused" =
     recorded on max: ((input 3)(output 1)(cache_read 0)), $0.01
     assistant (claude/claude-sonnet-4-6, End_turn): "ok"
     |}];
-  (* The token expires within the hour: a new process, on the thread. *)
+  (* The token expires within the hour: a new process, on the thread. It is
+     refused: once more on a newer token, refused too, so said. *)
   prompt agent "again";
   [%expect
     {|
@@ -1030,25 +1031,26 @@ let%expect_test "claude on prigh's login: on a descriptor, renewed, refused" =
     prigh fetches a token
     spawn #2: claude --output-format
       env (), tok-2 on CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR (else CLAUDE_CODE_OAUTH_TOKEN), unset CLAUDECODE ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN, --resume=s1
-    assistant (claude/claude-sonnet-4-6, (Error"OAuth token has expired: Anthropic refused prigh's login \"max\": prigh refreshes it and restarts Claude Code on your next message (/login anthropic if it is refused again)")): ""
-    |}];
-  (* Refused: a newer token; refused again: Claude Code's own login. *)
-  prompt agent "and again";
-  [%expect
-    {|
-    user: "and again"
+    notice: Claude Code was refused prigh's login (OAuth token has expired): restarting it on a newer token, and sending the turn again.
     prigh fetches a token, refused tok-2
     spawn #3: claude --output-format
       env (), tok-3 on CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR (else CLAUDE_CODE_OAUTH_TOKEN), unset CLAUDECODE ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN, --resume=s1
     assistant (claude/claude-sonnet-4-6, (Error"OAuth token has expired: Anthropic refused prigh's login \"max\": prigh refreshes it and restarts Claude Code on your next message (/login anthropic if it is refused again)")): ""
     |}];
+  (* Refused again after the refresh: Claude Code's own login. *)
+  prompt agent "and again";
+  [%expect
+    {|
+    user: "and again"
+    notice: Claude Code was refused prigh's Anthropic login "max" again, after a refresh: this session runs on Claude Code's own login on its tool host from now on (/login anthropic logs in again, for new sessions).
+    spawn #4: claude --output-format
+      env (), unset CLAUDECODE, --resume=s1
+    assistant (claude/claude-sonnet-4-6, End_turn): "ok"
+    |}];
   prompt agent "once more";
   [%expect
     {|
     user: "once more"
-    notice: Claude Code was refused prigh's Anthropic login "max" again, after a refresh: this session runs on Claude Code's own login on its tool host from now on (/login anthropic logs in again, for new sessions).
-    spawn #4: claude --output-format
-      env (), unset CLAUDECODE, --resume=s1
     assistant (claude/claude-sonnet-4-6, End_turn): "ok"
     |}]
 ;;
