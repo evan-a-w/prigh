@@ -8,8 +8,6 @@ let span ?(style = Style.plain) text = { Content.Span.text; style }
 
 let spinner_frames = [| "⠋"; "⠙"; "⠹"; "⠸"; "⠼"; "⠴"; "⠦"; "⠧"; "⠇"; "⠏" |]
 
-let format_tokens = App.format_tokens
-
 let agent_symbol (m : App.Model.t) (a : Agent_view.t) =
   match a.status with
   | Agent_view.Status.Running ->
@@ -934,8 +932,8 @@ let context_text (s : P.State.t) =
       (if Float.( < ) percent 10.
        then sprintf "%.1f" percent
        else sprintf "%.0f" (Float.round_down percent))
-      (format_tokens (Float.of_int window)))
-  else "ctx:" ^ format_tokens (Float.of_int s.context_tokens)
+      (Token_count.to_string (Float.of_int window)))
+  else "ctx:" ^ Token_count.to_string (Float.of_int s.context_tokens)
 ;;
 
 let server_part (m : App.Model.t) =

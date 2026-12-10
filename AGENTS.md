@@ -101,6 +101,10 @@ No CI job runs it; the flake's `web-e2e` check runs the browser e2e alone.
   `Json.float` (`frontend/protocol`), never `` `Number `` built by hand:
   `Float.to_string_hum` writes `1_234.5`, `Float.to_string` `12.`, `%g`
   drops digits, and the frontends' strict parser rejects them and `nan`.
+- Under js_of_ocaml (prigh-web) `int` has 32 bits: in `frontend/` token
+  totals, byte sizes, epoch milliseconds and external ids (GitHub's run
+  ids) are `Int64.t` (`Json.int64_field`), `Time_ns.t` or floats; test
+  them in `frontend/web/test/test_large_numbers.ml` with values > 2^31.
 - Format what you changed (`dune fmt`, or `ocamlformat --inplace FILE`).
   The dev shell's ocamlformat cannot parse OxCaml syntax (`local_`):
   format such files in `frontend/` by hand, in the same style.

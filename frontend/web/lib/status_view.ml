@@ -3,15 +3,7 @@ open! Import
 open Html
 module Action = App.Action
 
-let tokens n =
-  if Float.(n >= 1e6)
-  then sprintf "%.1fM" (n /. 1e6)
-  else if Float.(n >= 10_000.)
-  then sprintf "%.0fk" (Float.round_down (n /. 1000.))
-  else if Float.(n >= 1000.)
-  then sprintf "%.1fk" (n /. 1000.)
-  else sprintf "%.0f" n
-;;
+let tokens = Prigh_ui.Token_count.to_string ~style:Status
 
 let context_percent (state : State.t) =
   if state.model.context_window <= 0

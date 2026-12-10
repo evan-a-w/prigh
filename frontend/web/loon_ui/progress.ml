@@ -1,12 +1,12 @@
 open! Import
 
-let number f =
-  if Float.is_integer f then Int.to_string (Float.to_int f) else Float.to_string f
-;;
+let number = Chart_scale.num
 
 let view ?(attrs = []) ?class_ ?(max = 100.) ?value () =
   let max = if Float.( > ) max 0. then max else 100. in
-  let value = Option.filter value ~f:(fun v -> Float.( >= ) v 0. && Float.( <= ) v max) in
+  let value =
+    Option.filter value ~f:(fun v -> Float.( >= ) v 0. && Float.( <= ) v max)
+  in
   let state =
     match value with
     | None -> "indeterminate"
@@ -15,7 +15,8 @@ let view ?(attrs = []) ?class_ ?(max = 100.) ?value () =
   in
   let data_attrs =
     [ data "state" state ]
-    @ Option.value_map value ~default:[] ~f:(fun v -> [ data "value" (number v) ])
+    @ Option.value_map value ~default:[] ~f:(fun v ->
+      [ data "value" (number v) ])
     @ [ data "max" (number max) ]
   in
   Node.div
@@ -23,7 +24,9 @@ let view ?(attrs = []) ?class_ ?(max = 100.) ?value () =
       ([ aria "valuemax" (number max); aria "valuemin" "0" ]
        @ Option.value_map value ~default:[] ~f:(fun v ->
          [ aria "valuenow" (number v)
-         ; aria "valuetext" (sprintf "%d%%" (Float.iround_nearest_exn (v /. max *. 100.)))
+         ; aria
+             "valuetext"
+             (sprintf "%d%%" (Float.iround_nearest_exn (v /. max *. 100.)))
          ])
        @ [ Attr.role "progressbar" ]
        @ data_attrs
@@ -31,7 +34,8 @@ let view ?(attrs = []) ?class_ ?(max = 100.) ?value () =
          ; Cn.with_class
              ?class_
              [ "bg-muted h-1 rounded-full relative flex w-full items-center \
-                overflow-x-hidden" ]
+                overflow-x-hidden"
+             ]
          ]
        @ attrs)
     [ Node.div

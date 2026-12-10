@@ -9532,9 +9532,10 @@ let%expect_test "/setusr: lists users, acts as one, reconnects as them" =
   H.enter h;
   [%expect
     {|
-    ▌ earlier question
       earlier answer
-      protocol error: expected array, got {"oops":1}
+      Could not read the backend's reply: expected array, got {"oops":1}. Reconnect
+      or restart; if this persists, prigh-tui and the backend may be different
+      versions.
     ┌─ Users ──────────────────────────────────────────────────────────────────────┐
     │ users (/setusr NAME to act as one):                                          │
     │   a                                                                          │

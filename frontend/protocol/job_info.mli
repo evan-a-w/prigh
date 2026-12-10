@@ -8,7 +8,7 @@ type t =
   ; exit : string option (** e.g. [exited 0], [killed], once finished *)
   ; delivered : bool (** its report reached the main agent *)
   ; elapsed : float (** seconds, until now or until it finished *)
-  ; bytes : int (** total output *)
+  ; bytes : Int64.t (** total output *)
   ; last_line : string option
   }
 [@@deriving sexp_of, equal]

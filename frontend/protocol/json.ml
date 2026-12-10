@@ -16,6 +16,7 @@ let rec sexp_of_t : t -> Sexp.t = function
 let equal a b = String.equal (Jsonaf.to_string a) (Jsonaf.to_string b)
 let str s = `String s
 let int i = `Number (Int.to_string i)
+let int64 i = `Number (Int64.to_string i)
 
 (* Kept in step with the backend's [Json_number.of_float]: 15 significant
    digits (17 when 15 round past the largest float), [-0] as [0]. *)
@@ -75,25 +76,54 @@ let number_field t name =
   | None -> missing name
 ;;
 
-let int_field t name =
-  Or_error.bind (number_field t name) ~f:(fun n ->
-    match Int.of_string n with
-    | i -> Ok i
-    | exception _ ->
-      (match Float.of_string n with
-       | exception _ -> Or_error.errorf "field %S: bad integer %S" name n
-       | f ->
-         (match Float.to_int f with
-          | i -> Ok i
-          | exception _ ->
-            Or_error.errorf "field %S: integer %S out of range" name n)))
+let integer ~of_string ~of_float ?name t =
+  let error fmt =
+    match name with
+    | Some name -> Or_error.errorf ("field %S: " ^^ fmt) name
+    | None -> Or_error.errorf fmt
+  in
+  match t with
+  | `Number n ->
+    (match of_string n with
+     | i -> Ok i
+     | exception _ ->
+       (match Float.of_string n with
+        | exception _ -> error "bad integer %S" n
+        | f ->
+          (match of_float f with
+           | i -> Ok i
+           | exception _ -> error "integer %S out of range" n)))
+  | other -> error "expected number, got %s" (to_string other)
 ;;
 
-let int64_field t name =
-  Or_error.bind (number_field t name) ~f:(fun n ->
-    match Int64.of_string n with
-    | i -> Ok i
-    | exception _ -> Or_error.errorf "field %S: bad integer %S" name n)
+let to_int = integer ~of_string:Int.of_string ~of_float:Float.to_int ?name:None
+
+let to_int64 =
+  integer ~of_string:Int64.of_string ~of_float:Int64.of_float ?name:None
+;;
+
+let integer_field ~of_string ~of_float t name =
+  match field t name with
+  | Some v -> integer ~of_string ~of_float ~name v
+  | None -> missing name
+;;
+
+let int_field = integer_field ~of_string:Int.of_string ~of_float:Float.to_int
+
+let int64_field =
+  integer_field ~of_string:Int64.of_string ~of_float:Int64.of_float
+;;
+
+let int64_default_field t name ~default =
+  match field t name with
+  | None -> Ok default
+  | Some _ -> int64_field t name
+;;
+
+let int64_opt_field t name =
+  match field t name with
+  | None -> Ok None
+  | Some _ -> Or_error.map (int64_field t name) ~f:Option.some
 ;;
 
 let float_field t name =
@@ -130,12 +160,21 @@ let bool_default_field t name ~default =
   | Some _ -> bool_field t name
 ;;
 
+let items ~name items ~f =
+  List.mapi items ~f:(fun i item ->
+    Or_error.tag_arg (f item) "in" (sprintf "%s[%d]" name i) String.sexp_of_t)
+  |> Or_error.all
+;;
+
+let list t ~f =
+  match t with
+  | `Array l -> items ~name:"" l ~f
+  | other -> Or_error.errorf "expected array, got %s" (to_string other)
+;;
+
 let list_field t name ~f =
   match field t name with
-  | Some (`Array items) ->
-    List.mapi items ~f:(fun i item ->
-      Or_error.tag_arg (f item) "in" (sprintf "%s[%d]" name i) String.sexp_of_t)
-    |> Or_error.all
+  | Some (`Array l) -> items ~name l ~f
   | Some other ->
     Or_error.errorf "field %S: expected array, got %s" name (to_string other)
   | None -> missing name

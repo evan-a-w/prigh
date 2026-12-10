@@ -479,7 +479,7 @@ let text_preview (p : File_preview.t) ~text ~truncated =
          [ Node.text
              (sprintf
                 "Colours stop after the first %s."
-                (size Highlight_view.default_limit))
+                (size (Int64.of_int Highlight_view.default_limit)))
          ]
      else Node.none)
   ; (if truncated
@@ -489,7 +489,7 @@ let text_preview (p : File_preview.t) ~text ~truncated =
          [ Node.text
              (sprintf
                 "Showing the first %s of %s: download it for the rest."
-                (size (String.length text))
+                (size (Int64.of_int (String.length text)))
                 (size p.size))
          ]
      else Node.none)
@@ -692,8 +692,7 @@ let uploads (t : Files.t) =
        @ List.map uploads ~f:(fun (u : Files.Upload.t) ->
          let percent =
            match u.sent with
-           | Some sent when u.local.size > 0 -> sent * 100 / u.local.size
-           | Some _ -> 100
+           | Some sent -> Files.percent ~sent ~total:u.local.size
            | None -> 0
          in
          div
@@ -1004,7 +1003,7 @@ let chips (m : App.Model.t) ~inject =
            | Uploading sent ->
              let percent =
                match sent, a.size with
-               | Some sent, Some total when total > 0 -> sent * 100 / total
+               | Some sent, Some total -> Files.percent ~sent ~total
                | _ -> 0
              in
              "uploading", sprintf "%d%%" percent, Some percent

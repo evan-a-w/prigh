@@ -31,7 +31,7 @@ module Entry = struct
   type t =
     { name : string
     ; kind : Kind.t
-    ; size : int option
+    ; size : Int64.t option
     ; mtime : Time_ns.t option
     }
   [@@deriving sexp_of, equal]
@@ -40,11 +40,7 @@ module Entry = struct
     let open Or_error.Let_syntax in
     let%bind name = Json.string_field j "name" in
     let%bind kind = Kind.of_json j in
-    let%bind size =
-      match Json.field j "size" with
-      | None -> return None
-      | Some _ -> Json.int_field j "size" >>| Option.some
-    in
+    let%bind size = Json.int64_opt_field j "size" in
     let%map mtime = Json.time_ms_opt_field j "mtime" in
     { name; kind; size; mtime }
   ;;

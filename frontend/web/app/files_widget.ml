@@ -15,7 +15,7 @@ let choose dest list =
       Hashtbl.set files ~key:!next_id ~data:file;
       { Files.Local_file.file = !next_id
       ; name = Js.to_string file##.name
-      ; size = Float.to_int (Js.to_float (Js.Unsafe.get file "size"))
+      ; size = Int64.of_float (Js.to_float (Js.Unsafe.get file "size"))
       })
   in
   if not (List.is_empty chosen)
@@ -80,7 +80,9 @@ let upload ~file ~url =
       (Js.Unsafe.get xhr "upload")
       "onprogress"
       (Js.wrap_callback (fun ev ->
-         let loaded = Float.to_int (Js.to_float (Js.Unsafe.get ev "loaded")) in
+         let loaded =
+           Int64.of_float (Js.to_float (Js.Unsafe.get ev "loaded"))
+         in
          !schedule (Files (Upload_progress { file; sent = loaded }))));
     Js.Unsafe.set
       xhr

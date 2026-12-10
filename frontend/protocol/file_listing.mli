@@ -19,7 +19,7 @@ module Entry : sig
   type t =
     { name : string
     ; kind : Kind.t
-    ; size : int option (** files (and links to files) only *)
+    ; size : Int64.t option (** files (and links to files) only *)
     ; mtime : Time_ns.t option
     }
   [@@deriving sexp_of, equal]
