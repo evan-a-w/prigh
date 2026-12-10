@@ -1608,22 +1608,16 @@ let startup =
 let decode (m : Model.t) json of_json ~f =
   match of_json json with
   | Ok value -> f value
-  | Error e -> error m (Error.to_string_hum e)
+  | Error e ->
+    error
+      m
+      (sprintf
+         "Could not read the backend's reply: %s. Reload the page; if this \
+          persists, prigh-web and the backend may be different versions."
+         (Error.to_string_hum e))
 ;;
 
-let decode_list of_json json =
-  match json with
-  | `Array items -> Or_error.all (List.map items ~f:of_json)
-  | _ -> Or_error.error_string "expected an array"
-;;
-
-let strings json =
-  decode_list
-    (function
-      | `String s -> Ok s
-      | _ -> Or_error.error_string "expected a string")
-    json
-;;
+let strings json = Json.list json ~f:Json.to_string_or_error
 
 let field json name =
   match json with
@@ -10539,10 +10533,10 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
        , [] )
      | Error e -> transcript_failed m id (Error.to_string_hum e), [])
   | Subagents, Ok json ->
-    decode m json (decode_list Agents.Agent.of_json) ~f:(fun agents ->
+    decode m json (Json.list ~f:Agents.Agent.of_json) ~f:(fun agents ->
       with_agents m ~f:(fun a -> Agents.set_agents a agents), [])
   | Jobs, Ok json ->
-    decode m json (decode_list Job_info.of_json) ~f:(fun jobs ->
+    decode m json (Json.list ~f:Job_info.of_json) ~f:(fun jobs ->
       with_agents m ~f:(fun a -> Agents.set_jobs a ~now:(now_of m) jobs), [])
   | Sessions, Ok json ->
     if m.sessions_changes > m.sessions_asked
@@ -10551,7 +10545,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
          the client hands answers on after events that came after them. *)
       m, [ rpc "list_sessions" [] ~tag:Sessions ]
     else
-      decode m json (decode_list Session_summary.of_json) ~f:(fun sessions ->
+      decode m json (Json.list ~f:Session_summary.of_json) ~f:(fun sessions ->
         sessions_listed m sessions, [])
   | Session_hits search, Ok json ->
     if search = m.session_search
@@ -10561,7 +10555,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
     else m, []
   | Refresh_sessions, Ok _ -> m, [ rpc "list_sessions" [] ~tag:Sessions ]
   | Models, Ok json ->
-    decode m json (decode_list Llm.of_json) ~f:(fun models ->
+    decode m json (Json.list ~f:Llm.of_json) ~f:(fun models ->
       let m = { m with models } in
       (* Keep the browsed mode; if the selected provider tab is no longer
          offered in it, fall back to the current model's provider in that
@@ -10583,7 +10577,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
       in
       with_model_menu m model_menu)
   | Auth_status purpose, Ok json ->
-    decode m json (decode_list Auth_status.of_json) ~f:(fun auth ->
+    decode m json (Json.list ~f:Auth_status.of_json) ~f:(fun auth ->
       let m = { m with auth } in
       let targets =
         if

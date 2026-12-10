@@ -137,10 +137,10 @@ let repo args =
       | "runs" -> Option.to_list (str "branch")
       | "run" | "rerun" ->
         Option.to_list
-          (Option.map (Tool_args.int args "run") ~f:(sprintf "run %d"))
+          (Option.map (Tool_args.int64 args "run") ~f:(sprintf "run %Ld"))
       | "logs" ->
         Option.to_list
-          (Option.map (Tool_args.int args "job") ~f:(sprintf "job %d"))
+          (Option.map (Tool_args.int64 args "job") ~f:(sprintf "job %Ld"))
       | _ -> []
     in
     String.concat ~sep:" " (action :: target))

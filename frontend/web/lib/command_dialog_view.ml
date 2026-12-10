@@ -629,7 +629,9 @@ let nix_gc_confirm generations ~inject =
 ;;
 
 let tokens n =
-  if Float.(n >= 1e6)
+  if Float.(n >= 1e9)
+  then sprintf "%.1fB" (n /. 1e9)
+  else if Float.(n >= 1e6)
   then sprintf "%.1fM" (n /. 1e6)
   else if Float.(n >= 1000.)
   then sprintf "%.1fk" (n /. 1000.)

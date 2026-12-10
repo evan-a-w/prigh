@@ -1689,7 +1689,8 @@ let%expect_test "strict numbers, and errors show what failed" =
              ~default:"-"
              ~f:Jsonaf.to_string)
       | Error e -> print_endline (Error.to_string_hum e));
-  [%expect {|
+  [%expect
+    {|
     invalid JSON at byte 134: expected ',' or '}' (after ..."equests\":40,\"cost_usd\":1", at "_234.56}}}}")
     invalid JSON at byte 144: expected a digit (after ..."0,\"cost_usd\":1765000000.", at "}}}}")
     invalid JSON at byte 133: unexpected token (after ..."requests\":40,\"cost_usd\":", at "nan}}}}")
@@ -1712,7 +1713,8 @@ let%expect_test "strict numbers, and errors show what failed" =
     ~f:(fun f ->
       let text = Json.to_string (Json.float f) in
       printf "%s %b\n" text (Result.is_ok (Json.parse text)));
-  [%expect {|
+  [%expect
+    {|
     1234.5 true
     1234567.89 true
     1765000000 true
@@ -1860,7 +1862,7 @@ let%expect_test "archived sessions and deleting them" =
      ^ String.concat
          ~sep:", "
          (List.map
-            [ 0; 1023; 1024; 1_500_000; 3_000_000_000 ]
+            [ 0L; 1023L; 1024L; 1_500_000L; 3_000_000_000L ]
             ~f:Session_summary.size_string));
   [%expect
     {|
@@ -2895,7 +2897,7 @@ let%expect_test
     ; failed = false
     ; archived = false
     ; pinned = None
-    ; bytes = 0
+    ; bytes = 0L
     ; host = None
     ; repo = None
     ; worktrees = []

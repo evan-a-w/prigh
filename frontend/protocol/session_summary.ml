@@ -20,7 +20,7 @@ type t =
   ; archived : bool
   ; pinned : bool option
     (** [None]: the backend cannot pin sessions (it predates [set_pinned]) *)
-  ; bytes : int (** on disk *)
+  ; bytes : Int64.t (** on disk *)
   ; host : string option (** the tool host its cwd is on, when recorded *)
   ; repo : Repo.t option
     (** where its cwd is in git; [None] outside a repository, or unknown *)
@@ -53,6 +53,7 @@ let of_json j =
   let%bind worktrees =
     Json.optional_list_field j "worktrees" ~f:Session_worktree.of_json
   in
+  let%bind bytes = Json.int64_default_field j "bytes" ~default:0L in
   let%map home = Session_home.field j in
   let opt_bool name =
     Result.ok (Json.bool_field j name) |> Option.value ~default:false
@@ -78,7 +79,7 @@ let of_json j =
   ; failed = opt_bool "failed"
   ; archived = opt_bool "archived"
   ; pinned = Result.ok (Json.bool_field j "pinned")
-  ; bytes = opt_int "bytes"
+  ; bytes
   ; host
   ; repo
   ; worktrees
@@ -94,9 +95,9 @@ let blurb t =
 ;;
 
 let size_string bytes =
-  let b = Float.of_int bytes in
-  if bytes < 1024
-  then sprintf "%d B" bytes
+  let b = Int64.to_float bytes in
+  if Int64.(bytes < 1024L)
+  then sprintf "%Ld B" bytes
   else if Float.(b < 1024. * 1024.)
   then sprintf "%.1f KB" (b /. 1024.)
   else if Float.(b < 1024. * 1024. * 1024.)
@@ -104,7 +105,9 @@ let size_string bytes =
   else sprintf "%.1f GB" (b /. (1024. *. 1024. *. 1024.))
 ;;
 
-let total_bytes ts = List.sum (module Int) ts ~f:(fun t -> t.bytes)
+let total_bytes ts =
+  List.fold ts ~init:0L ~f:(fun total t -> Int64.(total + t.bytes))
+;;
 
 module Change = struct
   type nonrec t =

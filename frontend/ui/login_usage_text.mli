@@ -11,8 +11,8 @@ val until : Time_ns.Span.t -> string
 (** ["42%"], ["2.5%"]. *)
 val percent : float -> string
 
-(** ["12k"], ["1.2M"]. *)
-val tokens : int -> string
+(** ["12k"], ["1.2M"], ["3.1B"]. *)
+val tokens : Int64.t -> string
 
 (** The limits' answer for the login [ref_] (as [auth_status] names it). *)
 val limits_of

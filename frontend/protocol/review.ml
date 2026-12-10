@@ -15,7 +15,7 @@ module Snapshot = struct
       | Text of { md5 : string }
       | Absent
       | Binary of { md5 : string }
-      | Too_large of { bytes : int }
+      | Too_large of { bytes : Int64.t }
     [@@deriving sexp_of, equal]
 
     let of_json j =
@@ -29,7 +29,7 @@ module Snapshot = struct
         let%map md5 = Json.string_field j "md5" in
         Binary { md5 }
       | "too_large" ->
-        let%map bytes = Json.int_field j "bytes" in
+        let%map bytes = Json.int64_field j "bytes" in
         Too_large { bytes }
       | kind -> Or_error.errorf "unknown snapshot kind %S" kind
     ;;

@@ -6,7 +6,7 @@ open! Core
 type t =
   { at : int
   ; lines : int
-  ; bytes : int
+  ; bytes : Int64.t
   }
 [@@deriving sexp_of, equal]
 

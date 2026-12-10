@@ -12,7 +12,7 @@ module Local_file = struct
   type t =
     { file : int
     ; name : string
-    ; size : int
+    ; size : Int64.t
     }
   [@@deriving sexp_of, equal]
 end
@@ -54,7 +54,7 @@ module Upload = struct
   type t =
     { local : Local_file.t
     ; dir : string
-    ; sent : int option
+    ; sent : Int64.t option
     }
   [@@deriving sexp_of, equal]
 end
@@ -62,7 +62,7 @@ end
 module Attachment = struct
   module Status = struct
     type t =
-      | Uploading of int option
+      | Uploading of Int64.t option
       | Ready of string
       | Failed of string
     [@@deriving sexp_of, equal]
@@ -71,7 +71,7 @@ module Attachment = struct
   type t =
     { file : int option
     ; name : string
-    ; size : int option
+    ; size : Int64.t option
     ; status : Status.t
     }
   [@@deriving sexp_of, equal]
@@ -231,7 +231,7 @@ module Action = struct
         }
     | Upload_progress of
         { file : int
-        ; sent : int
+        ; sent : Int64.t
         }
     | Upload_done of
         { file : int
@@ -337,7 +337,7 @@ let entries t =
     let compare_key (a : File_listing.Entry.t) (b : File_listing.Entry.t) =
       match t.sort.key with
       | Name -> String.Caseless.compare a.name b.name
-      | Size -> Option.compare Int.compare a.size b.size
+      | Size -> Option.compare Int64.compare a.size b.size
       | Modified -> Option.compare Time_ns.compare a.mtime b.mtime
     in
     let compare a b =
@@ -460,7 +460,7 @@ let upload_link (u : Upload.t) ~overwrite =
     { method_ = "fs_upload"
     ; params =
         ([ "name", `String u.local.name
-         ; "size", Json.int u.local.size
+         ; "size", Json.int64 u.local.size
          ; "dir", `String u.dir
          ]
          @ if overwrite then [ "overwrite", Json.bool true ] else [])
@@ -484,7 +484,7 @@ let chosen t ~(dest : Dest.t) (files : Local_file.t list) =
     , List.map files ~f:(fun (f : Local_file.t) ->
         Out.Rpc
           { method_ = "fs_upload"
-          ; params = [ "name", `String f.name; "size", Json.int f.size ]
+          ; params = [ "name", `String f.name; "size", Json.int64 f.size ]
           ; reply = Upload_link { file = f.file; overwrite = false }
           }) )
   | Here, files ->
@@ -532,7 +532,7 @@ let upload_link_reply t ~file ~overwrite result =
   | None, Some _, Ok json ->
     (match Json.string_field json "url" with
      | Ok url ->
-       ( replace_upload t file ~f:(fun u -> { u with sent = Some 0 })
+       ( replace_upload t file ~f:(fun u -> { u with sent = Some 0L })
        , [ Out.Page (Upload { file; url = link t url }) ] )
      | Error e ->
        ( { t with
@@ -625,6 +625,12 @@ let remove_attachment t i =
        | _ -> []) )
 ;;
 
+let percent ~sent ~total =
+  if Int64.(total <= 0L)
+  then 100
+  else Int64.(to_int_exn (clamp_exn (sent * 100L / total) ~min:0L ~max:100L))
+;;
+
 let transfers t =
   let moving =
     List.map t.uploads ~f:(fun u -> u.local.name, Some u.local.size, u.sent)
@@ -642,23 +648,19 @@ let transfers t =
       | _ -> sprintf "%d files" (List.length moving)
     in
     let total =
-      List.sum
-        (module Int)
-        moving
-        ~f:(fun (_, size, _) -> Option.value size ~default:0)
+      List.fold moving ~init:0L ~f:(fun total (_, size, _) ->
+        Int64.(total + Option.value size ~default:0L))
     in
     let sent =
-      List.sum
-        (module Int)
-        moving
-        ~f:(fun (_, _, sent) -> Option.value sent ~default:0)
+      List.fold moving ~init:0L ~f:(fun total (_, _, sent) ->
+        Int64.(total + Option.value sent ~default:0L))
     in
     let started =
       List.exists moving ~f:(fun (_, _, sent) -> Option.is_some sent)
     in
     Some
-      (if started && total > 0
-       then sprintf "Uploading %s %d%%" what (Int.min 100 (100 * sent / total))
+      (if started && Int64.(total > 0L)
+       then sprintf "Uploading %s %d%%" what (percent ~sent ~total)
        else sprintf "Uploading %s…" what)
 ;;
 

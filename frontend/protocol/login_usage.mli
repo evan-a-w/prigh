@@ -5,15 +5,18 @@ open! Core
 
 module Totals : sig
   type t =
-    { requests : int
-    ; input : int (** tokens, cache reads included *)
-    ; output : int
-    ; cache_read : int
+    { requests : Int64.t
+    ; input : Int64.t (** tokens, cache reads included *)
+    ; output : Int64.t
+    ; cache_read : Int64.t
     ; cost_usd : float (** at API prices, also on a subscription *)
     }
   [@@deriving sexp_of, equal]
 
   val zero : t
+
+  (** Nothing ran: no requests. *)
+  val is_empty : t -> bool
 end
 
 type t =

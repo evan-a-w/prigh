@@ -857,13 +857,7 @@ let push_history text =
     ~tag:Ignore
 ;;
 
-let decode_list json ~f =
-  match json with
-  | `Array items -> Or_error.all (List.map items ~f)
-  | other -> Or_error.errorf "expected array, got %s" (P.Json.to_string other)
-;;
-
-let strings json = decode_list json ~f:P.Json.to_string_or_error
+let strings json = P.Json.list json ~f:P.Json.to_string_or_error
 
 (* The texts given back, each with its pasted texts ([pasted] is there when
    any has some). *)
@@ -952,17 +946,7 @@ let format_price (c : P.Model.Cost.t) =
   else sprintf "$%g/$%g per M" c.input c.output
 ;;
 
-let format_tokens n =
-  if Float.(n < 1000.)
-  then sprintf "%.0f" n
-  else if Float.(n < 10000.)
-  then sprintf "%.1fk" (n /. 1e3)
-  else if Float.(n < 1e6)
-  then sprintf "%.0fk" (Float.round (n /. 1e3))
-  else if Float.(n < 1e7)
-  then sprintf "%.1fM" (n /. 1e6)
-  else sprintf "%.0fM" (Float.round (n /. 1e6))
-;;
+let format_tokens = Token_count.to_string
 
 let filter_placeholder_models ~keep models =
   let providers_with_real =
@@ -8306,10 +8290,10 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
          let m, commands = set_state m state in
          log_block m [ banner m state ], commands)
      | Initial_messages ->
-       decode json ~f:(decode_list ~f:P.Message.of_json) (fun messages ->
+       decode json ~f:(P.Json.list ~f:P.Message.of_json) (fun messages ->
          follow (add_context_messages m messages), [])
      | Trim_reload ->
-       decode json ~f:(decode_list ~f:P.Message.of_json) (fun messages ->
+       decode json ~f:(P.Json.list ~f:P.Message.of_json) (fun messages ->
          let m = { m with transcript = Transcript.clear m.transcript } in
          let m =
            match m.state with
@@ -8372,7 +8356,7 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
        decode
          json
          ~f:
-           (decode_list ~f:(fun j ->
+           (P.Json.list ~f:(fun j ->
               match j with
               | `String s -> Ok s
               | _ -> Or_error.error_string "expected a user name"))
@@ -8485,7 +8469,7 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
      | Sessions_to_delete args ->
        decode
          json
-         ~f:(decode_list ~f:P.Session_summary.of_json)
+         ~f:(P.Json.list ~f:P.Session_summary.of_json)
          (fun sessions ->
             match
               Result.bind
@@ -8508,7 +8492,7 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
      | Archived_to_delete ->
        decode
          json
-         ~f:(decode_list ~f:P.Session_summary.of_json)
+         ~f:(P.Json.list ~f:P.Session_summary.of_json)
          (fun sessions ->
             if Mode.is_dialog m.mode
             then warn m "close the current dialog first (Esc)", []
@@ -8522,24 +8506,24 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
      | Session_to_archive { arg; archived } ->
        decode
          json
-         ~f:(decode_list ~f:P.Session_summary.of_json)
+         ~f:(P.Json.list ~f:P.Session_summary.of_json)
          (archive_resolved m ~arg ~archived)
      | Pin_done { name; pinned } ->
        notice m (sprintf "%s %s" (pin_verb ~pinned) name), []
      | Session_to_pin { arg; pinned } ->
        decode
          json
-         ~f:(decode_list ~f:P.Session_summary.of_json)
+         ~f:(P.Json.list ~f:P.Session_summary.of_json)
          (pin_resolved m ~arg ~pinned)
      | (Sessions_refresh | Sessions_cache) when sessions_stale m ->
        m, [ rpc "list_sessions" ~tag:Sessions_refresh ]
      | Sessions_refresh ->
        decode
          json
-         ~f:(decode_list ~f:P.Session_summary.of_json)
+         ~f:(P.Json.list ~f:P.Session_summary.of_json)
          (sessions_refreshed m)
      | Auth_refresh ->
-       decode json ~f:(decode_list ~f:P.Auth_status.of_json) (fun auth ->
+       decode json ~f:(P.Json.list ~f:P.Auth_status.of_json) (fun auth ->
          logins_refreshed { m with auth }, [])
      | Usage_limits { show } ->
        decode json ~f:P.Subscription_usage.of_json (fun usage ->
@@ -8548,14 +8532,14 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
          then output m ~title:"Usage" (format_usage m usage), []
          else m, [])
      | Auth_show ->
-       decode json ~f:(decode_list ~f:P.Auth_status.of_json) (fun auth ->
+       decode json ~f:(P.Json.list ~f:P.Auth_status.of_json) (fun auth ->
          let m = { m with auth } in
          output m ~title:logins_title (format_auth m), [])
      | Auth_login_picker ->
-       decode json ~f:(decode_list ~f:P.Auth_status.of_json) (fun auth ->
+       decode json ~f:(P.Json.list ~f:P.Auth_status.of_json) (fun auth ->
          login_picker { m with auth }, [])
      | Auth_logout_picker ->
-       decode json ~f:(decode_list ~f:P.Auth_status.of_json) (fun auth ->
+       decode json ~f:(P.Json.list ~f:P.Auth_status.of_json) (fun auth ->
          logout_picker { m with auth }, [])
      | Share_targets ref_ ->
        decode json ~f:strings (fun users -> share_picker m ~ref_ users, [])
@@ -8686,7 +8670,7 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
          ( notice { m with config = Some config } (Resume_command.summary config)
          , [] ))
      | Models_catalog ->
-       decode json ~f:(decode_list ~f:P.Model.of_json) (fun models ->
+       decode json ~f:(P.Json.list ~f:P.Model.of_json) (fun models ->
          let m = { m with models } in
          match m.mode with
          | Picker { kind = Models { logged_in_only } as kind; picker } ->
@@ -8698,16 +8682,16 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
            { m with mode = Picker { kind; picker } }, []
          | _ -> m, [])
      | Models_for_scoped ->
-       decode json ~f:(decode_list ~f:P.Model.of_json) (fun models ->
+       decode json ~f:(P.Json.list ~f:P.Model.of_json) (fun models ->
          scoped_models_picker { m with models }, [])
      | Models_for_picker query ->
-       decode json ~f:(decode_list ~f:P.Model.of_json) (fun models ->
+       decode json ~f:(P.Json.list ~f:P.Model.of_json) (fun models ->
          model_picker { m with models } ~query, [])
      | Models_for_switch arg ->
-       decode json ~f:(decode_list ~f:P.Model.of_json) (fun models ->
+       decode json ~f:(P.Json.list ~f:P.Model.of_json) (fun models ->
          switch_model { m with models } arg)
      | Models_after_login provider ->
-       decode json ~f:(decode_list ~f:P.Model.of_json) (fun models ->
+       decode json ~f:(P.Json.list ~f:P.Model.of_json) (fun models ->
          let m = { m with models } in
          match
            List.find models ~f:(fun model ->
@@ -8718,7 +8702,7 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
            , [ set_model_command model.key ] )
          | None -> m, [])
      | Jobs_picker ->
-       decode json ~f:(decode_list ~f:P.Job_info.of_json) (jobs_picker m)
+       decode json ~f:(P.Json.list ~f:P.Job_info.of_json) (jobs_picker m)
      | Job_output ->
        decode
          json
@@ -8739,7 +8723,7 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
      | Sessions_picker ->
        decode
          json
-         ~f:(decode_list ~f:P.Session_summary.of_json)
+         ~f:(P.Json.list ~f:P.Session_summary.of_json)
          (fun sessions ->
             ( sessions_picker m sessions
             , if sessions_stale m
@@ -8759,7 +8743,7 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
      | Sessions_cache ->
        decode
          json
-         ~f:(decode_list ~f:P.Session_summary.of_json)
+         ~f:(P.Json.list ~f:P.Session_summary.of_json)
          (fun sessions -> refresh_autocomplete (with_sessions m sessions))
      | Prefs_history ->
        (* Not worth a word when it is not what we expect. *)
@@ -8792,7 +8776,7 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
                       ~tag:Ignore
                   ] ))))
      | History ->
-       decode json ~f:(decode_list ~f:P.Json.to_string_or_error) (fun lines ->
+       decode json ~f:(P.Json.list ~f:P.Json.to_string_or_error) (fun lines ->
          { m with editor = Editor.set_history m.editor lines }, [])
      | Editor_text ->
        decode json ~f:P.Json.to_string_or_error (fun text ->
@@ -8822,7 +8806,7 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
                in
                { m with editor }, []))
      | Paths_for_autocomplete prefix ->
-       decode json ~f:(decode_list ~f:P.Json.to_string_or_error) (fun paths ->
+       decode json ~f:(P.Json.list ~f:P.Json.to_string_or_error) (fun paths ->
          let m =
            { m with
              known_paths =
@@ -8842,7 +8826,7 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
            { m with autocomplete = Some (Autocomplete.set_items ac items) }, []
          | _ -> m, [])
      | Dirs_for_autocomplete prefix ->
-       decode json ~f:(decode_list ~f:P.Json.to_string_or_error) (fun dirs ->
+       decode json ~f:(P.Json.list ~f:P.Json.to_string_or_error) (fun dirs ->
          match m.autocomplete with
          | Some ac
            when (match Autocomplete.source ac with

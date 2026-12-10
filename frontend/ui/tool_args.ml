@@ -93,6 +93,15 @@ let int t key =
   | _ -> None
 ;;
 
+let int64 t key =
+  match field t key with
+  | Some (`Number n) ->
+    (match Int64.of_string_opt n with
+     | Some _ as i -> i
+     | None -> Option.try_with (fun () -> Int64.of_float (Float.of_string n)))
+  | _ -> None
+;;
+
 let strings t key =
   match field t key with
   | Some (`Array items) ->

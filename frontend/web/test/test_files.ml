@@ -338,8 +338,8 @@ let%expect_test "uploads into the directory, asking before replacing a file" =
        (Chosen
           { dest = Here
           ; files =
-              [ { file = 1; name = "new.txt"; size = 1000 }
-              ; { file = 2; name = "README.md"; size = 10 }
+              [ { file = 1; name = "new.txt"; size = 1000L }
+              ; { file = 2; name = "README.md"; size = 10L }
               ]
           }));
   [%expect
@@ -382,7 +382,7 @@ let%expect_test "uploads into the directory, asking before replacing a file" =
      (params ((name README.md) (size 10) (dir /home/me/proj) (overwrite true)))
      (tag (Files (Upload_link (file 2) (overwrite true)))))
     |}];
-  H.act h (Files (Upload_progress { file = 1; sent = 400 }));
+  H.act h (Files (Upload_progress { file = 1; sent = 400L }));
   H.text h ~selector:".files-transfers";
   (* Visible outside the panel too: in the status line. *)
   H.text h ~selector:".status-notes .transfers";
@@ -431,7 +431,8 @@ let%expect_test "uploads into the directory, asking before replacing a file" =
   H.act
     h
     (Files
-       (Chosen { dest = Here; files = [ { file = 3; name = "src"; size = 1 } ] }));
+       (Chosen
+          { dest = Here; files = [ { file = 3; name = "src"; size = 1L } ] }));
   H.fail
     h
     "fs_upload"
@@ -620,8 +621,8 @@ let%expect_test "files dropped on the composer upload into the chat's uploads" =
        (Chosen
           { dest = Chat
           ; files =
-              [ { file = 1; name = "report.pdf"; size = 2_000_000 }
-              ; { file = 2; name = "notes.txt"; size = 10 }
+              [ { file = 1; name = "report.pdf"; size = 2_000_000L }
+              ; { file = 2; name = "notes.txt"; size = 10L }
               ]
           }));
   [%expect
@@ -640,7 +641,7 @@ let%expect_test "files dropped on the composer upload into the chat's uploads" =
     "fs_upload"
     "the file browser needs a newer prigh on tool host laptop: update prigh \
      there and restart its TUI or tool-host";
-  H.act h (Files (Upload_progress { file = 1; sent = 500_000 }));
+  H.act h (Files (Upload_progress { file = 1; sent = 500_000L }));
   H.text h ~selector:".status-notes .transfers";
   H.show h ~selector:".attach-chip.uploading";
   H.text h ~selector:".attach-chips";
@@ -714,7 +715,7 @@ let%expect_test "another session or host resets the browser and drops the chips"
     h
     (Files
        (Chosen
-          { dest = Chat; files = [ { file = 9; name = "a.txt"; size = 5 } ] }));
+          { dest = Chat; files = [ { file = 9; name = "a.txt"; size = 5L } ] }));
   H.event h (sprintf {|{"event":"state","state":%s}|} (state ~session:"s2" ()));
   [%expect
     {|
