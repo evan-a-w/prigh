@@ -35,6 +35,9 @@ type t =
     (** the login of prigh's the live process was given ([Start.login]) *)
   ; mutable login_refused : string option
     (** the token the last process was refused with ({!Adapter.Login_renewal}) *)
+  ; mutable login_stale : string option
+    (** the token the last process was refused with or lost the use of: the
+        next one is given a newer one *)
   ; mutable login_dropped : Account_ref.t option
     (** a login of prigh's refused even after a refresh: not handed again *)
   ; mutable thread_id : string option
@@ -81,6 +84,7 @@ type t =
        again when the call arrives *)
   ; mutable warming : Warming.t option (* a [prewarm] starting *)
   ; mutable epoch : int (* [close]s: a start that outlived one stops *)
+  ; mutable started : int (* processes started *)
   }
 
 let create
@@ -129,6 +133,7 @@ let create
   ; live_cwd = None
   ; live_login = None
   ; login_refused = None
+  ; login_stale = None
   ; login_dropped = None
   ; thread_id = None
   ; resumed = None
@@ -164,6 +169,7 @@ let create
   ; preapproved = Injected_calls.create ()
   ; warming = None
   ; epoch = 0
+  ; started = 0
   }
 ;;
 
@@ -476,21 +482,28 @@ let cost_total_of session thread =
 ;;
 
 (* A harness that takes prigh's login only when it starts gets a new process
-   (on the same thread) when its token is about to expire or was refused;
-   refused again after a refresh, the login is not handed again. Also for a
-   process that exited: its token was still refused. *)
+   (on the same thread) when its token is about to expire, expired, was
+   lost or refused; refused again after a refresh, the login is not handed
+   again (lost, it is: the login is good). Also for a process that exited:
+   its token was still lost or refused. *)
 let renew_login t (s : Engine_intf.Services.t) ~login =
   match t.live with
   | Some (Live ((module A), a)) ->
     (match A.renewal a with
-     | None -> t.login_refused <- None
+     | None ->
+       t.login_refused <- None;
+       t.login_stale <- None
      | Some renewal ->
        A.stop a;
        t.live <- None;
        (match renewal, login with
-        | (Expiring | Expired), _ -> t.login_refused <- None
+        | (Expiring | Expired), _ ->
+          t.login_refused <- None;
+          t.login_stale <- None
+        | Lost token, _ -> t.login_stale <- Some token
         | Refused _, Some login when Option.is_some t.login_refused ->
           t.login_refused <- None;
+          t.login_stale <- None;
           t.login_dropped <- Some (Cli_credential.account login);
           let provider = Cli_credential.provider login in
           s.notice
@@ -503,7 +516,9 @@ let renew_login t (s : Engine_intf.Services.t) ~login =
                (Cli_credential.label login)
                A.display_name
                (Provider_id.to_string provider))
-        | Refused token, _ -> t.login_refused <- Some token))
+        | Refused token, _ ->
+          t.login_refused <- Some token;
+          t.login_stale <- Some token))
   | None -> ()
 ;;
 
@@ -618,7 +633,7 @@ let live_now
                List.exists
                  (Session.external_turns ~all:true s.session)
                  ~f:(fun turn -> String.equal turn.thread_id thread))
-         ; login_refused = t.login_refused
+         ; login_refused = t.login_stale
          ; extra_dirs =
              List.dedup_and_sort
                (base.extra_dirs @ t.extra_dirs ())
@@ -697,6 +712,7 @@ let live_now
           L.on_title a (fun title ->
             Option.iter t.on_title ~f:(fun f -> f title));
           t.live <- Some live;
+          t.started <- t.started + 1;
           t.injected <- Some injected;
           t.live_host <- Some host;
           t.live_cwd <- Some s.cwd;
@@ -1007,12 +1023,30 @@ module Send = struct
     | Compact of { instructions : string option }
     | Messages of Message.t list
     | Again of Sent.t (* on a new process *)
-    | Carry_on (* on a new process, a turn of the old one cut short *)
+    | Carry_on of { woken : bool }
+  (* on a new process: a turn of the old one cut short, or one it woke
+       for (a background event) and could not run *)
 end
 
-let carry_on =
-  "Your process was restarted, as it lost its login, while you were working: \
-   carry on where you left off."
+(* A turn to retry on a new process, as its process lost its login. *)
+module Retry = struct
+  type t =
+    { why : string
+    ; refused : bool (* else lost *)
+    ; failure : Adapter_event.t (* its [Turn_end], if it is not retried *)
+    ; send : Send.t
+    }
+end
+
+let carry_on ~woken =
+  if woken
+  then
+    "Your process was restarted on a fresh login: a background event (a task \
+     finishing, a message) woke you before it, and you could not act on it. \
+     Check what finished and carry on."
+  else
+    "Your process was restarted on a fresh login, as it lost its login while \
+     you were working: carry on where you left off."
 ;;
 
 (* An event of the harness's work: a turn with any was not for nothing. *)
@@ -1162,7 +1196,7 @@ and run_turn'
              text = h.text ^ "\n\nThe user's message:\n\n" ^ input.text
            })
      in
-     let woke_in = t.live in
+     let started = t.started in
      let last_sent = ref Sent.Started_itself in
      let retried = ref false in
      let rec attempt (first : Send.t) =
@@ -1173,7 +1207,7 @@ and run_turn'
              s
              (match first with
               | Started_itself -> input
-              | Compact _ | Messages _ | Again _ | Carry_on ->
+              | Compact _ | Messages _ | Again _ | Carry_on _ ->
                 { input with kind = Prompt })
              ~starting:(fun () -> Composer_recorder.starting recorder))
        with
@@ -1187,7 +1221,7 @@ and run_turn'
            (if String.is_prefix why ~prefix:A.display_name
             then why
             else sprintf "%s could not start: %s" A.display_name why)
-       | Some (Ok (Live ((module L), a) as now)) ->
+       | Some (Ok (Live ((module L), a))) ->
          note_thread t s (module L) a;
          note_sandbox t s input;
          if Option.is_none input.model
@@ -1200,27 +1234,34 @@ and run_turn'
            before
            := Turn_timings.phase "checkpoint_wait" (fun () ->
                 Promise.await_exn p));
-         (* A turn it started itself in a process since replaced (its login
-            lost) is gone with it: the new one is asked to carry on. *)
+         (* A turn it started itself in a process since replaced (its token
+            expired) is gone with it: the new one is asked to carry on. *)
          let first : Send.t =
            match first with
-           | Started_itself when not (Option.exists woke_in ~f:(phys_equal now))
-             -> Carry_on
+           | Started_itself when t.started <> started ->
+             Carry_on { woken = true }
            | first -> first
          in
-         (* The failure of a turn on a login of prigh's that the process
-            lost, retried once on a new process: [None] when it is not. *)
          let retry = ref None in
          let produced = ref false in
-         let retries : Adapter_event.Stop.t -> string option = function
-           | Failed { kind = Auth_required _; message }
+         let compacted = ref false in
+         (* A turn that failed on a login of prigh's the process lost the
+            use of (refused, the first time; expired or lost) is retried
+            once, on a new process: why, and whether it was refused. *)
+         let retries : Adapter_event.Stop.t -> (string * bool) option = function
+           | Failed { kind = Usage_limit _ | Not_installed _; _ } -> None
+           | Failed
+               { kind = Auth_required _ | Crashed _ | Protocol | Other
+               ; message
+               }
              when (not !retried)
                   && (not (Cancellation.is_cancelled cancel))
-                  && Option.is_none (s.halt ())
-                  && Option.is_none t.login_refused ->
+                  && Option.is_none (s.halt ()) ->
              (match L.renewal a with
-              | Some (Refused _) -> Some message
-              | Some (Expiring | Expired) | None -> None)
+              | Some (Lost _ | Expired) -> Some (message, false)
+              | Some (Refused _) when Option.is_none t.login_refused ->
+                Some (message, true)
+              | Some (Refused _ | Expiring) | None -> None)
            | Failed _ | Done | Interrupted -> None
          in
          let send (send : Send.t) =
@@ -1244,12 +1285,19 @@ and run_turn'
              again sent
            | Again (Input { raw; pending; sent }) ->
              again (if !handoff_done then sent else with_handoff ~pending raw)
-           | Again Started_itself | Carry_on ->
-             again (with_handoff ~pending:0 { text = carry_on; images = [] })
+           | Again Started_itself ->
+             again
+               (with_handoff
+                  ~pending:0
+                  { text = carry_on ~woken:true; images = [] })
+           | Carry_on { woken } ->
+             again
+               (with_handoff ~pending:0 { text = carry_on ~woken; images = [] })
          in
          let rec turn (to_send : Send.t) =
            Composer_recorder.waiting recorder;
            produced := false;
+           compacted := false;
            let result = send to_send in
            match result with
            | Error e -> fail (Error.to_string_hum e)
@@ -1299,19 +1347,36 @@ and run_turn'
                 | Session_title _ -> ()
                 | _ ->
                   if is_work event then produced := true;
+                  (match event with
+                   | Compacted _ -> compacted := true
+                   | _ -> ());
                   output ());
                match event with
                | Turn_end { stop = st; turn_id } as e ->
                  (match retries st with
-                  | Some why ->
-                    retry := Some why;
-                    (* What it did before it failed is kept: a turn that
-                      did nothing is sent again, else it carries on. *)
+                  | Some (why, refused) ->
+                    (* What it did before it failed is kept; a compaction
+                       that happened is done. *)
                     if !produced
                     then
                       Composer_recorder.feed
                         recorder
-                        (Turn_end { turn_id; stop = Done })
+                        (Turn_end { turn_id; stop = Done });
+                    (match !last_sent with
+                     | Compact _ when !compacted -> ()
+                     | sent ->
+                       retry
+                       := Some
+                            { Retry.why
+                            ; refused
+                            ; failure = e
+                            ; send =
+                                (match sent with
+                                 | Compact c -> Again (Compact c)
+                                 | (Started_itself | Input _) when !produced ->
+                                   Carry_on { woken = false }
+                                 | sent -> Again sent)
+                            })
                   | None -> Composer_recorder.feed recorder e);
                  Option.iter turn_id ~f:(fun id ->
                    if Option.is_none !first_turn then first_turn := Some id;
@@ -1513,17 +1578,33 @@ and run_turn'
              note_thread t s (module L) a;
              mark := L.mark a;
              (match !stop, !retry with
-              | _, Some why ->
+              | _, Some r
+                when Cancellation.is_cancelled cancel
+                     || Option.is_some (s.halt ()) ->
+                (* Stopped meanwhile: the turn ends as it would have. *)
+                if not !produced
+                then
+                  Composer_recorder.feed
+                    recorder
+                    (if Cancellation.is_cancelled cancel
+                     then Turn_end { turn_id = None; stop = Interrupted }
+                     else r.failure);
+                Queue.iter leftover ~f:(Composer_recorder.user_message recorder);
+                Queue.clear leftover
+              | _, Some r ->
                 retried := true;
                 s.notice
                   (sprintf
-                     "%s lost its login (%s): restarting it on a new token, %s."
+                     "%s %s: restarting it on a newer token, %s."
                      A.display_name
-                     why
-                     (if !produced
-                      then "to carry on"
-                      else "and sending the turn again"));
-                attempt (if !produced then Carry_on else Again !last_sent)
+                     (if r.refused
+                      then sprintf "was refused prigh's login (%s)" r.why
+                      else "lost the use of prigh's login")
+                     (match r.send with
+                      | Again (Compact _) -> "and compacting again"
+                      | Carry_on _ | Again Started_itself -> "to carry on"
+                      | _ -> "and sending the turn again"));
+                attempt r.send
               | Some Done, None
                 when (not (Cancellation.is_cancelled cancel))
                      && Option.is_none (s.halt ()) ->

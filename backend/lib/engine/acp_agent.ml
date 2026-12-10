@@ -28,6 +28,7 @@ module Quirks = struct
     ; compact_command : string option
     ; in_band_errors : string list
     ; lost_login_errors : string list
+    ; lost_model_errors : string list
     }
   [@@deriving sexp_of, equal]
 
@@ -43,6 +44,7 @@ module Quirks = struct
     ; compact_command = None
     ; in_band_errors = []
     ; lost_login_errors = []
+    ; lost_model_errors = []
     }
   ;;
 
@@ -54,23 +56,44 @@ module Quirks = struct
     [@@deriving sexp_of, equal]
   end
 
+  (* A warning sign, with or without its emoji presentation selector. *)
+  let warning = "\u{26A0}"
+  let emoji = "\u{FE0F}"
+
   let reply_text t text : Reply_text.t =
-    let text = String.strip text in
-    if
-      List.exists t.in_band_errors ~f:(fun prefix ->
-        String.is_prefix text ~prefix)
-    then Error text
-    else if
-      List.exists t.in_band_errors ~f:(fun prefix ->
-        String.is_prefix prefix ~prefix:text)
+    let text = String.lstrip text in
+    let strict_prefix s ~of_ =
+      String.length s < String.length of_ && String.is_prefix of_ ~prefix:s
+    in
+    if strict_prefix text ~of_:warning
     then Maybe_error
-    else Reply
+    else (
+      let text =
+        String.chop_prefix_if_exists text ~prefix:warning
+        |> String.chop_prefix_if_exists ~prefix:emoji
+      in
+      if strict_prefix text ~of_:emoji
+      then Maybe_error
+      else (
+        let text = String.strip text in
+        if
+          List.exists t.in_band_errors ~f:(fun prefix ->
+            String.is_prefix text ~prefix)
+        then Error text
+        else if
+          List.exists t.in_band_errors ~f:(fun prefix ->
+            String.is_prefix prefix ~prefix:text)
+        then Maybe_error
+        else Reply))
   ;;
 
-  let lost_login t ~message =
-    List.exists t.lost_login_errors ~f:(fun substring ->
+  let matches errors ~message =
+    List.exists errors ~f:(fun substring ->
       String.is_substring message ~substring)
   ;;
+
+  let lost_login t ~message = matches t.lost_login_errors ~message
+  let lost_models t ~message = matches t.lost_model_errors ~message
 end
 
 type t =
@@ -104,16 +127,10 @@ let known =
         ; steer = Prompt
         ; compact_command = Some "compact"
         ; in_band_errors =
-            [ "⚠️ agent executor error:"
-            ; "agent executor error:"
-            ; "failed to construct executor:"
-            ]
-        ; lost_login_errors =
-            [ "failed to construct executor"
-            ; "unknown model key"
-            ; "token expired"
-            ; "refresh token is not set"
-            ]
+            [ "agent executor error:"; "failed to construct executor:" ]
+        ; lost_login_errors = [ "token expired"; "refresh token is not set" ]
+        ; lost_model_errors =
+            [ "unknown model key"; "failed to construct executor" ]
         }
     }
   ; { name = "grok"

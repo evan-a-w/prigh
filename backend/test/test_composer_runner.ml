@@ -1031,7 +1031,7 @@ let%expect_test "claude on prigh's login: on a descriptor, renewed, refused" =
     prigh fetches a token
     spawn #2: claude --output-format
       env (), tok-2 on CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR (else CLAUDE_CODE_OAUTH_TOKEN), unset CLAUDECODE ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN, --resume=s1
-    notice: Claude Code lost its login (OAuth token has expired): restarting it on a new token, and sending the turn again.
+    notice: Claude Code was refused prigh's login (OAuth token has expired): restarting it on a newer token, and sending the turn again.
     prigh fetches a token, refused tok-2
     spawn #3: claude --output-format
       env (), tok-3 on CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR (else CLAUDE_CODE_OAUTH_TOKEN), unset CLAUDECODE ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN, --resume=s1

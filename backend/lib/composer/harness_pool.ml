@@ -176,7 +176,7 @@ let needs_renewal t (entry : Entry.t) ~login_refused =
   match entry.login_token with
   | None -> false
   | Some token ->
-    Login_token.refused token
+    Option.is_some (Login_token.loss token)
     || Option.equal String.equal login_refused (Some (Login_token.token token))
     || Login_token.expires_soon token ~now_ms:(t.now_ms ())
 ;;

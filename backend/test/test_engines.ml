@@ -597,7 +597,8 @@ let%expect_test "adapter syntax: bare known ACP, bridge:, acp:<command>, compat"
           ((login ()) (login_file ()) (min_version ()) (prompt_usage Ignored)
            (steer Between_turns) (xai_extensions false)
            (logged_out ("not logged in" "authentication required"))
-           (compact_command ()) (in_band_errors ()) (lost_login_errors ())))))))
+           (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+           (lost_model_errors ())))))))
      (Ok ()) ((engine Composer) (adapter ((Acp my-agent)))))
     |}];
   flags ~engines:"composer" ~adapters:"acp:/usr/local/bin/my-agent --acp" ();
@@ -611,7 +612,8 @@ let%expect_test "adapter syntax: bare known ACP, bridge:, acp:<command>, compat"
           ((login ()) (login_file ()) (min_version ()) (prompt_usage Ignored)
            (steer Between_turns) (xai_extensions false)
            (logged_out ("not logged in" "authentication required"))
-           (compact_command ()) (in_band_errors ()) (lost_login_errors ())))))))
+           (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+           (lost_model_errors ())))))))
      (Ok ()) ((engine Composer) (adapter ((Acp my-agent)))))
     |}];
   flags ~engines:"composer" ~adapters:"acp:mine=my-agent --acp" ();
@@ -624,7 +626,8 @@ let%expect_test "adapter syntax: bare known ACP, bridge:, acp:<command>, compat"
           ((login ()) (login_file ()) (min_version ()) (prompt_usage Ignored)
            (steer Between_turns) (xai_extensions false)
            (logged_out ("not logged in" "authentication required"))
-           (compact_command ()) (in_band_errors ()) (lost_login_errors ())))))))
+           (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+           (lost_model_errors ())))))))
      (Ok ()) ((engine Composer) (adapter ((Acp mine)))))
     |}];
   flags ~engines:"composer" ~adapters:"acp:my-agent --acp --mode=stdio" ();
@@ -638,7 +641,8 @@ let%expect_test "adapter syntax: bare known ACP, bridge:, acp:<command>, compat"
           ((login ()) (login_file ()) (min_version ()) (prompt_usage Ignored)
            (steer Between_turns) (xai_extensions false)
            (logged_out ("not logged in" "authentication required"))
-           (compact_command ()) (in_band_errors ()) (lost_login_errors ())))))))
+           (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+           (lost_model_errors ())))))))
      (Ok ()) ((engine Composer) (adapter ((Acp my-agent)))))
     |}];
   flags

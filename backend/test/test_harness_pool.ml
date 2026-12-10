@@ -1238,7 +1238,7 @@ let%expect_test
   let s_d4 = server_of d4 in
   (* A session on it says its process lost the login (agy's models gone with
      an expired token): not leased again, though the token is not due. *)
-  Option.iter (Line_transport.login_token d4) ~f:Login_token.refuse;
+  Option.iter (Line_transport.login_token d4) ~f:Login_token.lose;
   let d5 = acquire_tok (token "tok-5" ~expires_ms:1500) in
   let s_d5 = server_of d5 in
   printf

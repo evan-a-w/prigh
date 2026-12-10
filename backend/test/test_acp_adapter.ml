@@ -564,7 +564,8 @@ let%expect_test "-adapters: ACP agents and prigh, and new sessions on them" =
          ((login ("opencode auth login")) (login_file ()) (min_version ())
           (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)
           (logged_out ("not logged in" "authentication required"))
-          (compact_command ()) (in_band_errors ()) (lost_login_errors ()))))))
+          (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+          (lost_model_errors ()))))))
      (mine ()))
     |}];
   show "acp:mine=my-agent --acp --verbose,claude";
@@ -577,14 +578,16 @@ let%expect_test "-adapters: ACP agents and prigh, and new sessions on them" =
          ((login ("opencode auth login")) (login_file ()) (min_version ())
           (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)
           (logged_out ("not logged in" "authentication required"))
-          (compact_command ()) (in_band_errors ()) (lost_login_errors ()))))))
+          (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+          (lost_model_errors ()))))))
      (mine
       (((name mine) (display_name mine) (command (my-agent --acp --verbose))
         (quirks
          ((login ()) (login_file ()) (min_version ()) (prompt_usage Ignored)
           (steer Between_turns) (xai_extensions false)
           (logged_out ("not logged in" "authentication required"))
-          (compact_command ()) (in_band_errors ()) (lost_login_errors ())))))))
+          (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+          (lost_model_errors ())))))))
     |}];
   show "acp:unheard-of";
   [%expect
@@ -596,7 +599,8 @@ let%expect_test "-adapters: ACP agents and prigh, and new sessions on them" =
          ((login ("opencode auth login")) (login_file ()) (min_version ())
           (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)
           (logged_out ("not logged in" "authentication required"))
-          (compact_command ()) (in_band_errors ()) (lost_login_errors ()))))))
+          (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+          (lost_model_errors ()))))))
      (mine ()))
     |}];
   List.iter [ Adapter_id.Prigh; Acp "opencode"; Acp "mine" ] ~f:(fun id ->
@@ -862,12 +866,14 @@ let%expect_test "versions and quirks of the known agents" =
      ((login ("opencode auth login")) (login_file ()) (min_version ())
       (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)
       (logged_out ("not logged in" "authentication required"))
-      (compact_command ()) (in_band_errors ()) (lost_login_errors ())))
+      (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+      (lost_model_errors ())))
     (gemini
      ((login (gemini)) (login_file ()) (min_version ()) (prompt_usage Ignored)
       (steer Between_turns) (xai_extensions false)
       (logged_out ("not logged in" "authentication required"))
-      (compact_command ()) (in_band_errors ()) (lost_login_errors ())))
+      (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+      (lost_model_errors ())))
     (antigravity
      ((login ("agy acp --login"))
       (login_file (~/.gemini/antigravity-cli/antigravity-oauth-token))
@@ -875,22 +881,21 @@ let%expect_test "versions and quirks of the known agents" =
       (xai_extensions false)
       (logged_out ("not logged in" "authentication required"))
       (compact_command (compact))
-      (in_band_errors
-       ("\226\154\160\239\184\143 agent executor error:" "agent executor error:"
-        "failed to construct executor:"))
-      (lost_login_errors
-       ("failed to construct executor" "unknown model key" "token expired"
-        "refresh token is not set"))))
+      (in_band_errors ("agent executor error:" "failed to construct executor:"))
+      (lost_login_errors ("token expired" "refresh token is not set"))
+      (lost_model_errors ("unknown model key" "failed to construct executor"))))
     (grok
      ((login ("grok login")) (login_file ()) (min_version ())
       (prompt_usage Ignored) (steer Xai_interject) (xai_extensions true)
       (logged_out ("not logged in" "authentication required"))
-      (compact_command ()) (in_band_errors ()) (lost_login_errors ())))
+      (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+      (lost_model_errors ())))
     (goose
      ((login ("goose configure")) (login_file ()) (min_version ())
       (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)
       (logged_out ("not logged in" "authentication required"))
-      (compact_command ()) (in_band_errors ()) (lost_login_errors ())))
+      (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+      (lost_model_errors ())))
     |}]
 ;;
 
@@ -1242,7 +1247,7 @@ let%expect_test "Antigravity on prigh's login: a token file, renewed, refused" =
   [%expect
     {|
     agent got session/prompt "refused"
-    notice: Antigravity lost its login (Authentication required): restarting it on a new token, and sending the turn again.
+    notice: Antigravity was refused prigh's login (Authentication required): restarting it on a newer token, and sending the turn again.
     prigh fetches a token valid for 40 min, refused ya29.2
     spawn #3: bash -c <script> agy agy acp
       the wrapper; unset GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS GOOGLE_GENAI_USE_VERTEXAI GOOGLE_CLOUD_PROJECT ANTIGRAVITY_PROJECT_ID; "ya29.3" "consumer" on PRIGH_AGY_TOKEN_FD (else PRIGH_AGY_TOKEN)
@@ -1276,6 +1281,21 @@ let executor_error =
    model not found"
 ;;
 
+(* agy's session, on a model it lists: [s1], new on its first process,
+   loaded on the others. *)
+let agy_session p n =
+  let models =
+    {|"configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"neon","options":[{"value":"neon","name":"Gemini 4 Neon"}]}]|}
+  in
+  match n with
+  | 1 ->
+    P.result
+      p
+      (P.expect p "session/new")
+      (sprintf {|{"sessionId":"s1",%s}|} models)
+  | _ -> P.result p (P.expect p "session/load") (sprintf "{%s}" models)
+;;
+
 (* agy says its executor failed in a reply, and ends the turn as done. *)
 let agy_executor_error ?(error = executor_error) p ~session =
   let prompt = P.expect p "session/prompt" in
@@ -1293,9 +1313,7 @@ let%expect_test
       { (Adapter.Start.default ~cwd) with login = Some login })
     ~peer:(fun n p ->
       P.initialize p;
-      (match n with
-       | 1 -> P.new_session p "s1"
-       | _ -> P.result p (P.expect p "session/load") "{}");
+      agy_session p n;
       match n with
       | 1 ->
         agy_executor_error
@@ -1317,7 +1335,7 @@ let%expect_test
     agent got initialize
     agent got session/new session=- mcp=[]
     agent got session/prompt "hi"
-    assistant (acp:antigravity/default, (Error"\226\154\160\239\184\143 agent executor error: a tool crashed")): ""
+    assistant (acp:antigravity/neon, (Error"agent executor error: a tool crashed")): ""
     |}];
   (* Its models lost with its login: a new process, on a newer token, sent
      the turn again, once. *)
@@ -1325,27 +1343,27 @@ let%expect_test
   [%expect
     {|
     agent got session/prompt "again"
-    notice: Antigravity lost its login (⚠️ agent executor error: generating and executing: failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found): restarting it on a new token, and sending the turn again.
+    notice: Antigravity lost the use of prigh's login: restarting it on a newer token, and sending the turn again.
     prigh fetches a token valid for 40 min, refused ya29.1
     spawn #2: bash -c <script> agy agy acp
     agent got initialize
     agent got session/load session=s1 mcp=[]
     agent got session/prompt "again"
     recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
-    assistant (acp:antigravity/default, End_turn): "ok"
+    assistant (acp:antigravity/neon, End_turn): "ok"
     |}];
   (* Lost again, and again on the newer token: said, with what to do. *)
   prompt agent "and again";
   [%expect
     {|
     agent got session/prompt "and again"
-    notice: Antigravity lost its login (⚠️ agent executor error: generating and executing: failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found): restarting it on a new token, and sending the turn again.
+    notice: Antigravity lost the use of prigh's login: restarting it on a newer token, and sending the turn again.
     prigh fetches a token valid for 40 min, refused ya29.2
     spawn #3: bash -c <script> agy agy acp
     agent got initialize
     agent got session/load session=s1 mcp=[]
     agent got session/prompt "and again"
-    assistant (acp:antigravity/default, (Error"\226\154\160\239\184\143 agent executor error: generating and executing: failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found: Google refused prigh's Antigravity login \"g\": prigh refreshes it and restarts agy on your next message (/login google-antigravity if it is refused again)")): ""
+    assistant (acp:antigravity/neon, (Error"agent executor error: generating and executing: failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found: agy lost the use of prigh's Antigravity login \"g\" (its token expired, or its models with it): prigh restarts agy on a fresh token on your next message")): ""
     |}]
 ;;
 
@@ -1374,8 +1392,8 @@ let%expect_test "Antigravity: any failure once its token expired lost its login"
     agent got initialize
     agent got session/new session=- mcp=[]
     agent got session/prompt "hi"
-    notice: Antigravity lost its login (internal error): restarting it on a new token, and sending the turn again.
-    prigh fetches a token valid for 40 min, refused ya29.1
+    notice: Antigravity lost the use of prigh's login: restarting it on a newer token, and sending the turn again.
+    prigh fetches a token valid for 40 min
     spawn #2: bash -c <script> agy agy acp
     agent got initialize
     agent got session/load session=s1 mcp=[]
@@ -1406,6 +1424,12 @@ let%expect_test "Antigravity: a turn cut short by a lost login carries on" =
         P.result p (P.expect p "session/load") "{}";
         agy_turn p ~session:"s1")
   @@ fun agent _ ->
+  let starts = ref 0 in
+  let ends = ref 0 in
+  Agent.subscribe agent ~f:(function
+    | Loop Agent_start -> incr starts
+    | Loop (Agent_end _) -> incr ends
+    | _ -> ());
   prompt agent "hi";
   [%expect
     {|
@@ -1417,26 +1441,25 @@ let%expect_test "Antigravity: a turn cut short by a lost login carries on" =
     assistant (acp:antigravity/default, Tool_use): ""
     tool_start read
     tool_end read -> ""
-    notice: Antigravity lost its login (oauth2: token expired): restarting it on a new token, to carry on.
+    notice: Antigravity lost the use of prigh's login: restarting it on a newer token, to carry on.
     prigh fetches a token valid for 40 min, refused ya29.1
     spawn #2: bash -c <script> agy agy acp
     agent got initialize
     agent got session/load session=s1 mcp=[]
-    agent got session/prompt "Your process was restarted, as it lost its login, while you were working: carry on where you left off."
+    agent got session/prompt "Your process was restarted on a fresh login, as it lost its login while you were working: carry on where you left off."
     recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
     assistant (acp:antigravity/default, End_turn): "ok"
-    |}]
+    |}];
+  printf "agent starts %d, ends %d\n" !starts !ends;
+  [%expect {| agent starts 1, ends 1 |}]
 ;;
 
 let%expect_test
-    "Antigravity: woken on a process that lost its login, a new one carries on"
+    "Antigravity: woken once its token expired, a new one carries on"
   =
-  let login = antigravity_login ~expires_min:[ 60; 60 ] () in
-  let tokens = Queue.create () in
+  let login = antigravity_login ~expires_min:[ 0; 60 ] () in
   with_acp
     ~agent:antigravity
-    ~on_launch:(fun launch ->
-      Option.iter (Adapter.Launch.login_token launch) ~f:(Queue.enqueue tokens))
     ~start:(fun ~cwd ->
       { (Adapter.Start.default ~cwd) with login = Some login })
     ~peer:(fun n p ->
@@ -1459,19 +1482,169 @@ let%expect_test
     recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
     assistant (acp:antigravity/default, End_turn): "ok"
     |}];
-  (* Another session on its (shared) process lost the login. *)
-  Queue.iter tokens ~f:Login_token.refuse;
+  (* A background task finished: the process cannot run the turn it woke
+     for, so a new one is told of it. *)
   Agent.external_woke agent;
   Agent.wait_idle agent;
   [%expect
     {|
-    prigh fetches a token valid for 40 min, refused ya29.1
+    prigh fetches a token valid for 40 min
     spawn #2: bash -c <script> agy agy acp
     agent got initialize
     agent got session/load session=s1 mcp=[]
-    agent got session/prompt "Your process was restarted, as it lost its login, while you were working: carry on where you left off."
+    agent got session/prompt "Your process was restarted on a fresh login: a background event (a task finishing, a message) woke you before it, and you could not act on it. Check what finished and carry on."
     recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
     assistant (acp:antigravity/default, End_turn): "ok"
+    |}]
+;;
+
+let%expect_test
+    "Antigravity: an unknown model on a good login is a failure, not a lost \
+     login"
+  =
+  let login = antigravity_login ~expires_min:[ 60 ] () in
+  with_acp
+    ~agent:antigravity
+    ~start:(fun ~cwd ->
+      { (Adapter.Start.default ~cwd) with login = Some login })
+    ~peer:(fun _ p ->
+      P.initialize p;
+      (* It lists no model: the one asked for is not one of its. *)
+      P.new_session p "s1";
+      agy_executor_error p ~session:"s1";
+      agy_executor_error p ~session:"s1";
+      agy_turn p ~session:"s1")
+  @@ fun agent _ ->
+  prompt agent "hi";
+  prompt agent "again";
+  prompt agent "and again";
+  [%expect
+    {|
+    prigh fetches a token valid for 40 min
+    spawn #1: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    agent got session/prompt "hi"
+    assistant (acp:antigravity/default, (Error"agent executor error: generating and executing: failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found")): ""
+    agent got session/prompt "again"
+    assistant (acp:antigravity/default, (Error"agent executor error: generating and executing: failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found")): ""
+    agent got session/prompt "and again"
+    recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
+    assistant (acp:antigravity/default, End_turn): "ok"
+    |}]
+;;
+
+let%expect_test "Antigravity: a compaction that lost its login" =
+  let login = antigravity_login ~expires_min:[ 0; 60; 60 ] () in
+  with_acp
+    ~agent:antigravity
+    ~start:(fun ~cwd ->
+      { (Adapter.Start.default ~cwd) with login = Some login })
+    ~peer:(fun n p ->
+      P.initialize p;
+      (match n with
+       | 1 -> P.new_session p "s1"
+       | _ -> P.result p (P.expect p "session/load") "{}");
+      match n with
+      | 1 ->
+        (* Nothing done, its token expired: compacted again, on a new
+           process. *)
+        P.error p (P.expect p "session/prompt") ~code:(-32603) "internal error"
+      | 2 ->
+        let compact = P.expect p "session/prompt" in
+        P.text p "s1" "Compacted.";
+        P.result p compact {|{"stopReason":"end_turn"}|};
+        (* Compacted, then lost its login: done, not asked to carry on. *)
+        let compact = P.expect p "session/prompt" in
+        P.update
+          p
+          "s1"
+          {|{"sessionUpdate":"compaction_update","status":"completed","compactionId":"k1"}|};
+        P.error p compact ~code:(-32603) "oauth2: token expired"
+      | _ -> agy_turn p ~session:"s1")
+  @@ fun agent _ ->
+  print_s [%sexp (Agent.compact agent : string Or_error.t)];
+  [%expect
+    {|
+    prigh fetches a token valid for 40 min
+    spawn #1: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    agent got session/prompt "/compact"
+    notice: Antigravity lost the use of prigh's login: restarting it on a newer token, and compacting again.
+    prigh fetches a token valid for 40 min
+    spawn #2: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/load session=s1 mcp=[]
+    agent got session/prompt "/compact"
+    notice: Antigravity compacted its context
+    assistant (acp:antigravity/default, End_turn): "Compacted."
+    (Ok "")
+    |}];
+  print_s [%sexp (Agent.compact agent : string Or_error.t)];
+  [%expect
+    {|
+    agent got session/prompt "/compact"
+    notice: Antigravity compacted its context
+    (Ok "")
+    |}];
+  prompt agent "hi";
+  [%expect
+    {|
+    prigh fetches a token valid for 40 min, refused ya29.2
+    spawn #3: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/load session=s1 mcp=[]
+    agent got session/prompt "hi"
+    recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
+    assistant (acp:antigravity/default, End_turn): "ok"
+    |}]
+;;
+
+let%expect_test "Antigravity: stopped while its turn is sent again" =
+  let login = antigravity_login ~expires_min:[ 0; 60 ] () in
+  let resent, resend = Eio.Promise.create () in
+  with_acp
+    ~agent:antigravity
+    ~start:(fun ~cwd ->
+      { (Adapter.Start.default ~cwd) with login = Some login })
+    ~peer:(fun n p ->
+      P.initialize p;
+      match n with
+      | 1 ->
+        P.new_session p "s1";
+        P.error p (P.expect p "session/prompt") ~code:(-32603) "internal error"
+      | _ ->
+        P.result p (P.expect p "session/load") "{}";
+        let prompt = P.expect p "session/prompt" in
+        Eio.Promise.resolve resend ();
+        ignore (P.expect p "session/cancel" : Json.t);
+        P.result p prompt {|{"stopReason":"cancelled"}|})
+  @@ fun agent _ ->
+  let ends = ref 0 in
+  Agent.subscribe agent ~f:(function
+    | Loop (Agent_end _) -> incr ends
+    | _ -> ());
+  Or_error.ok_exn (Agent.prompt agent "hi");
+  Eio.Promise.await resent;
+  ignore (Agent.abort agent : string list);
+  Agent.wait_idle agent;
+  printf "agent ends: %d\n" !ends;
+  [%expect
+    {|
+    prigh fetches a token valid for 40 min
+    spawn #1: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    agent got session/prompt "hi"
+    notice: Antigravity lost the use of prigh's login: restarting it on a newer token, and sending the turn again.
+    prigh fetches a token valid for 40 min
+    spawn #2: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/load session=s1 mcp=[]
+    agent got session/prompt "hi"
+    agent got session/cancel
+    agent ends: 1
     |}]
 ;;
 

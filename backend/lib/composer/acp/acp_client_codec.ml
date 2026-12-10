@@ -1880,9 +1880,10 @@ let in_band_stop t (turn : Turn.t) (stop : Adapter_event.Stop.t)
   | Some { held = true; text; _ } ->
     (match Acp_agent.Quirks.reply_text t.quirks (Buffer.contents text) with
      | Error message ->
-       turn.text <- None;
        (match stop with
-        | Done -> Failed { kind = Other; message }
+        | Done ->
+          turn.text <- None;
+          Failed { kind = Other; message }
         | Interrupted | Failed _ -> stop)
      | Reply | Maybe_error -> stop)
   | Some _ | None -> stop

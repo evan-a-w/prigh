@@ -49,12 +49,17 @@ module Quirks : sig
           even if it says it takes input: Antigravity's [compact], which
           answers a message after it as a prompt *)
     ; in_band_errors : string list
-      (** how a reply starts that reports the turn failed, though the agent
-          ends it as done ([end_turn]): Antigravity's executor errors *)
+      (** how a reply starts (after a warning sign) that reports the turn
+          failed, though the agent ends it as done ([end_turn]):
+          Antigravity's executor errors *)
     ; lost_login_errors : string list
       (** what a failed turn's error says (any of them) when the process
-          lost the use of its login or, with it, its models: Antigravity's
-          on an expired token ([unknown model key]) *)
+          lost the use of its login: Antigravity's on an expired token *)
+    ; lost_model_errors : string list
+      (** what a failed turn's error says when the process does not know
+          its model: lost with its login (Antigravity's model list,
+          refreshed on an expired token, empties) if the model was one it
+          listed or its token is due, else the model is unknown *)
     }
   [@@deriving sexp_of, equal]
 
@@ -75,6 +80,10 @@ module Quirks : sig
   (** Whether a failed turn's [message] says the process lost its login
       ([lost_login_errors]). *)
   val lost_login : t -> message:string -> bool
+
+  (** Whether a failed turn's [message] says the process does not know its
+      model ([lost_model_errors]). *)
+  val lost_models : t -> message:string -> bool
 end
 
 (** An ACP agent the composer can drive ([acp:<name>]): the command that

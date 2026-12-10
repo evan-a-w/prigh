@@ -32,8 +32,8 @@ module Start = struct
       (** one of prigh's logins to run on, for a harness that can take one
           ({!Cli_login}); [None]: its own *)
     ; login_refused : (string option[@sexp.opaque])
-      (** the token of [login] the previous process was refused with: this
-          one wants a newer one ({!S.renewal}) *)
+      (** the token of [login] the previous process was refused with, or lost
+          the use of: this one wants a newer one ({!S.renewal}) *)
     ; no_sandbox : string option
       (** the harness's own sandbox cannot run on the tool host: where and
           why (e.g. ["laptop (no user namespaces)"]). It runs without it,
@@ -263,15 +263,19 @@ module Login_renewal = struct
   type t =
     | Expiring (** the token it was given expires soon *)
     | Expired (** the token it was given expired: it can do nothing more *)
-    | Refused of string
-    (** it was refused with this token, or lost the use of it *)
+    | Lost of string
+    (** it lost the use of this token (a turn said so): a newer one, though
+        the login is good *)
+    | Refused of string (** it was refused with this token *)
   [@@deriving sexp_of, equal]
 
   (** Whether a turn the harness started by itself ({!S.on_autonomous}) can
-      still run on the process: not once it can do nothing more. *)
+      run on the process: not once its token expired. One lost or refused
+      (by another session on a shared process) is left to fail, if it does,
+      and be retried. *)
   let usable = function
-    | None | Some Expiring -> true
-    | Some (Expired | Refused _) -> false
+    | None | Some (Expiring | Lost _ | Refused _) -> true
+    | Some Expired -> false
   ;;
 end
 

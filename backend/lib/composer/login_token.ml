@@ -1,15 +1,22 @@
 open! Core
 open! Import
 
+module Loss = struct
+  type t =
+    | Lost
+    | Refused
+  [@@deriving sexp_of, equal]
+end
+
 type t =
   { resolved : Provider_auth.Resolved.t [@sexp.opaque]
   ; renew_within_ms : int
-  ; mutable refused : bool
+  ; mutable loss : Loss.t option
   }
 [@@deriving sexp_of]
 
 let create resolved ~renew_within_ms =
-  { resolved; renew_within_ms; refused = false }
+  { resolved; renew_within_ms; loss = None }
 ;;
 
 let resolved t = t.resolved
@@ -23,5 +30,12 @@ let expires_within t ~now_ms ~ms =
 
 let expires_soon t ~now_ms = expires_within t ~now_ms ~ms:t.renew_within_ms
 let expired t ~now_ms = expires_within t ~now_ms ~ms:0
-let refuse t = t.refused <- true
-let refused t = t.refused
+let refuse t = t.loss <- Some Refused
+
+let lose t =
+  match t.loss with
+  | Some Refused -> ()
+  | Some Lost | None -> t.loss <- Some Lost
+;;
+
+let loss t = t.loss
