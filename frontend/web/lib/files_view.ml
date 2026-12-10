@@ -1003,8 +1003,7 @@ let chips (m : App.Model.t) ~inject =
            | Uploading sent ->
              let percent =
                match sent, a.size with
-               | Some sent, Some total when Int64.(total > 0L) ->
-                 Files.percent ~sent ~total
+               | Some sent, Some total -> Files.percent ~sent ~total
                | _ -> 0
              in
              "uploading", sprintf "%d%%" percent, Some percent

@@ -76,32 +76,42 @@ let number_field t name =
   | None -> missing name
 ;;
 
-let int_field t name =
-  Or_error.bind (number_field t name) ~f:(fun n ->
-    match Int.of_string n with
-    | i -> Ok i
-    | exception _ ->
-      (match Float.of_string n with
-       | exception _ -> Or_error.errorf "field %S: bad integer %S" name n
-       | f ->
-         (match Float.to_int f with
-          | i -> Ok i
-          | exception _ ->
-            Or_error.errorf "field %S: integer %S out of range" name n)))
+let integer ~of_string ~of_float ?name t =
+  let error fmt =
+    match name with
+    | Some name -> Or_error.errorf ("field %S: " ^^ fmt) name
+    | None -> Or_error.errorf fmt
+  in
+  match t with
+  | `Number n ->
+    (match of_string n with
+     | i -> Ok i
+     | exception _ ->
+       (match Float.of_string n with
+        | exception _ -> error "bad integer %S" n
+        | f ->
+          (match of_float f with
+           | i -> Ok i
+           | exception _ -> error "integer %S out of range" n)))
+  | other -> error "expected number, got %s" (to_string other)
 ;;
 
-let int64_field t name =
-  Or_error.bind (number_field t name) ~f:(fun n ->
-    match Int64.of_string n with
-    | i -> Ok i
-    | exception _ ->
-      (match Float.of_string n with
-       | exception _ -> Or_error.errorf "field %S: bad integer %S" name n
-       | f ->
-         (match Int64.of_float f with
-          | i -> Ok i
-          | exception _ ->
-            Or_error.errorf "field %S: integer %S out of range" name n)))
+let to_int = integer ~of_string:Int.of_string ~of_float:Float.to_int ?name:None
+
+let to_int64 =
+  integer ~of_string:Int64.of_string ~of_float:Int64.of_float ?name:None
+;;
+
+let integer_field ~of_string ~of_float t name =
+  match field t name with
+  | Some v -> integer ~of_string ~of_float ~name v
+  | None -> missing name
+;;
+
+let int_field = integer_field ~of_string:Int.of_string ~of_float:Float.to_int
+
+let int64_field =
+  integer_field ~of_string:Int64.of_string ~of_float:Int64.of_float
 ;;
 
 let int64_default_field t name ~default =

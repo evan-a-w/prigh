@@ -45,13 +45,7 @@ module More = struct
   [@@deriving equal]
 end
 
-let tokens n =
-  if Float.(n < 1000.)
-  then sprintf "%.0f" n
-  else if Float.(n < 100_000.)
-  then sprintf "%.1fk" (n /. 1000.)
-  else sprintf "%.0fk" (Float.round_down (n /. 1000.))
-;;
+let tokens = Prigh_ui.Token_count.to_string ~style:Thousands
 
 let time times at =
   Node.create

@@ -184,6 +184,35 @@ let%expect_test "token counts past 2^31 in usage, charts and progress" =
     {|
     ((Error "field \"n\": integer \"3067778662\" out of range") (Ok 3067778662)
      (Ok 3000000000))
+    |}];
+  List.iter
+    [ {|-3067778662|}; {|9223372036854775807|}; {|1e20|}; {|"12"|} ]
+    ~f:(fun n ->
+      let j = parse (sprintf {|{"n":%s}|} n) in
+      print_s
+        [%sexp
+          (P.Json.int64_field j "n" : Int64.t Or_error.t)
+        , (Option.map (P.Json.field j "n") ~f:P.Json.to_int64
+           : Int64.t Or_error.t option)]);
+  print_s [%sexp (P.Json.to_int64 (`Number "1.5x") : Int64.t Or_error.t)];
+  [%expect {|
+    ((Ok -3067778662) ((Ok -3067778662)))
+    ((Ok 9223372036854775807) ((Ok 9223372036854775807)))
+    ((Error "field \"n\": integer \"1e20\" out of range")
+     ((Error "integer \"1e20\" out of range")))
+    ((Error "field \"n\": expected number, got \"12\"")
+     ((Error "expected number, got \"12\"")))
+    (Error "bad integer \"1.5x\"")
+    |}];
+  List.iter
+    Prigh_ui.Token_count.Style.[ Short; Status; Detail; Thousands ]
+    ~f:(fun style ->
+      print_endline (Prigh_ui.Token_count.to_string ~style 3_067_778_662.));
+  [%expect {|
+    3.1B
+    3.1B
+    3.1B
+    3.1B
     |}]
 ;;
 

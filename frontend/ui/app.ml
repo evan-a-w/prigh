@@ -946,8 +946,6 @@ let format_price (c : P.Model.Cost.t) =
   else sprintf "$%g/$%g per M" c.input c.output
 ;;
 
-let format_tokens = Token_count.to_string
-
 let filter_placeholder_models ~keep models =
   let providers_with_real =
     List.fold models ~init:String.Set.empty ~f:(fun acc (model : P.Model.t) ->
@@ -1024,7 +1022,9 @@ let model_items m ~logged_in_only =
            ([ provider_detail ^ scoped_mark ]
             @ (if model.context_window > 0
                then
-                 [ "ctx " ^ format_tokens (Float.of_int model.context_window) ]
+                 [ "ctx "
+                   ^ Token_count.to_string (Float.of_int model.context_window)
+                 ]
                else [])
             @ [ format_price model.cost ]
             @ if logged then [] else [ "not logged in" ]))
@@ -1923,9 +1923,9 @@ let format_stats (s : P.Session_stats.t) : Content.t =
     ; ( "usage"
       , sprintf
           "in %s out %s cache %s"
-          (format_tokens s.usage.input)
-          (format_tokens s.usage.output)
-          (format_tokens s.usage.cache_read) )
+          (Token_count.to_string s.usage.input)
+          (Token_count.to_string s.usage.output)
+          (Token_count.to_string s.usage.cache_read) )
     ; "cost", sprintf "$%.4f" s.cost_usd
     ; "context", sprintf "%.1f%%" s.context_percent
     ; "model changes", Int.to_string s.model_changes
@@ -7841,7 +7841,15 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
     match f json with
     | Ok v -> k v
     | Error e ->
-      log ~severity:Error m ("protocol error: " ^ Error.to_string_hum e), []
+      ( log
+          ~severity:Error
+          m
+          (sprintf
+             "Could not read the backend's reply: %s. Reconnect or restart; if \
+              this persists, prigh-tui and the backend may be different \
+              versions."
+             (Error.to_string_hum e))
+      , [] )
   in
   match result with
   | Error e ->

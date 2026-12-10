@@ -24,6 +24,12 @@ val field : t -> string -> t option
 val string_field : t -> string -> string Or_error.t
 val string_opt_field : t -> string -> string option Or_error.t
 
+(** A JSON integer (also written [3e9]); out of range is an error. [to_int]
+    only for numbers that stay small, as [int_field]. *)
+val to_int : t -> int Or_error.t
+
+val to_int64 : t -> Int64.t Or_error.t
+
 (** Only for numbers that stay small (counts, indices, ports, limits):
     under js_of_ocaml [int] has 32 bits, and anything past
     [2_147_483_647] is an error. Token totals, byte sizes and external
