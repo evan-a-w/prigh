@@ -220,6 +220,18 @@ const visit = async (w, h, { safe = false } = {}) => {
   await step("settings: appearance");
   console.log(`title: ${await page.locator(".modal-head h2").innerText()}; back: ${await page.locator(".modal-back").getAttribute("title")}`);
   console.log(await choicesFit(page));
+  if (safe) await page.locator(".modal-head").evaluate(head => {
+    // Simulate side cutouts without rotating away from this settings section.
+    head.style.setProperty("--safe-l", "48px");
+    head.style.setProperty("--safe-r", "36px");
+    for (const button of head.querySelectorAll("button")) {
+      const { left, right } = button.getBoundingClientRect();
+      if (left < 48 || right > innerWidth - 36)
+        throw new Error(`Settings header button under a cutout: ${left}..${right}`);
+    }
+    head.style.removeProperty("--safe-l");
+    head.style.removeProperty("--safe-r");
+  });
   await page.locator(".modal-back").tap();
   await page.locator(".settings-home").waitFor();
   console.log(`back to the list: ${await page.locator(".settings-home-row").count() > 0}`);
