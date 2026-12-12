@@ -20,6 +20,8 @@ let%expect_test
         | `Unix _ -> assert false
       in
       let release, resolve_release = Eio.Promise.create () in
+      let waiting, mark_waiting = Eio.Promise.create () in
+      let eof, mark_eof = Eio.Promise.create () in
       let events = Eio.Stream.create 3 in
       Eio.Fiber.fork_daemon ~sw (fun () ->
         let flow, _ = Eio.Net.accept ~sw listener in
@@ -53,6 +55,10 @@ let%expect_test
           Eio.Flow.copy_string
             (Json.to_string event ^ "\n" ^ Json.to_string reply ^ "\n")
             flow);
+        ignore (Eio.Buf_read.line reader : string);
+        Eio.Promise.resolve mark_waiting ();
+        assert (Option.is_none (Eio.Buf_read.peek_char reader));
+        Eio.Promise.resolve mark_eof ();
         `Stop_daemon);
       Eio.Time.with_timeout_exn (Eio.Stdenv.clock env) 2. (fun () ->
         let rpc =
@@ -80,7 +86,15 @@ let%expect_test
         for _ = 1 to 3 do
           print_endline (Eio.Stream.take events)
         done;
+        Eio.Fiber.both
+          (fun () ->
+             let result = Prigh_rpc.abort rpc in
+             assert (Result.is_error result))
+          (fun () ->
+             Eio.Promise.await waiting;
+             Prigh_rpc.close rpc);
         Prigh_rpc.close rpc;
+        Eio.Promise.await eof;
         print_endline (Eio.Stream.take events))));
   [%expect
     {|
