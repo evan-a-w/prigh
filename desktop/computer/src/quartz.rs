@@ -67,7 +67,7 @@ pub fn move_event(held: &[Button]) -> u32 {
 /// Successive presses of one button at one place count up (1, 2, 3: a
 /// double, a triple click), as the system counts a real mouse's: a synthetic
 /// event carries its count itself (kCGMouseEventClickState).
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Clicks {
     last: Option<(Button, (i32, i32), Instant, i64)>,
 }
@@ -391,6 +391,16 @@ pub fn combo_key(k: Keysym) -> Result<Key, Option<char>> {
     })
 }
 
+/// Reject unsupported keys before posting any part of a chord.
+pub fn validate_combo(keys: &[Keysym]) -> Result<(), String> {
+    for &k in keys {
+        if combo_key(k) == Err(None) {
+            return Err(format!("{} has no key on a Mac keyboard", crate::keysym::xkb_name(k)));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -415,6 +425,12 @@ mod tests {
         assert_eq!(bitmap_len(3, 2), Some(24));
         assert_eq!(bitmap_len(0, 2), None);
         assert_eq!(bitmap_len(u32::MAX as usize, u32::MAX as usize), None);
+    }
+
+    #[test]
+    fn validate_whole_chord() {
+        assert!(validate_combo(&[0xffeb, of_char('é')]).is_ok());
+        assert!(validate_combo(&[0xffeb, of_name("F21").unwrap()]).is_err());
     }
 
     #[test]

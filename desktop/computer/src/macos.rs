@@ -504,15 +504,15 @@ impl Macos {
         Ok(())
     }
 
-    fn pointer_points(&self) -> CGPoint {
+    fn pointer_points(&self) -> Result<CGPoint, String> {
         unsafe {
             let e = CGEventCreate(std::ptr::null_mut());
             if e.is_null() {
-                return CGPoint { x: 0.0, y: 0.0 };
+                return Err("macOS could not read the pointer location".into());
             }
             let p = CGEventGetLocation(e);
             CFRelease(e);
-            p
+            Ok(p)
         }
     }
 
@@ -589,7 +589,7 @@ impl Backend for Macos {
         self.check_input()?;
         let at = match self.last_sent {
             Some(((px, py), t)) if t.elapsed() < Duration::from_millis(200) => CGPoint { x: px, y: py },
-            _ => self.pointer_points(),
+            _ => self.pointer_points()?,
         };
         let s = self.display.scale().max(1.0);
         let min_x = self.display.origin.0;
@@ -616,19 +616,22 @@ impl Backend for Macos {
         self.check_input()?;
         let at = match self.last_sent {
             Some(((px, py), t)) if t.elapsed() < Duration::from_millis(200) => CGPoint { x: px, y: py },
-            _ => self.pointer_points(),
+            _ => self.pointer_points()?,
         };
         let now = Instant::now();
+        let mut clicks = self.clicks.clone();
         let count = if down {
-            self.clicks.press(button, self.display.to_pixels(at.x, at.y), now)
+            clicks.press(button, self.display.to_pixels(at.x, at.y), now)
         } else {
-            self.clicks.release(button, now)
+            clicks.release(button, now)
         };
+        self.mouse(quartz::button_event(button, down), at, button, Some(count))?;
+        self.clicks = clicks;
         self.held_buttons.retain(|b| *b != button);
         if down {
             self.held_buttons.push(button);
         }
-        self.mouse(quartz::button_event(button, down), at, button, Some(count))
+        Ok(())
     }
 
     fn scroll(&mut self, dx: i32, dy: i32) -> Result<(), String> {
@@ -642,15 +645,19 @@ impl Backend for Macos {
     }
 
     fn keys(&mut self, keys: &[Keysym], down: bool) -> Result<(), String> {
+        quartz::validate_combo(keys)?;
         self.check_input()?;
         for &k in keys {
-            if quartz::modifier_flag(k) != 0 {
-                self.held_keys.retain(|h| *h != k);
-                if down {
-                    self.held_keys.push(k);
-                }
-            }
             match quartz::combo_key(k) {
+                Ok(key) if quartz::modifier_flag(k) != 0 => {
+                    let mut held = self.held_keys.clone();
+                    held.retain(|h| *h != k);
+                    if down {
+                        held.push(k);
+                    }
+                    self.key(key.code, down, None, quartz::flags(&held))?;
+                    self.held_keys = held;
+                }
                 Ok(key) => {
                     let flags = self.flags() | if key.shift { quartz::flag::SHIFT } else { 0 };
                     self.key(key.code, down, None, flags)?;
@@ -685,7 +692,7 @@ impl Backend for Macos {
     }
 
     fn cursor(&mut self) -> Result<Option<(i32, i32)>, String> {
-        let p = self.pointer_points();
+        let p = self.pointer_points()?;
         Ok(Some(self.display.to_pixels(p.x, p.y)))
     }
 
