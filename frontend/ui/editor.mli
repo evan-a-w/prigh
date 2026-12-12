@@ -39,6 +39,11 @@ val replace_text : t -> string -> t
 
 val set_history : t -> string list -> t
 val clear : t -> t
+
+(** Discard private input including undo snapshots and kills. Retain only
+    submitted non-secret history. *)
+val clear_private : t -> t
+
 val insert : t -> string -> t
 
 (** Replaces the [len] characters at [at] (on one line) with the string, the

@@ -948,8 +948,81 @@ let loading ~title ~inject =
     ]
 ;;
 
+let inspector (d : Dialog.Inspector.t) ~inject =
+  let title =
+    match d.agent_id with
+    | None -> "Job " ^ d.id
+    | Some agent -> sprintf "Job %s in %s" d.id agent
+  in
+  let output =
+    match d.detail with
+    | None when d.pending ->
+      [ div ~attrs:[ Attr.role "status" ] [ Node.text "Loading output…" ] ]
+    | None -> []
+    | Some detail ->
+      let job = detail.job in
+      let status =
+        if job.running
+        then "Running"
+        else
+          Option.value_map
+            job.exit
+            ~default:"Finished"
+            ~f:(sprintf "Finished: %s")
+      in
+      let label = if detail.merged then "stdout + stderr" else "Output" in
+      let label =
+        if detail.truncated then label ^ " (last lines only)" else label
+      in
+      [ div
+          ~cls:"job-progress"
+          [ span
+              ~cls:(if job.running then "text-primary" else "font-semibold")
+              status
+          ; span (Agents.format_span (Time_ns.Span.of_sec job.elapsed))
+          ; span (Int64.to_string job.bytes ^ " bytes")
+          ]
+      ; Node.pre
+          ~attrs:[ Attr.class_ "job-command"; Attr.tabindex 0 ]
+          [ Node.text job.command ]
+      ; div ~cls:"job-streams" [ Node.text label ]
+      ; Node.pre
+          ~key:"job-tail"
+          ~attrs:
+            [ Attr.id "job-tail"
+            ; Attr.tabindex 0
+            ; Attr.create "aria-label" label
+            ]
+          [ Node.text
+              (if String.is_empty detail.tail
+               then if job.running then "Waiting for output…" else "No output."
+               else detail.tail)
+          ]
+      ]
+  in
+  let error =
+    match d.error with
+    | None -> Node.none
+    | Some e ->
+      div
+        ~attrs:[ Attr.role "alert" ]
+        [ Node.text ("Couldn’t refresh this job: " ^ e)
+        ; button
+            ~on_click:(inject (Action.Inspect_job d.id))
+            [ Node.text "Retry" ]
+        ]
+  in
+  Modal.view
+    ~cls:"job-inspector phone-page"
+    ~title
+    ~on_close:(inject Action.Close_dialog)
+    (output @ [ error ])
+;;
+
 let view (m : App.Model.t) (dialog : Dialog.t) ~inject =
   match dialog with
+  | Inspector d -> Some (inspector d ~inject)
+  | Automations d -> Some (Automation_view.view m d ~inject)
   | Hotkeys -> Some (hotkeys ~inject)
   | Filter _ -> None
   | Scoped_models { picker; checked } ->

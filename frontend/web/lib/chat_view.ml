@@ -213,14 +213,6 @@ let user ?skill ~fold times (u : Message.User.t) =
     div
       (if Option.is_some skill then "msg user skill" else "msg user")
       [ Option.value_map skill ~default:Node.none ~f:skill_card
-      ; Image_view.thumbs u.images
-      ; (if String.is_empty (String.strip text)
-         then Node.none
-         else
-           Node.div
-             ~attrs:[ Attr.class_ "bubble"; Attr.create "dir" "auto" ]
-             [ Node.text text ])
-      ; pasted_texts ~fold u pasted
       ; (match attachments with
          | [] -> Node.none
          | paths ->
@@ -231,6 +223,14 @@ let user ?skill ~fold times (u : Message.User.t) =
                   ~attrs:
                     [ Attr.class_ "attachment"; Attr.title "Attached file" ]
                   [ Node.text ("@" ^ path) ])))
+      ; Image_view.thumbs u.images
+      ; (if String.is_empty (String.strip text)
+         then Node.none
+         else
+           Node.div
+             ~attrs:[ Attr.class_ "bubble"; Attr.create "dir" "auto" ]
+             [ Node.text text ])
+      ; pasted_texts ~fold u pasted
       ; Option.value_map u.at ~default:Node.none ~f:(time times)
       ]
   in
@@ -314,7 +314,7 @@ let thinking_step ~fold ~key ~live text =
     ]
 ;;
 
-let stopped (message : Message.Assistant.t) =
+let stopped ~retry_image (message : Message.Assistant.t) =
   match message.stop_reason with
   | Error e ->
     (* A loon Alert (destructive): what failed, then the way out. *)
@@ -331,7 +331,7 @@ let stopped (message : Message.Assistant.t) =
        ; div "detail" [ Node.text e ]
        ]
        @
-       if Prigh_ui.Image_error.too_large e
+       if retry_image
        then
          [ span
              "hint"
@@ -355,6 +355,8 @@ let stopped (message : Message.Assistant.t) =
                ]
              [ Node.text "Downsize images and retry" ]
          ]
+       else if Prigh_ui.Image_error.too_large e
+       then []
        else [ span "hint" "Send a message to retry, or switch model." ])
   | Aborted ->
     div
@@ -460,7 +462,7 @@ module Quiet_deps = struct
     ; continues : bool
     ; tail : bool (** a box here is still taking steps *)
     ; chat_running : bool
-    ; agent_waiting : bool
+    ; agent_waiting : string option
     }
 
   let equal a b =
@@ -468,7 +470,7 @@ module Quiet_deps = struct
     && Bool.equal a.continues b.continues
     && Bool.equal a.tail b.tail
     && Bool.equal a.chat_running b.chat_running
-    && Bool.equal a.agent_waiting b.agent_waiting
+    && Option.equal String.equal a.agent_waiting b.agent_waiting
   ;;
 end
 
@@ -476,6 +478,8 @@ module Deps = struct
   type t =
     { n : int
     ; running : bool
+    ; retry_image : bool
+    ; pending : Prigh_ui.Activity.t option
     ; tools : Chat.Tool.t option list
     ; times : Message_time.t
     ; names : string String.Map.t
@@ -495,6 +499,8 @@ module Deps = struct
     && Transcript_filter.equal a.filter b.filter
     && Option.equal More.equal a.more b.more
     && Bool.equal a.running b.running
+    && Bool.equal a.retry_image b.retry_image
+    && Option.equal Prigh_ui.Activity.equal a.pending b.pending
     && List.equal (Option.equal phys_equal) a.tools b.tools
     && Message_time.equal a.times b.times
     && Map.equal String.equal a.names b.names
@@ -555,6 +561,7 @@ let rec nested ~ui ~names ~fold times (s : Chat.Subagent.t) =
 
 and assistant
       ?quiet
+      ~retry_image
       ~ui
       ~names
       ~fold
@@ -608,7 +615,9 @@ and assistant
   let pending =
     if streaming && count = 0 && not in_box then pending chat else Node.none
   in
-  let stopped = if Fold.shows fold Notes then stopped message else Node.none in
+  let stopped =
+    if Fold.shows fold Notes then stopped ~retry_image message else Node.none
+  in
   if
     List.is_empty blocks
     && phys_equal pending Node.none
@@ -812,6 +821,7 @@ and activity ~ui ~names ~fold times chat runs (box : Activity_runs.Box.t) =
                     text
                 | Report { user; _ } ->
                   render_entry
+                    ~retry_image:false
                     ~ui
                     ~names
                     ~fold
@@ -822,7 +832,17 @@ and activity ~ui ~names ~fold times chat runs (box : Activity_runs.Box.t) =
          else Node.none)
       ])
 
-and render_entry ?quiet ~ui ~names ~fold times chat ~n (entry : Chat.Entry.t) =
+and render_entry
+      ?quiet
+      ~retry_image
+      ~ui
+      ~names
+      ~fold
+      times
+      chat
+      ~n
+      (entry : Chat.Entry.t)
+  =
   let segments =
     Option.map quiet ~f:(fun runs -> runs, Activity_runs.segments runs n)
   in
@@ -891,7 +911,17 @@ and render_entry ?quiet ~ui ~names ~fold times chat ~n (entry : Chat.Entry.t) =
          ]
      | Compaction summary -> compaction summary
      | Assistant { message; streaming } ->
-       assistant ?quiet ~ui ~names ~fold times chat ~n message ~streaming)
+       assistant
+         ?quiet
+         ~retry_image
+         ~ui
+         ~names
+         ~fold
+         times
+         chat
+         ~n
+         message
+         ~streaming)
 
 (* An entry's card depends on the state of its tool calls, and on whether the
    agent is still running while one of them has no result. *)
@@ -908,6 +938,17 @@ and entry
       (entry : Chat.Entry.t)
   =
   let span = Option.bind index ~f:(fun index -> Message_index.span index n) in
+  (* Only the main transcript has an index. A nested or trimmed error
+     must never run a command on the active conversation. *)
+  let retry_image =
+    match entry with
+    | Assistant { message = { stop_reason = Error e; _ }; streaming = false } ->
+      Option.is_some index
+      && (not (Chat.running chat))
+      && Option.exists (List.hd (Chat.rev_entries chat)) ~f:(phys_equal entry)
+      && Prigh_ui.Image_error.too_large e
+    | _ -> false
+  in
   let more : More.t option =
     match span, entry with
     | Some _, User u when Option.is_none (Message.User.source u) -> Some Closed
@@ -965,7 +1006,7 @@ and entry
           ; continues = Activity_runs.continues runs n
           ; tail
           ; chat_running = tail && Chat.running chat
-          ; agent_waiting = tail && Option.is_some (agent_waiting chat)
+          ; agent_waiting = (if tail then agent_waiting chat else None)
           }
       , boxes )
   in
@@ -992,6 +1033,12 @@ and entry
     ~deps:
       { Deps.n
       ; running
+      ; retry_image
+      ; pending =
+          (match entry with
+           | Assistant { streaming = true; message = { content = []; _ } } ->
+             Some (Chat.activity chat)
+           | _ -> None)
       ; tools
       ; times
       ; names
@@ -1034,7 +1081,9 @@ and entry
       }
     ~equal:Deps.equal
     ~f:(fun () ->
-      let node = render_entry ?quiet ~ui ~names ~fold times chat ~n entry in
+      let node =
+        render_entry ?quiet ~retry_image ~ui ~names ~fold times chat ~n entry
+      in
       let places =
         (if Jump.landmark entry
          then [ Attr.create "data-entry" (Int.to_string n) ]

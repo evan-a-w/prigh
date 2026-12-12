@@ -358,8 +358,24 @@ summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; bor
 .entries > .msg.noted:first-child, .entries > .day-sep + .msg.noted { margin-top: 0; }
 .msg.noted > .msg.user { margin-top: 4px; }
 
-/* Files attached with @path */
-.msg.user .attachments { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Keep even the last wrapped row against the bubble's edge. */
+.msg.user .attachments, .msg.user .images {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: flex-end;
+  max-width: 100%;
+  gap: 6px;
+}
+/* Cap the button too: otherwise it can take the screenshot's intrinsic
+   width and leave the smaller thumbnail centred inside it. */
+.msg.user button.image {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  max-width: min(260px, 100%);
+  min-width: 0;
+}
 .msg.user .attachment {
   font: 12px var(--mono);
   color: var(--muted-foreground);
@@ -695,9 +711,34 @@ ol.results .url { margin-left: 8px; font: 11.5px var(--mono); color: var(--faint
 .tool-head .arg { min-width: 3ch; }
 .chip.bad, .chip.del { color: var(--destructive); }
 .chip.ok, .chip.add { color: var(--sage); }
-.chip.job { color: var(--muted-foreground); }
 .chip.waiting { color: var(--primary); }
 .chip.judged { color: var(--sage); }
+
+/* Keep job actions outside the fold trigger, wrapping before the command
+   loses its space. The output still takes a full row. */
+.tool:has(> [data-inspect-job]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.tool:has(> [data-inspect-job]) > .tool-head { flex: 1 1 14rem; }
+.tool:has(> [data-inspect-job]) > .tool-body { flex: 0 0 100%; }
+button[data-inspect-job] {
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.8);
+  background: none;
+  color: var(--primary);
+  font: 12px var(--mono);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+button[data-inspect-job]:hover { background: var(--accent); }
+button[data-inspect-job]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.app.narrow button[data-inspect-job] { min-height: 44px; }
+@media (pointer: coarse) { button[data-inspect-job] { min-height: 44px; } }
 
 /* A call at rest is one row, and the row opens it: a button, reset to look
    like the row it was, with a chevron that shows on hover, focus and while

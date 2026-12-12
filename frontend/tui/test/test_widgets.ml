@@ -104,7 +104,10 @@ let%expect_test "editor" =
   (* history *)
   let _, e = Editor.submit (Editor.insert Editor.empty "first") in
   let _, e = Editor.submit (Editor.insert e "second") in
-  let _, e = Editor.submit ~secret:true (Editor.insert e "secret") in
+  let e = Editor.insert e "secret" |> Editor.kill_to_start in
+  let _, e = Editor.submit ~secret:true (Editor.insert e "replacement") in
+  show (Editor.undo e |> Editor.yank);
+  [%expect {| "" cursor=0:0 |}];
   let e = Editor.insert e "draft" in
   let e = Option.value_exn (Editor.history_prev e) in
   show e;

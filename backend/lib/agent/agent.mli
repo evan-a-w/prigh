@@ -651,6 +651,26 @@ val shutdown : t -> unit
 (** Every job of this agent, oldest first. *)
 val jobs : t -> Background_tasks.Task.t list
 
+val background_tasks : t -> Background_tasks.t
+val bind_session : Background_tasks.t -> (unit -> Session.t) -> unit
+
+(** Run a dependent session to quiescence, retaining the caller's authority. *)
+val run_child
+  :  sw:Switch.t
+  -> caller:Tool.Context.t
+  -> session:Session.t
+  -> agent_id:string
+  -> provider:Provider.t
+  -> runner:Runner.t
+  -> model:Model.t
+  -> thinking:Thinking.t
+  -> tools:Tool.t list
+  -> inbox:Subagent_inbox.t option
+  -> emit:(Agent_event.t -> unit)
+  -> stop:(unit -> bool)
+  -> prompts:Message.t list
+  -> Message.t list * Background_tasks.Task.t list
+
 (** Kills a running job (on its host); its report is still delivered. *)
 val kill_job : t -> job_id:string -> unit Or_error.t
 
@@ -1221,9 +1241,9 @@ val tool_hosts : t -> Tool_on_host.Host.t list
 
 (** How [subagent] runs on the backend's deployed engines (set by
     [Rpc_server] when the session is registered). *)
-val set_subagent_engines : t -> Tool_subagent.External.t option -> unit
+val set_subagent_engines : t -> Subagent_spec.External.t option -> unit
 
-val subagent_engines : t -> Tool_subagent.External.t option
+val subagent_engines : t -> Subagent_spec.External.t option
 
 (** Sets the one-shot completion hook for external harnesses (set by
     [Rpc_server] when the session is registered). *)

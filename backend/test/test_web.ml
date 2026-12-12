@@ -100,6 +100,17 @@ let%expect_test
     {| protocol error: data frame while a fragmented message is pending |}];
   show "\x83\x00";
   [%expect {| protocol error: unknown opcode 3 |}];
+  show "\xc1\x00";
+  show (frame ~fin:false Ping "");
+  show "\x89\x7e";
+  show (frame Close "x");
+  [%expect
+    {|
+    protocol error: unexpected reserved bits
+    protocol error: invalid control frame
+    protocol error: invalid control frame
+    protocol error: invalid close payload
+    |}];
   show "\x81\x7f\xff\xff\xff\xff\xff\xff\xff\xff";
   [%expect {| protocol error: frame too large |}];
   show "\x81\x05Hel";
@@ -291,6 +302,13 @@ let%expect_test "web server: static files, 404s and the RPC over a WebSocket" =
       ()
   in
   let http = Loopback.http ~env:t.env ~sw ~port in
+  (* A half-close without the blank line must not dispatch a request. *)
+  let interrupted = Loopback.connect ~env:t.env ~sw ~port in
+  Eio.Flow.copy_string "GET / HTTP/1.1\r\nHost: x\r\n" interrupted;
+  Eio.Flow.shutdown interrupted `Send;
+  assert (
+    String.is_empty
+      (Eio.Buf_read.take_all (Eio.Buf_read.of_flow interrupted ~max_size:4096)));
   http "GET / HTTP/1.1\r\nHost: x\r\n\r\n";
   http "HEAD /main.bc.js HTTP/1.1\r\nHost: x\r\n\r\n";
   http "GET /main.bc.js?v=1 HTTP/1.1\r\nHost: x\r\n\r\n";

@@ -381,8 +381,7 @@ let%expect_test
     (Subagents 2)
     (Fix the touch targets working…) (Review the phone layout thinking…)
     (Jobs 1)
-    npm run dev j1 ready on :3000 running 1m 15s
-    (Kill j1 (/jobs kill j1))
+    (npm run dev j1 ready on :3000 running 1m 15s) (Kill j1 (/jobs kill j1))
     (1 finished · 1 killed · 1 failed)
     (Worktrees 2)
     |}];
@@ -507,8 +506,78 @@ let%expect_test "only jobs: the card shows, and on a phone its sheet lists them"
     Toggle_session_card
     This session
     (Jobs 1)
-    npm run dev j1 ready on :3000 running 1m 15s
-    (Kill j1 (/jobs kill j1))
+    (npm run dev j1 ready on :3000 running 1m 15s) (Kill j1 (/jobs kill j1))
     (1 finished · 1 killed · 1 failed)
+    |}]
+;;
+
+let detail ~running =
+  sprintf
+    {|{"job":{"id":"j1","command":"npm run dev","running":%b,"exit":%s,"delivered":false,"elapsed":75.0,"bytes":2048,"last_line":"ready"},"agent_id":null,"tail":"ready\nwarning","merged":true,"truncated":true}|}
+    running
+    (if running then "null" else {|"exited 2"|})
+;;
+
+let%expect_test "phone job inspector: refresh until exit, ignore closed replies"
+  =
+  let h = H.create () in
+  H.quiet h (fun () ->
+    H.reply h "list_jobs" jobs;
+    H.act h (Set_narrow true);
+    H.act h Toggle_session_card);
+  H.click h ~selector:".session-card-job button";
+  H.reply h "job_detail" (detail ~running:true);
+  H.text h ~selector:".job-progress";
+  H.text h ~selector:".job-streams";
+  H.text h ~selector:"#job-tail";
+  [%expect
+    {|
+    (Inspect_job j1)
+    (Focus dialog)
+    (Rpc (method_ job_detail) (params ((id j1))) (tag (Job_detail 1)))
+    Running 1m 15s 2048 bytes
+    stdout + stderr (last lines only)
+    ready
+    warning
+    |}];
+  let tick seconds =
+    H.quiet h (fun () ->
+      H.act h (Clock (Time_ns.add H.now (Time_ns.Span.of_sec seconds))))
+  in
+  tick 3.;
+  H.reply h "job_detail" (detail ~running:false);
+  H.text h ~selector:".job-progress";
+  tick 6.;
+  printf "%d\n" (H.model h).job_seq;
+  [%expect
+    {|
+    Finished: exited 2 1m 15s 2048 bytes
+    2
+    |}];
+  H.quiet h (fun () ->
+    H.act h Close_dialog;
+    H.act h (Inspect_job "j1");
+    H.act h Close_dialog;
+    H.act h (Inspect_job "j1");
+    H.act h (Reply (Job_detail 3, Ok (Jsonaf.of_string (detail ~running:true)))));
+  H.text h ~selector:".job-inspector .modal-body";
+  [%expect {| Loading output… |}]
+;;
+
+let%expect_test "subagent job list and inspection use the active owner" =
+  let h = H.create () in
+  two_agents h;
+  H.quiet h (fun () ->
+    H.act h (Open_subagent_chat "a1");
+    H.act h (Clock H.now);
+    H.act h (Reply (Agent_jobs 1, Ok (Jsonaf.of_string jobs))));
+  H.elements h ~selector:".session-card-kill";
+  H.click h ~selector:".session-card-job button";
+  [%expect
+    {|
+    (Inspect_job j1)
+    (Focus dialog)
+    (Rpc (method_ job_detail) (params ((id j1) (agent_id a1)))
+     (tag (Job_detail 2)))
     |}]
 ;;

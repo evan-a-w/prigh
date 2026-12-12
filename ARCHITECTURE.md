@@ -425,8 +425,10 @@ The composer (`composer/`), from the bottom up:
 
 - `Tool_subagent` (`tools/`): `subagent {task, tools?, model?, thinking?,
   cwd?, max_turns?, context?, name?, fork?, worktree?, host?, engine?}`
-  defaults to the caller's engine and host, running a nested `Agent_loop`
-  on the harness or an external CLI via `Composer_subagent` (`composer/`).
+  defaults to the caller's engine and host. Harness children use `Agent.run_child`,
+  `run_now` and `Harness_runner` with the caller's authority and an aggregate
+  turn limit across job wakes. `Composer_subagent` still manages external CLI
+  lifetimes; even with open adapter work, a job report wakes the child.
   At depth 0 it runs in the background and returns an id (`a<n>`); deeper
   calls block and return the report. `fork` starts from the caller's
   conversation (`Subagent_fork`, `Conversation`, or `Handoff`); `worktree`
@@ -450,8 +452,11 @@ The composer (`composer/`), from the bottom up:
   `abort` leaves them running) and delivers each finished task's report
   exactly once: an idle agent starts a run with it, a running loop takes
   it at the next turn boundary.
-- `Subagent_log` keeps every subagent's status and transcript (in the
-  session's data directory) for frontends that join late.
+- `Background_tasks.child` links live scopes. Each child has a `Session`
+  with the parent's id under its data directory (`children/aN/`), not in
+  the top-level session index. Temporary trees stay in memory. Continuations
+  reuse the session; after restart `Subagent_log` restores the parent-facing
+  list and transcripts, not live processes or parked continuations.
 
 ## Models and providers
 

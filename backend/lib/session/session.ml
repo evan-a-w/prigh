@@ -467,22 +467,35 @@ let persisted t = t.persisted
 let temporary t = t.temporary
 let gone t = t.persisted && not (Sys_unix.file_exists_exn t.path)
 
-let create_file t =
+let create_file ?pending t =
   Core_unix.mkdir_p (Filename.dirname t.path);
-  Out_channel.with_file t.path ~f:(fun oc ->
-    output_line oc (header t);
-    let entries = List.rev t.entries in
-    List.iter entries ~f:(fun e ->
-      Hashtbl.set
-        t.offsets
-        ~key:e.id
-        ~data:(Int64.to_int_exn (Out_channel.pos oc));
-      output_line oc (Entry e));
-    match t.head, List.last entries with
-    | Some head, Some last when not (String.equal head last.id) ->
-      output_line oc (Head head)
-    | _ -> ());
-  t.persisted <- true
+  let tmp = t.path ^ "." ^ new_id () ^ ".tmp" in
+  try
+    Out_channel.with_file tmp ~f:(fun oc ->
+      output_line oc (header t);
+      let entries, head =
+        match pending with
+        | None -> List.rev t.entries, t.head
+        | Some (e : Entry.t) -> List.rev (e :: t.entries), Some e.id
+      in
+      List.iter entries ~f:(fun e ->
+        Hashtbl.set
+          t.offsets
+          ~key:e.id
+          ~data:(Int64.to_int_exn (Out_channel.pos oc));
+        output_line oc (Entry e));
+      match head, List.last entries with
+      | Some head, Some last when not (String.equal head last.id) ->
+        output_line oc (Head head)
+      | _ -> ());
+    Core_unix.rename ~src:tmp ~dst:t.path;
+    t.persisted <- true
+  with
+  | exn ->
+    Hashtbl.clear t.offsets;
+    (try Core_unix.unlink tmp with
+     | _ -> ());
+    raise exn
 ;;
 
 (* The file is created on the first line worth saving, with everything
@@ -498,31 +511,40 @@ let write_line t (line : Line.t) =
     | exception Core_unix.Unix_error (ENOENT, _, _) -> ()
     | fd ->
       let oc = Core_unix.out_channel_of_descr fd in
-      Exn.protect
-        ~f:(fun () ->
-          (match line with
-           | Entry e ->
-             (* The channel's position does not start at the end. *)
-             let at = Int64.to_int_exn (Out_channel.length oc) in
-             Hashtbl.set
-               t.offsets
-               ~key:e.id
-               ~data:(if t.torn then at + 1 else at)
-           | Header _ | Head _ -> ());
-          if t.torn then Out_channel.newline oc;
-          t.torn <- false;
-          output_line oc line)
-        ~finally:(fun () -> Out_channel.close oc))
-  else if worth_saving line && not t.temporary
-  then create_file t
+      let offset = ref None in
+      (try
+         Exn.protect
+           ~f:(fun () ->
+             (match line with
+              | Entry e ->
+                (* The channel's position does not start at the end. *)
+                let at = Int64.to_int_exn (Out_channel.length oc) in
+                offset := Some (e.id, if t.torn then at + 1 else at)
+              | Header _ | Head _ -> ());
+             if t.torn then Out_channel.newline oc;
+             output_line oc line)
+           ~finally:(fun () -> Out_channel.close oc)
+       with
+       | exn ->
+         (* Even a failed close may have flushed a prefix. *)
+         t.torn <- true;
+         raise exn);
+      t.torn <- false;
+      Option.iter !offset ~f:(fun (key, data) ->
+        Hashtbl.set t.offsets ~key ~data))
+  else if (not t.temporary) && worth_saving line
+  then (
+    match line with
+    | Entry pending -> create_file ~pending t
+    | Header _ | Head _ -> ())
 ;;
 
 let keep t =
   if t.temporary
   then (
-    t.temporary <- false;
     if List.exists t.entries ~f:(fun e -> worth_saving (Entry e))
-    then create_file t)
+    then create_file t;
+    t.temporary <- false)
 ;;
 
 let default_dir ~home = Filename.concat home ".prigh/sessions"
@@ -777,6 +799,9 @@ let step ~find position (s : Path_state.t) (e : Entry.t) : Path_state.t =
     let ((rev_context, hidden) as acc) = s.rev_context, s.hidden in
     match e.payload with
     | Message _ -> Option.to_list (message e) @ rev_context, hidden
+    (* A missing boundary would discard the entire context. The file-wide
+       lookup can also see entries on other branches (or later in replay). *)
+    | Compaction { kept_from; _ } when Option.is_none (pos kept_from) -> acc
     | Compaction { summary; kept_from; pinned } ->
       let from = pos kept_from in
       Option.iter from ~f:(fun from ->
@@ -789,7 +814,8 @@ let step ~find position (s : Path_state.t) (e : Entry.t) : Path_state.t =
       in
       let pinned =
         List.filter_map pinned ~f:(fun (pin : Pinned_messages.Pin.t) ->
-          Option.bind (find pin.id) ~f:message
+          Option.bind (pos pin.id) ~f:(fun _ -> find pin.id)
+          |> Option.bind ~f:message
           |> Option.map ~f:(fun (id, (m : Timed_message.t)) ->
             if pin.shortened
             then id, { m with message = Pinned_messages.shorten m.message }
@@ -1209,16 +1235,30 @@ let skip t ~number reason =
 
 (* A line after the header. *)
 let read_json t ~number ~offset json =
+  (* Parents in an append-only log precede their children. Enforce this
+     even for unreadable entries: a cycle would make [walk] loop forever. *)
+  let known id = Hashtbl.mem t.by_id id || Hashtbl.mem t.unreadable id in
+  let parent_of = function
+    | Some id when not (known id) ->
+      skip t ~number "ignored a parent that is not an earlier entry";
+      None
+    | parent -> parent
+  in
   match Line.t_of_jsonaf json with
   | Header _ -> skip t ~number "skipped a second header"
+  | Entry e when known e.id -> skip t ~number "skipped a duplicate entry id"
   | Entry e ->
+    let parent = parent_of e.parent in
     Hashtbl.set t.offsets ~key:e.id ~data:offset;
-    add_entry t e
-  | Head id -> set_head t (Some id)
+    add_entry t { e with parent }
+  | Head id when known id -> set_head t (Some id)
+  | Head _ -> skip t ~number "ignored a head that is not an earlier entry"
   | exception _ ->
     (match unreadable_entry json with
+     | Some (id, _, _) when known id ->
+       skip t ~number "skipped a duplicate entry id"
      | Some (id, parent, kind) ->
-       Hashtbl.set t.unreadable ~key:id ~data:parent;
+       Hashtbl.set t.unreadable ~key:id ~data:(parent_of parent);
        set_head t (Some id);
        skip
          t
@@ -1317,8 +1357,9 @@ let read_entry_at path ~offset =
 
 let append_at t ~at payload =
   let entry = { Entry.id = new_id (); parent = t.head; at; payload } in
-  add_entry t entry;
+  (* Never parent the next append to a failed write, even on creation. *)
   write_line t (Entry entry);
+  add_entry t entry;
   entry
 ;;
 
@@ -1924,8 +1965,8 @@ let rewind t ~to_ =
   if Hashtbl.mem t.by_id to_
   then (
     let kinds = hidden_kinds t in
-    set_head t (Some to_);
     write_line t (Head to_);
+    set_head t (Some to_);
     keep_hidden t kinds;
     Ok ())
   else Or_error.error_s [%message "no such entry" (to_ : string)]
@@ -1945,7 +1986,9 @@ let fork ?at t ~dir =
     then
       Or_error.error_s [%message "entry not on the active path" (at : string)]
     else (
-      let forked = create ~dir ~cwd:t.cwd ~parent:t.id () in
+      (* Publish only the completed copy, with one buffered write stream
+         instead of an open, seek and close per entry. *)
+      let forked = create ~dir ~cwd:t.cwd ~parent:t.id ~temporary:true () in
       (* Copies get new ids, which a compaction's references follow. *)
       let ids = String.Table.create () in
       let renamed id = Option.value (Hashtbl.find ids id) ~default:id in
@@ -2076,6 +2119,7 @@ let fork ?at t ~dir =
       then ignore (append forked (Home { home = t.home }) : Entry.t);
       Option.iter t.transcript_filter ~f:(fun filter ->
         ignore (set_transcript_filter forked (Some filter) : Entry.t));
+      keep forked;
       Ok forked)
 ;;
 
@@ -2315,7 +2359,10 @@ module Cache_entry = struct
   [@@deriving sexp]
 
   let fresh t ~size ~mtime =
-    Int64.equal t.size size && Float.equal t.mtime mtime
+    (* A transient read failure can clear without changing either stamp. *)
+    Option.is_some t.summary
+    && Int64.equal t.size size
+    && Float.equal t.mtime mtime
   ;;
 end
 
@@ -2430,11 +2477,14 @@ let cached_summary ~live ~load path =
           |> Option.map ~f:(fun t ->
             { (summarise t ~path ~mtime) with bytes = disk_usage path })
         in
-        Hashtbl.set
-          summary_cache
-          ~key:path
-          ~data:{ size; mtime; usage; summary };
-        summary, Option.is_none live
+        (match summary with
+         | None -> Hashtbl.remove summary_cache path
+         | Some _ ->
+           Hashtbl.set
+             summary_cache
+             ~key:path
+             ~data:{ size; mtime; usage; summary });
+        summary, Option.is_some summary && Option.is_none live
     in
     Some (parsed, Option.map summary ~f:(fun s -> mtime, s))
 ;;

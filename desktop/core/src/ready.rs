@@ -26,6 +26,30 @@ pub struct Page {
     pub external: bool,
 }
 
+const PAGE_LIMIT: u64 = 256 * 1024;
+
+/// A protocol framing error is fatal: do not wait for an unbounded line
+/// or silently abandon a sidecar waiting for the window.
+pub fn read_line(reader: &mut impl std::io::BufRead) -> Result<Option<String>, Error> {
+    use std::io::{BufRead, Read};
+    let mut line = String::new();
+    match reader.take(PAGE_LIMIT + 1).read_line(&mut line) {
+        Ok(0) => Ok(None),
+        Ok(n) if n as u64 > PAGE_LIMIT => Err(Error("prigh desktop's page line exceeds 256 KiB".into())),
+        Ok(_) => Ok(Some(line)),
+        Err(e) => Err(Error(format!("reading prigh desktop's page line: {e}"))),
+    }
+}
+
+#[test]
+fn bounded_page_lines() {
+    let mut input = &b"first\n\xff\n"[..];
+    assert_eq!(read_line(&mut input).unwrap().as_deref(), Some("first\n"));
+    assert!(read_line(&mut input).is_err());
+    assert!(read_line(&mut vec![b'x'; PAGE_LIMIT as usize + 1].as_slice()).is_err());
+    assert_eq!(read_line(&mut &b""[..]), Ok(None));
+}
+
 pub fn parse(line: &str) -> Result<Page, Error> {
     let fields = parse_object(line.trim())
         .map_err(|e| Error(format!("prigh desktop printed {:?}, not its ready line ({e})", truncate(line))))?;

@@ -227,7 +227,7 @@ let%expect_test "cancelling a subagent that waits for its host" =
     assistant:  subagent{"task":"run the tests"}
     tool_result subagent: started agent a1 (run the tests); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
     assistant: started
-    user: [subagent a1 failed] run the tests | [cancelled] | [subagent: 1 turns, 20 in / 8 out tokens, $0.0000]
+    user: [subagent a1 failed] run the tests | [cancelled] | [subagent: 0 turns, 0 in / 0 out tokens, $0.0000]
     assistant: noted
     |}]
 ;;

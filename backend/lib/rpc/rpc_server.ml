@@ -27,7 +27,9 @@ let methods =
   ; "get_pending"
   ; "kill_job"
   ; "job_output"
+  ; "job_detail"
   ; "list_jobs"
+  ; "automation"
   ; "list_skills"
   ; "list_mcp"
   ; "mcp_approve"
@@ -498,6 +500,7 @@ type t =
   ; namespace : string option
   ; backend_host : bool
   ; sessions_dir : string
+  ; automations : Automations.t
   ; cwd : string
   ; new_agent : ?session:Session.t -> cwd:string -> unit -> Agent.t
   ; default_agent : Agent.t option
@@ -660,6 +663,8 @@ let temporary_ended_event ~session ~messages ~kept =
 
 (* Its terminals go with it. *)
 let forget_session t id =
+  Guarded.run ~what:"delete session automations" (fun () ->
+    Automations.forget t.automations id);
   let key = terminal_key t ~session:id in
   List.iter (Terminal_relay.close_key t.terminals ~key) ~f:(fun host ->
     Option.iter (host_client t host) ~f:(fun (c : Client.t) ->
@@ -1253,7 +1258,14 @@ let harness_models t (s : Agent.State.t) =
 (* A session's state, with the label of prigh's login its CLI runs on and
    where its harness is with listing its models. *)
 let state_json t (s : Agent.State.t) =
-  let json = Rpc_json.state s in
+  let json =
+    match Rpc_json.state s with
+    | `Object fields when Automations.enabled t.automations && not s.temporary
+      ->
+      `Object
+        (("automations", Automations.json t.automations s.session_id) :: fields)
+    | json -> json
+  in
   match s.engine, json with
   | { engine = Composer; adapter = Some a }, `Object fields ->
     `Object
@@ -1272,18 +1284,20 @@ let state_json t (s : Agent.State.t) =
 (* Tells the session's clients its state when its harness's listing of its
    models moved on (asked, failed) while its model is a placeholder: the
    agent itself has nothing to say then. *)
+let send_state t agent s =
+  let json =
+    `Object
+      [ "type", `String "event"
+      ; "event", `String "state"
+      ; "state", state_json t s
+      ]
+  in
+  List.iter (clients_of t agent) ~f:(fun (c : Client.t) -> c.send json)
+;;
+
 let send_harness_models t agent =
   let s = Agent.state agent in
-  if Option.is_some (harness_models t s)
-  then (
-    let json =
-      `Object
-        [ "type", `String "event"
-        ; "event", `String "state"
-        ; "state", state_json t s
-        ]
-    in
-    List.iter (clients_of t agent) ~f:(fun (c : Client.t) -> c.send json))
+  if Option.is_some (harness_models t s) then send_state t agent s
 ;;
 
 (* The session's model list changed: its clients ask for it again. *)
@@ -2848,6 +2862,7 @@ let create
     ; namespace
     ; backend_host
     ; sessions_dir
+    ; automations = Automations.create ~sessions_dir
     ; cwd
     ; new_agent
     ; default_agent
@@ -3268,6 +3283,7 @@ let disconnect t (client : Client.t) =
 
 (* Finishing runs evict idle sessions, so iterate over a snapshot. *)
 let shutdown t =
+  Automations.stop t.automations;
   let agents = Hashtbl.data t.agents in
   List.iter agents ~f:Agent.shutdown;
   Login_manager.cancel t.login;
@@ -3377,7 +3393,7 @@ let find_agent t (client : Client.t) key =
 
 (* The live session with this id, a temporary one too, else the saved one,
    loaded with no client: it starts where it last was. *)
-let wake_session t ~session =
+let wake_agent t ~session =
   let agent =
     match Hashtbl.find t.agents session with
     | Some agent -> Ok agent
@@ -3402,7 +3418,11 @@ let wake_session t ~session =
               File_cache.remove t.loaded summary.path;
               Or_error.map loaded ~f:(fun session -> start_agent t session None))))
   in
-  Or_error.map agent ~f:Agent.check_mail
+  agent
+;;
+
+let wake_session t ~session =
+  Or_error.map (wake_agent t ~session) ~f:Agent.check_mail
 ;;
 
 let serve_questions t questions =
@@ -4105,7 +4125,42 @@ let index_sessions t =
 
 let indexed_sessions t = Session_search.indexed t.search
 
+let start_automations t =
+  let prepare session =
+    match wake_agent t ~session with
+    | Error _ -> fun _ -> "Session unavailable"
+    | Ok agent ->
+      fun message ->
+        let steer, follow = Agent.queued_texts agent in
+        if
+          Agent.is_running agent
+          || Agent.has_running_background agent
+          || not (List.is_empty steer && List.is_empty follow)
+        then "Skipped while busy"
+        else if Agent.temporary agent || Session.gone (Agent.session agent)
+        then "Session unavailable"
+        else (
+          match Agent.prompt agent message with
+          | Ok () -> "Sent"
+          | Error _ -> "Not sent — check session")
+  in
+  let changed session =
+    Option.iter (Hashtbl.find t.agents session) ~f:(fun agent ->
+      send_state t agent (Agent.state agent);
+      maybe_evict t agent)
+  in
+  Automations.start t.automations ~sw:t.sw ~now:(t.now ());
+  Fiber.fork_daemon ~sw:t.sw (fun () ->
+    while Automations.enabled t.automations do
+      Eio.Time.sleep (Eio.Stdenv.clock t.env) 5.;
+      Guarded.run ~what:"dispatch automations" (fun () ->
+        Automations.tick t.automations ~now:t.now ~prepare ~changed)
+    done;
+    `Stop_daemon)
+;;
+
 let start_background t =
+  Guarded.run ~what:"load automations" (fun () -> start_automations t);
   Fiber.fork_daemon ~sw:t.sw (fun () ->
     Guarded.run ~what:"background session startup" (fun () ->
       (* The server serves first: a client starting up waits for none of
@@ -4858,7 +4913,7 @@ let memory t ~agent ~meth ~params =
        `Object [ "note", Memory.Note.to_json note ]
      | "forget_memory" ->
        let%bind id = string_param params "id" in
-       let%map note = Memory.forget memory id in
+       let%map note = Memory.forget ~by_id:true memory id in
        `Object [ "note", Memory.Note.to_json note ]
      | _ ->
        let%bind enabled =
@@ -5671,6 +5726,20 @@ let dispatch_server t (client : Client.t) ~meth ~params
   let agent = client.agent in
   match meth with
   | "hello" -> Some (hello t client params)
+  | "automation" ->
+    Some
+      (if Agent.temporary agent || not (Session.persisted (Agent.session agent))
+       then Or_error.error_string "Send a message in a saved session first."
+       else
+         Or_error.map
+           (Automations.change
+              t.automations
+              ~session:(session_id agent)
+              ~now:(t.now ())
+              params)
+           ~f:(fun () ->
+             send_state t agent (Agent.state agent);
+             `Object []))
   | "account_share" | "account_share_targets" | "account_hide" | "account_usage"
     -> account_methods t client ~meth ~params
   | "list_users" ->
@@ -6276,9 +6345,23 @@ let dispatch
       in
       Or_error.map (Agent.job_output agent ~job_id ~lines) ~f:(fun text ->
         `Object [ "text", `String text ]))
+  | "job_detail" ->
+    let open Or_error.Let_syntax in
+    let%bind id = string_param params "id" in
+    let%bind agent_id = string_param_opt params "agent_id" in
+    let%map task =
+      Background_tasks.inspect_job (Agent.background_tasks agent) ~agent_id id
+    in
+    Rpc_json.job_detail ~now:(Core_unix.gettimeofday ()) ~agent_id task
   | "list_jobs" ->
+    let open Or_error.Let_syntax in
+    let%bind agent_id = string_param_opt params "agent_id" in
+    let%map jobs =
+      Background_tasks.inspect_jobs (Agent.background_tasks agent) ~agent_id
+    in
     let now = Core_unix.gettimeofday () in
-    ok (`Array (List.map (Agent.jobs agent) ~f:(Rpc_json.job ~now)))
+    let recent = List.take (List.rev jobs) 128 in
+    `Array (List.rev_map recent ~f:(Rpc_json.job ~now))
   | "dequeue" ->
     ok
       (match Agent.dequeue agent with

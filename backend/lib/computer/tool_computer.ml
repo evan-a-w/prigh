@@ -136,8 +136,12 @@ let execute helper ~cancel arguments =
   match Computer_native.safety_checks arguments with
   | [] -> result
   | checks ->
+    let note = Computer_native.safety_note checks in
     { result with
-      text = Computer_native.safety_note checks ^ "\n" ^ result.text
+      text =
+        (if Computer_helper.interrupted result
+         then result.text ^ "\n" ^ note
+         else note ^ "\n" ^ result.text)
     }
 ;;
 

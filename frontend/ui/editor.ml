@@ -186,6 +186,7 @@ let set_text t text =
 ;;
 
 let clear t = { (set_text t "") with history_index = None; pasted = [] }
+let clear_private t = { empty with history = t.history }
 
 let replace_text t text =
   if is_empty t
@@ -564,7 +565,7 @@ let submit ?(secret = false) t =
       | _ -> text :: t.history)
   in
   let next = { (set_text t "") with history; history_index = None } in
-  text, if secret then { next with pasted = [] } else next
+  text, if secret then clear_private next else next
 ;;
 
 let history_prev t =

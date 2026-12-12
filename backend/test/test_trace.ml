@@ -5,6 +5,28 @@ open Trace_test_helpers
 module Reply = Faux_provider.Reply
 module Gates = Routed_provider.Gates
 
+let%expect_test "trace load accepts JSON exponents but not infinite timestamps" =
+  with_sandbox
+  @@ fun t ->
+  let session_path = Filename.concat t.dir "s.jsonl" in
+  let line wall =
+    sprintf
+      {|{"id":"s","name":"x","track":"y","wall":%s,"start":0,"stop":1,"status":"ok","attrs":{"n":1E2}}|}
+      wall
+  in
+  Out_channel.write_all
+    (List.last_exn (Trace_file.paths ~session_path))
+    ~data:(line "1e999" ^ "\n" ^ line "0" ^ "\n");
+  let spans, bad = Trace_file.load ~session_path in
+  let span = List.hd_exn spans in
+  printf
+    "%d bad, %d good, n=%s\n"
+    bad
+    (List.length spans)
+    (Trace.Value.to_string_hum (Option.value_exn (Trace.Span.attr span "n")));
+  [%expect {| 1 bad, 1 good, n=100 |}]
+;;
+
 let loop_config
       ?(retries = 0)
       ?(compaction = Compaction_settings.window_only)

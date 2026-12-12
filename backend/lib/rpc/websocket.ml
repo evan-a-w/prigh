@@ -88,6 +88,7 @@ let read_frame reader : Frame.t =
   let b0 = Char.to_int (Eio.Buf_read.any_char reader) in
   let b1 = Char.to_int (Eio.Buf_read.any_char reader) in
   let fin = b0 land 0x80 <> 0 in
+  if b0 land 0x70 <> 0 then raise (Protocol_error "unexpected reserved bits");
   let opcode =
     match Opcode.of_int (b0 land 0x0f) with
     | Some op -> op
@@ -95,6 +96,10 @@ let read_frame reader : Frame.t =
       raise (Protocol_error (sprintf "unknown opcode %d" (b0 land 0x0f)))
   in
   let masked = b1 land 0x80 <> 0 in
+  if b0 land 8 <> 0 && ((not fin) || b1 land 0x7f > 125)
+  then raise (Protocol_error "invalid control frame");
+  if Opcode.equal opcode Close && b1 land 0x7f = 1
+  then raise (Protocol_error "invalid close payload");
   let len =
     match b1 land 0x7f with
     | 126 -> Eio.Buf_read.BE.uint16 reader
@@ -161,14 +166,14 @@ module Message_reader = struct
       if frame.fin
       then data frame.opcode frame.payload
       else (
-        let buf = Buffer.create (String.length frame.payload * 2) in
+        let buf = Buffer.create (String.length frame.payload) in
         Buffer.add_string buf frame.payload;
         t.partial <- Some (frame.opcode, buf);
         raise_notrace Exit)
     | Continuation, Some (opcode, buf) ->
-      Buffer.add_string buf frame.payload;
-      if Buffer.length buf > max_payload
+      if String.length frame.payload > max_payload - Buffer.length buf
       then raise (Protocol_error "message too large");
+      Buffer.add_string buf frame.payload;
       if frame.fin
       then (
         t.partial <- None;

@@ -216,7 +216,7 @@
   border-width: 1px 0 0;
   animation: sheet-up 0.18s ease-out;
 }
-.app.narrow .modal-head { min-height: var(--strip-h); padding: 4px 4px 4px 16px; gap: 4px; }
+.app.narrow .modal-head { min-height: var(--strip-h); padding: 4px max(4px, var(--safe-r)) 4px max(16px, var(--safe-l)); gap: 4px; }
 .app.narrow .modal-head h2 { font-size: 16px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app.narrow .modal-head > .btn.icon { width: var(--tap); height: var(--tap); }
 .app.narrow .modal-body { padding-left: max(16px, var(--safe-l)); padding-right: max(16px, var(--safe-r)); scrollbar-gutter: auto; overscroll-behavior: contain; }
@@ -241,7 +241,7 @@
 
 /* A level down: back at the left, the title, the close at the right. */
 .modal-back { display: none; }
-.app.narrow .modal-head:has(.modal-back) { padding-left: 4px; }
+.app.narrow .modal-head:has(.modal-back) { padding-left: max(4px, var(--safe-l)); }
 .app.narrow .modal-back {
   display: inline-flex;
   align-items: center;
@@ -308,12 +308,15 @@
 .app.narrow .chip-popover.model-menu { padding-left: 0 !important; padding-right: 0 !important; overflow: visible; }
 /* One height whatever the provider or engine: the sheet does not jump. */
 .app.narrow .chip-popover.model-menu { height: min(560px, 78dvh, calc(var(--vvh, 100dvh) - var(--safe-t) - 24px)); }
-.app.narrow .model-menu-body { flex-direction: column; overflow: hidden; }
+/* With the keyboard up, the rail + search + wrapped reasoning choices
+   can exhaust the body. Scroll those together rather than squeezing the
+   results to zero. The access footer stays outside this scroller. */
+.app.narrow .model-menu-body { flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
 .app.narrow .model-rail {
   flex: none;
   flex-direction: row;
   width: auto;
-  padding: 0 max(8px, var(--safe-l)) 4px;
+  padding: 0 max(8px, var(--safe-r)) 4px max(8px, var(--safe-l));
   border-right: 0;
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
@@ -322,9 +325,9 @@
 .app.narrow .model-rail-tab { width: var(--tap); height: var(--tap); flex: none; }
 .app.narrow .model-rail-tab.on::before { left: 10px; right: 10px; top: auto; bottom: -4px; width: auto; height: 3px; border-radius: 2px 2px 0 0; }
 .app.narrow .model-rail-rule { width: 0; height: 22px; border-top: 0; border-left: 1px solid var(--border); margin: 0 4px; }
-.app.narrow .model-menu-main { padding: 0 max(4px, var(--safe-l)); min-height: 0; overflow: hidden; }
+.app.narrow .model-menu-main { padding: 0 max(4px, var(--safe-r)) 0 max(4px, var(--safe-l)); }
 .app.narrow .model-menu-main .popover-search { padding: 4px 8px; }
-.app.narrow .model-menu-main .popover-items { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
+.app.narrow .model-menu-main .popover-items { height: 0; min-height: 64px; flex: 1 1 auto; overflow-y: auto; overscroll-behavior-y: auto; }
 .app.narrow .model-row { min-height: var(--tap); }
 .app.narrow .model-key { display: none; }
 .app.narrow .model-star { width: var(--tap); height: var(--tap); }
@@ -334,7 +337,7 @@
   flex-direction: row;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 8px max(12px, var(--safe-l)) 10px;
+  padding: 8px max(12px, var(--safe-r)) 10px max(12px, var(--safe-l));
   border-left: 0;
   border-top: 1px solid var(--border);
   overflow: visible;

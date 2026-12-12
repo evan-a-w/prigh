@@ -771,6 +771,17 @@ let problems ~home =
    kept, in place. *)
 let save ~home t =
   Or_error.bind (read_fields ~home) ~f:(fun existing ->
+    (* A session may be running with defaults because this file failed to
+       load. Don't write those defaults over unrelated user settings. *)
+    let open Or_error.Let_syntax in
+    let%bind _ =
+      of_json (`Object existing)
+      |> Result.map_error ~f:(fun e ->
+        Error.createf
+          "Fix %s before saving settings: %s"
+          (path ~home)
+          (Error.to_string_hum e))
+    in
     (* [permissions] is the user's to edit by hand: it is written as they
        wrote it, invalid rules included. *)
     let ours =

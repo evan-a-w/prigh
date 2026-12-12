@@ -7,8 +7,8 @@ open! Import
     [streaming]: the call's arguments are still arriving. [running]: the agent
     is working, so a call without a result is still to get one. [nested]
     renders a subagent's transcript. Outputs fold as [fold] says, under the
-    call's id. *)
-(** A [render_ui] call shows its components ({!Ui_view}) with [ui]'s state
+    call's id.
+    A [render_ui] call shows its components ({!Ui_view}) with [ui]'s state
     (default none). *)
 val view
   :  ?ui:Ui_context.Page.t
@@ -28,6 +28,9 @@ val agent_name : Chat.t -> string -> string option
 
 (** The fold key that opens the call [id]'s card (its line toggles it). *)
 val open_key : string -> string
+
+(** The job id on a card's inspector button, read by the chat listener. *)
+val inspect_job_attribute : string
 
 (** A tool the provider ran (web search) as a card like a tool call's.
     [running]: its message is still streaming, so a missing output is still

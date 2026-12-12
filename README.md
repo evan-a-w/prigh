@@ -141,12 +141,24 @@ Beyond the TUI it has:
   transfers (Ctrl+Shift+F), a code editor (Alt+E), the review page with
   line comments, commit, push and pull requests (Alt+R), and subagents
   and jobs (Alt+1…9); a subagent's chat shows its own host, model,
-  folder, branch and context, and the composer writes to it;
+  folder, branch and context, and the composer writes to it. Select a job
+  in that chat’s session card or a tool call to inspect its command,
+  elapsed time, exit status and live tail of combined stdout and stderr;
 - a message menu (right-click) to copy, delete or trim the context, with
   undo; temporary sessions (Ctrl+Shift+O); a settings page whose
   preferences are kept per user on the backend;
 - reconnection in place (draft, panels and dialogs kept) and fast loading
   of long sessions.
+
+**Automations.** In a saved session, open **Automations** under Jobs in
+the session card (the count is active schedules). Review a message to send
+every N minutes or hours, for a number of hours, until a local date and
+time, or until stopped. **Each run can cost money** and uses the session's
+then-current model, tools, approvals and budget, even with the browser
+closed. The backend saves schedules per user and session. The first send
+is one interval after confirmation or resume. Busy and missed runs are
+skipped, not queued for catch-up. Pause keeps the end time; deleting a
+schedule or pausing it doesn't cancel an already submitted turn.
 
 **Installing it as an app** ("Install app" in Chrome and Edge, "Add to
 Home Screen" on a phone, "Add to Dock" in Safari): a service worker keeps
@@ -471,18 +483,21 @@ for tool calls Gemini did not write (another model's history).
 | `.prigh/skills/`, `.claude/skills/`, `.agents/skills/` | skills |
 | `~/.prigh/history` | prompt history |
 
-Common `config.json` keys:
+If `config.json` fails validation, new sessions use built-in settings.
+Fix the reported field in the file before saving settings again.
+Common keys:
 
 | Key | Meaning | Command |
 |---|---|---|
 | `default_model`, `default_thinking` | what new sessions start with | `/change_default` |
+| `default_cwd` | new session directory unless `-cwd` is given; resumed sessions keep their directory | `/default-dir` |
 | `scoped_models` | the models Ctrl+P cycles | `/scoped-models` |
 | `fallback_models` | models that take over when usage runs out | `/fallback` |
 | `approval_mode`, `default_chat_mode` | the mode new sessions start in | `/confirm` |
 | `permissions` | allow/ask/deny rules | edit by hand; `/permissions` shows them |
 | `approval_model`, `generate_model`, `naming_model`, `compaction_model` | models for `smart` approvals, drafting text, naming sessions, summaries | `/approval-model`, `/generate-model`, `/naming`, `/compaction` |
 | `compact_at_tokens`, `mask_observations` | when to compact, and whether to mask old tool output | `/compaction` |
-| `max_budget_usd` | default cost budget | `/default-budget` |
+| `max_budget_usd` | finite positive dollar limit, or `null` for none. A saved `/budget` (including `off`) overrides `-max-budget-usd`, which overrides this default | `/default-budget` |
 | `worktrees_dir` | where `/worktree new` puts worktrees (default `~/.prigh/worktrees`) | |
 | `notify`, `snippets`, `ask_user_timeout_seconds`, `auto_background_seconds` | notifications, snippets, question timeout, when commands go to the background (0: only after 4m50s) | `/notify`, `/snippet` |
 | `providers`, `forges` | custom providers; git host OAuth apps | `/login custom`; see [Git hosting](#git-hosting) |
@@ -628,7 +643,9 @@ host's `~/.prigh/mcp.json`, or in a project's `.mcp.json`:
 Stdio servers run on the session's tool host; HTTP ones that need OAuth
 sign in from `/mcp`. Tools appear as `mcp__<server>__<tool>`. A project's
 servers start only once you approve them in `/mcp`, which also shows their
-state (`/mcp reconnect` restarts failed ones).
+state (`/mcp reconnect` restarts failed ones). For the same server name,
+the nearest project definition wins, then the host's `~/.prigh/mcp.json`,
+then enabled entries from Settings → MCP servers.
 
 ## Headless use
 

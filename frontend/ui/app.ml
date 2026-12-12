@@ -3006,34 +3006,37 @@ let server_user m =
     m.user
 ;;
 
-(* Everything that came from the old connection (the session, the user, the
-   models, any dialog about them), as when switching users; the editor's
-   draft and the prompt history are the user's and stay. *)
+let reset_user m =
+  let m, commands = reset_session m in
+  ( { m with
+      state = None
+    ; models = []
+    ; stderr_tail = []
+    ; auth = []
+    ; usage_limits = None
+    ; forge = []
+    ; sessions = None
+    ; known_sessions = Session_link.Known.empty
+    ; config = None
+    ; known_paths = String.Set.empty
+    ; login_lines = []
+    ; mode = Editing
+    ; autocomplete = None
+    ; pending_quit = false
+    }
+  , commands )
+;;
+
 let reset_connection m =
-  let m, (_ : Command.t list) = reset_session m in
+  let m, (_ : Command.t list) = reset_user m in
   { m with
-    state = None
-  ; models = []
-  ; auth = []
-  ; usage_limits = None
-  ; forge = []
-  ; sessions = None
-  ; known_sessions = Session_link.Known.empty
-  ; config = None
-  ; client_id = None
+    client_id = None
   ; namespace = None
   ; user = None
   ; superuser = false
   ; pasted_text = false
   ; deployed = P.Deployed_engines.harness_only
-  ; stderr_tail = []
-  ; known_paths = String.Set.empty
-  ; login_lines = []
-  ; btw = None
   ; nix_gc = None
-  ; mode = Editing
-  ; autocomplete = None
-  ; pending_quit = false
   }
 ;;
 
@@ -3327,6 +3330,11 @@ let reconnect_reply m ~generation result =
   | Reconnecting { generation = current; attempt; session; _ }
     when generation = current ->
     (match result with
+     | Error e
+       when Option.is_some (Model.acting_as m)
+            && (String.is_prefix e ~prefix:"no user "
+                || String.is_prefix e ~prefix:"unauthorised") ->
+       signed_out m ~reason:(e ^ ": /signin again as yourself"), []
      | Error e
        when Server_link.is_rejection e && Option.is_some (remote_address m) ->
        signed_out m ~reason:e, []
@@ -5172,7 +5180,7 @@ let run_command_unchecked m (cmd : Commands.Parsed.t) =
   | "budget", [] -> with_state m ~f:Loop_status.describe_budget
   | "budget", _ ->
     (match Loop_status.parse_budget cmd.rest with
-     | Error e -> error m e, []
+     | Error e -> error (restore_command m ("/budget " ^ cmd.rest)) e, []
      | Ok usd ->
        ( m
        , [ rpc
@@ -6857,7 +6865,11 @@ let login_prompt m ~id ~(prompt : P.Auth_event.Prompt.t) (intent : Intent.t) =
         }
       , [ rpc "auth_respond" ~params:[ "id", str id; "value", str value ] ] )
   | Cancel | Interrupt ->
-    ( { m with editor = Editor.clear m.editor; mode = Editing; login_lines = [] }
+    ( { m with
+        editor = Editor.clear_private m.editor
+      ; mode = Editing
+      ; login_lines = []
+      }
     , [ rpc "auth_cancel" ] )
   | Force_quit -> { m with quitting = true }, [ Quit ]
   | Up
@@ -7409,6 +7421,14 @@ let intent m (intent : Intent.t) =
 
 (* ---- backend events --------------------------------------------------- *)
 
+let leave_login m =
+  match m.mode with
+  | Login_prompt _ ->
+    { m with mode = Editing; editor = Editor.clear_private m.editor }
+  | Picker { kind = Auth_select _; _ } -> { m with mode = Editing }
+  | _ -> m
+;;
+
 let auth_event m (e : P.Auth_event.t) =
   match e with
   | Auth_url { url; instructions } ->
@@ -7422,11 +7442,10 @@ let auth_event m (e : P.Auth_event.t) =
             | Login_prompt _ | Picker { kind = Auth_select _; _ } -> true
             | _ -> false)
     then
-      ( warn
-          m
-          "login prompt arrived while a dialog was open; press Esc to reach it"
+      ( warn m "login cancelled; close the dialog and retry /login"
       , [ rpc "auth_cancel" ] )
     else (
+      let m = leave_login m in
       match prompt with
       | Select { message; options } ->
         let items =
@@ -7459,36 +7478,26 @@ let auth_event m (e : P.Auth_event.t) =
         let editor =
           match prompt with
           | Text { default; _ } ->
-            Editor.set_text (Editor.clear m.editor) default
-          | Secret _ | Manual_code _ | Select _ -> Editor.clear m.editor
+            Editor.set_text (Editor.clear_private m.editor) default
+          | Secret _ | Manual_code _ | Select _ -> Editor.clear_private m.editor
         in
         ( { m with
             mode = Login_prompt { id; prompt }
           ; editor
+          ; autocomplete = None
           ; login_lines = m.login_lines @ lines
           }
         , [] ))
   | Prompt_cancelled { id } ->
     (match m.mode with
      | Login_prompt { id = current; _ } when String.equal id current ->
-       ( { m with
-           mode = Editing
-         ; editor = Editor.clear m.editor
-         ; login_lines = []
-         }
-       , [] )
+       { (leave_login m) with login_lines = [] }, []
      | Picker { kind = Auth_select current; _ } when String.equal id current ->
        { m with mode = Editing; login_lines = [] }, []
      | _ -> m, [])
   | Progress message -> { m with login_lines = m.login_lines @ [ message ] }, []
   | Done { provider; method_; account = _ } ->
-    let m =
-      match m.mode with
-      | Login_prompt _ | Picker { kind = Auth_select _; _ } ->
-        { m with mode = Editing }
-      | _ -> m
-    in
-    let m = { m with login_lines = [] } in
+    let m = { (leave_login m) with login_lines = [] } in
     let m = notice m (sprintf "logged in to %s (%s)" provider method_) in
     let same =
       Option.value_map m.state ~default:false ~f:(fun s ->
@@ -7501,24 +7510,13 @@ let auth_event m (e : P.Auth_event.t) =
        then []
        else [ rpc "list_models" ~tag:(Models_after_login provider) ]) )
   | Failed { provider; error = e } ->
-    let m =
-      match m.mode with
-      | Login_prompt _ | Picker { kind = Auth_select _; _ } ->
-        { m with mode = Editing }
-      | _ -> m
-    in
-    let m = { m with login_lines = [] } in
+    let m = { (leave_login m) with login_lines = [] } in
     error m (sprintf "login to %s failed: %s" provider e), []
   | Logged_out { provider; account = _ } ->
     ( notice m (sprintf "logged out of %s" provider)
     , [ rpc "auth_status" ~tag:Auth_refresh ] )
   | Forge_done { host; user; method_ } ->
-    let m =
-      match m.mode with
-      | Login_prompt _ | Picker { kind = Auth_select _; _ } ->
-        { m with mode = Editing }
-      | _ -> m
-    in
+    let m = leave_login m in
     let m = { m with login_lines = [] } in
     ( notice
         m
@@ -8392,13 +8390,11 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
               } as hello)
             ->
             let m, session_commands =
-              reset_session
+              reset_user
                 { m with
                   client_id = Some client_id
                 ; namespace
                 ; user
-                ; sessions = None
-                ; known_sessions = Session_link.Known.empty
                 ; pasted_text = P.Hello_reply.pasted_text hello
                 ; deployed = hello.deployed
                 }
@@ -8417,6 +8413,7 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
                 ; call Forge_status ~tag:Forge_refresh
                 ; rpc "get_config" ~tag:Config
                 ; rpc "list_sessions" ~tag:Sessions_cache
+                ; rpc "list_models" ~tag:Models_catalog
                 ] ))
      | Session_stats ->
        decode json ~f:P.Session_stats.of_json (fun stats ->

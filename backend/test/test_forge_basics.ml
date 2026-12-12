@@ -246,6 +246,40 @@ let%expect_test "pull requests and checks from GitHub's and Forgejo's JSON" =
     |}]
 ;;
 
+let%expect_test "pagination rejects a filtered page pointing to itself" =
+  let url = "https://api.github.com/issues?per_page=100" in
+  let fake =
+    Fake_forge.create_full (fun _ ->
+      { Forge_http.Response.status = 200
+      ; headers = [ "Link", sprintf {|<%s>; rel="next"|} url ]
+      ; body = "[{}]"
+      })
+  in
+  let instance =
+    Forge_instance.resolve
+      Forge_instance.Settings.empty
+      ~kind:Github
+      ~host:"github.com"
+  in
+  let api =
+    Forge_api.create
+      ~http:(Fake_forge.http fake)
+      instance
+      { kind = Github
+      ; method_ = Oauth
+      ; token = "jwt"
+      ; refresh = None
+      ; expires_ms = None
+      ; client_id = None
+      ; user = None
+      }
+  in
+  (match Forge_api.get_list api ~keep:(fun _ -> false) ~what:"issues" url with
+   | Ok _ -> print_endline "unexpected success"
+   | Error e -> print_endline (Error.to_string_hum e));
+  [%expect {| issues: repeated pagination link |}]
+;;
+
 let%expect_test
     "Forgejo's API: pull requests, their diff and statuses, drafts as WIP \
      titles, errors"

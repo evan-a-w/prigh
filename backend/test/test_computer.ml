@@ -61,6 +61,24 @@ let%expect_test "actions: parsed, described, canonical" =
     |}]
 ;;
 
+let%expect_test "type preview never cuts a UTF-8 character in half" =
+  let text = String.make 36 'a' ^ "😃!" in
+  print_endline (Computer_action.describe (Type text));
+  [%expect {| type “aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…” |}]
+;;
+
+let%expect_test "out-of-range numbers return action errors instead of raising" =
+  action {|{"action":"click","x":1e100,"y":2}|};
+  action {|{"action":"scroll","dy":-1e100}|};
+  action {|{"action":"click","count":1e100}|};
+  [%expect
+    {|
+    error: click: "x" must be a coordinate, 0 or more
+    error: scroll: "dy" must be a whole number
+    error: click: "count" must be a whole number
+    |}]
+;;
+
 let%expect_test "actions: errors say what to send" =
   List.iter
     ~f:action
@@ -184,6 +202,38 @@ let show_result (r : Tool_result.t) =
       (match Image.dimensions png with
        | Some (w, h) -> sprintf "%dx%d" w h
        | None -> "unknown size"))
+;;
+
+let%expect_test "safety acknowledgements preserve the interruption marker" =
+  Eio_main.run (fun _ ->
+    let helper =
+      Computer_helper.create
+        (Computer_fake.info (Computer_fake.create ()))
+        ~start:(fun ?monitor:_ () ->
+          { send = ignore
+          ; receive =
+              (fun () ->
+                Some
+                  {|{"id":0,"ok":false,"interrupted":true,"error":"user moved"}|})
+          ; kill = ignore
+          })
+    in
+    let result =
+      Tool_computer.execute
+        (Some helper)
+        ~cancel:Cancellation.never
+        (Json.of_string {|{"action":"click","safety_checks":[{"id":"check"}]}|})
+    in
+    printf
+      "interrupted: %b\n%s\n"
+      (Computer_helper.interrupted result)
+      result.text);
+  [%expect
+    {|
+    interrupted: true
+    [interrupted] user moved
+    OpenAI safety checks acknowledged: check
+    |}]
 ;;
 
 let%expect_test "a host without computer use says how to turn it on" =

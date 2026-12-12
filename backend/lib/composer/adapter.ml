@@ -154,10 +154,19 @@ module Driver = struct
           | _ -> ()))
   ;;
 
+  let fail_requests t reason =
+    let waiters = t.waiters in
+    t.waiters <- [];
+    List.iter waiters ~f:(fun w ->
+      Promise.resolve w.resolve (Or_error.error_string reason))
+  ;;
+
   let stop t =
     if not t.stopping
     then (
       t.stopping <- true;
+      fail_requests t "the process was stopped";
+      Eio.Condition.broadcast t.idle;
       (* Its turn ends now: the process may take long to go (a host away
          answers nothing). *)
       if t.in_turn
@@ -252,9 +261,9 @@ module Driver = struct
       let withdraw () =
         t.waiters <- List.filter t.waiters ~f:(fun w' -> not (phys_equal w w'))
       in
-      write t line;
       let timeout = Option.value timeout ~default:t.request_timeout in
       match
+        write t line;
         Fiber.first
           (fun () -> Promise.await p)
           (fun () ->
@@ -282,7 +291,7 @@ module Driver = struct
               "%s is finishing a turn of its own: your message waits for it"
               t.name));
       let rec wait () =
-        if Option.is_some t.orphan && t.alive
+        if Option.is_some t.orphan && alive t
         then (
           Eio.Condition.await_no_mutex t.idle;
           wait ())
@@ -305,13 +314,7 @@ module Driver = struct
         t.orphan <- None;
         Eio.Condition.broadcast t.idle;
         ignore (Promise.try_resolve t.resolve_exit () : bool);
-        let waiters = t.waiters in
-        t.waiters <- [];
-        List.iter waiters ~f:(fun w ->
-          Promise.resolve
-            w.resolve
-            (Or_error.error_string
-               (exit_message ~display_name:"the process" exit)));
+        fail_requests t (exit_message ~display_name:"the process" exit);
         (try on_exit exit with
          | Eio.Cancel.Cancelled _ as exn -> raise exn
          | exn ->

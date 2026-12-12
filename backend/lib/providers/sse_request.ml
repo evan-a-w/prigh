@@ -19,6 +19,16 @@ let quota_codes =
   [ "usage_limit_reached"; "insufficient_quota"; "billing_hard_limit_reached" ]
 ;;
 
+let is_quota_error error =
+  List.exists [ "type"; "code" ] ~f:(fun key ->
+    Option.exists (member_string key error) ~f:(fun code ->
+      List.mem quota_codes code ~equal:String.equal))
+;;
+
+let stream_error error message =
+  if is_quota_error error then message ^ " " ^ Usage_limit.marker else message
+;;
+
 let missing_thought_signature =
   "Gemini refused the history: a tool call in it lacks its thought signature. \
    /compact (which summarises the old tool calls) or /new gets past it; please \
@@ -35,7 +45,7 @@ let readable detail =
    for Anthropic's subscriptions, [limit_rejected]) says the allowance is used
    up rather than briefly rate limited. *)
 let error_message_of_body ?(limit_rejected = false) ?resets_at ~status body =
-  let detail, code =
+  let detail, quota =
     match Json.parse body with
     | Ok json ->
       (* Gemini's OpenAI-compatible endpoint wraps its error in an array. *)
@@ -47,16 +57,11 @@ let error_message_of_body ?(limit_rejected = false) ?resets_at ~status body =
       (match Json.member "error" json with
        | Some err ->
          ( Option.value (member_string "message" err) ~default:body
-         , List.find_map [ "type"; "code" ] ~f:(fun key ->
-             member_string key err) )
-       | None -> body, None)
-    | Error _ -> body, None
+         , is_quota_error err )
+       | None -> body, false)
+    | Error _ -> body, false
   in
-  let exhausted =
-    limit_rejected
-    || Option.value_map code ~default:false ~f:(fun code ->
-      List.mem quota_codes code ~equal:String.equal)
-  in
+  let exhausted = limit_rejected || quota in
   sprintf
     "HTTP %d: %s%s"
     status

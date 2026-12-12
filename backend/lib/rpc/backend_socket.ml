@@ -74,7 +74,12 @@ let write_line t line =
       match t.conn with
       | Lines { flow; write_mutex; _ } ->
         Eio.Mutex.use_ro write_mutex (fun () ->
-          Eio.Flow.copy_string (line ^ "\n") flow)
+          match Eio.Flow.copy_string (line ^ "\n") flow with
+          | () -> ()
+          | exception (Eio.Cancel.Cancelled _ as exn) ->
+            (* Only inside the lock can a cancelled write leave a partial line. *)
+            Eio.Cancel.protect t.abort;
+            raise exn)
       | Websocket ws ->
         Websocket.send_text ws line;
         if Websocket.is_closed ws then failwith "the WebSocket is closed")

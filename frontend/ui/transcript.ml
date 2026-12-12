@@ -226,6 +226,17 @@ let tail_lines = Tool_render.live_tail_lines
 
 let update_tail previous chunk =
   let combined = Option.value previous ~default:"" ^ chunk in
+  (* A progress stream may never emit a newline. Bound the preview before
+     splitting, without starting inside a UTF-8 character. *)
+  let combined =
+    let len = String.length combined in
+    let rec cut i =
+      if i < len && Char.to_int combined.[i] land 0xc0 = 0x80
+      then cut (i + 1)
+      else String.drop_prefix combined i
+    in
+    if len <= 32_768 then combined else cut (len - 32_768)
+  in
   let lines = String.split_lines combined in
   let kept = List.drop lines (Int.max 0 (List.length lines - tail_lines)) in
   let text = String.concat ~sep:"\n" kept in
@@ -1087,10 +1098,7 @@ end
 
 let shown = filter
 
-let arrivals ?sessions ~before t ~filter ~width ~verbosity : Arrivals.t =
-  (* The older items [before] and [t] still share are left out. *)
-  let a = before.items_rev
-  and b = t.items_rev in
+let changed_prefixes a b =
   let la = List.length a
   and lb = List.length b in
   let rec common a b =
@@ -1104,12 +1112,20 @@ let arrivals ?sessions ~before t ~filter ~width ~verbosity : Arrivals.t =
   let shared =
     List.length (common (List.drop a (la - lb)) (List.drop b (lb - la)))
   in
-  let count t items =
-    let t =
-      shown
-        { t with items_rev = List.take items (List.length items - shared) }
-        filter
-    in
+  List.take a (la - shared), List.take b (lb - shared)
+;;
+
+let arrivals ?sessions ~before t ~filter ~width ~verbosity : Arrivals.t =
+  (* Don't measure the whole history on each delta, flush or live tool edit. *)
+  let a, b =
+    match before.items_rev, t.items_rev with
+    | a, b when phys_equal a b -> [], []
+    | a, y :: rest when phys_equal a rest -> [], [ y ]
+    | x :: a, y :: b when phys_equal a b -> [ x ], [ y ]
+    | a, b -> changed_prefixes a b
+  in
+  let count t items_rev =
+    let t = shown { t with items_rev } filter in
     ( List.sum
         (module Int)
         (all_items_rev t)
