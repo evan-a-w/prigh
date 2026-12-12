@@ -1222,9 +1222,9 @@ val tool_hosts : t -> Tool_on_host.Host.t list
 
 (** How [subagent] runs on the backend's deployed engines (set by
     [Rpc_server] when the session is registered). *)
-val set_subagent_engines : t -> Tool_subagent.External.t option -> unit
+val set_subagent_engines : t -> Subagent_spec.External.t option -> unit
 
-val subagent_engines : t -> Tool_subagent.External.t option
+val subagent_engines : t -> Subagent_spec.External.t option
 
 (** Sets the one-shot completion hook for external harnesses (set by
     [Rpc_server] when the session is registered). *)

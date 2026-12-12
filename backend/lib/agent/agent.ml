@@ -327,7 +327,7 @@ type t =
   ; background : Background_tasks.t
   ; questions : Session_questions.t option
   ; subagent_log : Subagent_log.t
-  ; mutable subagent_engines : Tool_subagent.External.t option
+  ; mutable subagent_engines : Subagent_spec.External.t option
   ; mcp : Mcp_hub.t option
   ; mcp_settings : Mcp_settings.t option
   ; mcp_auth : Mcp_auth.t option
@@ -2231,9 +2231,9 @@ let host_permitted t ~id ~name =
 (* The other engine a [subagent] call asks to run on, when it differs from
    the session's own; an unknown one is the tool's to report. *)
 let other_engine t tool args =
-  if String.equal (Tool.name tool) Tool_subagent.name
+  if String.equal (Tool.name tool) Subagent_spec.name
   then (
-    match Tool_subagent.wanted_engine args, t.subagent_engines with
+    match Subagent_spec.wanted_engine args, t.subagent_engines with
     | Some raw, Some ext ->
       (match Engines.resolve ext.deployed raw with
        | Ok choice when not (Engine_choice.equal choice (engine_choice t)) ->
@@ -2251,11 +2251,11 @@ let engine_permitted t (choice : Engine_choice.t) =
     ~f:(Approval.names_host ~names:(Engine_choice.names choice))
   || Hashtbl.exists t.allowed_calls ~f:(fun (a : Allowed_call.t) ->
     String.equal a.by Allowed_call.you
-    && String.equal a.call.tool Tool_subagent.name
+    && String.equal a.call.tool Subagent_spec.name
     &&
     match Json.parse a.call.arguments, t.subagent_engines with
     | Ok args, Some ext ->
-      (match Tool_subagent.wanted_engine args with
+      (match Subagent_spec.wanted_engine args with
        | Some raw ->
          (match Engines.resolve ext.deployed raw with
           | Ok c -> Engine_choice.equal c choice
@@ -2589,7 +2589,7 @@ let approve_on_host t : Tool.approver =
 let other_host t tool args =
   if
     List.mem
-      [ Tool_subagent.name; Tool_worktree.name ]
+      [ Subagent_spec.name; Tool_worktree.name ]
       (Tool.name tool)
       ~equal:String.equal
   then (
@@ -2603,7 +2603,7 @@ let other_host t tool args =
 ;;
 
 let wants_external_engine t args =
-  match Tool_subagent.wanted_engine args, t.subagent_engines with
+  match Subagent_spec.wanted_engine args, t.subagent_engines with
   | Some raw, Some ext ->
     (match Engines.resolve ext.deployed raw with
      | Ok { engine = Composer; adapter = Some (Codex | Claude | Acp _) } -> true
@@ -2618,8 +2618,8 @@ let approve t : Tool.approver =
   if
     t.chat_mode
     && ((not (Chat_mode.allowed name))
-        || (String.equal name Tool_subagent.name
-            && (Tool_subagent.wants_worktree args
+        || (String.equal name Subagent_spec.name
+            && (Subagent_spec.wants_worktree args
                 || Option.is_some (Json.member "host" args)
                 || wants_external_engine t args)))
   then
