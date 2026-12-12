@@ -9835,6 +9835,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
   | Worktree_removed { target; force }, Error e ->
     worktree_remove_failed m ~target ~force e
   (* A backend that keeps none: this browser keeps them. *)
+  | Prefs, _ when Option.is_some (acting_as m) -> m, []
   | Prefs, Error _ -> { m with prefs = { m.prefs with remote = Local } }, []
   | Skills { place; purpose = Complete }, Error _ ->
     (* Complete nothing rather than ask again at every key. *)
@@ -11183,6 +11184,7 @@ let main_event (m : Model.t) (event : Event.t) =
        , [ call (List_mcp { reconnect = false }) ~tag:Mcp_host_listed ] )
      | _ -> m, [])
   (* Another of the user's frontends changed their preferences. *)
+  | Prefs_changed _ when Option.is_some (acting_as m) -> m, []
   | Prefs_changed changes ->
     apply_prefs m ~startup:false changes, [ Command.Cache_prefs changes ]
   (* Another client's /confirm, /scoped-models or defaults. *)
