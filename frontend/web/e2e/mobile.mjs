@@ -271,6 +271,18 @@ const visit = async (w, h, { safe = false } = {}) => {
     const r = document.querySelector("#chip-popover")?.getBoundingClientRect();
     return r ? `full width: ${Math.round(r.width) === innerWidth}; at the bottom: ${Math.abs(r.bottom - innerHeight) < 1}` : "no menu";
   }));
+  if (w === 320) await page.locator(".model-menu").evaluate(sheet => {
+    sheet.style.setProperty("--vvh", "210px");
+    sheet.style.setProperty("--safe-r", "40px");
+    const body = sheet.querySelector(".model-menu-body");
+    const list = sheet.querySelector(".model-list");
+    if ((list && list.clientHeight < 44) || getComputedStyle(body).overflowY !== "auto")
+      throw new Error("Model results clipped with the keyboard open");
+    if (sheet.querySelector(".popover-search").getBoundingClientRect().right > innerWidth - 40)
+      throw new Error("Model search under the right cutout");
+    sheet.style.removeProperty("--vvh");
+    sheet.style.removeProperty("--safe-r");
+  });
   await close();
 
   await step("/ completion", () => editor.fill("/"));
