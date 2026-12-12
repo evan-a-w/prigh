@@ -2354,7 +2354,10 @@ module Cache_entry = struct
   [@@deriving sexp]
 
   let fresh t ~size ~mtime =
-    Int64.equal t.size size && Float.equal t.mtime mtime
+    (* A transient read failure can clear without changing either stamp. *)
+    Option.is_some t.summary
+    && Int64.equal t.size size
+    && Float.equal t.mtime mtime
   ;;
 end
 
@@ -2469,11 +2472,14 @@ let cached_summary ~live ~load path =
           |> Option.map ~f:(fun t ->
             { (summarise t ~path ~mtime) with bytes = disk_usage path })
         in
-        Hashtbl.set
-          summary_cache
-          ~key:path
-          ~data:{ size; mtime; usage; summary };
-        summary, Option.is_none live
+        (match summary with
+         | None -> Hashtbl.remove summary_cache path
+         | Some _ ->
+           Hashtbl.set
+             summary_cache
+             ~key:path
+             ~data:{ size; mtime; usage; summary });
+        summary, Option.is_some summary && Option.is_none live
     in
     Some (parsed, Option.map summary ~f:(fun s -> mtime, s))
 ;;
