@@ -60,6 +60,21 @@ pub struct ScreenCast {
 /// How long to wait for the stream's first frame.
 const FIRST_FRAME: Duration = Duration::from_secs(10);
 
+fn first_frame(
+    ready: mpsc::Receiver<Result<(u32, u32), String>>,
+    node: u32,
+    quit: impl FnOnce(),
+) -> Result<(u32, u32), String> {
+    let result = ready.recv_timeout(FIRST_FRAME).unwrap_or_else(|_| {
+        Err(format!("the screen cast sent no frame within {}s (PipeWire node {node})", FIRST_FRAME.as_secs()))
+    });
+    // Stream errors can arrive from a callback while the loop is still running.
+    if result.is_err() {
+        quit();
+    }
+    result
+}
+
 impl ScreenCast {
     pub fn open(fd: OwnedFd, stream: &Stream, cursor: CursorMode) -> Result<ScreenCast, String> {
         let shared = Arc::new(Mutex::new(Shared::default()));
@@ -79,17 +94,9 @@ impl ScreenCast {
                 })
                 .map_err(|e| format!("starting the PipeWire thread: {e}"))?
         };
-        let size = match ready.recv_timeout(FIRST_FRAME) {
-            Ok(Ok(size)) => size,
-            Ok(Err(e)) => return Err(e),
-            Err(_) => {
-                let _ = ask.send(Ask::Quit);
-                return Err(format!(
-                    "the screen cast sent no frame within {}s (PipeWire node {node})",
-                    FIRST_FRAME.as_secs()
-                ));
-            }
-        };
+        let size = first_frame(ready, node, || {
+            let _ = ask.send(Ask::Quit);
+        })?;
         Ok(ScreenCast { size, shared, ask, frames, thread: Some(thread) })
     }
 }
@@ -412,6 +419,15 @@ fn run(
 mod tests {
     use super::*;
     use spa::param::video::VideoFormat as F;
+
+    #[test]
+    fn startup_error_stops_the_loop() {
+        let (tx, rx) = mpsc::channel();
+        tx.send(Err("stream error".into())).unwrap();
+        let mut quit = false;
+        assert_eq!(first_frame(rx, 1, || quit = true).unwrap_err(), "stream error");
+        assert!(quit);
+    }
 
     #[test]
     fn retiring_the_held_buffer_invalidates_the_frame() {
