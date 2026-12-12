@@ -75,16 +75,13 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test
-    "/budget shows, sets and clears the budget; a bad amount says what to type"
-  =
+let%expect_test "/budget shows, sets and clears the budget" =
   let h = connected () in
   run h "/budget";
   run h "/budget 5";
   H.reply h (Notice_on_success "budget set to $5.00") "{}";
   run h "/budget $2.50";
   run h "/budget off";
-  run h "/budget lots";
   H.event h (State (state ~extra:[ "budget_usd", "5" ] ()));
   run h "/budget";
   H.show h;
@@ -113,6 +110,13 @@ let%expect_test
     > ▏
     /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01/$5.00
     |}]
+;;
+
+let%expect_test "a mistyped session budget stays editable" =
+  let h = connected () in
+  run h "/budget lots";
+  print_endline (Editor.text h.model.editor);
+  [%expect {| /budget lots |}]
 ;;
 
 let%expect_test "/goal sets, shows, clears and resumes the goal" =

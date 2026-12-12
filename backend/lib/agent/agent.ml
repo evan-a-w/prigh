@@ -6227,7 +6227,7 @@ let review_since t ~root ?path ?index () =
 
 let set_budget t usd =
   match usd with
-  | Some usd when Float.( <= ) usd 0. || Float.is_nan usd ->
+  | Some usd when Float.( <= ) usd 0. || not (Float.is_finite usd) ->
     Or_error.errorf
       "a budget must be a positive number of dollars, e.g. /budget 5 (or \
        /budget off)"

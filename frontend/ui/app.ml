@@ -5175,7 +5175,7 @@ let run_command_unchecked m (cmd : Commands.Parsed.t) =
   | "budget", [] -> with_state m ~f:Loop_status.describe_budget
   | "budget", _ ->
     (match Loop_status.parse_budget cmd.rest with
-     | Error e -> error m e, []
+     | Error e -> error (restore_command m ("/budget " ^ cmd.rest)) e, []
      | Ok usd ->
        ( m
        , [ rpc

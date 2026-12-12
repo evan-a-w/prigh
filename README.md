@@ -485,7 +485,7 @@ Common keys:
 | `permissions` | allow/ask/deny rules | edit by hand; `/permissions` shows them |
 | `approval_model`, `generate_model`, `naming_model`, `compaction_model` | models for `smart` approvals, drafting text, naming sessions, summaries | `/approval-model`, `/generate-model`, `/naming`, `/compaction` |
 | `compact_at_tokens`, `mask_observations` | when to compact, and whether to mask old tool output | `/compaction` |
-| `max_budget_usd` | default cost budget | `/default-budget` |
+| `max_budget_usd` | finite positive dollar limit, or `null` for none. A saved `/budget` (including `off`) overrides `-max-budget-usd`, which overrides this default | `/default-budget` |
 | `worktrees_dir` | where `/worktree new` puts worktrees (default `~/.prigh/worktrees`) | |
 | `notify`, `snippets`, `ask_user_timeout_seconds`, `auto_background_seconds` | notifications, snippets, question timeout, when commands go to the background (0: only after 4m50s) | `/notify`, `/snippet` |
 | `providers`, `forges` | custom providers; git host OAuth apps | `/login custom`; see [Git hosting](#git-hosting) |

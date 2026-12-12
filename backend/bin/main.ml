@@ -147,9 +147,11 @@ let common_params =
     in
     let { Namespace.World.home; sessions_dir; store; getenv } = world in
     Option.iter max_budget_usd ~f:(fun usd ->
-      if Float.( <= ) usd 0.
+      if not (Float.is_finite usd && Float.(usd > 0.))
       then (
-        eprintf "-max-budget-usd %g: must be a positive number of dollars\n" usd;
+        eprintf
+          "-max-budget-usd %g: must be a finite positive number of dollars\n"
+          usd;
         exit 2));
     let cwd_given = Option.is_some cwd in
     Option.iter cwd ~f:(fun dir ->
