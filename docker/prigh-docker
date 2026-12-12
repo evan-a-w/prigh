@@ -585,7 +585,7 @@ copy_store_path() {
 	local tmp="$root/nix/store/.prigh-seed-$1"
 	rm -rf "$tmp"
 	cp -a "$root$nix_seed/store/$1" "$tmp"
-	mv "$tmp" "$root/nix/store/$1"
+	mv -T "$tmp" "$root/nix/store/$1"
 }
 
 # The image's store paths (prigh's runtime, nix and ImageMagick) go into the /nix volume,
@@ -624,13 +624,28 @@ seed_nix() {
 		log "adding the image's store paths to /nix ($missing missing or unregistered)"
 		load_seed_db
 	fi
-	rm -rf "$root$nix_roots"
-	mkdir -p "$root$nix_roots"
-	while read -r p; do
-		ln -s "$p" "$root$nix_roots/${p##*/}"
-	done <"$seed/roots"
-	mkdir -p "$root${nix_seed_stamp%/*}" "$root/nix/var/cache/root"
-	cp "$seed/id" "$root$nix_seed_stamp"
+	# Stage the new links beside the live ones. Both count as roots, even
+	# if interrupted between renames. Publish the stamp only after the swap.
+	local roots="$root$nix_roots" stamp="$root$nix_seed_stamp" manifest
+	manifest=$(cat "$seed/roots")
+	mkdir -p "${stamp%/*}" "$root/nix/var/cache/root"
+	rm -rf "$roots.new"
+	mkdir -p "$roots.new"
+	while IFS= read -r p; do
+		base="${p##*/}"
+		[[ $p == "/nix/store/$base" && -n $base && ( -e "$seed/store/$base" || -L "$seed/store/$base" ) ]] ||
+			die "invalid Nix seed root: $p"
+		ln -sfT "$p" "$roots.new/$base"
+	done <<<"$manifest"
+	cp "$seed/id" "$stamp.new"
+	rm -f "$stamp"
+	if [ -d "$roots" ]; then
+		rm -rf "$roots.old"
+		mv -T "$roots" "$roots.old"
+	fi
+	mv -T "$roots.new" "$roots"
+	mv -T "$stamp.new" "$stamp"
+	rm -rf "$roots.old"
 }
 
 # For commands other than start: a new container (docker compose run) may be

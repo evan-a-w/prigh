@@ -173,6 +173,13 @@ run_tests() {
 	cat "$r/nix/store/eeee-openssl-3/bin/tool"
 	nix_volume
 
+	# A failure after validation, partway through creating the new links.
+	nix_seed 3 bbbb-nix-2.35 eeee-openssl-3
+	echo /nix/store/not-in-seed >>"$r/opt/nix-seed/roots"
+	pd prigh sessions list | grep -Fxq '[exit 2]'
+	grep -Fxq seed-2 "$r/nix/var/prigh/seed"
+	test -L "$r/nix/var/nix/gcroots/prigh/dddd-glibc-2.41"
+
 	section "Nix: other commands seed a fresh volume first (docker compose run)"
 	fake_root
 	owned /home/prigh 1000
