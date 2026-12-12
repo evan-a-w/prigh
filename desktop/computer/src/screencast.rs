@@ -255,6 +255,15 @@ unsafe fn has_frame(buf: *mut spa::sys::spa_buffer) -> bool {
     c.size > 0 && c.flags & spa::sys::SPA_CHUNK_FLAG_CORRUPTED as i32 == 0
 }
 
+impl State {
+    fn remove_buffer(&mut self, buffer: *mut pw::sys::pw_buffer) {
+        // Renegotiation can retire even the last dequeued frame.
+        if self.held == buffer {
+            self.held = std::ptr::null_mut();
+        }
+    }
+}
+
 unsafe fn copy_frame(state: &State) -> Result<RgbaImage, String> {
     if state.held.is_null() {
         return Err("the screen cast has sent no frame yet".into());
@@ -333,6 +342,10 @@ fn run(
                 let _ = stream.update_params(&mut pods);
             }
         })
+        .remove_buffer({
+            let state = state.clone();
+            move |_, _, buffer| state.borrow_mut().remove_buffer(buffer)
+        })
         .process({
             let state = state.clone();
             let shared = shared.clone();
@@ -399,6 +412,17 @@ fn run(
 mod tests {
     use super::*;
     use spa::param::video::VideoFormat as F;
+
+    #[test]
+    fn retiring_the_held_buffer_invalidates_the_frame() {
+        let mut buffers = [const { std::mem::MaybeUninit::<pw::sys::pw_buffer>::uninit() }; 2];
+        let held = buffers[0].as_mut_ptr();
+        let mut state = State { format: Default::default(), held, ready: None };
+        state.remove_buffer(buffers[1].as_mut_ptr());
+        assert_eq!(state.held, held);
+        state.remove_buffer(held);
+        assert!(state.held.is_null());
+    }
 
     #[test]
     fn converts_frames() {
