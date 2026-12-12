@@ -3128,6 +3128,32 @@ let%expect_test "/auth, /help, /state, /clear, unknown method errors" =
     |}]
 ;;
 
+let%expect_test "anchored arrivals count the live tool only when it finishes" =
+  let call = tool_call "c1" in
+  let step before event =
+    let t = Transcript.apply before event in
+    let added =
+      Transcript.arrivals
+        ~before
+        t
+        ~filter:Transcript_filter.all
+        ~width:60
+        ~verbosity:Normal
+    in
+    print_s [%sexp (added.items : int)];
+    t
+  in
+  let t = step (Transcript.notice Transcript.empty "older") (Tool_start call) in
+  let t = step t (Tool_output { call_id = "c1"; chunk = "abc" }) in
+  let _ = step t (Tool_end { call; result = tool_result ~id:"c1" "abc" }) in
+  [%expect
+    {|
+    0
+    0
+    1
+    |}]
+;;
+
 let%expect_test "live tool preview bounds a single line at a character boundary"
   =
   let t = Transcript.apply Transcript.empty (Tool_start (tool_call "c1")) in
