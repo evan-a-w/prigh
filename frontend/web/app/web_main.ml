@@ -350,6 +350,19 @@ let position (el : Dom_html.element Js.t) : Chat_follow.Position.t =
 
 let at_end el = Chat_follow.at_end (position el)
 
+(* Measure before the patch; leave the same scroll container alone if the
+   reader moved away from the end. *)
+let follow_job () =
+  let tail () = Dom_html.getElementById_opt "job-tail" in
+  if Option.value_map (tail ()) ~default:true ~f:(fun el ->
+       let p = position el in
+       Float.(p.height -. p.client -. p.top <= 2.))
+  then
+    Browser.after_render (fun () ->
+      Option.iter (tail ()) ~f:(fun el ->
+        el##.scrollTop := Js.float (Float.of_int el##.scrollHeight)))
+;;
+
 let follow_to_end (el : Dom_html.element Js.t) =
   if Chat_follow.off_end (position el)
   then (
@@ -719,6 +732,10 @@ let component client settings ~init ~current (local_ graph) =
       ~default_model:init
       ~apply_action:(fun ctx model action ->
         let model', commands = App.update model action in
+        (match action, model'.dialog with
+         | Reply (Job_detail seq, Ok _), Some (Inspector d) when d.seq = seq ->
+           follow_job ()
+         | _ -> ());
         current := model';
         if not (String.equal model.draft model'.draft)
         then Tab_memory.save_draft_soon model'.draft;

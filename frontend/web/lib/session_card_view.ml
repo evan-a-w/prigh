@@ -35,9 +35,8 @@ let worktrees (m : Model.t) =
        List.map (Session_worktree_nodes.of_session m s) ~f:(fun n -> s, n))
 ;;
 
-(* The session's background jobs: the main agent's, not a subagent's. *)
 let jobs (m : Model.t) =
-  if Option.is_some m.subagent_chat then [] else m.agents.jobs
+  if Option.is_some m.subagent_chat then m.agent_jobs else m.agents.jobs
 ;;
 
 let something (m : Model.t) =
@@ -270,6 +269,7 @@ let job_row (m : Model.t) ~inject (j : Agents.Job.t) =
   let kill =
     match state with
     | Done | Killed | Failed _ -> Node.none
+    | Running when Option.is_some m.subagent_chat -> Node.none
     | Running ->
       let stopping = Set.mem m.agents.stopping (Job id) in
       Loon.Button.view
@@ -310,8 +310,17 @@ let job_row (m : Model.t) ~inject (j : Agents.Job.t) =
                 ]))
       ; Attr.create "data-job" id
       ]
-    [ Node.div
-        ~attrs:[ Attr.class_ "flex min-w-0 flex-1 flex-col" ]
+    [ Node.button
+        ~attrs:
+          [ Attr.type_ "button"
+          ; Attr.class_
+              "flex min-w-0 flex-1 cursor-pointer flex-col justify-center \
+               text-left narrow:min-h-11"
+          ; Attr.create
+              "aria-label"
+              ("Inspect job " ^ id ^ ": " ^ Chat_html.first_line j.info.command)
+          ; Attr.on_click (fun _ -> inject (Action.Inspect_job id))
+          ]
         [ Node.span
             ~attrs:
               [ Attr.class_ "min-w-0 truncate font-mono text-foreground/85" ]

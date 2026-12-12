@@ -79,6 +79,21 @@ module Delete_target : sig
   [@@deriving sexp_of, equal]
 end
 
+module Inspector : sig
+  type t =
+    { id : string
+    ; agent_id : string option
+    ; seq : int
+    ; requested : Time_ns.t
+    ; pending : bool
+    ; detail : Job_detail.t option
+    ; error : string option
+    }
+  [@@deriving sexp_of, equal]
+
+  val live : t -> bool
+end
+
 type t =
   | Picker of
       { kind : Picker_kind.t
@@ -140,6 +155,7 @@ type t =
   (** [/permissions]: the calls smart mode remembered, from the state, come
       between the two, each with a way to forget it *)
   | Pasted of int (** the composer's pasted text: view, insert, remove *)
+  | Inspector of Inspector.t
   | Mcp_tools of Mcp_server.t (** a ready server's tools *)
   | Mcp_sign_in of
       { source : string

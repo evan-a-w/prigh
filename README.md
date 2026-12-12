@@ -141,7 +141,9 @@ Beyond the TUI it has:
   transfers (Ctrl+Shift+F), a code editor (Alt+E), the review page with
   line comments, commit, push and pull requests (Alt+R), and subagents
   and jobs (Alt+1…9); a subagent's chat shows its own host, model,
-  folder, branch and context, and the composer writes to it;
+  folder, branch and context, and the composer writes to it. Select a job
+  in that chat’s session card or a tool call to inspect its command,
+  elapsed time, exit status and live tail of combined stdout and stderr;
 - a message menu (right-click) to copy, delete or trim the context, with
   undo; temporary sessions (Ctrl+Shift+O); a settings page whose
   preferences are kept per user on the backend;

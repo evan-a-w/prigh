@@ -144,6 +144,8 @@ module Reply_tag = struct
     | Subagent of string (** the [subagent] call or agent id *)
     | Subagents
     | Jobs
+    | Agent_jobs of int
+    | Job_detail of int
     | Job_started
     | Auth_status of Auth_purpose.t
     | Paths of string
@@ -618,6 +620,7 @@ module Action = struct
     | Logout of string
     | Cancel_subagent of string
     | Kill_job of string
+    | Inspect_job of string
     | Dequeue
     | Edit_queued of Recipient.t * Queued.Message.t
     | Remove_queued of Recipient.t * Queued.Message.t
@@ -899,6 +902,9 @@ module Model = struct
     ; git_bar : Git_bar.t
     ; session_card_open : bool
     ; session_card : Session_card.t
+    ; job_seq : int
+    ; agent_jobs : Agents.Job.t list
+    ; agent_poll : (int * Time_ns.t * bool) option
     ; subagent_chat : string option
     }
   [@@deriving sexp_of]
@@ -1015,6 +1021,9 @@ module Model = struct
         ; git_bar
         ; session_card_open
         ; session_card
+        ; job_seq
+        ; agent_jobs
+        ; agent_poll
         ; subagent_chat
         ; code
         }
@@ -1126,6 +1135,9 @@ module Model = struct
     && phys_equal git_bar b.git_bar
     && Bool.equal session_card_open b.session_card_open
     && phys_equal session_card b.session_card
+    && job_seq = b.job_seq
+    && phys_equal agent_jobs b.agent_jobs
+    && phys_equal agent_poll b.agent_poll
     && phys_equal subagent_chat b.subagent_chat
   ;;
 
@@ -1223,8 +1235,20 @@ module Model = struct
       not (List.is_empty (Completion.items c)))
   ;;
 
+  let poll_agent_jobs t =
+    Option.exists t.subagent_chat ~f:(fun id ->
+      Option.is_none t.agent_poll
+      || Option.exists t.agent_poll ~f:(fun (_, _, pending) -> pending)
+      || Agents.running t.agents (Agent id)
+      || List.exists t.agent_jobs ~f:(fun j -> j.info.running))
+  ;;
+
   let ticking t =
     Agents.running_agents t.agents + Agents.running_jobs t.agents > 0
+    || poll_agent_jobs t
+    || (match t.dialog with
+        | Some (Inspector d) -> Dialog.Inspector.live d
+        | _ -> false)
     || Agents.fetching t.agents
     || (t.pending.messages && t.pending.resync_at_end)
   ;;
@@ -1515,6 +1539,9 @@ let init =
   ; git_bar = Git_bar.empty
   ; session_card_open = true
   ; session_card = Session_card.default
+  ; job_seq = 0
+  ; agent_jobs = []
+  ; agent_poll = None
   ; subagent_chat = None
   }
 ;;
@@ -2090,6 +2117,8 @@ let set_state_without_files (m : Model.t) (state : State.t) =
       ; generate = Generate.empty
       ; git_bar = Git_bar.empty
       ; session_card = Session_card.for_session m.session_card
+      ; agent_jobs = []
+      ; agent_poll = None
       ; subagent_chat = None
       ; completion = None
       ; scrolled_up = false
@@ -3664,6 +3693,8 @@ let open_subagent_chat (m : Model.t) id =
     let m, fetch = fetch_transcript m id in
     ( { m with
         subagent_chat = Some id
+      ; agent_jobs = []
+      ; agent_poll = None
       ; session_card = { m.session_card with sheet = false }
       ; status_tray = false
       }
@@ -3676,6 +3707,8 @@ let close_subagent_chat (m : Model.t) =
   | Some _ ->
     ( { m with
         subagent_chat = None
+      ; agent_jobs = []
+      ; agent_poll = None
       ; session_card = { m.session_card with sheet = false }
       }
     , [ focus_editor ] )
@@ -3773,6 +3806,57 @@ let note_sessions_asked ((m : Model.t), cmds) =
 let poll_interval = Time_ns.Span.of_sec 2.
 let transcript_timeout = Time_ns.Span.of_sec 20.
 
+(* A fresh sequence even on reopening the same job: ids are local to
+   their agent, and can be reused in another session. *)
+let request_detail (m : Model.t) (d : Dialog.Inspector.t) =
+  let seq = m.job_seq + 1 in
+  let d = { d with seq; requested = now_of m; pending = true; error = None } in
+  let params =
+    ("id", str d.id)
+    :: Option.to_list (Option.map d.agent_id ~f:(fun id -> "agent_id", str id))
+  in
+  ( { m with job_seq = seq; dialog = Some (Inspector d) }
+  , [ rpc "job_detail" params ~tag:(Job_detail seq) ] )
+;;
+
+let inspect_job (m : Model.t) id =
+  let d =
+    { Dialog.Inspector.id
+    ; agent_id = m.subagent_chat
+    ; seq = 0
+    ; requested = now_of m
+    ; pending = true
+    ; detail = None
+    ; error = None
+    }
+  in
+  let m, focus = open_dialog m (Inspector d) in
+  let m, cmds = request_detail m d in
+  m, focus @ cmds
+;;
+
+let poll_jobs (m : Model.t) now =
+  let due at pending =
+    let interval = if pending then transcript_timeout else poll_interval in
+    Time_ns.Span.( >= ) (Time_ns.diff now at) interval
+  in
+  let m, cmds =
+    match m.dialog with
+    | Some (Inspector d)
+      when Dialog.Inspector.live d && due d.requested d.pending ->
+      request_detail m d
+    | _ -> m, []
+  in
+  match m.subagent_chat, m.agent_poll with
+  | None, _ -> m, cmds
+  | Some _, Some (_, at, pending) when not (due at pending) -> m, cmds
+  | Some id, _ when Model.poll_agent_jobs m ->
+    let seq = m.job_seq + 1 in
+    ( { m with job_seq = seq; agent_poll = Some (seq, now, true) }
+    , rpc "list_jobs" [ "agent_id", str id ] ~tag:(Agent_jobs seq) :: cmds )
+  | Some _, _ -> m, cmds
+;;
+
 let clock (m : Model.t) now =
   let m =
     { m with
@@ -3791,6 +3875,8 @@ let clock (m : Model.t) now =
       with_agents m ~f:(fun a -> { a with polled_at = Some now }), [ list_jobs ]
     else m, []
   in
+  let m, more = poll_jobs m now in
+  let jobs = jobs @ more in
   (* A session still loading whose transcript came older than the events
      since (its run goes on): asked for again each second rather than at the
      end of the run, which may be long, all that time on "Loading". *)
@@ -5894,6 +5980,8 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
     ; downsizing = []
     ; git_bar = Git_bar.empty
     ; session_card = Session_card.default
+    ; agent_jobs = []
+    ; agent_poll = None
     ; subagent_chat = None
     ; images = []
     ; pasted = []
@@ -9130,6 +9218,8 @@ module Rejoin = struct
         ; btw = None
         ; agents = Agents.empty
         ; subagent_chat = None
+        ; agent_jobs = []
+        ; agent_poll = None
         ; outputs_loading = String.Set.empty
         ; pending = In_flight.none
         }
@@ -9634,6 +9724,39 @@ let sessions_listed (m : Model.t) sessions =
 
 let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
   match tag, result with
+  | Agent_jobs seq, result ->
+    (match m.agent_poll with
+     | Some (current, at, true) when seq = current ->
+       let m = { m with agent_poll = Some (seq, at, false) } in
+       (match result with
+        | Error _ -> m, []
+        | Ok json ->
+          decode m json (Json.list ~f:Job_info.of_json) ~f:(fun jobs ->
+            let seen_at = now_of m in
+            let agent_jobs =
+              List.map jobs ~f:(fun info -> { Agents.Job.info; seen_at })
+            in
+            { m with agent_jobs }, []))
+     | _ -> m, [])
+  | Job_detail seq, result ->
+    (match m.dialog with
+     | Some (Inspector d) when d.pending && d.seq = seq ->
+       let d = { d with pending = false } in
+       let failed error = { d with error = Some error } in
+       let d =
+         match result with
+         | Error e -> failed e
+         | Ok json ->
+           (match Job_detail.of_json json with
+            | Ok detail
+              when String.equal detail.job.id d.id
+                   && Option.equal String.equal detail.agent_id d.agent_id ->
+              { d with detail = Some detail }
+            | Ok _ -> failed "The job changed."
+            | Error e -> failed (Error.to_string_hum e))
+       in
+       { m with dialog = Some (Inspector d) }, []
+     | _ -> m, [])
   | Reconnect generation, _ when generation <> m.generation -> m, []
   | Forge tag, result -> forge_reply m tag result
   | Generated id, result -> generated m id result
@@ -12596,7 +12719,7 @@ let dialog_accept (m : Model.t) =
       | Mcp_tools _
       | Mcp_sign_in _
       | Diff _ ) -> close_dialog m
-  | Some (Pasted _) -> close_dialog m
+  | Some (Pasted _ | Inspector _) -> close_dialog m
   | Some (Loading _) -> m, []
   | Some (Scoped_models { checked; _ }) ->
     let m, cmds = save_scoped m checked in
@@ -13309,6 +13432,7 @@ let update_connected (m : Model.t) (action : Action.t) =
   | Logout provider -> logout m provider
   | Cancel_subagent id -> stop m (Agent id)
   | Kill_job id -> stop m (Job id)
+  | Inspect_job id -> inspect_job m id
   | Dequeue ->
     ( m
     , [ (match Model.recipient m with
