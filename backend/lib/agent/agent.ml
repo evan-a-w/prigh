@@ -3671,7 +3671,7 @@ let take_notes t =
   notes
 ;;
 
-let user_message ?(cancel = Cancellation.never) t (q : Queued.t) =
+let user_message ~cancel t (q : Queued.t) =
   Reminder.Tracker.user_spoke t.reminder_tracker;
   Option.iter q.client ~f:(fun client -> t.client <- Some client);
   match q.ui_action with
@@ -4493,7 +4493,7 @@ and run_now ~kind ~tried ~then_ t prompts =
                      | Prompt | Autonomous ->
                        let l = Steer_queue.take_steers t.queue in
                        if not (List.is_empty l) then queue_update t;
-                       let queued = List.map l ~f:(user_message t) in
+                       let queued = List.map l ~f:(user_message ~cancel t) in
                        (* A chat or plan mode switched during the run is told
                           between turns. *)
                        let note =
@@ -4848,7 +4848,7 @@ and run_now ~kind ~tried ~then_ t prompts =
                    (match Steer_queue.take_follow_up t.queue with
                     | Some queued ->
                       queue_update t;
-                      Some (`Prompts [ user_message t queued ])
+                      Some (`Queued queued)
                     | None ->
                       if t.external_wakeup_pending && not cancelled
                       then (
@@ -4914,6 +4914,9 @@ and run_now ~kind ~tried ~then_ t prompts =
              then prewarm t;
              Option.iter next ~f:(function
                | `Handover prompts -> start_run ~tried t prompts
+               | `Queued queued ->
+                 start_run t [] ~then_:(fun ~cancel ->
+                   [ user_message ~cancel t queued ])
                | `Prompts prompts -> start_run t prompts
                | `Autonomous -> start_run ~kind:Autonomous t []);
              auto_describe t))
