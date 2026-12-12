@@ -881,7 +881,8 @@ let%expect_test "Truncate.head_and_tail" =
       \n")
      (truncated true) (total_lines 10) (total_bytes 30))
     ((text  "l0\
-           \n[... 7 lines (21 bytes) omitted ...]\
+           \n[... 6 lines (18 bytes) omitted ...]\
+           \nl7\
            \nl8\
            \nl9\
            \n")

@@ -3,6 +3,23 @@ open! Prigh
 
 let show t = print_s [%sexp (t : Truncate.t)]
 
+let%expect_test "exact byte windows, original endings and a split long line" =
+  printf "%S\n" (Truncate.tail ~max_bytes:4 "x\nabc\n").text;
+  printf "%S\n" (Truncate.tail ~max_bytes:4 "abcdef\n").text;
+  printf "%S\n" (Truncate.tail ~max_lines:1 "a\r\nb").text;
+  printf "%S\n" (Truncate.head ~max_lines:1 "a\r\nb").text;
+  print_endline (Truncate.head_and_tail ~max_bytes:6 "abcdefgh").text;
+  [%expect
+    {|
+    "abc\n"
+    "def\n"
+    "b"
+    "a\r\n"
+    ab[... 0 lines (2 bytes) omitted ...]
+    efgh
+    |}]
+;;
+
 let%expect_test "count_lines" =
   print_s
     [%sexp
