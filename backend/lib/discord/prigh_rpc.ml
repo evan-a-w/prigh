@@ -299,7 +299,22 @@ let disconnect t reason =
     fail_all_pending t reason)
 ;;
 
-let close t = disconnect t "RPC connection closed"
+let close t =
+  if not t.closed
+  then
+    Eio.Cancel.protect (fun () ->
+      t.closed <- true;
+      fail_all_pending t "RPC connection closed";
+      Fun.protect
+        ~finally:(fun () -> t.release "RPC connection closed")
+        (fun () ->
+           try
+             Eio.Time.with_timeout_exn (Eio.Stdenv.clock t.env) 1. (fun () ->
+               Backend_socket.close t.socket)
+           with
+           | Eio.Time.Timeout -> ()))
+;;
+
 let is_closed t = t.closed
 
 let call ?(timeout_s = 30.0) t ~meth ~params =
@@ -332,12 +347,7 @@ let call ?(timeout_s = 30.0) t ~meth ~params =
              (Eio.Stdenv.clock t.env)
              timeout_s
              (fun () ->
-                (match Backend_socket.write_line t.socket payload with
-                 | () -> ()
-                 | exception exn ->
-                   (* A partial request makes the stream unusable. *)
-                   Eio.Cancel.protect (fun () -> close t);
-                   raise exn);
+                Backend_socket.write_line t.socket payload;
                 Promise.await promise)
          with
          | Eio.Cancel.Cancelled _ as exn -> raise exn
