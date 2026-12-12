@@ -146,6 +146,8 @@ let%expect_test
   let h = Test_app.connected () in
   H.keys h "/setusr a";
   H.enter h;
+  H.reply ~quiet:true h Models_catalog models_json;
+  H.step ~quiet:true h (Stderr "old backend");
   H.reply
     ~quiet:true
     h
@@ -153,9 +155,11 @@ let%expect_test
     {|{"fetched_at_ms":1000,"providers":[]}|};
   let caches () =
     printf
-      "state:%b usage:%b\n"
+      "state:%b usage:%b models:%b stderr:%b\n"
       (Option.is_some h.model.state)
       (Option.is_some h.model.usage_limits)
+      (not (List.is_empty h.model.models))
+      (not (List.is_empty h.model.stderr_tail))
   in
   caches ();
   H.keys h "my draft";
@@ -166,7 +170,7 @@ let%expect_test
   [%expect
     {|
     (Rpc (method_ set_user) (params ((user a))) (tag User_switched))
-    state:true usage:true
+    state:true usage:true models:true stderr:true
     ((mode   text_prompt)
      (editor because)
      (pending_confirms  ())
@@ -186,7 +190,8 @@ let%expect_test
     (Rpc (method_ forge_status) (params ()) (tag Forge_refresh))
     (Rpc (method_ get_config) (params ()) (tag Config))
     (Rpc (method_ list_sessions) (params ()) (tag Sessions_cache))
-    state:false usage:false
+    (Rpc (method_ list_models) (params ()) (tag Models_catalog))
+    state:false usage:false models:false stderr:false
     ((mode   editing)
      (editor "my draft")
      (pending_confirms  ())

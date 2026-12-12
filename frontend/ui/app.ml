@@ -3010,6 +3010,8 @@ let reset_user m =
   let m, commands = reset_session m in
   ( { m with
       state = None
+    ; models = []
+    ; stderr_tail = []
     ; auth = []
     ; usage_limits = None
     ; forge = []
@@ -3028,14 +3030,12 @@ let reset_user m =
 let reset_connection m =
   let m, (_ : Command.t list) = reset_user m in
   { m with
-    models = []
-  ; client_id = None
+    client_id = None
   ; namespace = None
   ; user = None
   ; superuser = false
   ; pasted_text = false
   ; deployed = P.Deployed_engines.harness_only
-  ; stderr_tail = []
   ; nix_gc = None
   }
 ;;
@@ -8408,6 +8408,7 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
                 ; call Forge_status ~tag:Forge_refresh
                 ; rpc "get_config" ~tag:Config
                 ; rpc "list_sessions" ~tag:Sessions_cache
+                ; rpc "list_models" ~tag:Models_catalog
                 ] ))
      | Session_stats ->
        decode json ~f:P.Session_stats.of_json (fun stats ->

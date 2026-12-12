@@ -9562,6 +9562,7 @@ let%expect_test "/setusr: lists users, acts as one, reconnects as them" =
     (Rpc (method_ forge_status) (params ()) (tag Forge_refresh))
     (Rpc (method_ get_config) (params ()) (tag Config))
     (Rpc (method_ list_sessions) (params ()) (tag Sessions_cache))
+    (Rpc (method_ list_models) (params ()) (tag Models_catalog))
 
 
 
@@ -9921,8 +9922,7 @@ let%expect_test
       String.is_prefix plain ~prefix:"prigh in"
       || String.is_prefix plain ~prefix:"~/proj"
     then print_endline (Content.to_styled [ line ]));
-  [%expect
-    {| |}]
+  [%expect {| |}]
 ;;
 
 let%expect_test
