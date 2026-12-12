@@ -755,9 +755,9 @@ let send t ~id kind ~from text =
     match inbox_of t id with
     | Ok inbox -> Subagent_inbox.push inbox kind ~from text
     | Error _ as error ->
-      (match from, reopen t ~id ~from text with
-       | User, Some () -> Ok ()
-       | (User | Caller), _ -> Or_error.map error ~f:ignore))
+      (match from with
+       | User when Option.is_some (reopen t ~id ~from text) -> Ok ()
+       | User | Caller -> Or_error.map error ~f:ignore))
 ;;
 
 let cancel t ~kind id =

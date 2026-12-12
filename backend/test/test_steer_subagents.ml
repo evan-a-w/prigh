@@ -4,6 +4,56 @@ open Test_background_subagents
 module Reply = Faux_provider.Reply
 module Gates = Routed_provider.Gates
 
+let%expect_test "only a user message reopens a delivered subagent" =
+  Tool_test_helpers.with_sandbox
+  @@ fun t ->
+  Eio.Switch.run (fun sw ->
+    let tasks =
+      Background_tasks.create
+        ~env:t.env
+        ~sw
+        ~first_subagent_id:1
+        ~first_job_id:1
+        ()
+    in
+    let done_ =
+      { Background_tasks.Outcome.status = "finished"
+      ; body = ""
+      ; is_error = false
+      }
+    in
+    let id =
+      Background_tasks.spawn
+        tasks
+        ~kind:Subagent
+        ~label:"work"
+        ~run:(fun ~id:_ ~cancel:_ ~emit:_ ~on_output:_ -> done_)
+    in
+    Background_tasks.wait_all tasks;
+    ignore
+      (Background_tasks.take_undelivered tasks : Background_tasks.Task.t list);
+    Background_tasks.park
+      tasks
+      id
+      ~out_of_turns:false
+      (fun ~max_turns:_ ~message:_ ~inbox:_ ~call_id:_ ~cancel:_ ~emit:_ ->
+         done_);
+    let send from =
+      let sent = Background_tasks.send tasks ~id Steer ~from "continue" in
+      printf
+        "accepted=%b parked=%b\n"
+        (Result.is_ok sent)
+        (Background_tasks.is_parked tasks id)
+    in
+    send Caller;
+    send User);
+  [%expect
+    {|
+    accepted=false parked=true
+    accepted=true parked=false
+    |}]
+;;
+
 (* Steering background subagents: what each request a steered subagent sends
    holds (the context must stay valid: every call answered before the next
    user turn), what its transcript and the main agent see, and what is
