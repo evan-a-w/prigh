@@ -462,7 +462,7 @@ module Quiet_deps = struct
     ; continues : bool
     ; tail : bool (** a box here is still taking steps *)
     ; chat_running : bool
-    ; agent_waiting : bool
+    ; agent_waiting : string option
     }
 
   let equal a b =
@@ -470,7 +470,7 @@ module Quiet_deps = struct
     && Bool.equal a.continues b.continues
     && Bool.equal a.tail b.tail
     && Bool.equal a.chat_running b.chat_running
-    && Bool.equal a.agent_waiting b.agent_waiting
+    && Option.equal String.equal a.agent_waiting b.agent_waiting
   ;;
 end
 
@@ -479,6 +479,7 @@ module Deps = struct
     { n : int
     ; running : bool
     ; retry_image : bool
+    ; pending : Prigh_ui.Activity.t option
     ; tools : Chat.Tool.t option list
     ; times : Message_time.t
     ; names : string String.Map.t
@@ -499,6 +500,7 @@ module Deps = struct
     && Option.equal More.equal a.more b.more
     && Bool.equal a.running b.running
     && Bool.equal a.retry_image b.retry_image
+    && Option.equal Prigh_ui.Activity.equal a.pending b.pending
     && List.equal (Option.equal phys_equal) a.tools b.tools
     && Message_time.equal a.times b.times
     && Map.equal String.equal a.names b.names
@@ -1004,7 +1006,7 @@ and entry
           ; continues = Activity_runs.continues runs n
           ; tail
           ; chat_running = tail && Chat.running chat
-          ; agent_waiting = tail && Option.is_some (agent_waiting chat)
+          ; agent_waiting = (if tail then agent_waiting chat else None)
           }
       , boxes )
   in
@@ -1032,6 +1034,11 @@ and entry
       { Deps.n
       ; running
       ; retry_image
+      ; pending =
+          (match entry with
+           | Assistant { streaming = true; message = { content = []; _ } } ->
+             Some (Chat.activity chat)
+           | _ -> None)
       ; tools
       ; times
       ; names
