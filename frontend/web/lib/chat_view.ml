@@ -819,6 +819,7 @@ and activity ~ui ~names ~fold times chat runs (box : Activity_runs.Box.t) =
                     text
                 | Report { user; _ } ->
                   render_entry
+                    ~retry_image:false
                     ~ui
                     ~names
                     ~fold
