@@ -1,6 +1,9 @@
 open! Core
 open! Import
 
+(** Dispatch complete nonempty frames, retaining only the unfinished suffix. *)
+val feed_frames : Buffer.t -> string -> f:(string -> unit) -> unit
+
 (** [$process]: a long-lived program on a tool host whose stdout lines
     stream to the backend and whose stdin takes the backend's lines, over an
     ordinary exec ([tool_exec] with [stdin], [tool_exec_output],

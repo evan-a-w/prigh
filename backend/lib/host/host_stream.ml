@@ -244,17 +244,9 @@ let start
   in
   let on_output chunk =
     if Option.is_none !broken
-    then (
-      Buffer.add_string partial chunk;
-      let text = Buffer.contents partial in
-      Buffer.clear partial;
-      match String.rsplit2 text ~on:'\n' with
-      | None -> Buffer.add_string partial text
-      | Some (complete, rest) ->
-        Buffer.add_string partial rest;
-        List.iter (String.split complete ~on:'\n') ~f:(fun line ->
-          if Option.is_none !broken && not (String.is_empty line)
-          then frame line))
+    then
+      Host_process.feed_frames partial chunk ~f:(fun line ->
+        if Option.is_none !broken then frame line)
   in
   let finish (ended : Ended.t) =
     t.finished <- true;
