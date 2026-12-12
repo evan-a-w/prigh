@@ -6,11 +6,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufReader, Read};
 use std::path::PathBuf;
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -67,9 +67,8 @@ struct Sidecar {
     stdin: Mutex<Option<ChildStdin>>,
     /// We asked it to stop (the window closed): its exit is not a failure.
     stopping: AtomicBool,
-    /// A failure is being reported, which ends the app: its exit says
-    /// nothing more.
-    failing: AtomicBool,
+    /// Report only after the sidecar has been stopped and reaped.
+    failure: Mutex<Option<Failure>>,
     exited: AtomicBool,
     /// The page is in a browser's app window, not the app's own.
     browser: Mutex<Option<Arc<BrowserWindow>>>,
@@ -123,8 +122,8 @@ impl Sidecar {
         if self.stopping.swap(true, Ordering::SeqCst) {
             return;
         }
-        drop(self.stdin.lock().unwrap().take());
         let Some(child) = self.child.lock().unwrap().clone() else { return };
+        drop(self.stdin.lock().unwrap().take());
         let me = self.clone();
         thread::spawn(move || {
             if !matches!(child.wait_timeout(STOP_GRACE), Ok(None)) || me.exited.load(Ordering::SeqCst) {
@@ -213,16 +212,22 @@ impl BrowserWindow {
         let devtools = devtools_pipe::attach(&mut cmd)
             .map_err(|e| log(format!("no DevTools pipe (links will open in its own windows): {e}")))
             .ok();
+        // Serialize publication with close: the sidecar can exit while
+        // we prepare the profile, before there is a child to close.
+        let mut slot = self.child.lock().unwrap();
+        if self.closing.load(Ordering::SeqCst) || sidecar.stopping.load(Ordering::SeqCst) {
+            return;
+        }
         let child = match SharedChild::spawn(&mut cmd) {
             Ok(c) => Arc::new(c),
             Err(e) => {
-                sidecar.failing.store(true, Ordering::SeqCst);
-                sidecar.stop();
                 let program = self.found.program.clone();
-                return fail(app, Failure::BrowserSpawn { program, error: e.to_string() }, 1);
+                *sidecar.failure.lock().unwrap() = Some(Failure::BrowserSpawn { program, error: e.to_string() });
+                return sidecar.stop();
             }
         };
-        *self.child.lock().unwrap() = Some(child.clone());
+        *slot = Some(child.clone());
+        drop(slot);
         #[cfg(target_os = "linux")]
         if let Some(pipe) = devtools {
             *self.devtools.lock().unwrap() = Some(pipe.watch(app.clone(), sidecar.clone(), self.clone()));
@@ -680,19 +685,24 @@ fn login_shell_path(shell: &str) -> Option<String> {
         .ok()
         .and_then(|child| {
             let child = SharedChild::new(child).ok()?;
-            let mut out = String::new();
-            let stdout = child.take_stdout();
-            let reader = thread::spawn(move || {
-                if let Some(mut s) = stdout {
-                    let _ = s.read_to_string(&mut out);
+            let stdout = child.take_stdout()?;
+            let (tx, rx) = mpsc::channel();
+            let deadline = Instant::now() + Duration::from_secs(5);
+            thread::spawn(move || {
+                let mut out = String::new();
+                if stdout.take(1024 * 1024).read_to_string(&mut out).is_ok() && out.len() < 1024 * 1024 {
+                    let _ = tx.send(out);
                 }
-                out
             });
             match child.wait_timeout(Duration::from_secs(5)) {
-                Ok(Some(_)) => reader.join().ok(),
+                // Login scripts can leave a background job holding stdout.
+                Ok(Some(s)) if s.success() => rx.recv_timeout(deadline.saturating_duration_since(Instant::now())).ok(),
+                Ok(Some(_)) => None,
                 _ => {
                     log(format!("{shell} -l -c env did not finish: using the inherited PATH"));
-                    let _ = child.kill();
+                    if child.kill().is_ok() {
+                        let _ = child.wait();
+                    }
                     None
                 }
             }
@@ -774,9 +784,14 @@ fn start_sidecar(app: AppHandle, sidecar: Arc<Sidecar>) {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
+        let mut slot = sidecar.child.lock().unwrap();
+        if sidecar.stopping.load(Ordering::SeqCst) {
+            return app.exit(0);
+        }
         let child = match SharedChild::spawn(&mut cmd) {
             Ok(c) => Arc::new(c),
             Err(e) => {
+                drop(slot);
                 let missing = e.kind() == std::io::ErrorKind::NotFound;
                 return fail(&app, Failure::Spawn { program: plan.program, error: e.to_string(), missing }, 1);
             }
@@ -784,42 +799,71 @@ fn start_sidecar(app: AppHandle, sidecar: Arc<Sidecar>) {
         *sidecar.stdin.lock().unwrap() = child.take_stdin();
         // Were the app to exit before this, its end would close the pipe:
         // the sidecar never outlives it.
-        *sidecar.child.lock().unwrap() = Some(child.clone());
+        *slot = Some(child.clone());
+        drop(slot);
 
         let tail = Arc::new(Mutex::new(Tail::new(30)));
-        let stderr = child.take_stderr().map(|s| {
+        let (done, stderr) = mpsc::channel();
+        if let Some(s) = child.take_stderr() {
             let tail = tail.clone();
             thread::spawn(move || {
                 drain_stderr(BufReader::new(s), |line| {
                     eprintln!("{line}");
                     tail.lock().unwrap().push(line);
                 });
-            })
-        });
-        let ready_seen = Arc::new(AtomicBool::new(false));
+                let _ = done.send(());
+            });
+        }
+        let (first, ready_seen) = mpsc::channel();
         if let Some(out) = child.take_stdout() {
-            let (app, sidecar, child, ready_seen, tail) =
-                (app.clone(), sidecar.clone(), child.clone(), ready_seen.clone(), tail.clone());
+            let (app, sidecar, child) = (app.clone(), sidecar.clone(), child.clone());
             thread::spawn(move || {
-                let mut lines = BufReader::new(out).lines().map_while(Result::ok);
-                let Some(first) = lines.next() else { return };
-                ready_seen.store(true, Ordering::SeqCst);
-                match ready::parse(&first) {
-                    Ok(page) => on_page(&app, &sidecar, &page),
-                    Err(e) => {
-                        sidecar.failing.store(true, Ordering::SeqCst);
-                        let _ = child.kill();
-                        thread::sleep(Duration::from_millis(200));
-                        let stderr = tail.lock().unwrap().text();
-                        return fail(&app, Failure::BadReady { message: e.0, stderr }, 1);
-                    }
-                }
-                // Later pages: the backend's own site once the connect form
-                // has connected (`-ui remote`).
-                for line in lines {
-                    match ready::parse(&line) {
-                        Ok(page) => on_page(&app, &sidecar, &page),
-                        Err(e) => log(e.0),
+                let mut reader = BufReader::new(out);
+                let mut first = Some(first);
+                loop {
+                    let page = match ready::read_line(&mut reader) {
+                        Ok(None)
+                            if first.is_some()
+                                && matches!(child.wait_timeout(Duration::from_millis(500)), Ok(None)) =>
+                        {
+                            Err(ready::Error("prigh desktop closed stdout before its ready line".into()))
+                        }
+                        Ok(None) => return,
+                        Ok(Some(line)) => match ready::parse(&line) {
+                            Ok(page)
+                                if first.is_some()
+                                    && (page.external
+                                        || Url::parse(&page.url).is_err()
+                                        || navigation::origin(&page.url).is_none()) =>
+                            {
+                                Err(ready::Error("prigh desktop's first page has no usable window URL".into()))
+                            }
+                            Err(e) if first.is_none() => {
+                                log(e.0);
+                                continue;
+                            }
+                            result => result,
+                        },
+                        Err(e) => Err(e),
+                    };
+                    match page {
+                        Ok(page) => {
+                            if let Some(tx) = first.take() {
+                                let _ = tx.send(());
+                            }
+                            if sidecar.exited.load(Ordering::SeqCst) || sidecar.stopping.load(Ordering::SeqCst) {
+                                return;
+                            }
+                            on_page(&app, &sidecar, &page);
+                        }
+                        Err(e) => {
+                            if sidecar.stopping.load(Ordering::SeqCst) {
+                                return;
+                            }
+                            *sidecar.failure.lock().unwrap() =
+                                Some(Failure::BadReady { message: e.0, stderr: String::new() });
+                            return sidecar.stop();
+                        }
                     }
                 }
             });
@@ -830,21 +874,24 @@ fn start_sidecar(app: AppHandle, sidecar: Arc<Sidecar>) {
         if let Some(b) = sidecar.browser() {
             b.close();
         }
-        if let Some(t) = stderr {
-            let _ = t.join();
-        }
-        if sidecar.failing.load(Ordering::SeqCst) {
-            return;
+        // Grandchildren may have inherited stderr: never join indefinitely.
+        let _ = stderr.recv_timeout(Duration::from_millis(500));
+        let ready = ready_seen.recv_timeout(Duration::from_millis(500)).is_ok();
+        let failure = sidecar.failure.lock().unwrap().take();
+        if let Some(mut f) = failure {
+            if let Failure::BadReady { stderr, .. } = &mut f {
+                *stderr = tail.lock().unwrap().text();
+            }
+            return fail(&app, f, 1);
         }
         let stopping = sidecar.stopping.load(Ordering::SeqCst);
         match status {
-            Ok(s) if s.success() || stopping => {
+            Ok(s) if (s.success() && ready) || stopping => {
                 log(format!("prigh desktop exited ({s})"));
                 app.exit(0)
             }
             Ok(s) => {
                 let stderr = tail.lock().unwrap().text();
-                let ready = ready_seen.load(Ordering::SeqCst);
                 fail(&app, Failure::Exited { code: s.code(), ready, stderr }, s.code().unwrap_or(1).max(1))
             }
             Err(e) => {
@@ -968,10 +1015,8 @@ fn set_cookies(w: &tauri::WebviewWindow, remote: &Remote) {
     let Some(domain) = parsed.host_str().map(str::to_string) else { return };
     let secure = parsed.scheme() == "https";
     for (name, value) in &remote.cookies {
-        let mut builder = tauri::webview::Cookie::build((name.clone(), value.clone()))
-            .path("/")
-            .secure(secure)
-            .http_only(true);
+        let mut builder =
+            tauri::webview::Cookie::build((name.clone(), value.clone())).path("/").secure(secure).http_only(true);
         // RFC 6265bis: __Host- cookies must be host-only (no Domain attribute).
         if !name.starts_with("__Host-") {
             builder = builder.domain(domain.clone());
@@ -1170,9 +1215,7 @@ fn build_window(
         .on_permission_request(move |webview, kind| {
             let ours = webview.url().ok().is_some_and(|u| perm_sidecar.is_ours(u.as_str()));
             match kind {
-                PermissionKind::Notifications | PermissionKind::ClipboardRead if ours => {
-                    PermissionResponse::Allow
-                }
+                PermissionKind::Notifications | PermissionKind::ClipboardRead if ours => PermissionResponse::Allow,
                 _ if ours => PermissionResponse::Default,
                 _ => PermissionResponse::Deny,
             }
