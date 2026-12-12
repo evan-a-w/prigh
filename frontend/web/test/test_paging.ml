@@ -51,6 +51,26 @@ let open_session h s =
       (Harness.state_json ~fields:[ "session_id", `String s ] ()))
 ;;
 
+let%expect_test "only a known newest page with matching paging is unchanged" =
+  let open Chat_cache in
+  let init =
+    set empty "s" { chat = Chat.empty; paging = Paging.all; newest = None }
+  in
+  let statuses =
+    List.folding_map
+      [ 0, None; 0, None; 1, Some "a"; 2, Some "a"; 2, Some "b" ]
+      ~init
+      ~f:(fun cache (older, before) ->
+        let page : Prigh_protocol.Message_page.t =
+          { messages = []; older; before }
+        in
+        let cache, _, status = add_page cache "s" page ~running:false in
+        cache, status)
+  in
+  print_s [%sexp (statuses : [ `New | `Changed | `Unchanged ] list)];
+  [%expect {| (Changed Unchanged Changed Changed Changed) |}]
+;;
+
 let%expect_test "the newest page first, older pages on scrolling up" =
   let h = Harness.create () in
   open_session h "s2";

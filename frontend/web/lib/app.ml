@@ -1916,14 +1916,14 @@ let keep_chat (m : Model.t) =
   | Some path when Option.exists m.state ~f:(fun s -> s.temporary) ->
     Chat_cache.remove m.chat_cache path
   | Some path when not m.pending.messages ->
+    let paging = { m.paging with loading = false } in
     let entry =
       match Chat_cache.find m.chat_cache path with
-      | Some cached when phys_equal cached.chat m.chat -> cached
+      | Some cached
+        when phys_equal cached.chat m.chat && Paging.equal cached.paging paging
+        -> cached
       | Some _ | None ->
-        { Chat_cache.Entry.chat = m.chat
-        ; paging = { m.paging with loading = false }
-        ; newest = []
-        }
+        { Chat_cache.Entry.chat = m.chat; paging; newest = None }
     in
     Chat_cache.set m.chat_cache path entry
   | Some _ | None -> m.chat_cache
