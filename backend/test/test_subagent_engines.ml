@@ -1007,7 +1007,7 @@ let%expect_test "a prigh job wakes a child even with open ACP work" =
       assert (String.equal id "j1");
       Eio.Promise.resolve release ()
     | _ -> ());
-  Or_error.ok_exn (Agent.prompt agent "go");
+  Or_error.ok_exn (Agent.prompt agent "use antigravity for this work");
   Agent.wait_idle agent;
   printf
     "report received=%b child detached=%b\n"

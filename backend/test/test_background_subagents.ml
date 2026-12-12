@@ -474,6 +474,9 @@ let%expect_test "reports ready at an abort wait for the next prompt" =
     [ "quick", [ Reply.text "quick report" ] ]
   @@ fun _t agent ->
   Agent.subscribe agent ~f:(function
+    (* Stop the next request before it executes hold. The child may finish
+       after the parent has already started that request. *)
+    | Loop (Subagent_start _) -> Gates.hold gates "main"
     | Loop (Subagent_end _) -> Eio.Promise.resolve resolve_finished ()
     | _ -> ());
   Or_error.ok_exn (Agent.prompt agent "go");
@@ -481,6 +484,7 @@ let%expect_test "reports ready at an abort wait for the next prompt" =
   print_s [%sexp (Agent.abort agent : string list)];
   wait_turn agent;
   print_endline "--- idle with a report pending";
+  Gates.release gates "main";
   Or_error.ok_exn (Agent.prompt agent "next");
   Agent.wait_idle agent;
   [%expect
