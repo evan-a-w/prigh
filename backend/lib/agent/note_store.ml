@@ -103,12 +103,14 @@ let set_enabled t enabled =
   if not (List.is_empty changes) then changed t
 ;;
 
-let read t =
+let read t ~for_update =
   match In_channel.read_all t.path with
   | exception (Sys_error _ as exn) ->
     (match Sys_unix.file_exists t.path with
      | `No -> Ok File.empty
      | `Yes | `Unknown -> Or_error.of_exn exn)
+  | data when (not for_update) && String.is_empty (String.strip data) ->
+    Ok File.empty
   | data ->
     let invalid why =
       Or_error.errorf "%s %s: fix it, or move it aside" t.path why
@@ -149,6 +151,7 @@ let read t =
                      && not (Hash_set.mem seen note.id) ->
                 Hash_set.add seen note.id;
                 Ok (Int.max next (n + 1))
+              | _ when not for_update -> Ok next
               | _ -> invalid "contains an invalid or duplicate id")
           in
           Ok { File.next; notes }
@@ -180,7 +183,7 @@ let update t ~f =
            ~file:t.path
            ~f:(fun () ->
              let open Or_error.Let_syntax in
-             let%bind file = read t in
+             let%bind file = read t ~for_update:true in
              let%bind file, result = f file in
              if file.File.next <= 0
              then Or_error.errorf "%s has exhausted its ids" t.path
@@ -195,7 +198,8 @@ let update t ~f =
 
 let notes t =
   Eio.Mutex.use_ro t.mutex (fun () ->
-    Or_error.map (read t) ~f:(fun (file : File.t) -> file.notes))
+    Or_error.map (read t ~for_update:false) ~f:(fun (file : File.t) ->
+      file.notes))
 ;;
 
 let checked t ?max_text ?title text =

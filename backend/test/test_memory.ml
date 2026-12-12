@@ -62,6 +62,18 @@ let%expect_test "an id beats a title; stale RPC ids never delete by title" =
   |}]
 ;;
 
+let%expect_test "legacy empty files and arbitrary ids remain readable" =
+  with_sandbox
+  @@ fun t ->
+  let path = Memory.path ~home:t.dir in
+  Core_unix.mkdir_p (Filename.dirname path);
+  List.iter [ ""; {|{"notes":[{"id":"legacy","text":"x"}]}|} ] ~f:(fun data ->
+    Out_channel.write_all path ~data;
+    show_notes (memory t);
+    assert (Or_error.is_error (Memory.save (memory t) ~now:(day 0.) "new")));
+  [%expect {| legacy -: x |}]
+;;
+
 let%expect_test "saving never sanitises damaged files by dropping notes" =
   with_sandbox
   @@ fun t ->
