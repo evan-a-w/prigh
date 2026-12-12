@@ -19,7 +19,7 @@ use prigh_desktop_core::failure::{self, Failure};
 use prigh_desktop_core::launch::{self, Os};
 use prigh_desktop_core::navigation::{self, Decision, Remote};
 use prigh_desktop_core::profile;
-use prigh_desktop_core::tail::Tail;
+use prigh_desktop_core::tail::{drain_stderr, Tail};
 #[cfg(target_os = "linux")]
 use prigh_desktop_core::taskbar;
 use prigh_desktop_core::zoom::{self, Step};
@@ -231,11 +231,7 @@ impl BrowserWindow {
         let tail = Arc::new(Mutex::new(Tail::new(20)));
         if let Some(s) = child.take_stderr() {
             let tail = tail.clone();
-            thread::spawn(move || {
-                for line in BufReader::new(s).lines().map_while(Result::ok) {
-                    tail.lock().unwrap().push(&line);
-                }
-            });
+            thread::spawn(move || drain_stderr(BufReader::new(s), |line| tail.lock().unwrap().push(line)));
         }
         let (me, sidecar) = (self.clone(), sidecar.clone());
         thread::spawn(move || {
@@ -794,10 +790,10 @@ fn start_sidecar(app: AppHandle, sidecar: Arc<Sidecar>) {
         let stderr = child.take_stderr().map(|s| {
             let tail = tail.clone();
             thread::spawn(move || {
-                for line in BufReader::new(s).lines().map_while(Result::ok) {
+                drain_stderr(BufReader::new(s), |line| {
                     eprintln!("{line}");
-                    tail.lock().unwrap().push(&line);
-                }
+                    tail.lock().unwrap().push(line);
+                });
             })
         });
         let ready_seen = Arc::new(AtomicBool::new(false));
