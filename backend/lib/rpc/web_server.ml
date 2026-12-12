@@ -46,7 +46,7 @@ module Request = struct
           in
           let rec headers acc bytes =
             match Eio.Buf_read.line reader with
-            | exception (End_of_file | Eio.Io _) -> `Ok (List.rev acc)
+            | exception (End_of_file | Eio.Io _) -> `Invalid
             | exception Eio.Buf_read.Buffer_limit_exceeded -> `Too_large
             | "" -> `Ok (List.rev acc)
             | line ->
@@ -60,6 +60,7 @@ module Request = struct
                 | None -> headers acc bytes)
           in
           (match headers [] (String.length request_line + 2) with
+           | `Invalid -> `Invalid
            | `Too_large -> `Too_large
            | `Ok headers -> `Request { meth; target; path; query; headers })
         | _ -> `Invalid)

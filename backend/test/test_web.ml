@@ -291,6 +291,13 @@ let%expect_test "web server: static files, 404s and the RPC over a WebSocket" =
       ()
   in
   let http = Loopback.http ~env:t.env ~sw ~port in
+  (* A half-close without the blank line must not dispatch a request. *)
+  let interrupted = Loopback.connect ~env:t.env ~sw ~port in
+  Eio.Flow.copy_string "GET / HTTP/1.1\r\nHost: x\r\n" interrupted;
+  Eio.Flow.shutdown interrupted `Send;
+  assert (
+    String.is_empty
+      (Eio.Buf_read.take_all (Eio.Buf_read.of_flow interrupted ~max_size:4096)));
   http "GET / HTTP/1.1\r\nHost: x\r\n\r\n";
   http "HEAD /main.bc.js HTTP/1.1\r\nHost: x\r\n\r\n";
   http "GET /main.bc.js?v=1 HTTP/1.1\r\nHost: x\r\n\r\n";
