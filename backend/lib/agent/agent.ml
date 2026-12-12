@@ -5754,6 +5754,10 @@ let shutdown t =
   Subagent_log.detach t.subagent_log;
   Mcp_refresh.cancel t.mcp_refresh;
   cancel_background ~discard:true t;
+  (* Stop this process's timer without withdrawing the saved resume. *)
+  Option.iter t.resume ~f:(fun r ->
+    t.resume <- None;
+    Cancellation.cancel r.cancel);
   ignore (abort t : string list);
   stop_engine t
 ;;

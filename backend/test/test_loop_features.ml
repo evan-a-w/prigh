@@ -791,11 +791,7 @@ let%expect_test
          (Session.list ~dir:(Filename.concat t.dir "sessions"))
          ~f:(fun s -> Option.is_some s.resume_at)
        : bool list)];
-  (* The backend stops: the file as it was then, without what ending this
-     agent's timer records, is loaded by a new one. *)
-  let snapshot = In_channel.read_all path in
-  Or_error.ok_exn (Agent.cancel_resume agent);
-  Out_channel.write_all path ~data:snapshot;
+  Agent.shutdown agent;
   let reloaded = make ~session:(Or_error.ok_exn (Session.load path)) () in
   show_state reloaded;
   fire ();
