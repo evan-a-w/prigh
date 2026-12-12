@@ -226,6 +226,17 @@ let tail_lines = Tool_render.live_tail_lines
 
 let update_tail previous chunk =
   let combined = Option.value previous ~default:"" ^ chunk in
+  (* A progress stream may never emit a newline. Bound the preview before
+     splitting, without starting inside a UTF-8 character. *)
+  let combined =
+    let len = String.length combined in
+    let rec cut i =
+      if i < len && Char.to_int combined.[i] land 0xc0 = 0x80
+      then cut (i + 1)
+      else String.drop_prefix combined i
+    in
+    if len <= 32_768 then combined else cut (len - 32_768)
+  in
   let lines = String.split_lines combined in
   let kept = List.drop lines (Int.max 0 (List.length lines - tail_lines)) in
   let text = String.concat ~sep:"\n" kept in

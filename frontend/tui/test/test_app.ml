@@ -3128,6 +3128,20 @@ let%expect_test "/auth, /help, /state, /clear, unknown method errors" =
     |}]
 ;;
 
+let%expect_test "live tool preview bounds a single line at a character boundary"
+  =
+  let t = Transcript.apply Transcript.empty (Tool_start (tool_call "c1")) in
+  let append t chunk =
+    Transcript.apply t (Tool_output { call_id = "c1"; chunk })
+  in
+  let t = append (append t "é") (String.make 32_767 'x') in
+  (match Transcript.items t with
+   | [ Tool { live_tail = Some text; _ } ] ->
+     print_s [%sexp (String.length text : int)]
+   | _ -> assert false);
+  [%expect {| 32767 |}]
+;;
+
 let%expect_test "verbosity cycles Normal / Verbose / Quiet; /verbosity sets it" =
   let h = connected ~height:14 () in
   H.keys h "run it";
