@@ -365,6 +365,14 @@ let%expect_test "bracketed paste stays one chip across control bytes" =
   H.run ~width:80 ~height:20 (fun h ->
     let%bind () = H.paint h in
     H.paste_start h;
+    H.ascii h 'x';
+    H.key h Ekey.Enter;
+    H.ascii h '\003';
+    H.resize h ~width:79 ~height:20;
+    let%bind () = H.paint h in
+    H.resize h ~width:80 ~height:20;
+    let%bind () = H.paint h in
+    H.paste_start h;
     List.iter (String.to_list "one\n\003two\nthree\nfour") ~f:(fun c ->
       match c with
       | '\n' -> H.key h Ekey.Enter

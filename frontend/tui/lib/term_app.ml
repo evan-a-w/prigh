@@ -53,7 +53,7 @@ let tty_fd () =
 
 let write_tty s = ignore (Core_unix.write_substring (tty_fd ()) ~buf:s : int)
 
-(* Filled in once the app exists so terminal release / focus loss cannot leave
+(* Filled in once the app exists so terminal release cannot leave
    bracketed paste stuck in [Collecting]. *)
 let reset_paste = ref (fun () -> ())
 
@@ -275,7 +275,10 @@ let platform link ~exit ~quit_requested : Prigh_ui.Component.Platform.t =
 module Paste = struct
   type t =
     | Idle
-    | Collecting of Buffer.t
+    | Collecting of
+        { buf : Buffer.t
+        ; mutable cancel_on_resize : bool
+        }
 end
 
 let app
@@ -319,6 +322,11 @@ let app
     ~callback:
       (let%arr inject in
        fun (d : Dimensions.t) ->
+         (* Resize is out of band: unlike a second key or a timeout, it
+            can't be supplied by a (possibly slow) pasted string. *)
+         (match !paste with
+          | Collecting { cancel_on_resize = true; _ } -> paste := Idle
+          | _ -> ());
          inject (Resize { width = d.width; height = d.height }))
     graph;
   let screen =
@@ -346,18 +354,24 @@ let app
     let%arr inject and model in
     fun (event : Event.t) ->
       match event, !paste with
-      | Paste `Start, Collecting _ | Mouse _, Collecting _ -> Effect.Ignore
-      | Paste `Start, Idle ->
-        paste := Collecting (Buffer.create 256);
+      | Paste `Start, Collecting p | Mouse _, Collecting p ->
+        p.cancel_on_resize <- false;
         Effect.Ignore
-      | Paste `End, Collecting buf ->
+      | Paste `Start, Idle ->
+        paste := Collecting { buf = Buffer.create 256; cancel_on_resize = false };
+        Effect.Ignore
+      | Paste `End, Collecting { buf; _ } ->
         paste := Idle;
         inject (Intent (Paste (Buffer.contents buf)))
       | Paste `End, Idle -> Effect.Ignore
-      | Key_press _, Collecting buf ->
+      | Key_press _, Collecting ({ buf; _ } as p) ->
         (* A pasted ^C must not expose the remaining bytes as shortcuts
            or turn the next pasted newline into a submission. *)
+        p.cancel_on_resize <- false;
         (match Key_of_event.key event with
+         | Some { code = Char "c"; ctrl = true; alt = false; _ } ->
+           p.cancel_on_resize <- true;
+           Effect.Ignore
          | Some { code = Char c; ctrl = false; alt = false; _ } ->
            Buffer.add_string buf c;
            Effect.Ignore

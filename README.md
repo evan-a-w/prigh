@@ -530,7 +530,7 @@ each frontend.
 | Ctrl+G | edit the prompt in `$EDITOR` | |
 | Shift+Tab, Alt+1…9 | focus a subagent | Alt+1…9: subagents panel |
 | Ctrl+X | copy the last reply | same |
-| Ctrl+C / Ctrl+D | clear or abort; twice to quit / quit | |
+| Ctrl+C / Ctrl+D | clear or abort; twice to quit / quit. Stuck paste? Press Ctrl+C then resize the terminal to discard it. | |
 | Ctrl+K | kill to end of line | control centre |
 | Ctrl+J | newline | jump to a message |
 | Ctrl+\`, Ctrl+Shift+F | | terminal, file browser |
