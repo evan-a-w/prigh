@@ -183,6 +183,7 @@ let%expect_test
   Gates.hold gates "inner";
   let inner_requested = ref false in
   with_agent
+    ~after_parent:"outer"
     ~before:(Gates.before gates)
     ~on_request:(fun ~key request ->
       if String.equal key "inner" then inner_requested := true;
@@ -255,6 +256,7 @@ let%expect_test
 
 let%expect_test "steering a subagent just as it finishes" =
   with_agent
+    ~after_parent:"work"
     ~on_request:print_requests
     ~main:[ spawn "work"; Reply.text "spawned"; Reply.text "got it" ]
     [ "work", [ Reply.text "first"; Reply.text "second" ] ]
@@ -295,11 +297,11 @@ let%expect_test "steering a subagent just as it finishes" =
     request work: u(work)
     state: running=true subagents=[a1 running]
     tool_result subagent: started agent a1 (work); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-    steer at its first reply: (Ok ())
-    request work: u(work) a u([The user sends you this)
     assistant: spawned
     agent_end
     state: running=false subagents=[a1 running]
+    steer at its first reply: (Ok ())
+    request work: u(work) a u([The user sends you this)
     steer at its loop's end: (Error
      "a1 has finished and its report is on its way to the main agent: tell the main agent instead, or have it start a new subagent")
     subagent_end a1: ok second | [subagent: 2 turns, 20 in / 10 out tokens, $0.0000]
@@ -381,6 +383,7 @@ let%expect_test
      main agent is not told again"
   =
   with_agent
+    ~after_parent:"work"
     ~on_request:print_requests
     ~main:[ spawn "work"; Reply.text "spawned"; Reply.text "got it" ]
     [ "work", [ Reply.text "done"; Reply.text "carried on"; Reply.text "again" ]
@@ -453,6 +456,7 @@ let%expect_test
      main agent"
   =
   with_agent
+    ~after_parent:"work"
     ~main:
       [ spawn "work"
       ; Reply.text "spawned"
@@ -805,6 +809,7 @@ let%expect_test
       ()
   in
   with_agent
+    ~after_parent:"work"
     ~on_request:print_requests
     ~main:[ spawn "work"; Reply.text "spawned"; Reply.text "got it" ]
     [ ( "work"

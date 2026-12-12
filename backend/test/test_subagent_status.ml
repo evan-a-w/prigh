@@ -18,6 +18,7 @@ let print_subagents agent =
 
 let%expect_test "a background subagent whose loop raises still ends" =
   with_agent
+    ~after_parent:"explode"
     ~main:[ spawn "explode"; Reply.text "started"; Reply.text "noted" ]
     []
   @@ fun _t agent ->
