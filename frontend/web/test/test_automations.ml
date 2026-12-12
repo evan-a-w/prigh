@@ -7,6 +7,7 @@ let%expect_test
   =
   let state = H.state_json ~fields:[ "automations", `Array [] ] () in
   let h = H.create ~state () in
+  H.text h ~selector:".session-card-automations";
   H.quiet h (fun () -> H.click h ~selector:".session-card-automations");
   H.text h ~selector:".automation-dialog h2";
   H.act h (Automation_edit (Message "Check results"));
@@ -14,6 +15,7 @@ let%expect_test
   H.text h ~selector:".automation-dialog .primary";
   [%expect
     {|
+    (Automations)
     Open_automations
     Automations
     (Confirm schedule)
