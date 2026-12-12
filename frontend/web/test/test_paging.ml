@@ -557,6 +557,20 @@ let%expect_test "reconnecting with older pages loaded" =
       "get_messages_page"
       (Harness.page ~older:2 ~before:"e3" (exchanges [ 2 ])));
   let entries = Chat.entries (Harness.model h).chat in
+  (* A refresh started before Load_older must now include e3 too. *)
+  Harness.act
+    h
+    (Reply
+       ( Resync { session = "s2"; from = Some "e5"; events = 0 }
+       , Ok
+           (Jsonaf.of_string
+              (Harness.page ~older:4 ~before:"e5" (exchanges [ 3; 4 ]))) ));
+  [%expect
+    {|
+    (Rpc (method_ get_messages_page)
+     (params ((session /sessions/s2.jsonl) (from e3) (limit 60)))
+     (tag (Resync (session s2) (from (e3)) (events 0))))
+    |}];
   Harness.act h Backend_closed;
   Harness.act h (Reply (Reconnect 1, Ok (Jsonaf.of_string "{}")));
   Harness.quiet h (fun () ->

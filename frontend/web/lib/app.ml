@@ -1884,8 +1884,12 @@ let page_rpc path ~before =
 (* Again what is on show and what came since: from its first message when
    older ones are not loaded, else all of them (or the newest page while the
    first one is still on its way). *)
+let resync_from (m : Model.t) =
+  if m.pending.messages then None else m.paging.before
+;;
+
 let resync_rpc (m : Model.t) (state : State.t) =
-  let from = if m.pending.messages then None else m.paging.before in
+  let from = resync_from m in
   let limit =
     if m.pending.messages || Option.is_some from
     then Paging.size
@@ -9696,6 +9700,12 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
   | Session_gone { session; _ }, Ok json -> Rejoin.gone m json ~session
   | Resync { session; _ }, _ when not (String.equal session (session_id m)) ->
     m, []
+  | Resync _, Error "backend closed" -> m, []
+  (* An older page arrived meanwhile. Replacing the chat from the old
+     cursor (or falling back to newest on error) would discard that page. *)
+  | Resync { from; _ }, _
+    when not (Option.equal String.equal from (resync_from m)) ->
+    m, Option.to_list (Option.map m.state ~f:(resync_rpc m))
   (* Events came since it was asked for: they may be newer than the page,
      which would wipe them (its answer comes after them). Again once the
      turn ends. *)
@@ -9726,7 +9736,6 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
       , (if loading then [ Command.Scroll_to_bottom ] else [])
         @ List.map (Chat.subagents_to_load chat) ~f:subagent_rpc
         @ outline ))
-  | Resync _, Error "backend closed" -> m, []
   (* What was on show is not in the session any more (rewound meanwhile):
      its newest page instead. *)
   | Resync _, Error _ ->
