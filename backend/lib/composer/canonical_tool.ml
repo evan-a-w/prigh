@@ -418,7 +418,7 @@ let of_start_with
   | Subagent ->
     (match first_string input [ "prompt"; "task"; "description" ] with
      | Some task ->
-       { name = Tool_subagent.name
+       { name = Subagent_spec.name
        ; arguments =
            obj
              [ Some ("task", str task)

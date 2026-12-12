@@ -99,7 +99,7 @@ let create
           ~first_job_id:1
           ()
       in
-      Background_tasks.bind_session background (fun () -> session);
+      Agent.bind_session background (fun () -> session);
       let with_scope f =
         match context.background with
         | None -> f ()

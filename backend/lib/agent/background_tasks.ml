@@ -120,6 +120,15 @@ module Summary = struct
   [@@deriving sexp_of]
 end
 
+module Owner = struct
+  type t =
+    { id : string
+    ; parent : string option
+    ; data_dir : string
+    ; temporary : bool
+    }
+end
+
 type t =
   { env : Env.t
   ; sw : Switch.t
@@ -133,7 +142,7 @@ type t =
   ; mutable auto_background : unit -> float option
   ; parked : Parked.t String.Table.t
   ; children : t String.Table.t
-  ; mutable session : (unit -> Session.t) option
+  ; mutable session : (unit -> Owner.t) option
   }
 
 let create ~env ~sw ~first_subagent_id ~first_job_id () =
@@ -159,8 +168,7 @@ let session t = Option.map t.session ~f:(fun f -> f ())
 let rec child t ~agent_id =
   match Hashtbl.find t.children agent_id with
   | Some _ as found -> found
-  | None ->
-    Hashtbl.data t.children |> List.find_map ~f:(child ~agent_id)
+  | None -> Hashtbl.data t.children |> List.find_map ~f:(child ~agent_id)
 ;;
 
 let with_child t ~agent_id tasks ~f =

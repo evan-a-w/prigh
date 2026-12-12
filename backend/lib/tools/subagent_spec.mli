@@ -5,6 +5,10 @@ open! Import
 val name : string
 
 val continue_name : string
+val status_name : string
+val cancel_name : string
+val message_name : string
+val control_names : string list
 val worktree_arg : Json.t -> [ `Auto | `Branch of string ] option
 val wants_worktree : Json.t -> bool
 val wanted_engine : Json.t -> string option

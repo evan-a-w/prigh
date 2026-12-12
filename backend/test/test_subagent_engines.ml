@@ -993,7 +993,7 @@ let%expect_test "a prigh job wakes a child even with open ACP work" =
       assert (
         Option.equal
           String.equal
-          (Session.parent session)
+          session.parent
           (Some (Session.id (Agent.session agent))));
       let id =
         Background_tasks.spawn

@@ -543,16 +543,9 @@ let child_session (context : Tool.Context.t) ~agent_id ~cwd =
   | None -> Session.create ~dir:cwd ~cwd ~temporary:true ()
   | Some parent ->
     let dir =
-      Filename.concat
-        (Session.data_dir (Session.path parent))
-        ("children/" ^ Filename.basename agent_id)
+      Filename.concat parent.data_dir ("children/" ^ Filename.basename agent_id)
     in
-    Session.create
-      ~dir
-      ~cwd
-      ~parent:(Session.id parent)
-      ~temporary:(Session.temporary parent)
-      ()
+    Session.create ~dir ~cwd ~parent:parent.id ~temporary:parent.temporary ()
 ;;
 
 (* [steer], [await_steer] and [wake] for an external harness subagent (no prigh shell jobs). *)
@@ -1487,7 +1480,7 @@ let control_spec ~name ~description parameters =
 let status_tool =
   let spec =
     control_spec
-      ~name:"subagent_status"
+      ~name:status_name
       ~description:
         "List background subagents: id, state, elapsed time, task and last \
          activity."
@@ -1503,7 +1496,7 @@ let status_tool =
 let cancel_tool =
   let spec =
     control_spec
-      ~name:"subagent_cancel"
+      ~name:cancel_name
       ~description:
         "Cancel a background subagent and return whatever it reported."
       (Tool_args.schema ~required:[ "id" ] [ "id", `String, "Agent id" ])
@@ -1526,7 +1519,7 @@ let cancel_tool =
 let message_tool =
   let spec =
     control_spec
-      ~name:"subagent_message"
+      ~name:message_name
       ~description:
         "Send a message to a running background subagent, e.g. to correct its \
          course or give it what it needs: it gets it at its next step (after \

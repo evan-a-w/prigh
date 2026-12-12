@@ -17,9 +17,9 @@ let default_names ~native_questions =
   ; Tool_review_reply.name
   ; Tool_computer.name
   ; Goal.tool_name
-  ; Tool_subagent.name
+  ; Subagent_spec.name
   ]
-  @ List.map Tool_subagent.control_tools ~f:Tool.name
+  @ Subagent_spec.control_names
   @ if native_questions then [] else [ Tool_ask_user.name ]
 ;;
 
@@ -249,7 +249,7 @@ let subagent_mcp_prefix =
 
 let tool_json (tool : Tool.t) =
   let description =
-    if String.equal tool.spec.name Tool_subagent.name
+    if String.equal tool.spec.name Subagent_spec.name
     then subagent_mcp_prefix ^ tool.spec.description
     else tool.spec.description
   in

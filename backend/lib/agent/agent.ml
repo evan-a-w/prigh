@@ -5339,6 +5339,16 @@ let following_account agent provider =
     Option.bind (agent ()) ~f:pinned_account)
 ;;
 
+let bind_session tasks current =
+  Background_tasks.bind_session tasks (fun () ->
+    let session = current () in
+    { id = Session.id session
+    ; parent = Session.parent session
+    ; data_dir = Session.data_dir (Session.path session)
+    ; temporary = Session.temporary session
+    })
+;;
+
 let create_internal
       ~dependency
       ~env
@@ -5545,7 +5555,7 @@ let create_internal
     restore_told t;
     load_subagent_log t;
     restore_resume t);
-  Background_tasks.bind_session t.background (fun () -> t.session);
+  bind_session t.background (fun () -> t.session);
   Background_tasks.connect
     t.background
     ~auto_background:(fun () ->

@@ -3,6 +3,10 @@ open! Import
 
 let name = "subagent"
 let continue_name = "subagent_continue"
+let status_name = "subagent_status"
+let cancel_name = "subagent_cancel"
+let message_name = "subagent_message"
+let control_names = [ status_name; cancel_name; message_name; continue_name ]
 
 let worktree_arg args =
   match Json.member "worktree" args with

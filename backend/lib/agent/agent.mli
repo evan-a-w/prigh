@@ -652,6 +652,7 @@ val shutdown : t -> unit
 val jobs : t -> Background_tasks.Task.t list
 
 val background_tasks : t -> Background_tasks.t
+val bind_session : Background_tasks.t -> (unit -> Session.t) -> unit
 
 (** Run a dependent session to quiescence, retaining the caller's authority. *)
 val run_child

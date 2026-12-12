@@ -93,11 +93,21 @@ end
 
 type t
 
-val bind_session : t -> (unit -> Session.t) -> unit
-val session : t -> Session.t option
+module Owner : sig
+  type t =
+    { id : string
+    ; parent : string option
+    ; data_dir : string
+    ; temporary : bool
+    }
+end
+
+val bind_session : t -> (unit -> Owner.t) -> unit
+val session : t -> Owner.t option
 
 (** Live descendants, keyed by full subagent id. Job ids are local to each. *)
 val child : t -> agent_id:string -> t option
+
 val with_child : t -> agent_id:string -> t -> f:(unit -> 'a) -> 'a
 
 val create
