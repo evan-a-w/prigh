@@ -220,6 +220,18 @@ const visit = async (w, h, { safe = false } = {}) => {
   await step("settings: appearance");
   console.log(`title: ${await page.locator(".modal-head h2").innerText()}; back: ${await page.locator(".modal-back").getAttribute("title")}`);
   console.log(await choicesFit(page));
+  if (safe) await page.locator(".modal-head").evaluate(head => {
+    // Simulate side cutouts without rotating away from this settings section.
+    head.style.setProperty("--safe-l", "48px");
+    head.style.setProperty("--safe-r", "36px");
+    for (const button of head.querySelectorAll("button")) {
+      const { left, right } = button.getBoundingClientRect();
+      if (left < 48 || right > innerWidth - 36)
+        throw new Error(`Settings header button under a cutout: ${left}..${right}`);
+    }
+    head.style.removeProperty("--safe-l");
+    head.style.removeProperty("--safe-r");
+  });
   await page.locator(".modal-back").tap();
   await page.locator(".settings-home").waitFor();
   console.log(`back to the list: ${await page.locator(".settings-home-row").count() > 0}`);
@@ -241,12 +253,19 @@ const visit = async (w, h, { safe = false } = {}) => {
   await step("the control centre", async () => {
     await page.locator("#control-open").tap();
     await page.locator("#control-centre").waitFor();
+    await page.locator("#control-input").evaluate(input => {
+      if (input.placeholder !== "Search prigh…" ||
+          input.getAttribute("aria-label") !== "Search sessions, settings and commands")
+        throw new Error("Expected a short phone hint and the full accessible name");
+    });
   });
   await step("the control centre: a setting's values", async () => {
     await page.locator("#control-input").fill("set verbosity");
     await page.locator(".control-row.selected", { hasText: "Set verbosity" }).waitFor();
     await page.locator(".control-row.selected").tap();
     await page.locator(".control-crumb").waitFor();
+    if (await page.locator("#control-input").getAttribute("placeholder") !== "Filter…")
+      throw new Error("Expected a short filter hint alongside the crumb");
   });
   await close();
   await page.waitForSelector("#control-centre", { state: "detached" });
@@ -259,6 +278,18 @@ const visit = async (w, h, { safe = false } = {}) => {
     const r = document.querySelector("#chip-popover")?.getBoundingClientRect();
     return r ? `full width: ${Math.round(r.width) === innerWidth}; at the bottom: ${Math.abs(r.bottom - innerHeight) < 1}` : "no menu";
   }));
+  if (w === 320) await page.locator(".model-menu").evaluate(sheet => {
+    sheet.style.setProperty("--vvh", "210px");
+    sheet.style.setProperty("--safe-r", "40px");
+    const body = sheet.querySelector(".model-menu-body");
+    const list = sheet.querySelector(".model-list");
+    if ((list && list.clientHeight < 44) || getComputedStyle(body).overflowY !== "auto")
+      throw new Error("Model results clipped with the keyboard open");
+    if (sheet.querySelector(".popover-search").getBoundingClientRect().right > innerWidth - 40)
+      throw new Error("Model search under the right cutout");
+    sheet.style.removeProperty("--vvh");
+    sheet.style.removeProperty("--safe-r");
+  });
   await close();
 
   await step("/ completion", () => editor.fill("/"));
@@ -287,12 +318,18 @@ const visit = async (w, h, { safe = false } = {}) => {
   if (engineName !== "firefox") {
     section(`${tag}: the keyboard`);
     await editor.focus();
+    const following = height => page.waitForFunction(height => {
+      const chat = document.querySelector("#chat");
+      return Math.abs(document.querySelector(".app").clientHeight - height) <= 1 &&
+        chat.scrollHeight - chat.scrollTop - chat.clientHeight <= 2;
+    }, height);
+    await following(h);
     if (engineName === "chromium") {
       const cdp = await context.newCDPSession(page);
       await cdp.send("Emulation.setVisibleSize", { width: w, height: Math.round(h * 0.55) }).catch(() => {});
     }
     await page.setViewportSize({ width: w, height: Math.round(h * 0.55) });
-    await page.waitForTimeout(250);
+    await following(Math.round(h * 0.55));
     console.log(await page.evaluate(() => {
       const c = document.querySelector(".composer").getBoundingClientRect();
       const vh = window.visualViewport?.height ?? innerHeight;

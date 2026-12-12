@@ -5,6 +5,28 @@ open Trace_test_helpers
 module Reply = Faux_provider.Reply
 module Gates = Routed_provider.Gates
 
+let%expect_test "trace load accepts JSON exponents but not infinite timestamps" =
+  with_sandbox
+  @@ fun t ->
+  let session_path = Filename.concat t.dir "s.jsonl" in
+  let line wall =
+    sprintf
+      {|{"id":"s","name":"x","track":"y","wall":%s,"start":0,"stop":1,"status":"ok","attrs":{"n":1E2}}|}
+      wall
+  in
+  Out_channel.write_all
+    (List.last_exn (Trace_file.paths ~session_path))
+    ~data:(line "1e999" ^ "\n" ^ line "0" ^ "\n");
+  let spans, bad = Trace_file.load ~session_path in
+  let span = List.hd_exn spans in
+  printf
+    "%d bad, %d good, n=%s\n"
+    bad
+    (List.length spans)
+    (Trace.Value.to_string_hum (Option.value_exn (Trace.Span.attr span "n")));
+  [%expect {| 1 bad, 1 good, n=100 |}]
+;;
+
 let loop_config
       ?(retries = 0)
       ?(compaction = Compaction_settings.window_only)
@@ -378,14 +400,14 @@ let%expect_test "the trace file keeps the newest spans within its cap" =
   exists := true;
   span "c";
   show ();
-  [%expect {| (((.trace.old.jsonl -) (.trace.jsonl 369)) (a b c) (bad 0)) |}];
+  [%expect {| (((.trace.old.jsonl -) (.trace.jsonl 306)) (a b c) (bad 0)) |}];
   List.iter (List.init 30 ~f:(sprintf "span%02d")) ~f:span;
   show ();
   [%expect
     {|
-    (((.trace.old.jsonl 903) (.trace.jsonl 645))
-     (span18 span19 span20 span21 span22 span23 span24 span25 span26 span27
-      span28 span29)
+    (((.trace.old.jsonl 972) (.trace.jsonl 648))
+     (span15 span16 span17 span18 span19 span20 span21 span22 span23 span24
+      span25 span26 span27 span28 span29)
      (bad 0))
     |}];
   (* A line cut short by a crash is skipped, and the next process starts
@@ -399,9 +421,9 @@ let%expect_test "the trace file keeps the newest spans within its cap" =
   show ();
   [%expect
     {|
-    (((.trace.old.jsonl 903) (.trace.jsonl 789))
-     (span18 span19 span20 span21 span22 span23 span24 span25 span26 span27
-      span28 span29 after_crash)
+    (((.trace.old.jsonl 972) (.trace.jsonl 771))
+     (span15 span16 span17 span18 span19 span20 span21 span22 span23 span24
+      span25 span26 span27 span28 span29 after_crash)
      (bad 1))
     |}];
   (* Once the session is deleted, nothing more is written. *)

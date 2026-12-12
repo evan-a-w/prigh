@@ -25,6 +25,15 @@ val messages
   -> Message.t list
   -> Message.t list * Outcome.t
 
+(** [images] within [limit], as {!messages} fits them. *)
+val images
+  :  env:Env.t
+  -> ?cancel:Cancellation.t
+  -> ?search_path:string list
+  -> Image.Limit.t
+  -> Image.t list
+  -> Image.t list * Outcome.t
+
 (** Forgets the downscaled images, for tests. *)
 val reset : unit -> unit
 

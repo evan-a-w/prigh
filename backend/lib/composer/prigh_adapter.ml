@@ -7,7 +7,7 @@ module R = struct
   let engine = Engine_id.Composer
   let capabilities _ = Capabilities.harness
   let models _ = None
-  let context _ = None, None
+  let context _ = Context_size.unknown
 
   let run_turn harness services ~cancel input =
     Runner.run_turn (harness ()) services ~cancel input

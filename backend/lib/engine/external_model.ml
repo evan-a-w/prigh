@@ -130,6 +130,16 @@ let of_adapter ~adapter (m : Model.t) =
   | Anthropic | Openai | Openai_codex | Deepseek | Google_antigravity -> false
 ;;
 
+let adapter (m : Model.t) =
+  match m.provider with
+  | Custom name when is_adapter name ->
+    (match Adapter_id.of_string name with
+     | Ok ((Codex | Claude | Acp _ | Backend _) as adapter) -> Some adapter
+     | Ok Prigh | Error _ -> None)
+  | Custom _ | Anthropic | Openai | Openai_codex | Deepseek | Google_antigravity
+    -> None
+;;
+
 let native_id (m : Model.t) =
   match m.provider with
   | Custom a when is_adapter a && not (String.equal m.id default_id) ->

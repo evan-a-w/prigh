@@ -203,6 +203,32 @@ let dump t =
   Queue.clear t.log
 ;;
 
+(* For prompts with parallel tools or a second frontend, check independent
+   streams separately. Keep every line, including duplicates, and the order
+   within each tool and within the state stream. *)
+let dump_parallel t =
+  let states, rest =
+    List.partition_tf
+      (Queue.to_list t.log)
+      ~f:(String.is_prefix ~prefix:"< _prigh/state ")
+  in
+  let updates, rest =
+    List.partition_tf
+      rest
+      ~f:(String.is_prefix ~prefix:"< update tool_call_update ")
+  in
+  let id line =
+    String.chop_prefix_exn line ~prefix:"< update tool_call_update "
+    |> Json.of_string
+    |> string_field "toolCallId"
+  in
+  List.iter rest ~f:print_endline;
+  List.iter states ~f:print_endline;
+  List.stable_sort updates ~compare:(fun a b -> String.compare (id a) (id b))
+  |> List.iter ~f:print_endline;
+  Queue.clear t.log
+;;
+
 (* Sends a request; with [wait] (the default), waits for its response and
    returns it. *)
 let request ?(wait = true) t method_ params =

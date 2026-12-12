@@ -44,15 +44,20 @@ module Value = struct
 
   let to_json = function
     | Int i -> `Number (Int.to_string i)
-    | Float f -> `Number (sprintf "%.6g" f)
+    | Float f -> Json_number.of_float f
     | String s -> `String s
     | Bool b -> if b then `True else `False
   ;;
 
   let of_json : Json.t -> t option = function
     | `Number s ->
-      if String.exists s ~f:(fun c -> Char.equal c '.' || Char.equal c 'e')
-      then Option.map (Float.of_string_opt s) ~f:(fun f -> Float f)
+      if
+        String.exists s ~f:(function
+          | '.' | 'e' | 'E' -> true
+          | _ -> false)
+      then
+        Option.bind (Float.of_string_opt s) ~f:(fun f ->
+          Option.some_if (Float.is_finite f) (Float f))
       else Option.map (Int.of_string_opt s) ~f:(fun i -> Int i)
     | `String s -> Some (String s)
     | `True -> Some (Bool true)
@@ -98,7 +103,7 @@ module Span = struct
 
   let duration t = Float.max 0. (t.stop -. t.start)
   let attr t name = List.Assoc.find t.attrs ~equal:String.equal name
-  let seconds f = `Number (sprintf "%.6f" f)
+  let seconds f = Json_number.of_float ~decimals:6 f
 
   let to_json t : Json.t =
     `Object
@@ -127,8 +132,8 @@ module Span = struct
       match field name with
       | Some (`Number s) ->
         (match Float.of_string_opt s with
-         | Some f -> Ok f
-         | None -> Or_error.errorf "span: %s is not a number" name)
+         | Some f when Float.is_finite f -> Ok f
+         | _ -> Or_error.errorf "span: %s is not a finite number" name)
       | _ -> Or_error.errorf "span: %s must be a number" name
     in
     let open Or_error.Let_syntax in
@@ -296,6 +301,7 @@ let open_span (tracer : t) ~parent ~track ~at ~phased ~attrs name =
 let write (tracer : t) span =
   match tracer.write span with
   | () -> ()
+  | exception (Eio.Cancel.Cancelled _ as exn) -> raise exn
   | exception exn ->
     if not tracer.write_failed
     then (

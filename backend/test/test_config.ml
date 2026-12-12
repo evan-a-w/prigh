@@ -202,6 +202,24 @@ let%expect_test "malformed JSON and wrong types are errors" =
     |}]
 ;;
 
+let%expect_test "a fallback config cannot overwrite a broken file" =
+  with_sandbox
+  @@ fun t ->
+  let file = ".prigh/config.json" in
+  write t file {|{"approval_mode":"ask","notify":"loud"}|};
+  (match
+     Config.save ~home:t.dir { Config.default with default_chat_mode = true }
+   with
+   | Error e -> print_endline (mask t (Error.to_string_hum e))
+   | Ok () -> print_endline "saved");
+  print_endline (In_channel.read_all (Config.path ~home:t.dir));
+  [%expect
+    {|
+    Fix $DIR/.prigh/config.json before saving settings: config.notify must be "off", "bell" or "desktop", not "loud"
+    {"approval_mode":"ask","notify":"loud"}
+    |}]
+;;
+
 let%expect_test
     "problems: wrong types and unknown settings say where and what to do"
   =
@@ -623,5 +641,45 @@ let%expect_test "config: computer_monitor parsing, trimming, and round-trip" =
     (Error
      "config.computer_monitor must be a monitor name, 1-based index, \"ask\", or null for auto")
     (HDMI-A-1)
+    |}]
+;;
+
+(* [max_budget_usd] of $1000 and more once came out as [1_234.5], and [%g]
+   cut the other floats to 6 digits. *)
+let%expect_test "float settings are strict JSON numbers that round trip" =
+  let config =
+    { Config.default with
+      max_budget_usd = Some 1234.5
+    ; ask_user_timeout_seconds = 1234567.25
+    ; archive_after_days = 0.5
+    ; auto_background_seconds = 1765000000.
+    }
+  in
+  let text = strict_json (Config.to_json config) in
+  let read_back = Or_error.ok_exn (Config.of_json (Jsonaf.of_string text)) in
+  print_s
+    [%sexp
+      (read_back.max_budget_usd : float option)
+    , (read_back.ask_user_timeout_seconds : float)
+    , (read_back.archive_after_days : float)
+    , (read_back.auto_background_seconds : float)];
+  [%expect {| ((1234.5) 1234567.25 0.5 1765000000) |}];
+  (* Numbers too big for a float are refused rather than kept as [inf]. *)
+  List.iter
+    [ "max_budget_usd"
+    ; "ask_user_timeout_seconds"
+    ; "archive_after_days"
+    ; "auto_background_seconds"
+    ]
+    ~f:(fun key ->
+      match Config.of_json (`Object [ key, `Number "1e999" ]) with
+      | Ok _ -> printf "%s: accepted\n" key
+      | Error e -> print_endline (Error.to_string_hum e));
+  [%expect
+    {|
+    config.max_budget_usd must be a positive number of dollars (or null for none)
+    config.ask_user_timeout_seconds must be a number of seconds (0: never time out)
+    config.archive_after_days must be a number of days (0: never)
+    config.auto_background_seconds must be a number of seconds (0: only after 4m50s)
     |}]
 ;;

@@ -19,8 +19,8 @@ let run ?(deltas = true) ?(approvals = []) ?model events =
       ~notice:(fun n -> print_endline ("notice: " ^ n))
       ~prompts:[ Message.user "do it" ]
   in
-  List.iter approvals ~f:(fun (tool_id, reply) ->
-    Composer_recorder.note_approval recorder ~tool_id reply);
+  List.iter approvals ~f:(fun (tool_id, refusal) ->
+    Composer_recorder.note_refusal recorder ~tool_id refusal);
   List.iter events ~f:(Composer_recorder.feed recorder);
   let added = Composer_recorder.finish recorder in
   print_endline "--- messages";
@@ -31,12 +31,15 @@ let run ?(deltas = true) ?(approvals = []) ?model events =
         ~stop:(Composer_recorder.stop recorder : E.Stop.t option)
         ~thread:(Composer_recorder.thread_id recorder : string option)
         ~cost_usd:(Composer_recorder.cost_usd recorder : float)
-        ~context:(Composer_recorder.context recorder : int option * int option)]
+        ~context:(Composer_recorder.context recorder : Context_size.t)
+        ~last_input:(Composer_recorder.last_input recorder : int option)
+        ~compacted:(Composer_recorder.compacted recorder : bool)]
 ;;
 
 let usage ?cost_usd input output =
   E.Usage
     { usage = { Usage.input; output; cache_read = 0 }
+    ; scope = Request
     ; cost_usd
     ; context_tokens = Some (input + output)
     ; context_window = Some 200_000
@@ -79,7 +82,9 @@ let%expect_test "a text turn" =
     (Assistant
      ((content ((Text Hello!))) (stop_reason End_turn)
       (usage ((input 10) (output 5) (cache_read 0))) (model codex/gpt-5.5)))
-    ((stop (Done)) (thread (th1)) (cost_usd 0.01) (context ((15) (200000))))
+    ((stop (Done)) (thread (th1)) (cost_usd 0.01)
+     (context ((tokens (15)) (window (200000)))) (last_input (10))
+     (compacted false))
     |}]
 ;;
 
@@ -143,7 +148,9 @@ let%expect_test "thinking, then a command with streamed output, then text" =
     (Assistant
      ((content ((Text "Two files."))) (stop_reason End_turn)
       (usage ((input 30) (output 8) (cache_read 0))) (model codex/gpt-5.5)))
-    ((stop (Done)) (thread (th1)) (cost_usd 0) (context ((38) (200000))))
+    ((stop (Done)) (thread (th1)) (cost_usd 0)
+     (context ((tokens (38)) (window (200000)))) (last_input (30))
+     (compacted false))
     |}]
 ;;
 
@@ -274,7 +281,8 @@ let%expect_test "file changes: one edit, then several files" =
        \n+hello\
        \n")
       (is_error false)))
-    ((stop (Done)) (thread ()) (cost_usd 0) (context (() ())))
+    ((stop (Done)) (thread ()) (cost_usd 0) (context ((tokens ()) (window ())))
+     (last_input ()) (compacted false))
     |}]
 ;;
 
@@ -380,7 +388,8 @@ let%expect_test "a plan is an update_plan call" =
     (Assistant
      ((content ((Text Working.))) (stop_reason End_turn)
       (usage ((input 0) (output 0) (cache_read 0))) (model codex/default)))
-    ((stop (Done)) (thread ()) (cost_usd 0) (context (() ())))
+    ((stop (Done)) (thread ()) (cost_usd 0) (context ((tokens ()) (window ())))
+     (last_input ()) (compacted false))
     |}]
 ;;
 
@@ -418,7 +427,8 @@ let%expect_test "a usage limit fails the turn" =
     ((stop
       ((Failed (kind (Usage_limit (resets_at ())))
         (message "You've hit your usage limit."))))
-     (thread ()) (cost_usd 0) (context ((6) (200000))))
+     (thread ()) (cost_usd 0) (context ((tokens (6)) (window (200000))))
+     (last_input (5)) (compacted false))
     |}];
   print_endline
     (Composer_recorder.error_text
@@ -439,7 +449,7 @@ let%expect_test "a usage limit fails the turn" =
 let%expect_test "interrupted mid-command, and a denied call" =
   run
     ~deltas:false
-    ~approvals:[ "c2", Deny (Some "not that") ]
+    ~approvals:[ "c2", Some (Tool_refusal.Denied (Some "not that")) ]
     [ tool ~native_name:"Bash" "c2" (`Object [ "command", `String "rm -rf /" ])
     ; Tool_end
         { id = "c2"; ok = false; output = "denied"; changes = []; images = [] }
@@ -492,7 +502,8 @@ let%expect_test "interrupted mid-command, and a denied call" =
      ((tool_call_id c1) (tool_name bash) (text  "zzz\
                                                \n[cancelled]")
       (is_error true)))
-    ((stop (Interrupted)) (thread ()) (cost_usd 0) (context (() ())))
+    ((stop (Interrupted)) (thread ()) (cost_usd 0)
+     (context ((tokens ()) (window ()))) (last_input ()) (compacted false))
     |}]
 ;;
 
@@ -577,7 +588,8 @@ let%expect_test "a subagent's calls are nested under it" =
     (Assistant
      ((content ((Text "Found it."))) (stop_reason End_turn)
       (usage ((input 0) (output 0) (cache_read 0))) (model codex/default)))
-    ((stop (Done)) (thread ()) (cost_usd 0) (context (() ())))
+    ((stop (Done)) (thread ()) (cost_usd 0) (context ((tokens ()) (window ())))
+     (last_input ()) (compacted false))
     |}]
 ;;
 
@@ -707,5 +719,182 @@ let%expect_test
     message_end assistant "Done."
     turn_end stop=End_turn tool_results=0
     agent_end (4 new messages)
+    |}]
+;;
+
+let%expect_test "refusals: the model's text and the harness's answer" =
+  List.iter
+    [ None
+    ; Some Tool_refusal.Cancelled
+    ; Some (Denied None)
+    ; Some (Denied (Some "not that"))
+    ; Some (Refused "plan mode: no edits")
+    ]
+    ~f:(fun refusal ->
+      printf
+        "%s -> %s\n"
+        (Option.value_map refusal ~default:"(allowed)" ~f:Tool_refusal.text)
+        (Sexp.to_string
+           [%sexp
+             (Adapter_event.Approval_reply.of_refusal refusal
+              : Adapter_event.Approval_reply.t)]));
+  [%expect
+    {|
+    (allowed) -> Allow
+    [cancelled] -> Cancel
+    [denied by user] -> (Deny())
+    [denied by user] Their reason: not that -> (Deny("not that"))
+    plan mode: no edits -> (Deny("plan mode: no edits"))
+    |}]
+;;
+
+let%expect_test
+    "a call denied, then allowed when asked again, keeps its own result"
+  =
+  run
+    ~deltas:false
+    ~approvals:[ "c2", Some (Tool_refusal.Denied None); "c2", None ]
+    [ tool ~native_name:"Bash" "c2" (`Object [ "command", `String "false" ])
+    ; Tool_end
+        { id = "c2"; ok = false; output = "exit 1"; changes = []; images = [] }
+    ; done_
+    ];
+  [%expect
+    {|
+    agent_start
+    message_start user "do it"
+    message_end
+    turn_start
+    agent_waiting Codex
+    message_start assistant
+    message_end assistant ""
+    tool_start bash {"command":"false"}
+    tool_end ERROR "exit 1"
+    message_start tool_result c2
+    message_end
+    turn_end stop=Tool_use tool_results=1
+    agent_end (3 new messages)
+    --- messages
+    (User ((text "do it")))
+    (Assistant
+     ((content
+       ((Tool_call ((id c2) (name bash) (arguments "{\"command\":\"false\"}")))))
+      (stop_reason Tool_use) (usage ((input 0) (output 0) (cache_read 0)))
+      (model codex/default)))
+    (Tool_result
+     ((tool_call_id c2) (tool_name bash) (text "exit 1") (is_error true)))
+    ((stop (Done)) (thread ()) (cost_usd 0) (context ((tokens ()) (window ())))
+     (last_input ()) (compacted false))
+    |}]
+;;
+
+let%expect_test "context size: compacted mid-turn, then a request's usage" =
+  run
+    [ E.Turn_started { turn_id = "t1" }
+    ; usage 9000 10
+    ; Compacted { tokens_before = Some 9000; tokens_after = None }
+    ; E.Usage
+        { usage = { Usage.input = 1200; output = 5; cache_read = 0 }
+        ; scope = Request
+        ; cost_usd = None
+        ; context_tokens = None
+        ; context_window = None
+        }
+    ; Turn_end { turn_id = Some "t1"; stop = Done }
+    ];
+  [%expect
+    {|
+    agent_start
+    message_start user "do it"
+    message_end
+    notice: Codex compacted its context
+    turn_start
+    agent_waiting Codex
+    message_start assistant
+    message_end assistant ""
+    turn_end stop=End_turn tool_results=0
+    agent_end (2 new messages)
+    --- messages
+    (User ((text "do it")))
+    (Assistant
+     ((content ()) (stop_reason End_turn)
+      (usage ((input 10200) (output 15) (cache_read 0))) (model codex/default)))
+    ((stop (Done)) (thread ()) (cost_usd 0)
+     (context ((tokens ()) (window (200000)))) (last_input (1200))
+     (compacted true))
+    |}]
+;;
+
+let%expect_test "context size: a turn's end, by what it said" =
+  let open Context_size in
+  let show ?(before = unknown) ?(during = unknown) ?last_input turn =
+    print_s
+      [%sexp
+        (end_turn ~before ~during ~last_input turn ~estimate:(fun () -> 500)
+         : Context_size.t)]
+  in
+  let said = { tokens = Some 7000; window = Some 10_000 } in
+  let before = { tokens = Some 9000; window = Some 10_000 } in
+  (* It said: that. *)
+  show ~during:said Ran;
+  (* A request's input, at most what the session holds (a turn's sum). *)
+  show ~before ~last_input:400 Ran;
+  show ~before ~last_input:4000 Ran;
+  (* Nothing: what the session holds since it last compacted. *)
+  show ~before Ran;
+  (* Its compact command: what was said before is from before. *)
+  show ~before ~last_input:9000 (Compaction { succeeded = true });
+  show ~before (Compaction { succeeded = false });
+  (* It compacted, saying to what. *)
+  show
+    ~before
+    ~during:(compacted unknown ~tokens_after:(Some 1500))
+    (Compaction { succeeded = true });
+  [%expect
+    {|
+    ((tokens (7000)) (window (10000)))
+    ((tokens (400)) (window (10000)))
+    ((tokens (500)) (window (10000)))
+    ((tokens (500)) (window (10000)))
+    ((tokens (500)) (window (10000)))
+    ((tokens (9000)) (window (10000)))
+    ((tokens (1500)) (window (10000)))
+    |}]
+;;
+
+let%expect_test "context size: Claude Code's /compact, then its turn's total" =
+  run
+    [ E.Turn_started { turn_id = "t1" }
+    ; Compacted { tokens_before = Some 27445; tokens_after = Some 1192 }
+    ; E.Usage
+        { usage = { Usage.input = 28871; output = 830; cache_read = 27435 }
+        ; scope = Turn
+        ; cost_usd = None
+        ; context_tokens = Some 1192
+        ; context_window = Some 200_000
+        }
+    ; Turn_end { turn_id = Some "t1"; stop = Done }
+    ];
+  [%expect
+    {|
+    agent_start
+    message_start user "do it"
+    message_end
+    notice: Codex compacted its context (27445 → 1192 tokens)
+    turn_start
+    agent_waiting Codex
+    message_start assistant
+    message_end assistant ""
+    turn_end stop=End_turn tool_results=0
+    agent_end (2 new messages)
+    --- messages
+    (User ((text "do it")))
+    (Assistant
+     ((content ()) (stop_reason End_turn)
+      (usage ((input 28871) (output 830) (cache_read 27435)))
+      (model codex/default)))
+    ((stop (Done)) (thread ()) (cost_usd 0)
+     (context ((tokens (1192)) (window (200000)))) (last_input ())
+     (compacted true))
     |}]
 ;;

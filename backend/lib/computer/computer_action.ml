@@ -134,9 +134,11 @@ let of_json json =
   let fail fmt = ksprintf (fun s -> Or_error.errorf "%s: %s" action s) fmt in
   let coordinate name = function
     | `Number _ as n ->
-      (match number_of n with
-       | Some f when Float.is_finite f && Float.(f >= 0.) ->
-         Ok (Float.iround_nearest_exn f)
+      (match
+         Option.bind (number_of n) ~f:(fun f ->
+           if Float.(f >= 0.) then Float.iround_nearest f else None)
+       with
+       | Some i -> Ok i
        | _ -> fail "%S must be a coordinate, 0 or more" name)
     | _ -> fail "%S must be a number (a coordinate in the screenshot)" name
   in
@@ -184,8 +186,11 @@ let of_json json =
     match find name with
     | None | Some `Null -> Ok default
     | Some n ->
-      (match number_of n with
-       | Some f when Float.is_integer f -> Ok (Float.to_int f)
+      (match
+         Option.bind (number_of n) ~f:(fun f ->
+           if Float.is_integer f then Float.iround_nearest f else None)
+       with
+       | Some i -> Ok i
        | _ -> fail "%S must be a whole number" name)
   in
   let seconds name ~limit =
@@ -316,7 +321,7 @@ let of_json json =
 
 let to_json t =
   let int n = `Number (Int.to_string n) in
-  let float f = `Number (Float.to_string_hum ~strip_zero:true ~decimals:3 f) in
+  let float f = Json_number.of_float ~decimals:3 f in
   let at = function
     | None -> []
     | Some { Point.x; y } -> [ "x", int x; "y", int y ]
@@ -373,7 +378,9 @@ let to_json t =
 
 let quoted text =
   let text =
-    if String.length text > 40 then String.prefix text 37 ^ "…" else text
+    if String.length text > 40
+    then fst (Utf8.split_incomplete_suffix (String.prefix text 37)) ^ "…"
+    else text
   in
   "“" ^ text ^ "”"
 ;;

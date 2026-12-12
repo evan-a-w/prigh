@@ -337,10 +337,14 @@ let remove_channel_ctx t channel_id =
 ;;
 
 let with_ephemeral_rpc t ~f =
+  (* Shutdown alone leaves the descriptor owned by the switch. Don't keep
+     one socket per session listing until the bot exits. *)
+  Eio.Switch.run
+  @@ fun sw ->
   match
     Prigh_rpc.connect
       ~env:t.env
-      ~sw:t.sw
+      ~sw
       ~address:t.config.address
       ~credentials:t.config.credentials
       ~on_event:(fun _ -> ())

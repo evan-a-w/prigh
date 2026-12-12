@@ -251,6 +251,7 @@ module External_complete_fn : sig
   type t =
     adapter:Adapter_id.t
     -> model:string option
+    -> purpose:External_complete.Purpose.t
     -> system:string
     -> prompt:string
     -> cwd:string
@@ -333,8 +334,9 @@ val create
        (** the engine that does the session's runs; default: the harness, the
            agent loop on [provider] with [tools] *)
   -> ?external_complete:External_complete_fn.t
-       (** runs one-shot text completions (naming, drafting) on external
-           harness adapters ([acp:*], [codex], [claude]) *)
+       (** runs one-shot text completions (naming, drafting, compaction
+           summaries) on external harness adapters ([acp:*], [codex],
+           [claude]) *)
   -> ?direct_available:(Model.t -> bool)
        (** whether a direct HTTP provider model has credentials configured;
            default: [true] *)
@@ -649,6 +651,26 @@ val shutdown : t -> unit
 (** Every job of this agent, oldest first. *)
 val jobs : t -> Background_tasks.Task.t list
 
+val background_tasks : t -> Background_tasks.t
+val bind_session : Background_tasks.t -> (unit -> Session.t) -> unit
+
+(** Run a dependent session to quiescence, retaining the caller's authority. *)
+val run_child
+  :  sw:Switch.t
+  -> caller:Tool.Context.t
+  -> session:Session.t
+  -> agent_id:string
+  -> provider:Provider.t
+  -> runner:Runner.t
+  -> model:Model.t
+  -> thinking:Thinking.t
+  -> tools:Tool.t list
+  -> inbox:Subagent_inbox.t option
+  -> emit:(Agent_event.t -> unit)
+  -> stop:(unit -> bool)
+  -> prompts:Message.t list
+  -> Message.t list * Background_tasks.Task.t list
+
 (** Kills a running job (on its host); its report is still delivered. *)
 val kill_job : t -> job_id:string -> unit Or_error.t
 
@@ -696,6 +718,10 @@ val adopt_config : t -> Config.t -> unit
     compacted and who summarises them: the config's [mask_observations],
     [compact_at_tokens] and [compaction_model]. *)
 val compaction_settings : t -> Compaction_settings.t
+
+(** Summaries by an external harness's model, on its own harness, through
+    [external_complete] ({!create}); [None] without it. *)
+val complete_summary : t -> Compaction.Summariser.Complete.t option
 
 (** Saves the current model and thinking level as the defaults for new
     sessions. Rereads the config file first, so settings changed by other
@@ -808,7 +834,11 @@ val pending_questions : t -> Pending_question.t list
     {!compaction_settings}' threshold, between the turns of a run
     (see {!Agent_loop.run}), and when a request overflows the context
     window. Each emits [Compacted], costed at the prices of the model that
-    summarised ({!Compaction_settings.summary_model}). *)
+    summarised ({!Compaction_settings.summary_model}), or as its harness
+    reported it for an external harness's model. An external agent with a
+    command for it compacts its own context instead; without one, prigh
+    summarises with [compaction_model], else the session's model on its own
+    harness, never prigh's. *)
 val compact : ?instructions:string -> t -> string Or_error.t
 
 (** {2 Changes: /diff, /review, /init} *)
@@ -1211,9 +1241,9 @@ val tool_hosts : t -> Tool_on_host.Host.t list
 
 (** How [subagent] runs on the backend's deployed engines (set by
     [Rpc_server] when the session is registered). *)
-val set_subagent_engines : t -> Tool_subagent.External.t option -> unit
+val set_subagent_engines : t -> Subagent_spec.External.t option -> unit
 
-val subagent_engines : t -> Tool_subagent.External.t option
+val subagent_engines : t -> Subagent_spec.External.t option
 
 (** Sets the one-shot completion hook for external harnesses (set by
     [Rpc_server] when the session is registered). *)

@@ -60,7 +60,10 @@ end
 
 let read t =
   match In_channel.read_all t.path with
-  | exception Sys_error _ -> Ok []
+  | exception Sys_error msg ->
+    (match Sys_unix.file_exists t.path with
+     | `No -> Ok []
+     | `Yes | `Unknown -> Or_error.errorf "Cannot read %s: %s" t.path msg)
   | text ->
     (match Json.parse text with
      | Error e ->
@@ -68,14 +71,22 @@ let read t =
          "%s: invalid JSON (%s); fix or delete the file"
          t.path
          (Error.to_string_hum e)
-     | Ok json ->
-       let disabled =
+     | Ok (`Object _ as json) ->
+       let open Or_error.Let_syntax in
+       let%bind disabled =
+         let invalid () =
+           Or_error.errorf
+             "%s: disabled must be an array of server names; fix or delete the \
+              file"
+             t.path
+         in
          match field json "disabled" with
+         | None -> Ok []
          | Some (`Array names) ->
-           List.filter_map names ~f:(function
-             | `String s -> Some s
-             | _ -> None)
-         | _ -> []
+           List.fold_result names ~init:[] ~f:(fun acc -> function
+             | `String s -> Ok (s :: acc)
+             | _ -> invalid ())
+         | Some _ -> invalid ()
        in
        (match field json "mcpServers" with
         | None -> Ok []
@@ -89,7 +100,11 @@ let read t =
         | Some _ ->
           Or_error.errorf
             "%s: mcpServers must be an object; fix or delete the file"
-            t.path))
+            t.path)
+     | Ok _ ->
+       Or_error.errorf
+         "%s: expected a JSON object; fix or delete the file"
+         t.path)
 ;;
 
 let list t = read t

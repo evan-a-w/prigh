@@ -63,6 +63,9 @@ module Seen : sig
         } (** it could not be started or did not answer: no evidence *)
   [@@deriving sexp_of, equal]
 
+  (** Whether [a] and [b] say the same of the login, whenever seen. *)
+  val same_kind : t -> t -> bool
+
   (** The latest, by host and adapter. A [Check_failed] does not replace an
       [Opened] or [Refused]. *)
   module Table : sig

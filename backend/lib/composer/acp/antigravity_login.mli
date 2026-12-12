@@ -20,9 +20,12 @@ open! Import
     - deletes the directory when agy exits (and, at its next start, any a
       killed one left).
 
-    Google's access tokens last an hour: the process is replaced (its session
-    resumed) before a turn when its token expires within ten minutes
-    ({!Adapter.Login_renewal}). *)
+    Google's access tokens last an hour, and agy cannot renew the one it is
+    handed: a process runs on one token for its life ({!Line_transport.login_token};
+    a shared one keeps it however many newer tokens prigh fetched since) and
+    is replaced (its session resumed) before a turn when that token expires
+    within ten minutes ({!Adapter.Login_renewal}). A new process gets a
+    token that leaves it at least thirty minutes before then. *)
 
 type t [@@deriving sexp_of]
 
@@ -32,6 +35,7 @@ module Launch : sig
     ; env_set : (string * string) list
     ; env_unset : string list
     ; secret : Adapter.Launch.Secret.t option
+      (** with the {!Login_token.t} it holds, on prigh's login *)
     }
 end
 
@@ -60,11 +64,32 @@ val launch_backend
   -> command:string list
   -> Launch.t
 
-(** What {!launch} handed the process, read back from [credential];
-    [Error]: nothing, saying why the session runs on agy's own login. *)
-val of_launch
+(** How to run [command] ([agy acp]) for one-shot completions
+    ({!Adapter.S.complete}), on the backend or a tool host: as
+    {!launch_backend}, but as a lean agent with no tools at all ([tools:
+    []]), none of agy's default components or customizations and no hooks,
+    whose system prompt is the same short text on every call (so the prompt
+    cache keeps it).
+
+    [None] on a tool host without a usable token of prigh's: a completion
+    there runs where its sessions do, on agy's own login, which the wrapper
+    would only add a dependency on bash to (Windows hosts have none). On the
+    backend, it runs on the backend's own login. *)
+val launch_complete
+  :  on_backend:bool
+  -> credential:Cli_credential.t option
+  -> refused:string option
+  -> command:string list
+  -> Launch.t option
+
+(** The login a process started on [credential] runs on: [token], the one
+    it was handed ({!Line_transport.login_token}); [Error] without one,
+    saying why it runs on agy's own login ([refused]: the token the last
+    process was refused with). *)
+val of_process
   :  Cli_credential.t
   -> refused:string option
+  -> token:Login_token.t option
   -> (t, string) Result.t
 
 val credential : t -> Cli_credential.t
@@ -72,15 +97,36 @@ val credential : t -> Cli_credential.t
 (** The access token handed. *)
 val token : t -> string
 
-(** Whether the token expires within ten minutes of [now_ms]. *)
+(** Whether the token handed expires within ten minutes of [now_ms]
+    ({!Login_token.expires_soon}): a process on it is replaced before its
+    next turn. *)
 val expiring : t -> now_ms:int -> bool
+
+(** Whether the token handed expired by [now_ms]: agy cannot renew it, so a
+    process on it fails every turn (its model list, refreshed on the dead
+    token, loses its models: [unknown model key]). *)
+val expired : t -> now_ms:int -> bool
+
+(** A turn on the token was refused, or lost the use of it
+    ({!Login_token.Loss}): every session on its process replaces it, on a
+    newer token. *)
+val refuse : t -> unit
+
+val lose : t -> unit
+val loss : t -> Login_token.Loss.t option
 
 (** A turn was refused with the token: what the user is told. *)
 val refused_hint : t -> string
 
+(** A turn lost the use of the token ({!Login_token.Loss.Lost}): what the user
+    is told. *)
+val lost_hint : t -> string
+
 module For_testing : sig
   val wrapper : string
   val backend_wrapper : string
+  val complete_wrapper : string
   val backend_agent_name : string
+  val complete_agent_md : string
   val backend_guard_read_sh : string
 end

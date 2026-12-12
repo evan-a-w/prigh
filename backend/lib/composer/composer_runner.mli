@@ -26,7 +26,8 @@ type t
     [start]), each time a process does. [host]: the session's tool host now (default:
     always ["local"]): when it changes, the process stops and the next turn
     starts one there, on that host's thread. [handoff_from]: the engine the
-    session ran on before this runner, named in the first handoff.
+    session ran on before this runner, named in the first handoff. [fork]: the
+    session is a fork, for all its handoffs.
     [request_timeout]: how long the harness may take to answer each request
     of its start (60s). [sw] bounds the processes' fibers. [checkpoint] runs
     {!Checkpoint.op} on the session's tool host: with it, the files are
@@ -52,9 +53,12 @@ type t
 val create
   :  sw:Switch.t
   -> adapter:Adapter.t
-  -> spawn:(Adapter.Launch.t -> Line_transport.t Or_error.t)
+  -> spawn:
+       (Adapter.Launch.t -> (Line_transport.t, Adapter.Start_error.t) Result.t)
   -> ?spawn_start:
-       (Adapter.Start.t -> Adapter.Launch.t -> Line_transport.t Or_error.t)
+       (Adapter.Start.t
+        -> Adapter.Launch.t
+        -> (Line_transport.t, Adapter.Start_error.t) Result.t)
        (** When provided, called instead of [spawn] with both [Start.t] and
            [Launch.t] (e.g. to acquire a pooled server transport keyed by
            login/sandbox metadata). *)
@@ -62,8 +66,12 @@ val create
   -> ?interrupt_grace:Time_float.Span.t
   -> ?request_timeout:Time_float.Span.t
   -> ?on_thread:(string -> unit)
-  -> ?on_start:(Adapter.Start.t -> unit Or_error.t -> unit)
-  -> ?on_prewarm:(Adapter.Start.t -> Adapter.Catalog.t Or_error.t -> unit)
+  -> ?on_start:
+       (Adapter.Start.t -> (unit, Adapter.Start_error.t) Result.t -> unit)
+  -> ?on_prewarm:
+       (Adapter.Start.t
+        -> (Adapter.Catalog.t, Adapter.Start_error.t) Result.t
+        -> unit)
        (** called when {!Runner.prewarm} finishes starting (or fails to start)
            the process, unless cancelled first *)
   -> ?host:(unit -> string)
@@ -80,6 +88,7 @@ val create
        (** called when a turn finishes normally with no pending steers: any
            messages returned run as the next turn on the same live process *)
   -> ?handoff_from:Engine_choice.t
+  -> ?fork:Handoff.Fork.t
   -> ?checkpoint:(Json.t -> Tool.Result.t)
   -> ?catalog:(unit -> Adapter.Catalog.t option)
   -> ?on_change:(unit -> unit)

@@ -9,7 +9,7 @@ module Deleted : sig
   type t =
     { path : string
     ; id : string
-    ; bytes : int
+    ; bytes : Int64.t
     }
   [@@deriving sexp_of, equal]
 end

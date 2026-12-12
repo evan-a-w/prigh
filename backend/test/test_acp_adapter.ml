@@ -125,8 +125,8 @@ module P = struct
       p
       session
       (sprintf
-         {|{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":%S}}|}
-         s)
+         {|{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":%s}}|}
+         (Json.to_string (`String s)))
   ;;
 
   let expect p m =
@@ -185,6 +185,7 @@ let with_acp
       ?(approval : Approval_mode.t option)
       ?(on_launch = ignore)
       ?start
+      ?(record_threads = false)
       ~peer
       f
   =
@@ -193,6 +194,22 @@ let with_acp
   Eio.Switch.run
   @@ fun sw ->
   let launches = ref 0 in
+  (* As [Rpc_server] records them: the session the runner hands off to. *)
+  let session = Set_once.create () in
+  let on_thread thread_id =
+    if record_threads
+    then
+      ignore
+        (Session.record_thread
+           (Set_once.get_exn session)
+           { adapter = Adapter_id.to_string (Acp agent.name)
+           ; host = "local"
+           ; thread_id
+           ; cwd = Session.cwd (Set_once.get_exn session)
+           ; fork_from = None
+           }
+         : Session.Entry.t)
+  in
   let adapter =
     Acp_adapter.create ~load_quiet:(Time_float.Span.of_sec 0.2) agent
   in
@@ -210,8 +227,13 @@ let with_acp
              (List.map launch.argv ~f:(fun a ->
                 if String.mem a '\n' then "<script>" else a)));
         on_launch launch;
-        Ok (Line_transport.Peer.spawn ~sw (peer !launches)))
+        Ok
+          (Line_transport.Peer.spawn
+             ?login_token:(Adapter.Launch.login_token launch)
+             ~sw
+             (peer !launches)))
       ?start
+      ~on_thread
       ~interrupt_grace:(Time_float.Span.of_sec 0.5)
       ()
   in
@@ -228,6 +250,7 @@ let with_acp
       ~cwd:t.dir
       ()
   in
+  Set_once.set_exn session (Agent.session agent);
   Agent.set_engine agent { engine = Composer; adapter = Some (Acp acp.name) };
   Option.iter approval ~f:(fun approval -> Agent.set_mode agent ~approval);
   Agent.subscribe agent ~f:print_event;
@@ -539,7 +562,10 @@ let%expect_test "-adapters: ACP agents and prigh, and new sessions on them" =
       (((name opencode) (display_name OpenCode) (command (opencode acp))
         (quirks
          ((login ("opencode auth login")) (login_file ()) (min_version ())
-          (prompt_usage Ignored) (steer Between_turns) (xai_extensions false))))))
+          (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)
+          (logged_out ("not logged in" "authentication required"))
+          (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+          (lost_model_errors ()))))))
      (mine ()))
     |}];
   show "acp:mine=my-agent --acp --verbose,claude";
@@ -550,12 +576,18 @@ let%expect_test "-adapters: ACP agents and prigh, and new sessions on them" =
       (((name opencode) (display_name OpenCode) (command (opencode acp))
         (quirks
          ((login ("opencode auth login")) (login_file ()) (min_version ())
-          (prompt_usage Ignored) (steer Between_turns) (xai_extensions false))))))
+          (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)
+          (logged_out ("not logged in" "authentication required"))
+          (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+          (lost_model_errors ()))))))
      (mine
       (((name mine) (display_name mine) (command (my-agent --acp --verbose))
         (quirks
          ((login ()) (login_file ()) (min_version ()) (prompt_usage Ignored)
-          (steer Between_turns) (xai_extensions false)))))))
+          (steer Between_turns) (xai_extensions false)
+          (logged_out ("not logged in" "authentication required"))
+          (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+          (lost_model_errors ())))))))
     |}];
   show "acp:unheard-of";
   [%expect
@@ -565,7 +597,10 @@ let%expect_test "-adapters: ACP agents and prigh, and new sessions on them" =
       (((name opencode) (display_name OpenCode) (command (opencode acp))
         (quirks
          ((login ("opencode auth login")) (login_file ()) (min_version ())
-          (prompt_usage Ignored) (steer Between_turns) (xai_extensions false))))))
+          (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)
+          (logged_out ("not logged in" "authentication required"))
+          (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+          (lost_model_errors ()))))))
      (mine ()))
     |}];
   List.iter [ Adapter_id.Prigh; Acp "opencode"; Acp "mine" ] ~f:(fun id ->
@@ -752,7 +787,7 @@ let%expect_test "an ACP agent's catalog: a session opened to read its models" =
       session_with_models p "ses_1")
   in
   (match A.catalog ~sw transport (Adapter.Start.default ~cwd:t.dir) with
-   | Error e -> print_s [%sexp (e : Error.t)]
+   | Error e -> print_s [%sexp (e : Adapter.Start_error.t)]
    | Ok { models; _ } ->
      List.iter models ~f:(fun (m : Model.t) ->
        printf "%s %S\n" (Model.key m) m.name));
@@ -829,21 +864,38 @@ let%expect_test "versions and quirks of the known agents" =
     dev < 1.5.0: false
     (opencode
      ((login ("opencode auth login")) (login_file ()) (min_version ())
-      (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)))
+      (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)
+      (logged_out ("not logged in" "authentication required"))
+      (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+      (lost_model_errors ())))
     (gemini
      ((login (gemini)) (login_file ()) (min_version ()) (prompt_usage Ignored)
-      (steer Between_turns) (xai_extensions false)))
+      (steer Between_turns) (xai_extensions false)
+      (logged_out ("not logged in" "authentication required"))
+      (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+      (lost_model_errors ())))
     (antigravity
      ((login ("agy acp --login"))
       (login_file (~/.gemini/antigravity-cli/antigravity-oauth-token))
       (min_version (1.5.0)) (prompt_usage Gemini) (steer Prompt)
-      (xai_extensions false)))
+      (xai_extensions false)
+      (logged_out ("not logged in" "authentication required"))
+      (compact_command (compact))
+      (in_band_errors ("agent executor error:" "failed to construct executor:"))
+      (lost_login_errors ("token expired" "refresh token is not set"))
+      (lost_model_errors ("unknown model key" "failed to construct executor"))))
     (grok
      ((login ("grok login")) (login_file ()) (min_version ())
-      (prompt_usage Ignored) (steer Xai_interject) (xai_extensions true)))
+      (prompt_usage Ignored) (steer Xai_interject) (xai_extensions true)
+      (logged_out ("not logged in" "authentication required"))
+      (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+      (lost_model_errors ())))
     (goose
      ((login ("goose configure")) (login_file ()) (min_version ())
-      (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)))
+      (prompt_usage Ignored) (steer Between_turns) (xai_extensions false)
+      (logged_out ("not logged in" "authentication required"))
+      (compact_command ()) (in_band_errors ()) (lost_login_errors ())
+      (lost_model_errors ())))
     |}]
 ;;
 
@@ -1195,20 +1247,16 @@ let%expect_test "Antigravity on prigh's login: a token file, renewed, refused" =
   [%expect
     {|
     agent got session/prompt "refused"
-    assistant (acp:antigravity/default, (Error"Authentication required: Google refused prigh's Antigravity login \"g\": prigh refreshes it and restarts agy on your next message (/login google-antigravity if it is refused again)")): ""
-    |}];
-  prompt agent "once more";
-  [%expect
-    {|
+    notice: Antigravity was refused prigh's login (Authentication required): restarting it on a newer token, and sending the turn again.
     prigh fetches a token valid for 40 min, refused ya29.2
     spawn #3: bash -c <script> agy agy acp
       the wrapper; unset GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS GOOGLE_GENAI_USE_VERTEXAI GOOGLE_CLOUD_PROJECT ANTIGRAVITY_PROJECT_ID; "ya29.3" "consumer" on PRIGH_AGY_TOKEN_FD (else PRIGH_AGY_TOKEN)
     agent got initialize
     agent got session/load session=s1 mcp=[]
-    agent got session/prompt "once more"
+    agent got session/prompt "refused"
     assistant (acp:antigravity/default, (Error"Authentication required: Google refused prigh's Antigravity login \"g\": prigh refreshes it and restarts agy on your next message (/login google-antigravity if it is refused again)")): ""
     |}];
-  prompt agent "last";
+  prompt agent "once more";
   [%expect
     {|
     notice: Antigravity was refused prigh's Antigravity (Google) login "g" again, after a refresh: this session runs on Antigravity's own login on its tool host from now on (/login google-antigravity logs in again, for new sessions).
@@ -1216,8 +1264,387 @@ let%expect_test "Antigravity on prigh's login: a token file, renewed, refused" =
       unset ; agy's own login
     agent got initialize
     agent got session/load session=s1 mcp=[]
+    agent got session/prompt "once more"
+    assistant (acp:antigravity/default, End_turn): "ok"
+    |}];
+  prompt agent "last";
+  [%expect
+    {|
     agent got session/prompt "last"
     assistant (acp:antigravity/default, End_turn): "ok"
+    |}]
+;;
+
+let executor_error =
+  "\xe2\x9a\xa0\xef\xb8\x8f agent executor error: generating and executing: \
+   failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: \
+   model not found"
+;;
+
+(* agy's session, on a model it lists: [s1], new on its first process,
+   loaded on the others. *)
+let agy_session p n =
+  let models =
+    {|"configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"neon","options":[{"value":"neon","name":"Gemini 4 Neon"}]}]|}
+  in
+  match n with
+  | 1 ->
+    P.result
+      p
+      (P.expect p "session/new")
+      (sprintf {|{"sessionId":"s1",%s}|} models)
+  | _ -> P.result p (P.expect p "session/load") (sprintf "{%s}" models)
+;;
+
+(* agy says its executor failed in a reply, and ends the turn as done. *)
+let agy_executor_error ?(error = executor_error) p ~session =
+  let prompt = P.expect p "session/prompt" in
+  P.text p session error;
+  P.result p prompt {|{"stopReason":"end_turn"}|}
+;;
+
+let%expect_test
+    "Antigravity: an executor error is a failure; on a lost login, once again"
+  =
+  let login = antigravity_login ~expires_min:[ 60; 60; 60 ] () in
+  with_acp
+    ~agent:antigravity
+    ~start:(fun ~cwd ->
+      { (Adapter.Start.default ~cwd) with login = Some login })
+    ~peer:(fun n p ->
+      P.initialize p;
+      agy_session p n;
+      match n with
+      | 1 ->
+        agy_executor_error
+          p
+          ~session:"s1"
+          ~error:"\xe2\x9a\xa0\xef\xb8\x8f agent executor error: a tool crashed";
+        agy_executor_error p ~session:"s1"
+      | 2 ->
+        agy_turn p ~session:"s1";
+        agy_executor_error p ~session:"s1"
+      | _ -> agy_executor_error p ~session:"s1")
+  @@ fun agent _ ->
+  (* Not about its login: a failure, the process kept. *)
+  prompt agent "hi";
+  [%expect
+    {|
+    prigh fetches a token valid for 40 min
+    spawn #1: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    agent got session/prompt "hi"
+    assistant (acp:antigravity/neon, (Error"agent executor error: a tool crashed")): ""
+    |}];
+  (* Its models lost with its login: a new process, on a newer token, sent
+     the turn again, once. *)
+  prompt agent "again";
+  [%expect
+    {|
+    agent got session/prompt "again"
+    notice: Antigravity lost the use of prigh's login: restarting it on a newer token, and sending the turn again.
+    prigh fetches a token valid for 40 min, refused ya29.1
+    spawn #2: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/load session=s1 mcp=[]
+    agent got session/prompt "again"
+    recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
+    assistant (acp:antigravity/neon, End_turn): "ok"
+    |}];
+  (* Lost again, and again on the newer token: said, with what to do. *)
+  prompt agent "and again";
+  [%expect
+    {|
+    agent got session/prompt "and again"
+    notice: Antigravity lost the use of prigh's login: restarting it on a newer token, and sending the turn again.
+    prigh fetches a token valid for 40 min, refused ya29.2
+    spawn #3: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/load session=s1 mcp=[]
+    agent got session/prompt "and again"
+    assistant (acp:antigravity/neon, (Error"agent executor error: generating and executing: failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found: agy lost the use of prigh's Antigravity login \"g\" (its token expired, or its models with it): prigh restarts agy on a fresh token on your next message")): ""
+    |}]
+;;
+
+let%expect_test "Antigravity: any failure once its token expired lost its login"
+  =
+  let login = antigravity_login ~expires_min:[ 0; 60 ] () in
+  with_acp
+    ~agent:antigravity
+    ~start:(fun ~cwd ->
+      { (Adapter.Start.default ~cwd) with login = Some login })
+    ~peer:(fun n p ->
+      P.initialize p;
+      match n with
+      | 1 ->
+        P.new_session p "s1";
+        P.error p (P.expect p "session/prompt") ~code:(-32603) "internal error"
+      | _ ->
+        P.result p (P.expect p "session/load") "{}";
+        agy_turn p ~session:"s1")
+  @@ fun agent _ ->
+  prompt agent "hi";
+  [%expect
+    {|
+    prigh fetches a token valid for 40 min
+    spawn #1: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    agent got session/prompt "hi"
+    notice: Antigravity lost the use of prigh's login: restarting it on a newer token, and sending the turn again.
+    prigh fetches a token valid for 40 min
+    spawn #2: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/load session=s1 mcp=[]
+    agent got session/prompt "hi"
+    recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
+    assistant (acp:antigravity/default, End_turn): "ok"
+    |}]
+;;
+
+let%expect_test "Antigravity: a turn cut short by a lost login carries on" =
+  let login = antigravity_login ~expires_min:[ 60; 60 ] () in
+  with_acp
+    ~agent:antigravity
+    ~start:(fun ~cwd ->
+      { (Adapter.Start.default ~cwd) with login = Some login })
+    ~peer:(fun n p ->
+      P.initialize p;
+      match n with
+      | 1 ->
+        P.new_session p "s1";
+        let prompt = P.expect p "session/prompt" in
+        P.update
+          p
+          "s1"
+          {|{"sessionUpdate":"tool_call","toolCallId":"c1","title":"ls","kind":"read","status":"completed","rawInput":{"path":"."}}|};
+        P.error p prompt ~code:(-32603) "oauth2: token expired"
+      | _ ->
+        P.result p (P.expect p "session/load") "{}";
+        agy_turn p ~session:"s1")
+  @@ fun agent _ ->
+  let starts = ref 0 in
+  let ends = ref 0 in
+  Agent.subscribe agent ~f:(function
+    | Loop Agent_start -> incr starts
+    | Loop (Agent_end _) -> incr ends
+    | _ -> ());
+  prompt agent "hi";
+  [%expect
+    {|
+    prigh fetches a token valid for 40 min
+    spawn #1: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    agent got session/prompt "hi"
+    assistant (acp:antigravity/default, Tool_use): ""
+    tool_start read
+    tool_end read -> ""
+    notice: Antigravity lost the use of prigh's login: restarting it on a newer token, to carry on.
+    prigh fetches a token valid for 40 min, refused ya29.1
+    spawn #2: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/load session=s1 mcp=[]
+    agent got session/prompt "Your process was restarted on a fresh login, as it lost its login while you were working: carry on where you left off."
+    recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
+    assistant (acp:antigravity/default, End_turn): "ok"
+    |}];
+  printf "agent starts %d, ends %d\n" !starts !ends;
+  [%expect {| agent starts 1, ends 1 |}]
+;;
+
+let%expect_test
+    "Antigravity: woken once its token expired, a new one carries on"
+  =
+  let login = antigravity_login ~expires_min:[ 0; 60 ] () in
+  with_acp
+    ~agent:antigravity
+    ~start:(fun ~cwd ->
+      { (Adapter.Start.default ~cwd) with login = Some login })
+    ~peer:(fun n p ->
+      P.initialize p;
+      (match n with
+       | 1 -> P.new_session p "s1"
+       | _ -> P.result p (P.expect p "session/load") "{}");
+      agy_turn p ~session:"s1";
+      (* Running until stopped. *)
+      ignore (P.read p : Json.t option))
+  @@ fun agent _ ->
+  prompt agent "hi";
+  [%expect
+    {|
+    prigh fetches a token valid for 40 min
+    spawn #1: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    agent got session/prompt "hi"
+    recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
+    assistant (acp:antigravity/default, End_turn): "ok"
+    |}];
+  (* A background task finished: the process cannot run the turn it woke
+     for, so a new one is told of it. *)
+  Agent.external_woke agent;
+  Agent.wait_idle agent;
+  [%expect
+    {|
+    prigh fetches a token valid for 40 min
+    spawn #2: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/load session=s1 mcp=[]
+    agent got session/prompt "Your process was restarted on a fresh login: a background event (a task finishing, a message) woke you before it, and you could not act on it. Check what finished and carry on."
+    recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
+    assistant (acp:antigravity/default, End_turn): "ok"
+    |}]
+;;
+
+let%expect_test
+    "Antigravity: an unknown model on a good login is a failure, not a lost \
+     login"
+  =
+  let login = antigravity_login ~expires_min:[ 60 ] () in
+  with_acp
+    ~agent:antigravity
+    ~start:(fun ~cwd ->
+      { (Adapter.Start.default ~cwd) with login = Some login })
+    ~peer:(fun _ p ->
+      P.initialize p;
+      (* It lists no model: the one asked for is not one of its. *)
+      P.new_session p "s1";
+      agy_executor_error p ~session:"s1";
+      agy_executor_error p ~session:"s1";
+      agy_turn p ~session:"s1")
+  @@ fun agent _ ->
+  prompt agent "hi";
+  prompt agent "again";
+  prompt agent "and again";
+  [%expect
+    {|
+    prigh fetches a token valid for 40 min
+    spawn #1: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    agent got session/prompt "hi"
+    assistant (acp:antigravity/default, (Error"agent executor error: generating and executing: failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found")): ""
+    agent got session/prompt "again"
+    assistant (acp:antigravity/default, (Error"agent executor error: generating and executing: failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found")): ""
+    agent got session/prompt "and again"
+    recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
+    assistant (acp:antigravity/default, End_turn): "ok"
+    |}]
+;;
+
+let%expect_test "Antigravity: a compaction that lost its login" =
+  let login = antigravity_login ~expires_min:[ 0; 60; 60 ] () in
+  with_acp
+    ~agent:antigravity
+    ~start:(fun ~cwd ->
+      { (Adapter.Start.default ~cwd) with login = Some login })
+    ~peer:(fun n p ->
+      P.initialize p;
+      (match n with
+       | 1 -> P.new_session p "s1"
+       | _ -> P.result p (P.expect p "session/load") "{}");
+      match n with
+      | 1 ->
+        (* Nothing done, its token expired: compacted again, on a new
+           process. *)
+        P.error p (P.expect p "session/prompt") ~code:(-32603) "internal error"
+      | 2 ->
+        let compact = P.expect p "session/prompt" in
+        P.text p "s1" "Compacted.";
+        P.result p compact {|{"stopReason":"end_turn"}|};
+        (* Compacted, then lost its login: done, not asked to carry on. *)
+        let compact = P.expect p "session/prompt" in
+        P.update
+          p
+          "s1"
+          {|{"sessionUpdate":"compaction_update","status":"completed","compactionId":"k1"}|};
+        P.error p compact ~code:(-32603) "oauth2: token expired"
+      | _ -> agy_turn p ~session:"s1")
+  @@ fun agent _ ->
+  print_s [%sexp (Agent.compact agent : string Or_error.t)];
+  [%expect
+    {|
+    prigh fetches a token valid for 40 min
+    spawn #1: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    agent got session/prompt "/compact"
+    notice: Antigravity lost the use of prigh's login: restarting it on a newer token, and compacting again.
+    prigh fetches a token valid for 40 min
+    spawn #2: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/load session=s1 mcp=[]
+    agent got session/prompt "/compact"
+    notice: Antigravity compacted its context
+    assistant (acp:antigravity/default, End_turn): "Compacted."
+    (Ok "")
+    |}];
+  print_s [%sexp (Agent.compact agent : string Or_error.t)];
+  [%expect
+    {|
+    agent got session/prompt "/compact"
+    notice: Antigravity compacted its context
+    (Ok "")
+    |}];
+  prompt agent "hi";
+  [%expect
+    {|
+    prigh fetches a token valid for 40 min, refused ya29.2
+    spawn #3: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/load session=s1 mcp=[]
+    agent got session/prompt "hi"
+    recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
+    assistant (acp:antigravity/default, End_turn): "ok"
+    |}]
+;;
+
+let%expect_test "Antigravity: stopped while its turn is sent again" =
+  let login = antigravity_login ~expires_min:[ 0; 60 ] () in
+  let resent, resend = Eio.Promise.create () in
+  with_acp
+    ~agent:antigravity
+    ~start:(fun ~cwd ->
+      { (Adapter.Start.default ~cwd) with login = Some login })
+    ~peer:(fun n p ->
+      P.initialize p;
+      match n with
+      | 1 ->
+        P.new_session p "s1";
+        P.error p (P.expect p "session/prompt") ~code:(-32603) "internal error"
+      | _ ->
+        P.result p (P.expect p "session/load") "{}";
+        let prompt = P.expect p "session/prompt" in
+        Eio.Promise.resolve resend ();
+        ignore (P.expect p "session/cancel" : Json.t);
+        P.result p prompt {|{"stopReason":"cancelled"}|})
+  @@ fun agent _ ->
+  let ends = ref 0 in
+  Agent.subscribe agent ~f:(function
+    | Loop (Agent_end _) -> incr ends
+    | _ -> ());
+  Or_error.ok_exn (Agent.prompt agent "hi");
+  Eio.Promise.await resent;
+  ignore (Agent.abort agent : string list);
+  Agent.wait_idle agent;
+  printf "agent ends: %d\n" !ends;
+  [%expect
+    {|
+    prigh fetches a token valid for 40 min
+    spawn #1: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    agent got session/prompt "hi"
+    notice: Antigravity lost the use of prigh's login: restarting it on a newer token, and sending the turn again.
+    prigh fetches a token valid for 40 min
+    spawn #2: bash -c <script> agy agy acp
+    agent got initialize
+    agent got session/load session=s1 mcp=[]
+    agent got session/prompt "hi"
+    agent got session/cancel
+    agent ends: 1
     |}]
 ;;
 
@@ -1267,6 +1694,75 @@ let%expect_test "two turns: one process, one session/new, nothing replayed" =
     agent got initialize
     agent got session/new session=- mcp=[]
     agent got session/prompt "first"
+    assistant (acp:opencode/default, End_turn): "One."
+    agent got session/prompt "second"
+    assistant (acp:opencode/default, End_turn): "Two."
+    |}]
+;;
+
+(* On the tool host as on the backend, the session's instructions go in
+   [systemPrompt.append] when the agent takes it, else once, with the first
+   prompt of the thread. *)
+let%expect_test "the session's instructions reach an ACP agent on the tool host"
+  =
+  let start ~cwd =
+    { (Adapter.Start.default ~cwd) with
+      developer_instructions = Some "About the user: Evan."
+    }
+  in
+  let run ~caps =
+    with_acp ~start ~peer:(fun _ p ->
+      P.initialize ~caps p;
+      let ns = P.expect p "session/new" in
+      printf
+        "systemPrompt.append=%s\n"
+        (Option.value
+           (Option.bind (Json.member "params" ns) ~f:(fun params ->
+              Option.bind (Json.member "_meta" params) ~f:(fun m ->
+                Option.bind (Json.member "antigravity" m) ~f:(fun a ->
+                  Option.bind (Json.member "systemPrompt" a) ~f:(fun s ->
+                    Option.bind (Json.member "append" s) ~f:Json.string)))))
+           ~default:"-");
+      P.result p ns (sprintf {|{"sessionId":"ses_1",%s}|} P.modes);
+      List.iteri [ "One."; "Two." ] ~f:(fun i reply ->
+        let prompt = P.expect p "session/prompt" in
+        (* The second's is a handoff: this test records no thread. *)
+        (match
+           Option.bind (Json.member "params" prompt) ~f:(Json.member "prompt")
+         with
+         | Some (`Array (first :: _)) when i = 0 ->
+           printf "  text: %S\n" (Option.value (P.str "text" first) ~default:"")
+         | _ -> ());
+        P.text p "ses_1" reply;
+        P.result p prompt {|{"stopReason":"end_turn"}|}))
+    @@ fun agent _ ->
+    prompt agent "first";
+    prompt agent "second"
+  in
+  run
+    ~caps:
+      {|{"loadSession":true,"_meta":{"antigravity":{"systemPrompt":{"append":true}}}}|};
+  [%expect
+    {|
+    spawn #1: opencode acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    systemPrompt.append=About the user: Evan.
+    agent got session/prompt "first"
+      text: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nfirst"
+    assistant (acp:opencode/default, End_turn): "One."
+    agent got session/prompt "second"
+    assistant (acp:opencode/default, End_turn): "Two."
+    |}];
+  run ~caps:{|{"loadSession":true}|};
+  [%expect
+    {|
+    spawn #1: opencode acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    systemPrompt.append=-
+    agent got session/prompt "first"
+      text: "[prigh's instructions for this whole session:\nAbout the user: Evan.]\n\n[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nfirst"
     assistant (acp:opencode/default, End_turn): "One."
     agent got session/prompt "second"
     assistant (acp:opencode/default, End_turn): "Two."
@@ -1335,6 +1831,161 @@ let%expect_test "start timings, as the trace says them" =
        ]);
   [%expect
     {| login 0.0 s, process 3.2 s (spawn 0.4 s, handshake 2.8 s (initialize 0.1 s, session/resume 2.7 s)), send 0.0 s, first_output 1.8 s, checkpoint 0.6 s (alongside) |}]
+;;
+
+(* Once per thread: not again when the thread is loaded into a new process,
+   and not lost to a send that fails (the thread it was for is dropped, and
+   the next one gets it). With the thread recorded, as [Rpc_server]'s
+   [on_thread] does, later turns hand off nothing. *)
+let%expect_test "the instructions note: once per thread, kept until it is sent" =
+  let start ~cwd =
+    { (Adapter.Start.default ~cwd) with
+      developer_instructions = Some "About the user: Evan."
+    }
+  in
+  let prompts = ref 0 in
+  with_acp ~start ~record_threads:true ~peer:(fun n p ->
+    P.initialize p;
+    let rec serve () =
+      match P.next p with
+      | None -> ()
+      | Some ("session/new", j) ->
+        P.result
+          p
+          j
+          {|{"sessionId":"ses_1","models":{"currentModelId":"gemini-flash","availableModels":[{"modelId":"gemini-flash","name":"Flash"},{"modelId":"sonnet","name":"Sonnet"}]}}|};
+        serve ()
+      | Some ("session/load", j) ->
+        P.result p j "{}";
+        serve ()
+      | Some ("session/set_model", j) when n = 1 ->
+        P.error p j ~code:(-32603) "no such model"
+      | Some ("session/set_model", j) ->
+        P.result p j "{}";
+        serve ()
+      | Some ("session/prompt", j) ->
+        incr prompts;
+        let first =
+          match
+            Option.bind (Json.member "params" j) ~f:(Json.member "prompt")
+          with
+          | Some (`Array (first :: _)) ->
+            Option.value (P.str "text" first) ~default:""
+          | _ -> ""
+        in
+        printf
+          "  note=%b handoff=%b\n"
+          (String.is_substring first ~substring:"prigh's instructions")
+          (String.is_substring first ~substring:"Context handoff");
+        if !prompts = 3
+        then Line_transport.Peer.exit p ~code:1
+        else (
+          P.text p "ses_1" "Done.";
+          P.result p j {|{"stopReason":"end_turn"}|};
+          serve ())
+      | Some _ -> serve ()
+    in
+    serve ())
+  @@ fun agent _ ->
+  Agent.set_model agent (External_model.model ~adapter:"acp:opencode" "sonnet");
+  prompt agent "first";
+  prompt agent "second";
+  prompt agent "third";
+  prompt agent "fourth";
+  prompt agent "fifth";
+  [%expect
+    {|
+    spawn #1: opencode acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    agent got session/set_model sonnet
+    assistant (acp:opencode/sonnet, (Error"OpenCode refused the model (-32603): no such model")): ""
+    spawn #2: opencode acp
+    agent got initialize
+    agent got session/new session=- mcp=[]
+    agent got session/set_model sonnet
+    agent got session/prompt "second"
+      note=true handoff=true
+    assistant (acp:opencode/sonnet, End_turn): "Done."
+    agent got session/prompt "third"
+      note=false handoff=false
+    assistant (acp:opencode/sonnet, End_turn): "Done."
+    agent got session/prompt "fourth"
+      note=false handoff=false
+    assistant (acp:opencode/sonnet, (Error"OpenCode exited (code 1)")): ""
+    spawn #3: opencode acp
+    agent got initialize
+    agent got session/load session=ses_1 mcp=[]
+    agent got session/prompt "fifth"
+      note=false handoff=false
+    assistant (acp:opencode/sonnet, End_turn): "Done."
+    |}]
+;;
+
+let%expect_test
+    "the instructions note: a thread reopened before its first prompt is told"
+  =
+  (* As after a backend restart (or a process replaced) between opening the
+     thread and prompting it: the session names the thread, no turn of it. *)
+  let start ~cwd =
+    { (Adapter.Start.default ~cwd) with
+      developer_instructions = Some "About the user: Evan."
+    ; resume = Some "ses_1"
+    }
+  in
+  let prompts = ref 0 in
+  with_acp ~start ~record_threads:true ~peer:(fun _ p ->
+    P.initialize p;
+    let rec serve () =
+      match P.next p with
+      | None -> ()
+      | Some ("session/load", j) ->
+        P.result p j "{}";
+        serve ()
+      | Some ("session/prompt", j) ->
+        incr prompts;
+        let first =
+          match
+            Option.bind (Json.member "params" j) ~f:(Json.member "prompt")
+          with
+          | Some (`Array (first :: _)) ->
+            Option.value (P.str "text" first) ~default:""
+          | _ -> ""
+        in
+        printf
+          "  note=%b\n"
+          (String.is_substring first ~substring:"prigh's instructions");
+        if !prompts = 2
+        then Line_transport.Peer.exit p ~code:1
+        else (
+          P.text p "ses_1" "Done.";
+          P.result p j {|{"stopReason":"end_turn"}|};
+          serve ())
+      | Some _ -> serve ()
+    in
+    serve ())
+  @@ fun agent _ ->
+  prompt agent "first";
+  prompt agent "second";
+  prompt agent "third";
+  [%expect
+    {|
+    spawn #1: opencode acp
+    agent got initialize
+    agent got session/load session=ses_1 mcp=[]
+    agent got session/prompt "first"
+      note=true
+    assistant (acp:opencode/default, End_turn): "Done."
+    agent got session/prompt "second"
+      note=false
+    assistant (acp:opencode/default, (Error"OpenCode exited (code 1)")): ""
+    spawn #2: opencode acp
+    agent got initialize
+    agent got session/load session=ses_1 mcp=[]
+    agent got session/prompt "third"
+      note=false
+    assistant (acp:opencode/default, End_turn): "Done."
+    |}]
 ;;
 
 let%expect_test
@@ -2133,10 +2784,130 @@ let%expect_test
     agent got session/new session=- mcp=[prigh]
     agent got session/prompt "continue a9"
     assistant (acp:antigravity/default, Tool_use): ""
-    tool_start Running mcp_prigh_subagent_continue
-    tool_end Running mcp_prigh_subagent_continue -> ERROR "invalid arguments: unknown subagent \"a9\": only a finished, failed, or out-of-turns subagent of yours can be continued (those that can: none)"
+    tool_start subagent_continue
+    tool_end subagent_continue -> ERROR "invalid arguments: unknown subagent \"a9\": only a finished, failed, or out-of-turns subagent of yours can be continued (those that can: none)"
     assistant (acp:antigravity/default, End_turn): "Done."
     mcp reply: {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"invalid arguments: unknown subagent \"a9\": only a finished, failed, or out-of-turns subagent of yours can be continued (those that can: none)"}],"isError":true}}
+    |}]
+;;
+
+let%expect_test
+    "backend-hosted antigravity: approval for a withdrawn tool is refused, the \
+     user not asked"
+  =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let adapter =
+    Acp_adapter.create
+      ~backend_hosted:true
+      ~load_quiet:(Time_float.Span.of_sec 0.2)
+      antigravity
+  in
+  let injected_ref = ref None in
+  let composer =
+    Composer_runner.create
+      ~sw
+      ~adapter
+      ~spawn:(fun _launch ->
+        let inner =
+          Line_transport.Peer.spawn ~sw (fun p ->
+            P.initialize p;
+            P.new_session p "ses_be";
+            P.result p (P.expect p "session/load") "{}";
+            let req = P.expect p "session/prompt" in
+            (* What offered bash no longer does (the host went away). *)
+            let injected = Option.value_exn !injected_ref in
+            ignore
+              (Injected_tools.set_tools injected Tools.interaction
+               : Injected_tools.Change.t);
+            P.write
+              p
+              [ "jsonrpc", `String "2.0"
+              ; "id", `Number "7"
+              ; "method", `String "session/request_permission"
+              ; ( "params"
+                , `Object
+                    [ "sessionId", `String "ses_be"
+                    ; ( "toolCall"
+                      , `Object
+                          [ "toolCallId", `String "b1"
+                          ; "title", `String "mcp_prigh_79ce654a_bash"
+                          ; "kind", `String "other"
+                          ; ( "rawInput"
+                            , `Object [ "command", `String "rm -rf x" ] )
+                          ] )
+                    ; ( "options"
+                      , `Array
+                          [ `Object
+                              [ "optionId", `String "allow"
+                              ; "name", `String "Allow"
+                              ; "kind", `String "allow_once"
+                              ]
+                          ; `Object
+                              [ "optionId", `String "reject"
+                              ; "name", `String "Reject"
+                              ; "kind", `String "reject_once"
+                              ]
+                          ] )
+                    ] )
+              ];
+            P.answer p;
+            P.text p "ses_be" "Done.";
+            P.result p req {|{"stopReason":"end_turn"}|};
+            ignore (P.read p : Json.t option))
+        in
+        let mcp : Line_transport.Mcp.t =
+          { bridge =
+              Injected_tools.Bridge.create
+                ~prigh:"prigh"
+                ~socket:"/tmp/test.sock"
+                ~token:"tok"
+          ; serve = (fun injected -> injected_ref := Some injected)
+          ; route = None
+          }
+        in
+        Ok
+          (Line_transport.create
+             ~read_line:(fun () -> Line_transport.read_line inner)
+             ~write_line:(Line_transport.write_line inner)
+             ~stop:(fun () -> Line_transport.stop inner)
+             ~ended:(fun () -> Line_transport.ended inner)
+             ~is_ended:(fun () -> Line_transport.is_ended inner)
+             ~mcp
+             ()))
+      ~interrupt_grace:(Time_float.Span.of_sec 0.5)
+      ()
+  in
+  let agent =
+    Agent.create
+      ~env:t.env
+      ~sw
+      ~provider:(Faux_provider.create [])
+      ~tools:(Tools.all @ Tools.interaction)
+      ~sessions_dir:(Filename.concat t.dir "sessions")
+      ~home:t.dir
+      ~runner:(Composer_runner.runner composer)
+      ~cwd:t.dir
+      ()
+  in
+  Agent.set_engine
+    agent
+    { engine = Composer; adapter = Some (Backend (Acp "antigravity")) };
+  Agent.set_mode agent ~approval:Ask;
+  Agent.subscribe agent ~f:(function
+    | Loop (Tool_confirm { name; _ }) -> printf "asked the user about %s\n" name
+    | _ -> ());
+  prompt agent "go";
+  Composer_runner.close composer;
+  [%expect
+    {|
+    agent got initialize
+    agent got session/new session=- mcp=[prigh]
+    agent got session/load session=ses_be mcp=[prigh]
+    agent got session/prompt "go"
+    agent got answer {"outcome":{"outcome":"selected","optionId":"reject"}}
     |}]
 ;;
 
@@ -2327,6 +3098,130 @@ let%expect_test
     assistant (backend:acp:antigravity/default, End_turn): "reply 1"
     agent got session/prompt "second on linux"
     assistant (backend:acp:antigravity/default, End_turn): "reply 2"
+    total spawns=1
+    |}]
+;;
+
+let%expect_test
+    "backend-hosted antigravity: prewarm lists the MCP servers first, so the \
+     first message does not restart it"
+  =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  write
+    t
+    ".prigh/mcp.json"
+    (Json.to_string
+       (`Object
+           [ ( "mcpServers"
+             , `Object
+                 [ ( "user"
+                   , `Object [ "command", `String Mcp_test_helpers.fake_server ]
+                   )
+                 ] )
+           ]));
+  let adapter =
+    Acp_adapter.create
+      ~backend_hosted:true
+      ~load_quiet:(Time_float.Span.of_sec 0.2)
+      antigravity
+  in
+  let spawns = ref 0 in
+  let injected_ref = ref None in
+  let opened, open_ = Eio.Promise.create () in
+  let composer =
+    Composer_runner.create
+      ~sw
+      ~adapter
+      ~spawn:(fun _launch ->
+        incr spawns;
+        printf "spawn #%d\n" !spawns;
+        let inner =
+          Line_transport.Peer.spawn ~sw (fun p ->
+            P.initialize ~caps:{|{"loadSession":true}|} p;
+            let rec serve () =
+              match P.next p with
+              | Some ("session/new", req) ->
+                let mcp =
+                  List.count
+                    (Injected_tools.tools (Option.value_exn !injected_ref))
+                    ~f:(fun tool ->
+                      String.is_prefix (Tool.name tool) ~prefix:"mcp__user__")
+                in
+                printf "session opens with %d of user's MCP tools\n" mcp;
+                P.result p req (sprintf {|{"sessionId":"ses_mcp",%s}|} P.modes);
+                ignore (Eio.Promise.try_resolve open_ () : bool);
+                serve ()
+              | Some ("session/load", req) ->
+                P.result p req {|{}|};
+                serve ()
+              | Some ("session/prompt", req) ->
+                P.text p "ses_mcp" "Hi.";
+                P.result p req {|{"stopReason":"end_turn"}|};
+                serve ()
+              | Some _ -> serve ()
+              | None -> ()
+            in
+            serve ())
+        in
+        let mcp : Line_transport.Mcp.t =
+          { bridge =
+              Injected_tools.Bridge.create
+                ~prigh:"prigh"
+                ~socket:"/tmp/test.sock"
+                ~token:"tok"
+          ; serve = (fun injected -> injected_ref := Some injected)
+          ; route = None
+          }
+        in
+        Ok
+          (Line_transport.create
+             ~read_line:(fun () -> Line_transport.read_line inner)
+             ~write_line:(Line_transport.write_line inner)
+             ~stop:(fun () -> Line_transport.stop inner)
+             ~ended:(fun () -> Line_transport.ended inner)
+             ~is_ended:(fun () -> Line_transport.is_ended inner)
+             ~mcp
+             ()))
+      ~interrupt_grace:(Time_float.Span.of_sec 0.5)
+      ()
+  in
+  let mcp = Mcp_hub.create ~env:t.env ~sw () in
+  let agent =
+    Agent.create
+      ~env:t.env
+      ~sw
+      ~provider:(Faux_provider.create [])
+      ~tools:Tools.interaction
+      ~sessions_dir:(Filename.concat t.dir "sessions")
+      ~home:t.dir
+      ~mcp
+      ~runner:(Composer_runner.runner composer)
+      ~cwd:t.dir
+      ()
+  in
+  Agent.set_engine
+    agent
+    { engine = Composer; adapter = Some (Backend (Acp "antigravity")) };
+  Agent.set_mode agent ~approval:Auto;
+  Agent.subscribe agent ~f:print_event;
+  Agent.prewarm agent;
+  Eio.Promise.await opened;
+  prompt agent "hello";
+  Composer_runner.close composer;
+  Mcp_hub.close mcp;
+  printf "total spawns=%d\n" !spawns;
+  [%expect
+    {|
+    spawn #1
+    agent got initialize
+    agent got session/new session=- mcp=[prigh]
+    session opens with 7 of user's MCP tools
+    agent got session/load session=ses_mcp mcp=[prigh]
+    agent got session/prompt "hello"
+    assistant (backend:acp:antigravity/default, End_turn): "Hi."
     total spawns=1
     |}]
 ;;

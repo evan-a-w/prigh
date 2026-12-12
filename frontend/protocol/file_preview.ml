@@ -18,7 +18,7 @@ end
 type t =
   { path : string
   ; name : string
-  ; size : int
+  ; size : Int64.t
   ; mtime : Time_ns.t option
   ; content : Content.t
   }
@@ -28,7 +28,7 @@ let of_json j =
   let open Or_error.Let_syntax in
   let%bind path = Json.string_field j "path" in
   let%bind name = Json.string_field j "name" in
-  let%bind size = Json.int_field j "size" in
+  let%bind size = Json.int64_field j "size" in
   let%bind mtime = Json.time_ms_opt_field j "mtime" in
   let%map content =
     match%bind Json.string_field j "kind" with

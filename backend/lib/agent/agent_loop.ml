@@ -155,6 +155,7 @@ let execute_tool
       ?host
       ?execute
       ?background
+      ?transcript
       ~conversation
       (call : Content.Tool_call.t)
   =
@@ -188,12 +189,13 @@ let execute_tool
              ~tools:config.tools
              ~conversation
              ?background
+             ?transcript
              ~env
              ~cwd
              ()
          in
          (match context.approve context tool args with
-          | Some refusal -> refusal
+          | Some refusal -> Tool_refusal.to_result refusal
           | None -> Tool.execute_via context tool args))
   in
   { Message.Tool_result.tool_call_id = call.id
@@ -321,8 +323,10 @@ let run
       ?host
       ?execute
       ?background
+      ?transcript
       ?sleep
       ?compact
+      ?complete_external
       ?mask
       ?(halt = fun () -> None)
       ?(on_context = ignore)
@@ -351,11 +355,9 @@ let run
     match compact with
     | Some f -> f
     | None ->
-      fun ~model ~keep_recent_tokens ~overflowed ~cancel messages ->
+      fun ~summariser ~keep_recent_tokens ~overflowed ~cancel messages ->
         Compaction.compact_messages
-          ~provider
-          ~model
-          ~prompt:(Config.compaction_prompt config)
+          ~summariser
           ~overflowed
           ~keep_recent_tokens
           ~cancel
@@ -366,12 +368,18 @@ let run
      describe the context (until it is compacted). *)
   let last_tokens = ref None in
   let compact_context ~keep_recent_tokens ~overflowed =
-    let model =
-      Compaction_settings.summary_model config.compaction config.model
+    let%bind.Or_error summariser =
+      Compaction_settings.summariser
+        config.compaction
+        config.model
+        ~provider
+        ~prompt:(Config.compaction_prompt config)
+        ~complete_external
+        ~cwd
     in
     Or_error.map
       (compact
-         ~model
+         ~summariser
          ~keep_recent_tokens
          ~overflowed
          ~cancel
@@ -497,7 +505,7 @@ let run
           sent, limit, outcome)
       in
       let stream () =
-        let sent, _, _ = fit_images () in
+        let sent, limit, _ = fit_images () in
         let request =
           { Provider.Request.model = config.model
           ; system = config.system
@@ -514,55 +522,62 @@ let run
         let seq = ref 0 in
         let partial () = Assistant_builder.snapshot builder in
         emit (Message_start (Assistant (partial ())));
-        Model_trace.stream provider request ~cancel ~on_event:(fun delta ->
-          let block = Assistant_builder.apply_block builder delta in
-          incr seq;
-          emit (Message_update { delta; block; stream; seq = !seq; partial }))
+        let assistant =
+          Model_trace.stream provider request ~cancel ~on_event:(fun delta ->
+            let block = Assistant_builder.apply_block builder delta in
+            incr seq;
+            emit (Message_update { delta; block; stream; seq = !seq; partial }))
+        in
+        assistant, sent, limit
       in
       (* An overflowing request is masked, if there is anything to mask, or
          else compacted, and sent again, compacting up to
          [overflow_attempts] times; the failed reply is dropped. *)
       let rec attempt ?(images = 0) n ~overflows =
-        let assistant = stream () in
+        let assistant, sent, current = stream () in
         match assistant.stop_reason with
         (* An image refused as too large: what the provider said its limit
            is (or a stricter one) is learned for the model, and the request
            sent again with the images downscaled to it. *)
         | Error message
           when Image_limit.matches message
+               && config.model.supports_images
+               && Image_fit.count sent > 0
                && not (Cancellation.is_cancelled cancel) ->
-          let _, current, _ = fit_images () in
-          Option.iter (Image_limit.of_error message ~current) ~f:(fun limit ->
-            Image_limit.learn config.model limit);
-          let _, limit, outcome = fit_images () in
-          (match outcome.unfit with
-           | reason :: _ ->
-             { assistant with
-               stop_reason = unfit_image message ~model:config.model ~reason
-             }
-           | [] when images >= image_attempts ->
-             { assistant with
-               stop_reason =
-                 refused_image message ~model:config.model ~limit:current
-             }
-           | [] ->
-             emit
-               (Retry
-                  { attempt = images + 2
-                  ; max_attempts = image_attempts + 1
-                  ; error =
-                      sprintf
-                        "%s; downsizing the images to %s"
-                        message
-                        (Image.Limit.describe limit)
-                  ; delay = 0.
-                  });
-             attempt ~images:(images + 1) n ~overflows)
+          (* Don't silently tighten once more before the manual retry. *)
+          if images >= image_attempts
+          then
+            { assistant with
+              stop_reason =
+                refused_image message ~model:config.model ~limit:current
+            }
+          else (
+            Option.iter (Image_limit.of_error message ~current) ~f:(fun limit ->
+              Image_limit.learn config.model limit);
+            let _, limit, outcome = fit_images () in
+            match outcome.unfit with
+            | reason :: _ ->
+              { assistant with
+                stop_reason = unfit_image message ~model:config.model ~reason
+              }
+            | [] ->
+              emit
+                (Retry
+                   { attempt = images + 2
+                   ; max_attempts = image_attempts + 1
+                   ; error =
+                       sprintf
+                         "%s; downsizing the images to %s"
+                         message
+                         (Image.Limit.describe limit)
+                   ; delay = 0.
+                   });
+              attempt ~images:(images + 1) n ~overflows)
         | Error message
           when Context_overflow.matches message
                && not (Cancellation.is_cancelled cancel) ->
           if Option.is_some (mask_context ~input_tokens:0 ~overflowed:true)
-          then attempt n ~overflows
+          then attempt ~images n ~overflows
           else if overflows >= overflow_attempts
           then
             { assistant with
@@ -580,7 +595,7 @@ let run
                 ~keep_recent_tokens:(overflow_keep ~attempt:(overflows + 1))
                 ~overflowed:true
             with
-            | Ok () -> attempt n ~overflows:(overflows + 1)
+            | Ok () -> attempt ~images n ~overflows:(overflows + 1)
             | Error e ->
               { assistant with
                 stop_reason =
@@ -614,6 +629,24 @@ let run
         | _ -> assistant
       in
       let assistant = attempt 1 ~overflows:0 in
+      let calls = Message.Assistant.tool_calls assistant in
+      (* A late approval for one call could authorise another even if
+         executed sequentially. Reject the batch before asking. *)
+      let assistant =
+        match assistant.stop_reason with
+        | Error _ | Aborted -> assistant
+        | End_turn | Tool_use | Length ->
+          if
+            List.contains_dup
+              (List.map calls ~f:(fun c -> c.id))
+              ~compare:String.compare
+          then
+            { assistant with
+              stop_reason =
+                Error "duplicate tool call ids; no tools ran, try again"
+            }
+          else assistant
+      in
       Context.append messages (Assistant assistant);
       added := Assistant assistant :: !added;
       emit (Message_end (Assistant assistant));
@@ -624,7 +657,6 @@ let run
          := Some
               ( assistant.usage.input + assistant.usage.output
               , Context.length messages ));
-      let calls = Message.Assistant.tool_calls assistant in
       let conversation =
         { Conversation.model = config.model
         ; thinking = config.thinking
@@ -656,6 +688,7 @@ let run
                 ?host
                 ?execute
                 ?background
+                ?transcript
                 ~conversation
                 call)
           in

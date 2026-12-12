@@ -40,7 +40,7 @@ let%expect_test "/compaction shows, sets only its own field, and refusals" =
     (Rpc (method_ push_pref)
      (params ((key history) (value /compaction) (max 500))) (tag Ignore))
     (Expire_toast (id 0) (after_ms 6000))
-    Compaction: at 200k tokens, or 80% of the model's window if that is less; summaries by the session's model; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
+    Compaction: at 200k tokens, or 80% of the model's window if that is less; summaries by the conversation's model; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
     |}];
   run h "/compaction at 150k";
   H.reply h "set_config" (config ~at:150_000 ());
@@ -53,7 +53,7 @@ let%expect_test "/compaction shows, sets only its own field, and refusals" =
     (Rpc (method_ set_config) (params ((config ((compact_at_tokens 150000)))))
      (tag Compaction_saved))
     (Expire_toast (id 1) (after_ms 6000))
-    Compaction: at 150k tokens, or 80% of the model's window if that is less; summaries by the session's model; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
+    Compaction: at 150k tokens, or 80% of the model's window if that is less; summaries by the conversation's model; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
     |}];
   H.quiet h (fun () -> H.type_ h "/compaction ");
   completions h;
@@ -133,7 +133,7 @@ let%expect_test "/compaction mask: completed, then set" =
     (Rpc (method_ set_config) (params ((config ((mask_observations false)))))
      (tag Compaction_saved))
     (Expire_toast (id 0) (after_ms 6000))
-    Compaction: at 200k tokens, or 80% of the model's window if that is less; summaries by the session's model; observation masking off (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
+    Compaction: at 200k tokens, or 80% of the model's window if that is less; summaries by the conversation's model; observation masking off (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
     (false)
     |}]
 ;;

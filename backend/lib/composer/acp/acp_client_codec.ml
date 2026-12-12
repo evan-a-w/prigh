@@ -291,6 +291,9 @@ module Open_item = struct
     { item : string
     ; message_id : string option
     ; text : Buffer.t
+    ; mutable held : bool
+      (* a reply that may report an error ([in_band_errors]): its text is
+         passed on once it is not one *)
     }
 end
 
@@ -655,6 +658,7 @@ let turn_usage t =
     [ Output.Event
         (Usage
            { usage
+           ; scope = Turn
            ; cost_usd = None
            ; context_tokens = None
            ; context_window = None
@@ -1247,16 +1251,17 @@ let mcp_of_name ~all_tools name =
 ;;
 
 (* What a call is, and the name it goes by: when not sure, [Other] with the
-   agent's own title, rather than a wrong prigh tool. *)
+   agent's own title, rather than a wrong prigh tool. An MCP tool may be
+   named only in the title (Antigravity's "Running mcp_prigh_<tool>"). *)
 let tool_kind ~all_tools ~acp_kind ~name ~meta ~title ~raw_input
   : Adapter_event.Tool_kind.t * string
   =
   let tool_name = Tool_class.tool_name ~name ~meta ~title in
   let native default = Option.value tool_name ~default in
   match
-    Option.first_some
-      (Option.bind tool_name ~f:(mcp_of_name ~all_tools))
-      (mcp_of_name ~all_tools title)
+    List.find_map
+      (Option.to_list tool_name @ (title :: Tool_class.label_words title))
+      ~f:(mcp_of_name ~all_tools)
   with
   | Some mcp -> mcp, native title
   | None ->
@@ -1297,9 +1302,11 @@ let next_item (turn : Turn.t) prefix =
 let close_text (turn : Turn.t) =
   match turn.text with
   | None -> []
-  | Some { item; text; _ } ->
+  | Some { item; text; held; _ } ->
     turn.text <- None;
-    [ Output.Event (Text_done { item; text = Buffer.contents text }) ]
+    let text = Buffer.contents text in
+    (if held then [ Output.Event (Text_delta { item; text }) ] else [])
+    @ [ Output.Event (Text_done { item; text }) ]
 ;;
 
 let close_thought (turn : Turn.t) =
@@ -1371,18 +1378,38 @@ let chunk t ~thought ~message_id text =
                 ~default:(next_item turn (if thought then "t" else "m"))
           ; message_id
           ; text = Buffer.create 256
+          ; held = false
           }
         in
         if thought then turn.thought <- Some item else turn.text <- Some item;
         closed, item)
     in
     Buffer.add_string item.text text;
-    closed
-    @ [ Output.Event
-          (if thought
-           then Thinking_delta { item = item.item; text }
-           else Text_delta { item = item.item; text })
-      ]
+    if thought
+    then closed @ [ Output.Event (Thinking_delta { item = item.item; text }) ]
+    else (
+      let reply =
+        if continues && not item.held
+        then true
+        else (
+          match
+            Acp_agent.Quirks.reply_text t.quirks (Buffer.contents item.text)
+          with
+          | Reply -> true
+          | Maybe_error | Error _ -> false)
+      in
+      let released = item.held && reply in
+      item.held <- not reply;
+      closed
+      @
+      if not reply
+      then []
+      else if released
+      then
+        [ Output.Event
+            (Text_delta { item = item.item; text = Buffer.contents item.text })
+        ]
+      else [ Output.Event (Text_delta { item = item.item; text }) ])
 ;;
 
 let first_location_path update =
@@ -1674,6 +1701,7 @@ let on_usage t update =
   [ Output.Event
       (Usage
          { usage = Usage.zero
+         ; scope = Request
          ; cost_usd
          ; context_tokens = int "used"
          ; context_window = Option.filter (int "size") ~f:(fun s -> s > 0)
@@ -1782,8 +1810,15 @@ let on_update t params =
         | Some id when Hash_set.mem t.compacted id -> []
         | id ->
           Option.iter id ~f:(Hash_set.add t.compacted);
+          let tokens camel snake =
+            List.find_map [ camel; snake ] ~f:(fun name ->
+              Option.bind (field name update) ~f:Json.int)
+          in
           [ Output.Event
-              (Compacted { tokens_before = None; tokens_after = None })
+              (Compacted
+                 { tokens_before = tokens "tokensBefore" "tokens_before"
+                 ; tokens_after = tokens "tokensAfter" "tokens_after"
+                 })
           ])
      | Some (("failed" | "cancelled") as status) ->
        [ Output.Event
@@ -1836,10 +1871,29 @@ let settle_tools ~(stop : Adapter_event.Stop.t) t =
            }))
 ;;
 
+(* A turn whose last reply reports an error ([in_band_errors]) failed with
+   it, whatever the agent says: the reply is the error's, not the model's. *)
+let in_band_stop t (turn : Turn.t) (stop : Adapter_event.Stop.t)
+  : Adapter_event.Stop.t
+  =
+  match turn.text with
+  | Some { held = true; text; _ } ->
+    (match Acp_agent.Quirks.reply_text t.quirks (Buffer.contents text) with
+     | Error message ->
+       (match stop with
+        | Done ->
+          turn.text <- None;
+          Failed { kind = Other; message }
+        | Interrupted | Failed _ -> stop)
+     | Reply | Maybe_error -> stop)
+  | Some _ | None -> stop
+;;
+
 let end_turn t (stop : Adapter_event.Stop.t) =
   match t.turn with
   | None -> []
   | Some turn ->
+    let stop = in_band_stop t turn stop in
     let closed = close_items t in
     let settled = settle_tools ~stop t in
     let withdrawn = withdraw_permissions t ~reply:false in

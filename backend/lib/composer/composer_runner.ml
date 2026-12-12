@@ -12,17 +12,13 @@ module Warming = struct
     }
 end
 
-module Injected_result = struct
-  type t =
-    { args : string
-    ; result : Tool_result.t
-    }
-end
-
 type t =
   { sw : Switch.t
   ; adapter : Adapter.t
-  ; spawn : Adapter.Start.t -> Adapter.Launch.t -> Line_transport.t Or_error.t
+  ; spawn :
+      Adapter.Start.t
+      -> Adapter.Launch.t
+      -> (Line_transport.t, Adapter.Start_error.t) Result.t
   ; start : cwd:string -> Adapter.Start.t
   ; interrupt_grace : Time_float.Span.t option
   ; request_timeout : Time_float.Span.t option
@@ -39,18 +35,25 @@ type t =
     (** the login of prigh's the live process was given ([Start.login]) *)
   ; mutable login_refused : string option
     (** the token the last process was refused with ({!Adapter.Login_renewal}) *)
+  ; mutable login_stale : string option
+    (** the token the last process was refused with or lost the use of: the
+        next one is given a newer one *)
   ; mutable login_dropped : Account_ref.t option
     (** a login of prigh's refused even after a refresh: not handed again *)
   ; mutable thread_id : string option
   ; mutable resumed : string option
   ; mutable fresh : bool
   ; mutable handoff_from : Engine_choice.t option
+  ; fork : Handoff.Fork.t option
   ; mutable last_place : (string * string) option
   ; mutable turns : int
   ; mutable thread_model : string option (* the model the CLI said it runs *)
   ; on_thread : string -> unit
-  ; on_start : Adapter.Start.t -> unit Or_error.t -> unit
-  ; on_prewarm : Adapter.Start.t -> Adapter.Catalog.t Or_error.t -> unit
+  ; on_start : Adapter.Start.t -> (unit, Adapter.Start_error.t) Result.t -> unit
+  ; on_prewarm :
+      Adapter.Start.t
+      -> (Adapter.Catalog.t, Adapter.Start_error.t) Result.t
+      -> unit
   ; mutable on_title : (string -> unit) option
   ; checkpoint : (Json.t -> Tool.Result.t) option (* runs [Checkpoint.op] *)
   ; mutable not_git : (string * string) option
@@ -65,24 +68,23 @@ type t =
   ; mutable cancel : Cancellation.t
   ; mutable run_cancel : Cancellation.t (* the run [cancel] is part of *)
   ; mutable models : Model.t list (* the harness's, as it last said *)
-  ; mutable context : int option * int option
+  ; mutable context : Context_size.t
   ; mutable known : Capabilities.t option (* the last process's *)
   ; catalog : unit -> Adapter.Catalog.t option
   ; on_change : unit -> unit
   ; on_autonomous : (unit -> unit) option
-  ; injected_results : Injected_result.t Queue.t String.Table.t
-    (* results of injected MCP tool calls in the current turn, by tool name,
-       in case the harness drops the output/images on [Tool_end] *)
+  ; injected_results : Tool_result.t Injected_calls.t
+    (* prigh's tools' results in the running turn, in case the harness
+       drops the output or images on [Tool_end] *)
   ; mutable injected : Injected_tools.t option
-    (* live process's MCP server, updated on every turn so host switches and
-       chat-mode changes immediately add/remove tools *)
+    (* the live process's MCP server, its tools updated before every turn *)
   ; extra_dirs : unit -> string list
-  ; mutable preapproved : (string * Json.t) list
-    (** injected prigh MCP calls already approved in this turn's outer CLI
-        permission check, consumed once by {!injected} to avoid prompting
-        twice *)
+  ; preapproved : unit Injected_calls.t
+    (* calls approved already: the harness asked prigh, which need not ask
+       again when the call arrives *)
   ; mutable warming : Warming.t option (* a [prewarm] starting *)
   ; mutable epoch : int (* [close]s: a start that outlived one stops *)
+  ; mutable started : int (* processes started *)
   }
 
 let create
@@ -103,6 +105,7 @@ let create
       ?agent_id
       ?(wake = fun () -> [])
       ?handoff_from
+      ?fork
       ?checkpoint
       ?(catalog = fun () -> None)
       ?(on_change = ignore)
@@ -130,11 +133,13 @@ let create
   ; live_cwd = None
   ; live_login = None
   ; login_refused = None
+  ; login_stale = None
   ; login_dropped = None
   ; thread_id = None
   ; resumed = None
   ; fresh = false
   ; handoff_from
+  ; fork
   ; last_place = None
   ; turns = 0
   ; thread_model = None
@@ -153,17 +158,18 @@ let create
   ; cancel = Cancellation.never
   ; run_cancel = Cancellation.never
   ; models = []
-  ; context = None, None
+  ; context = Context_size.unknown
   ; known = None
   ; catalog
   ; on_change
   ; on_autonomous
-  ; injected_results = String.Table.create ()
+  ; injected_results = Injected_calls.create ()
   ; injected = None
   ; extra_dirs
-  ; preapproved = []
+  ; preapproved = Injected_calls.create ()
   ; warming = None
   ; epoch = 0
+  ; started = 0
   }
 ;;
 
@@ -207,6 +213,7 @@ let context
       ?(cwd = s.cwd)
       ~call_id
       ?agent_id
+      ?wait_limit
       ()
   =
   let agent_id =
@@ -228,27 +235,16 @@ let context
     ~background:s.background
     ~halt:s.halt
     ~approve:s.approve
+    ~transcript:(Session.transcript s.session)
     ~ask_user:s.ask_user
     ~ui:s.ui
+    ?wait_limit
     ~env:s.env
     ~cwd
     ()
 ;;
 
 let mcp_calls = ref 0
-
-let take_preapproved t ~tool ~args =
-  let key = Json.to_string args in
-  let rec remove acc = function
-    | [] -> false
-    | (name, a) :: rest
-      when String.equal name tool && String.equal (Json.to_string a) key ->
-      t.preapproved <- List.rev_append acc rest;
-      true
-    | item :: rest -> remove (item :: acc) rest
-  in
-  remove [] t.preapproved
-;;
 
 let selected_injected_tools t (s : Engine_intf.Services.t) =
   let (module A : Adapter.S) = t.adapter in
@@ -263,40 +259,54 @@ let selected_injected_tools t (s : Engine_intf.Services.t) =
 let injected t (s : Engine_intf.Services.t) =
   let (module A : Adapter.S) = t.adapter in
   let tools = selected_injected_tools t s in
+  (* A new process on the same thread serves what the thread was served. *)
+  let previous =
+    if Option.is_some t.thread_id && not t.fresh then t.injected else None
+  in
   (if A.all_tools then Injected_tools.create_all else Injected_tools.create)
+    ?previous
     ~tools
-    ~execute:(fun tool args ->
+    ~execute:(fun tool args ~cancel:call_cancel ->
       match t.services with
       | None -> Tool_result.error "no turn is running"
       | Some s ->
         incr mcp_calls;
         let run_cancel = t.run_cancel in
-        let ctx =
-          context t s ~cancel:t.cancel ~call_id:(sprintf "mcp-%d" !mcp_calls) ()
-        in
-        let refusal =
-          if take_preapproved t ~tool:(Tool.name tool) ~args
-          then None
-          else s.approve ctx tool args
-        in
-        let record_injected result =
-          let q =
-            Hashtbl.find_or_add
-              t.injected_results
-              (Tool.name tool)
-              ~default:Queue.create
+        Cancellation.either t.cancel call_cancel ~f:(fun cancel ->
+          let ctx =
+            context
+              t
+              s
+              ~cancel
+              ~call_id:(sprintf "mcp-%d" !mcp_calls)
+              ~wait_limit:Injected_tools.wait_limit
+              ()
           in
-          Queue.enqueue q { Injected_result.args = Json.to_string args; result };
-          result
-        in
-        (match refusal with
-         | Some refused -> record_injected refused
-         | None
-           when Cancellation.is_cancelled ctx.cancel
-                || Cancellation.is_cancelled run_cancel ->
-           (* Approved after its turn ended: nobody waits for it now. *)
-           record_injected (Tool_result.error "[cancelled]: its turn ended")
-         | None -> record_injected (s.execute ctx tool args)))
+          let refusal =
+            if
+              Option.is_some
+                (Injected_calls.take t.preapproved ~tool:(Tool.name tool) ~args)
+            then None
+            else s.approve ctx tool args
+          in
+          let record_injected result =
+            Injected_calls.add
+              t.injected_results
+              ~tool:(Tool.name tool)
+              ~args
+              result;
+            (* The session keeps the images as they were. *)
+            Injected_tools.fit_images ~env:s.env ~cancel:ctx.cancel result
+          in
+          match refusal with
+          | Some refused -> record_injected (Tool_refusal.to_result refused)
+          | None
+            when Cancellation.is_cancelled ctx.cancel
+                 || Cancellation.is_cancelled run_cancel ->
+            (* Approved after its turn ended: nobody waits for it now. *)
+            record_injected (Tool_result.error "[cancelled]: its turn ended")
+          | None -> record_injected (s.execute ctx tool args)))
+    ()
 ;;
 
 let settings t (input : Engine_intf.Turn.Input.t) : Adapter.Settings.t =
@@ -472,20 +482,28 @@ let cost_total_of session thread =
 ;;
 
 (* A harness that takes prigh's login only when it starts gets a new process
-   (on the same thread) when its token is about to expire or was refused;
-   refused again after a refresh, the login is not handed again. *)
+   (on the same thread) when its token is about to expire, expired, was
+   lost or refused; refused again after a refresh, the login is not handed
+   again (lost, it is: the login is good). Also for a process that exited:
+   its token was still lost or refused. *)
 let renew_login t (s : Engine_intf.Services.t) ~login =
   match t.live with
-  | Some (Live ((module A), a)) when A.alive a ->
+  | Some (Live ((module A), a)) ->
     (match A.renewal a with
-     | None -> t.login_refused <- None
+     | None ->
+       t.login_refused <- None;
+       t.login_stale <- None
      | Some renewal ->
        A.stop a;
        t.live <- None;
        (match renewal, login with
-        | Expiring, _ -> t.login_refused <- None
+        | (Expiring | Expired), _ ->
+          t.login_refused <- None;
+          t.login_stale <- None
+        | Lost token, _ -> t.login_stale <- Some token
         | Refused _, Some login when Option.is_some t.login_refused ->
           t.login_refused <- None;
+          t.login_stale <- None;
           t.login_dropped <- Some (Cli_credential.account login);
           let provider = Cli_credential.provider login in
           s.notice
@@ -498,8 +516,10 @@ let renew_login t (s : Engine_intf.Services.t) ~login =
                (Cli_credential.label login)
                A.display_name
                (Provider_id.to_string provider))
-        | Refused token, _ -> t.login_refused <- Some token))
-  | Some _ | None -> ()
+        | Refused token, _ ->
+          t.login_refused <- Some token;
+          t.login_stale <- Some token))
+  | None -> ()
 ;;
 
 let live_now
@@ -511,11 +531,16 @@ let live_now
   =
   t.on_title <- Some s.set_title;
   match input.kind, t.live with
-  | Autonomous, Some (Live ((module A), a) as live) when A.alive a -> Ok live
-  | Autonomous, _ ->
+  | Autonomous, Some (Live ((module A), a) as live)
+    when A.alive a && Adapter.Login_renewal.usable (A.renewal a) -> Ok live
+  | Autonomous, Some (Live ((module A), a)) when not (A.alive a) ->
+    Or_error.errorf "%s is not running" A.display_name
+  | Autonomous, None ->
     let (module A) = t.adapter in
     Or_error.errorf "%s is not running" A.display_name
-  | _ ->
+  | (Prompt | Compact _ | Autonomous), _ ->
+    (* An autonomous turn on a process that can do nothing more (its token
+       expired or lost) is lost with it: a new one carries the thread on. *)
     let host = t.host () in
     (* The session moved to another tool host: a tool-host harness runs there
        now, on a thread of its own there. A backend-hosted harness stays alive
@@ -603,7 +628,12 @@ let live_now
          ; resume
          ; fork = fork && Option.is_some resume
          ; at
-         ; login_refused = t.login_refused
+         ; thread_prompted =
+             Option.exists resume ~f:(fun thread ->
+               List.exists
+                 (Session.external_turns ~all:true s.session)
+                 ~f:(fun turn -> String.equal turn.thread_id thread))
+         ; login_refused = t.login_stale
          ; extra_dirs =
              List.dedup_and_sort
                (base.extra_dirs @ t.extra_dirs ())
@@ -621,7 +651,7 @@ let live_now
                  with the session handed over"
                 A.display_name
                 thread
-                (Error.to_string_hum e));
+                (Error.to_string_hum (Adapter.Start_error.to_error e)));
            t.thread_id <- None;
            t.fresh <- true;
            start_process
@@ -682,6 +712,7 @@ let live_now
           L.on_title a (fun title ->
             Option.iter t.on_title ~f:(fun f -> f title));
           t.live <- Some live;
+          t.started <- t.started + 1;
           t.injected <- Some injected;
           t.live_host <- Some host;
           t.live_cwd <- Some s.cwd;
@@ -693,7 +724,7 @@ let live_now
           Ok live
         | Error (`Spawn e | `Start e) ->
           if t.epoch = epoch then on_result start (Error e);
-          Error e))
+          Error (Adapter.Start_error.to_error e)))
 ;;
 
 (* A process [prewarm] is starting for the session is this turn's. *)
@@ -702,21 +733,19 @@ let live t s input ~starting =
     Turn_timings.phase "warming_up" (fun () -> Promise.await w.done_));
   let (module A) = t.adapter in
   Option.iter t.injected ~f:(fun injected ->
-    if
-      Injected_tools.set_tools injected (selected_injected_tools t s)
-      && A.on_backend
-      && String.is_prefix A.id ~prefix:"backend:acp:"
-    then (
-      (* Harnesses like agy acp cache MCP tools/list at session/load rather
-         than re-querying on notifications/tools/list_changed: drop the live
+    match Injected_tools.set_tools injected (selected_injected_tools t s) with
+    | Added when A.tools_fixed_at_open ->
+      (* Its tools are read only when its session opens: drop the live
          handle (keeping t.thread_id) so live_now re-attaches with the
-         updated MCP toolset. *)
-      match t.live with
-      | Some (Live ((module L), a)) ->
-        L.stop a;
-        t.live <- None;
-        t.live_cwd <- None
-      | None -> ()));
+         grown MCP toolset. A tool only redefined (another host's MCP
+         server) runs as it is now under the definition it read. *)
+      (match t.live with
+       | Some (Live ((module L), a)) ->
+         L.stop a;
+         t.live <- None;
+         t.live_cwd <- None
+       | None -> ())
+    | Added | Redefined | Unchanged -> ());
   live_now t s input ~starting
 ;;
 
@@ -823,6 +852,7 @@ let handoff t (s : Engine_intf.Services.t) ~pending =
         ~pending
         ?from_host
         ?from_cwd
+        ?fork:t.fork
         ~to_
         ~host
         ~cwd:s.cwd
@@ -874,18 +904,6 @@ let stand_in name : Tool.t =
   }
 ;;
 
-let reply_of_refusal (r : Tool_result.t) : Adapter_event.Approval_reply.t =
-  match r.text with
-  | "[cancelled]" -> Cancel
-  | "[denied by user]" -> Deny None
-  | text ->
-    (match
-       String.chop_prefix text ~prefix:"[denied by user] Their reason: "
-     with
-     | Some reason -> Deny (Some reason)
-     | None -> Deny (Some text))
-;;
-
 let kind_name : Adapter_event.Tool_kind.t -> string = function
   | Command -> "command"
   | File_change -> "file_change"
@@ -901,7 +919,7 @@ let kind_name : Adapter_event.Tool_kind.t -> string = function
 (* The harness's plan, put to the user: plan mode's refusals would deny
    leaving it otherwise. *)
 let approve_plan (s : Engine_intf.Services.t) ~display_name ~request_id ~summary
-  : Adapter_event.Approval_reply.t
+  : Tool_refusal.t option
   =
   let yes = "Start working" in
   match
@@ -918,12 +936,12 @@ let approve_plan (s : Engine_intf.Services.t) ~display_name ~request_id ~summary
         }
       ]
   with
-  | Answered [ [ answer ] ] when String.equal answer yes -> Allow
-  | Answered [ [ "Keep planning" ] ] -> Deny None
+  | Answered [ [ answer ] ] when String.equal answer yes -> None
+  | Answered [ [ "Keep planning" ] ] -> Some (Denied None)
   | Answered answers ->
-    Deny (Some (String.concat ~sep:"\n" (List.concat answers)))
-  | Declined -> Deny None
-  | Cancelled | Timed_out _ | Unavailable _ -> Cancel
+    Some (Denied (Some (String.concat ~sep:"\n" (List.concat answers))))
+  | Declined -> Some (Denied None)
+  | Cancelled | Timed_out _ | Unavailable _ -> Some Cancelled
 ;;
 
 let checkpoints_made = ref 0
@@ -985,6 +1003,76 @@ let note_sandbox
            where))
 ;;
 
+(* What the harness was sent to start one of its turns, to send it again
+   on a new process. *)
+module Sent = struct
+  type t =
+    | Started_itself (* it woke by itself: nothing *)
+    | Compact of { instructions : string option }
+    | Input of
+        { raw : Adapter.Input.t
+        ; pending : int
+        ; sent : Adapter.Input.t (* with the hand-off *)
+        }
+end
+
+(* What to start one of its turns with. *)
+module Send = struct
+  type t =
+    | Started_itself (* nothing: it woke by itself *)
+    | Compact of { instructions : string option }
+    | Messages of Message.t list
+    | Again of Sent.t (* on a new process *)
+    | Carry_on of { woken : bool }
+  (* on a new process: a turn of the old one cut short, or one it woke
+       for (a background event) and could not run *)
+end
+
+(* A turn to retry on a new process, as its process lost its login. *)
+module Retry = struct
+  type t =
+    { why : string
+    ; refused : bool (* else lost *)
+    ; failure : Adapter_event.t (* its [Turn_end], if it is not retried *)
+    ; send : Send.t
+    }
+end
+
+let carry_on ~woken =
+  if woken
+  then
+    "Your process was restarted on a fresh login: a background event (a task \
+     finishing, a message) woke you before it, and you could not act on it. \
+     Check what finished and carry on."
+  else
+    "Your process was restarted on a fresh login, as it lost its login while \
+     you were working: carry on where you left off."
+;;
+
+(* An event of the harness's work: a turn with any was not for nothing. *)
+let is_work : Adapter_event.t -> bool = function
+  | Text_delta _
+  | Text_done _
+  | Thinking_delta _
+  | Thinking_done _
+  | Tool_start _
+  | Tool_update _
+  | Tool_end _
+  | Approval_request _
+  | User_question _
+  | Plan _
+  | Turn_diff _
+  | Compacted _ -> true
+  | Thread_started _
+  | Turn_started _
+  | Request_withdrawn _
+  | Usage _
+  | Retrying _
+  | Notice _
+  | Session_title _
+  | Turn_end _ -> false
+;;
+
 let rec run_turn
           t
           (s : Engine_intf.Services.t)
@@ -1004,16 +1092,16 @@ let rec run_turn
   t.services <- Some s;
   t.cancel <- turn_cancel;
   t.run_cancel <- cancel;
-  Hashtbl.clear t.injected_results;
-  t.preapproved <- [];
+  Injected_calls.clear t.injected_results;
+  Injected_calls.clear t.preapproved;
   (match Turn_timings.current () with
    | Some _ -> fun f -> f ()
    | None -> Turn_timings.with_ (Turn_timings.create ()))
   @@ fun () ->
   Exn.protect
     ~finally:(fun () ->
-      Hashtbl.clear t.injected_results;
-      t.preapproved <- [];
+      Injected_calls.clear t.injected_results;
+      Injected_calls.clear t.preapproved;
       Cancellation.cancel turn_cancel)
     ~f:(fun () ->
       match run_turn' t s ~cancel input with
@@ -1091,389 +1179,485 @@ and run_turn'
         fresh idle process and block waiting for events that will not come. *)
      Composer_recorder.feed recorder (Turn_end { turn_id = None; stop = Done })
    | _ ->
-     (match
-        Cancellation.protect cancel ~f:(fun () ->
-          live t s input ~starting:(fun () ->
-            Composer_recorder.starting recorder))
-      with
-      | None ->
-        Composer_recorder.feed
-          recorder
-          (Turn_end { turn_id = None; stop = Interrupted })
-      | Some (Error e) ->
-        let why = Error.to_string_hum e in
-        fail
-          (if String.is_prefix why ~prefix:A.display_name
-           then why
-           else sprintf "%s could not start: %s" A.display_name why)
-      | Some (Ok (Live ((module L), a))) ->
-        note_thread t s (module L) a;
-        note_sandbox t s input;
-        if Option.is_none input.model
-        then
-          Option.iter
-            (List.hd (L.models a))
-            ~f:(fun (m : Model.t) ->
-              Composer_recorder.default_model recorder m.id);
-        let settings = settings t input in
-        let leftover = Queue.create () in
-        Option.iter before_checkpoint ~f:(fun p ->
-          before
-          := Turn_timings.phase "checkpoint_wait" (fun () ->
-               Promise.await_exn p));
-        let handoff_done = ref false in
-        let with_handoff ~pending (input : Adapter.Input.t) =
-          if !handoff_done
-          then input
-          else (
-            handoff_done := true;
-            match
-              Turn_timings.phase "handoff" (fun () -> handoff t s ~pending)
-            with
-            | None -> input
-            | Some (h : Handoff.t) ->
-              { input with
-                text = h.text ^ "\n\nThe user's message:\n\n" ^ input.text
-              })
-        in
-        let rec turn ~first messages =
-          Composer_recorder.waiting recorder;
-          let result =
-            match input.kind with
-            | Autonomous when first -> Ok ()
-            | Compact { instructions } when first ->
-              Turn_timings.phase "send" (fun () ->
-                L.compact a settings ~instructions)
-            | Compact _ | Prompt | Autonomous ->
-              let payload =
-                with_handoff ~pending:(List.length messages) (input_of messages)
-              in
-              Turn_timings.phase "send" (fun () -> L.send a settings payload)
-          in
-          match result with
-          | Error e -> fail (Error.to_string_hum e)
-          | Ok () ->
-            let sent_at = Time_float.now () in
-            let output () =
-              if not !reported
-              then (
-                Option.iter timings ~f:(fun timings ->
-                  Turn_timings.record
-                    timings
-                    "first_output"
-                    ~seconds:
-                      (Time_float.Span.to_sec
-                         (Time_float.diff (Time_float.now ()) sent_at)));
-                report ())
-            in
-            sent := true;
-            cost_total := Some (fun () -> L.cost_total a);
-            let requests = String.Table.create () in
-            let stop = ref None in
-            (* Each request waits in a fiber of its own, until answered,
+     let settings = settings t input in
+     let leftover = Queue.create () in
+     let handoff_done = ref false in
+     let with_handoff ~pending (input : Adapter.Input.t) =
+       if !handoff_done
+       then input
+       else (
+         handoff_done := true;
+         match
+           Turn_timings.phase "handoff" (fun () -> handoff t s ~pending)
+         with
+         | None -> input
+         | Some (h : Handoff.t) ->
+           { input with
+             text = h.text ^ "\n\nThe user's message:\n\n" ^ input.text
+           })
+     in
+     let started = t.started in
+     let last_sent = ref Sent.Started_itself in
+     let retried = ref false in
+     let rec attempt (first : Send.t) =
+       match
+         Cancellation.protect cancel ~f:(fun () ->
+           live
+             t
+             s
+             (match first with
+              | Started_itself -> input
+              | Compact _ | Messages _ | Again _ | Carry_on _ ->
+                { input with kind = Prompt })
+             ~starting:(fun () -> Composer_recorder.starting recorder))
+       with
+       | None ->
+         Composer_recorder.feed
+           recorder
+           (Turn_end { turn_id = None; stop = Interrupted })
+       | Some (Error e) ->
+         let why = Error.to_string_hum e in
+         fail
+           (if String.is_prefix why ~prefix:A.display_name
+            then why
+            else sprintf "%s could not start: %s" A.display_name why)
+       | Some (Ok (Live ((module L), a))) ->
+         note_thread t s (module L) a;
+         note_sandbox t s input;
+         if Option.is_none input.model
+         then
+           Option.iter
+             (List.hd (L.models a))
+             ~f:(fun (m : Model.t) ->
+               Composer_recorder.default_model recorder m.id);
+         Option.iter before_checkpoint ~f:(fun p ->
+           before
+           := Turn_timings.phase "checkpoint_wait" (fun () ->
+                Promise.await_exn p));
+         (* A turn it started itself in a process since replaced (its token
+            expired) is gone with it: the new one is asked to carry on. *)
+         let first : Send.t =
+           match first with
+           | Started_itself when t.started <> started ->
+             Carry_on { woken = true }
+           | first -> first
+         in
+         let retry = ref None in
+         let produced = ref false in
+         let compacted = ref false in
+         (* A turn that failed on a login of prigh's the process lost the
+            use of (refused, the first time; expired or lost) is retried
+            once, on a new process: why, and whether it was refused. *)
+         let retries : Adapter_event.Stop.t -> (string * bool) option = function
+           | Failed { kind = Usage_limit _ | Not_installed _; _ } -> None
+           | Failed
+               { kind = Auth_required _ | Crashed _ | Protocol | Other
+               ; message
+               }
+             when (not !retried)
+                  && (not (Cancellation.is_cancelled cancel))
+                  && Option.is_none (s.halt ()) ->
+             (match L.renewal a with
+              | Some (Lost _ | Expired) -> Some (message, false)
+              | Some (Refused _) when Option.is_none t.login_refused ->
+                Some (message, true)
+              | Some (Refused _ | Expiring) | None -> None)
+           | Failed _ | Done | Interrupted -> None
+         in
+         let send (send : Send.t) =
+           let again (sent : Adapter.Input.t) =
+             Turn_timings.phase "send" (fun () -> L.send a settings sent)
+           in
+           (* A new thread (its own could not be continued) is handed the
+              session again. *)
+           if t.fresh then handoff_done := false;
+           match send with
+           | Started_itself -> Ok ()
+           | Compact { instructions } | Again (Compact { instructions }) ->
+             last_sent := Compact { instructions };
+             Turn_timings.phase "send" (fun () ->
+               L.compact a settings ~instructions)
+           | Messages messages ->
+             let raw = input_of messages in
+             let pending = List.length messages in
+             let sent = with_handoff ~pending raw in
+             last_sent := Input { raw; pending; sent };
+             again sent
+           | Again (Input { raw; pending; sent }) ->
+             again (if !handoff_done then sent else with_handoff ~pending raw)
+           | Again Started_itself ->
+             again
+               (with_handoff
+                  ~pending:0
+                  { text = carry_on ~woken:true; images = [] })
+           | Carry_on { woken } ->
+             again
+               (with_handoff ~pending:0 { text = carry_on ~woken; images = [] })
+         in
+         let rec turn (to_send : Send.t) =
+           Composer_recorder.waiting recorder;
+           produced := false;
+           compacted := false;
+           let result = send to_send in
+           match result with
+           | Error e -> fail (Error.to_string_hum e)
+           | Ok () ->
+             let sent_at = Time_float.now () in
+             let output () =
+               if not !reported
+               then (
+                 Option.iter timings ~f:(fun timings ->
+                   Turn_timings.record
+                     timings
+                     "first_output"
+                     ~seconds:
+                       (Time_float.Span.to_sec
+                          (Time_float.diff (Time_float.now ()) sent_at)));
+                 report ())
+             in
+             sent := true;
+             cost_total := Some (fun () -> L.cost_total a);
+             let requests = String.Table.create () in
+             let stop = ref None in
+             (* Each request waits in a fiber of its own, until answered,
             withdrawn, the run cancelled or the turn ended: its dialog
             closes then ({!Agent.confirm} and [ask_user] clean up when
             cancelled). Not daemons: the turn waits for them to close. *)
-            let handle_request ~sw request_id f =
-              let c = Cancellation.create () in
-              Hashtbl.set requests ~key:request_id ~data:c;
-              Fiber.fork ~sw (fun () ->
-                Fiber.first
-                  (fun () -> f c)
-                  (fun () ->
-                     Fiber.first
-                       (fun () -> Cancellation.await c)
-                       (fun () -> Cancellation.await cancel));
-                Hashtbl.remove requests request_id)
-            in
-            let rec events ~sw =
-              let event = L.next_event a in
-              (match event with
-               | Notice _
-               | Usage _
-               | Turn_started _
-               | Thread_started _
-               | Retrying _
-               | Request_withdrawn _
-               | Session_title _ -> ()
-               | _ -> output ());
-              match event with
-              | Turn_end { stop = st; turn_id } as e ->
-                Composer_recorder.feed recorder e;
-                Option.iter turn_id ~f:(fun id ->
-                  if Option.is_none !first_turn then first_turn := Some id;
-                  last_turn := Some id);
-                stop := Some st
-              | Approval_request
-                  { request_id; tool_id; kind; summary; input; _ } ->
-                handle_request ~sw request_id (fun c ->
-                  let reply =
-                    match kind with
-                    | Other "ExitPlanMode" ->
-                      approve_plan
-                        s
-                        ~display_name:A.display_name
-                        ~request_id
-                        ~summary
-                    | _ ->
-                      (* What is judged is what the harness asks to run: the
+             let handle_request ~sw request_id f =
+               let c = Cancellation.create () in
+               Hashtbl.set requests ~key:request_id ~data:c;
+               Fiber.fork ~sw (fun () ->
+                 Fiber.first
+                   (fun () -> f c)
+                   (fun () ->
+                      Fiber.first
+                        (fun () -> Cancellation.await c)
+                        (fun () -> Cancellation.await cancel));
+                 Hashtbl.remove requests request_id)
+             in
+             let rec events ~sw =
+               let event = L.next_event a in
+               (match event with
+                | Notice _
+                | Usage _
+                | Turn_started _
+                | Thread_started _
+                | Retrying _
+                | Request_withdrawn _
+                | Session_title _ -> ()
+                | _ ->
+                  if is_work event then produced := true;
+                  (match event with
+                   | Compacted _ -> compacted := true
+                   | _ -> ());
+                  output ());
+               match event with
+               | Turn_end { stop = st; turn_id } as e ->
+                 (match retries st with
+                  | Some (why, refused) ->
+                    (* What it did before it failed is kept; a compaction
+                       that happened is done. *)
+                    if !produced
+                    then
+                      Composer_recorder.feed
+                        recorder
+                        (Turn_end { turn_id; stop = Done });
+                    (match !last_sent with
+                     | Compact _ when !compacted -> ()
+                     | sent ->
+                       retry
+                       := Some
+                            { Retry.why
+                            ; refused
+                            ; failure = e
+                            ; send =
+                                (match sent with
+                                 | Compact c -> Again (Compact c)
+                                 | (Started_itself | Input _) when !produced ->
+                                   Carry_on { woken = false }
+                                 | sent -> Again sent)
+                            })
+                  | None -> Composer_recorder.feed recorder e);
+                 Option.iter turn_id ~f:(fun id ->
+                   if Option.is_none !first_turn then first_turn := Some id;
+                   last_turn := Some id);
+                 stop := Some st
+               | Approval_request
+                   { request_id; tool_id; kind; summary; input; _ } ->
+                 handle_request ~sw request_id (fun c ->
+                   let refusal =
+                     match kind with
+                     | Other "ExitPlanMode" ->
+                       approve_plan
+                         s
+                         ~display_name:A.display_name
+                         ~request_id
+                         ~summary
+                     | _ ->
+                       (* What is judged is what the harness asks to run: the
                       request's own input, not the call it announced
                       (a hook or the harness may have changed it). The
                       announced call only says what it is called and which
                       subagent runs it. *)
-                      let native_name, parent =
-                        match
-                          Option.bind tool_id ~f:(fun tool_id ->
-                            Composer_recorder.call_started recorder ~tool_id)
-                        with
-                        | Some ((announced : Canonical_tool.t), parent) ->
-                          announced.native_name, parent
-                        | None -> kind_name kind, None
-                      in
-                      let canonical =
-                        (if A.all_tools
-                         then Canonical_tool.of_start_all
-                         else Canonical_tool.of_start)
-                          ~kind
-                          ~native_name
-                          ~input
-                      in
-                      (* Where the harness runs it (Codex says), for the
+                       let native_name, parent =
+                         match
+                           Option.bind tool_id ~f:(fun tool_id ->
+                             Composer_recorder.call_started recorder ~tool_id)
+                         with
+                         | Some ((announced : Canonical_tool.t), parent) ->
+                           announced.native_name, parent
+                         | None -> kind_name kind, None
+                       in
+                       let canonical =
+                         (if A.all_tools
+                          then Canonical_tool.of_start_all
+                          else Canonical_tool.of_start)
+                           ~kind
+                           ~native_name
+                           ~input
+                       in
+                       (* Where the harness runs it (Codex says), for the
                       rules: else the session's. *)
-                      let cwd =
-                        match Json.member "cwd" input with
-                        | Some (`String cwd) when Filename.is_absolute cwd ->
-                          Some cwd
-                        | _ -> None
-                      in
-                      let tool =
-                        Option.first_some
-                          (List.find s.tools ~f:(fun t ->
-                             String.equal (Tool.name t) canonical.name))
-                          (Tools.find canonical.name)
-                        |> Option.value_or_thunk ~default:(fun () ->
-                          stand_in canonical.name)
-                      in
-                      let is_injected =
-                        match kind with
-                        | Mcp { server; tool = mcp_tool } ->
-                          Option.is_some
-                            ((if A.all_tools
-                              then Injected_tools.canonical_of_mcp_all
-                              else Injected_tools.canonical_of_mcp)
-                               ~server
-                               ~tool:mcp_tool)
-                        | _ -> false
-                      in
-                      let ctx =
-                        context
-                          t
-                          s
-                          ~cancel:c
-                          ?cwd
-                          ~call_id:(Option.value tool_id ~default:request_id)
-                          ?agent_id:parent
-                          ()
-                      in
-                      (match s.approve ctx tool canonical.arguments with
-                       | None ->
-                         if is_injected && not (Cancellation.is_cancelled c)
-                         then
-                           t.preapproved
-                           <- (Tool.name tool, canonical.arguments)
-                              :: t.preapproved;
-                         Allow
-                       | Some refused -> reply_of_refusal refused)
-                  in
-                  if not (Cancellation.is_cancelled c)
-                  then (
-                    Option.iter tool_id ~f:(fun tool_id ->
-                      Composer_recorder.note_approval recorder ~tool_id reply);
-                    L.reply_approval a ~request_id reply));
-                events ~sw
-              | User_question { request_id; questions } ->
-                handle_request ~sw request_id (fun c ->
-                  let reply =
-                    s.ask_user
-                      ~call_id:request_id
-                      ~timeout_seconds:None
-                      questions
-                  in
-                  if not (Cancellation.is_cancelled c)
-                  then L.answer a ~request_id reply);
-                events ~sw
-              | Request_withdrawn { request_id } ->
-                Option.iter
-                  (Hashtbl.find requests request_id)
-                  ~f:Cancellation.cancel;
-                events ~sw
-              | Session_title title ->
-                s.set_title title;
-                events ~sw
-              | e ->
-                let e =
-                  match e with
-                  | Tool_end ({ id; ok = _; output; images; _ } as te)
-                    when not (Hashtbl.is_empty t.injected_results) ->
-                    let matched =
-                      Option.bind
-                        (Composer_recorder.call_canonical recorder ~tool_id:id)
-                        ~f:(fun canonical ->
-                          let matches_tool name =
-                            String.equal canonical.name name
-                            || String.is_substring
-                                 canonical.native_name
-                                 ~substring:
-                                   (sprintf
-                                      "mcp_%s_%s"
-                                      Injected_tools.server_name
-                                      name)
-                            || (String.is_substring
-                                  canonical.native_name
-                                  ~substring:
-                                    (sprintf
-                                       "mcp_%s_"
-                                       Injected_tools.server_name)
-                                && String.is_suffix
-                                     canonical.native_name
-                                     ~suffix:("_" ^ name))
-                            || String.is_substring
-                                 canonical.native_name
-                                 ~substring:
-                                   (Injected_tools.server_name ^ "_" ^ name)
-                            || String.equal canonical.native_name name
+                       let cwd =
+                         match Json.member "cwd" input with
+                         | Some (`String cwd) when Filename.is_absolute cwd ->
+                           Some cwd
+                         | _ -> None
+                       in
+                       let tool =
+                         Option.first_some
+                           (List.find s.tools ~f:(fun t ->
+                              String.equal (Tool.name t) canonical.name))
+                           (Tools.find canonical.name)
+                         |> Option.value_or_thunk ~default:(fun () ->
+                           stand_in canonical.name)
+                       in
+                       let is_injected =
+                         match kind with
+                         | Mcp { server; tool = mcp_tool } ->
+                           Option.is_some
+                             ((if A.all_tools
+                               then Injected_tools.canonical_of_mcp_all
+                               else Injected_tools.canonical_of_mcp)
+                                ~server
+                                ~tool:mcp_tool)
+                         | _ -> false
+                       in
+                       (* A tool still listed that the session no longer
+                         offers is refused when called: nothing to ask. *)
+                       (match
+                          if is_injected
+                          then
+                            Option.bind t.injected ~f:(fun injected ->
+                              Injected_tools.unavailable
+                                injected
+                                (Tool.name tool))
+                          else None
+                        with
+                        | Some _ as refused -> refused
+                        | None ->
+                          let ctx =
+                            context
+                              t
+                              s
+                              ~cancel:c
+                              ?cwd
+                              ~call_id:
+                                (Option.value tool_id ~default:request_id)
+                              ?agent_id:parent
+                              ()
                           in
-                          Hashtbl.keys t.injected_results
-                          |> List.find ~f:matches_tool
-                          |> Option.bind ~f:(fun name ->
-                            Option.bind
-                              (Hashtbl.find t.injected_results name)
-                              ~f:(fun q ->
-                                let want_args =
-                                  Json.to_string canonical.arguments
-                                in
-                                let items = Queue.to_list q in
-                                Queue.clear q;
-                                let rec extract acc = function
-                                  | [] -> None, List.rev acc
-                                  | (item : Injected_result.t) :: rest
-                                    when String.equal item.args want_args ->
-                                    Some item.result, List.rev_append acc rest
-                                  | item :: rest -> extract (item :: acc) rest
-                                in
-                                let found, rest =
-                                  match extract [] items with
-                                  | (Some _ as found), rest -> found, rest
-                                  | None, [] -> None, []
-                                  | None, first :: rest ->
-                                    Some first.result, rest
-                                in
-                                if List.is_empty rest
-                                then Hashtbl.remove t.injected_results name
-                                else Queue.enqueue_all q rest;
-                                found)))
-                    in
-                    (match matched with
-                     | Some result ->
-                       let output =
-                         if String.is_empty output then result.text else output
-                       in
-                       let images =
-                         if List.is_empty images then result.images else images
-                       in
-                       Adapter_event.Tool_end { te with output; images }
-                     | None -> e)
-                  | _ -> e
-                in
-                (match e with
-                 | Thread_started { model = Some model; _ } ->
-                   t.thread_model <- Some model
-                 | Usage { usage; cost_usd; _ } ->
-                   Option.iter (L.login a) ~f:(fun login ->
-                     Cli_credential.record
-                       login
-                       usage
-                       ~cost_usd:(Option.value cost_usd ~default:0.))
-                 | _ -> ());
-                Composer_recorder.feed recorder e;
-                events ~sw
-            in
-            let interrupt_on_cancel () =
-              Cancellation.await cancel;
-              L.interrupt a;
-              Fiber.await_cancel ()
-            in
-            let steer () =
-              let rec loop () =
-                match s.steer () with
-                | [] ->
-                  s.await_steer ();
-                  loop ()
-                | messages ->
-                  (match L.steer a (input_of messages) with
-                   | Ok () ->
-                     List.iter
-                       messages
-                       ~f:(Composer_recorder.user_message recorder)
-                   | Error _ -> Queue.enqueue_all leftover messages);
-                  loop ()
-              in
-              loop ()
-            in
-            Switch.run (fun sw ->
-              Fiber.any [ (fun () -> events ~sw); interrupt_on_cancel; steer ];
-              Hashtbl.iter requests ~f:Cancellation.cancel);
-            note_thread t s (module L) a;
-            mark := L.mark a;
-            (match !stop with
-             | Some Done
-               when (not (Cancellation.is_cancelled cancel))
-                    && Option.is_none (s.halt ()) ->
-               let next = Queue.to_list leftover @ s.steer () in
-               Queue.clear leftover;
-               let next = if List.is_empty next then t.wake () else next in
-               if not (List.is_empty next)
-               then (
-                 List.iter next ~f:(Composer_recorder.user_message recorder);
-                 if Option.is_none (s.halt ()) then turn ~first:false next)
-             | _ ->
-               (* Not sent: kept in the session, for the user to send again. *)
-               Queue.iter leftover ~f:(Composer_recorder.user_message recorder);
-               Queue.clear leftover)
-        in
-        turn ~first:true input.prompts));
+                          let refusal =
+                            s.approve ctx tool canonical.arguments
+                          in
+                          if
+                            Option.is_none refusal
+                            && is_injected
+                            && not (Cancellation.is_cancelled c)
+                          then
+                            Injected_calls.add
+                              t.preapproved
+                              ~tool:(Tool.name tool)
+                              ~args:canonical.arguments
+                              ();
+                          refusal)
+                   in
+                   if not (Cancellation.is_cancelled c)
+                   then (
+                     Option.iter tool_id ~f:(fun tool_id ->
+                       Composer_recorder.note_refusal recorder ~tool_id refusal);
+                     L.reply_approval
+                       a
+                       ~request_id
+                       (Adapter_event.Approval_reply.of_refusal refusal)));
+                 events ~sw
+               | User_question { request_id; questions } ->
+                 handle_request ~sw request_id (fun c ->
+                   let reply =
+                     s.ask_user
+                       ~call_id:request_id
+                       ~timeout_seconds:None
+                       questions
+                   in
+                   if not (Cancellation.is_cancelled c)
+                   then L.answer a ~request_id reply);
+                 events ~sw
+               | Request_withdrawn { request_id } ->
+                 Option.iter
+                   (Hashtbl.find requests request_id)
+                   ~f:Cancellation.cancel;
+                 events ~sw
+               | Session_title title ->
+                 s.set_title title;
+                 events ~sw
+               | e ->
+                 let e =
+                   match e with
+                   | Tool_end ({ id; ok = _; output; images; _ } as te)
+                     when not (Injected_calls.is_empty t.injected_results) ->
+                     let matched =
+                       Option.bind
+                         (Composer_recorder.call_canonical recorder ~tool_id:id)
+                         ~f:(fun (canonical : Canonical_tool.t) ->
+                           Injected_calls.take
+                             ~oldest:true
+                             t.injected_results
+                             ~tool:canonical.name
+                             ~args:canonical.arguments)
+                     in
+                     (match matched with
+                      | Some result ->
+                        let output =
+                          if String.is_empty output then result.text else output
+                        in
+                        let images =
+                          if List.is_empty images then result.images else images
+                        in
+                        Adapter_event.Tool_end { te with output; images }
+                      | None -> e)
+                   | _ -> e
+                 in
+                 (match e with
+                  | Thread_started { model = Some model; _ } ->
+                    t.thread_model <- Some model
+                  | Usage { usage; cost_usd; _ } ->
+                    Option.iter (L.login a) ~f:(fun login ->
+                      Cli_credential.record
+                        login
+                        usage
+                        ~cost_usd:(Option.value cost_usd ~default:0.))
+                  | _ -> ());
+                 Composer_recorder.feed recorder e;
+                 events ~sw
+             in
+             let interrupt_on_cancel () =
+               Cancellation.await cancel;
+               L.interrupt a;
+               Fiber.await_cancel ()
+             in
+             let steer () =
+               let rec loop () =
+                 match s.steer () with
+                 | [] ->
+                   s.await_steer ();
+                   loop ()
+                 | messages ->
+                   (match L.steer a (input_of messages) with
+                    | Ok () ->
+                      List.iter
+                        messages
+                        ~f:(Composer_recorder.user_message recorder)
+                    | Error _ -> Queue.enqueue_all leftover messages);
+                   loop ()
+               in
+               loop ()
+             in
+             Switch.run (fun sw ->
+               Fiber.any [ (fun () -> events ~sw); interrupt_on_cancel; steer ];
+               Hashtbl.iter requests ~f:Cancellation.cancel);
+             note_thread t s (module L) a;
+             mark := L.mark a;
+             (match !stop, !retry with
+              | _, Some r
+                when Cancellation.is_cancelled cancel
+                     || Option.is_some (s.halt ()) ->
+                (* Stopped meanwhile: the turn ends as it would have. *)
+                if not !produced
+                then
+                  Composer_recorder.feed
+                    recorder
+                    (if Cancellation.is_cancelled cancel
+                     then Turn_end { turn_id = None; stop = Interrupted }
+                     else r.failure);
+                Queue.iter leftover ~f:(Composer_recorder.user_message recorder);
+                Queue.clear leftover
+              | _, Some r ->
+                retried := true;
+                s.notice
+                  (sprintf
+                     "%s %s: restarting it on a newer token, %s."
+                     A.display_name
+                     (if r.refused
+                      then sprintf "was refused prigh's login (%s)" r.why
+                      else "lost the use of prigh's login")
+                     (match r.send with
+                      | Again (Compact _) -> "and compacting again"
+                      | Carry_on _ | Again Started_itself -> "to carry on"
+                      | _ -> "and sending the turn again"));
+                attempt r.send
+              | Some Done, None
+                when (not (Cancellation.is_cancelled cancel))
+                     && Option.is_none (s.halt ()) ->
+                let next = Queue.to_list leftover @ s.steer () in
+                Queue.clear leftover;
+                let next = if List.is_empty next then t.wake () else next in
+                if not (List.is_empty next)
+                then (
+                  List.iter next ~f:(Composer_recorder.user_message recorder);
+                  if Option.is_none (s.halt ()) then turn (Messages next))
+              | _, None ->
+                (* Not sent: kept in the session, for the user to send again. *)
+                Queue.iter leftover ~f:(Composer_recorder.user_message recorder);
+                Queue.clear leftover)
+         in
+         turn first
+     in
+     attempt
+       (match input.kind with
+        | Autonomous -> Started_itself
+        | Compact { instructions } -> Compact { instructions }
+        | Prompt -> Messages input.prompts));
   (match t.live with
    | Some (Live ((module L), a)) ->
      (match L.models a with
       | [] -> ()
       | models -> t.models <- models)
    | None -> ());
-  (* How full its context is: as it says; else the session's estimate, or
-     the input its turn reported when less (Antigravity's sums the turn's
-     requests). After a compaction, only as it says. *)
-  (let tokens, window = Composer_recorder.context recorder in
-   let old_window = snd t.context in
-   let tokens =
-     match input.kind with
-     | Compact _ ->
-       (match tokens with
-        | Some _ -> tokens
-        | None ->
-          (* If compaction failed or was aborted without reporting a new
-             context size, keep the previous one so auto-compaction retries
-             on the next turn instead of forgetting it is over threshold. *)
-          (match Composer_recorder.stop recorder with
-           | Some (Failed _ | Interrupted) | None -> fst t.context
-           | Some Done -> None))
-     | Prompt | Autonomous ->
-       Option.first_some
-         tokens
-         (let estimate = Message.estimate_tokens (Session.messages s.session) in
-          match Composer_recorder.last_input recorder with
-          | Some input -> Some (Int.min input estimate)
-          | None -> Some estimate)
-   in
-   t.context <- tokens, Option.first_some window old_window);
+  let during = Composer_recorder.context recorder in
+  let last_input = Composer_recorder.last_input recorder in
+  let turn : Context_size.Turn.t =
+    match input.kind, Composer_recorder.stop recorder with
+    | (Prompt | Autonomous), _ -> Ran
+    | Compact _, Some Done -> Compaction { succeeded = true }
+    | Compact _, (Some (Failed _ | Interrupted) | None) ->
+      Compaction { succeeded = false }
+  in
+  (* Where its context starts afresh, also for a later process: after the
+     turn's messages, whose usage is from before. *)
+  if Composer_recorder.compacted recorder
+  then
+    ignore
+      (Session.record_agent_compaction
+         s.session
+         ~tokens_after:(Context_size.after_compaction ~during ~last_input turn)
+       : Session.Entry.t);
+  t.context
+  <- Context_size.end_turn
+       ~before:t.context
+       ~during
+       ~last_input
+       turn
+       ~estimate:(fun () -> Session.agent_context_estimate s.session);
   let cost = Composer_recorder.cost_usd recorder in
   if Float.( > ) cost 0. then s.add_spend ~usage:Usage.zero ~cost_usd:cost;
   t.services <- None;
@@ -1661,10 +1845,11 @@ let limits t =
 ;;
 
 (* prigh compacted the session ([compacted_since]): the process stops, and
-   the next turn starts a new thread, its context not yet known. *)
+   the next turn starts a new thread, handed the compacted session, which
+   says how full it is until the new thread does. *)
 let compacted t =
   close t;
-  t.context <- None, snd t.context
+  t.context <- { t.context with tokens = None }
 ;;
 
 let runner t =

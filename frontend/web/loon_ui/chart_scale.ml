@@ -1,11 +1,7 @@
 open! Import
 open Js_of_ocaml
 
-let num x =
-  if Float.is_integer x && Float.(abs x < 1e15)
-  then Int.to_string (Float.to_int x)
-  else Js.to_string (Js.number_of_float x)##toString
-;;
+let num x = Js.to_string (Js.number_of_float x)##toString
 
 let round4 x =
   let r = Float.round_down ((x *. 1e4) +. 0.5) /. 1e4 in

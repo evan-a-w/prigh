@@ -67,7 +67,7 @@ let float_field json name =
 let channel_meta_to_json (m : Channel_meta.t) =
   let fields =
     [ "session_id", `String m.session_id
-    ; "last_used", `Number (Float.to_string m.last_used)
+    ; "last_used", Json_number.of_float_exact m.last_used
     ]
     @ Option.value_map m.owner_user_id ~default:[] ~f:(fun u ->
       [ "owner_user_id", `String u ])

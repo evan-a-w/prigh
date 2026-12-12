@@ -359,6 +359,13 @@ let%expect_test "streaming: spans open at the end show as if closed" =
     |}]
 ;;
 
+let%expect_test "streaming: indented list items stay with their continuations" =
+  print_s
+    (Markdown.block_starts "  1. one\n\n     more\n\n2.\ttwo"
+     |> [%sexp_of: int list]);
+  [%expect {| () |}]
+;;
+
 let%expect_test "streaming: complete blocks are cut off, to be parsed once" =
   let text =
     "# Plan\n\n\

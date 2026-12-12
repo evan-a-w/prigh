@@ -26,7 +26,6 @@ let create
       ~current
       ~harness_model
       ~external_models
-      ~parent_messages
       ~approval_mode
       ~plan_mode
       ~add_spend
@@ -57,6 +56,7 @@ let create
         ~developer_instructions
         ~resume
         ~handoff_from
+        ~fork
         ~session
         ~on_thread
         ~depth
@@ -99,7 +99,24 @@ let create
           ~first_job_id:1
           ()
       in
-      Background_tasks.connect background ~emit ~on_change:ignore;
+      Agent.bind_session background (fun () -> session);
+      let with_scope f =
+        match context.background with
+        | None -> f ()
+        | Some parent ->
+          Background_tasks.with_child parent ~agent_id background ~f
+      in
+      with_scope
+      @@ fun () ->
+      let changed = Eio.Condition.create () in
+      Background_tasks.connect
+        background
+        ~auto_background:(fun () ->
+          Option.bind
+            context.background
+            ~f:Background_tasks.auto_background_setting)
+        ~emit
+        ~on_change:(fun () -> Eio.Condition.broadcast changed);
       let autonomous_pending = ref false in
       let wake_cond = Eio.Condition.create () in
       let start ~cwd =
@@ -142,6 +159,7 @@ let create
           ~depth
           ~agent_id
           ?handoff_from
+          ?fork
           ~catalog:(fun () -> catalog ~host:host_id adapter_id)
           ~on_autonomous:(fun () ->
             autonomous_pending := true;
@@ -207,13 +225,15 @@ let create
         in
         let wait_steer () =
           let rec loop () =
-            match steer () with
-            | _ :: _ as msgs -> `Steer msgs
-            | [] ->
-              await_steer ();
-              loop ()
+            if Background_tasks.has_undelivered background
+            then `Jobs
+            else (
+              Eio.Condition.await_no_mutex changed;
+              loop ())
           in
-          loop ()
+          Fiber.first loop (fun () ->
+            await_steer ();
+            `Inbox)
         in
         let await_exit () =
           Composer_runner.await_exit runner;
@@ -234,6 +254,36 @@ let create
           ; await_cancel
           ; await_timeout
           ]
+      in
+      (* Its jobs (its [bash] calls moved to the background) report between
+         its turns: once it ended one, it carries on with the reports of
+         those that finished, else waits for one, a message or the harness
+         going on by itself ([`Again]: the loop looks at it). *)
+      let wake_or_job () =
+        if not (Background_tasks.has_running background)
+        then (
+          match Background_tasks.take_undelivered background with
+          | _ :: _ as tasks ->
+            `Messages (Background_tasks.delivery_message tasks :: steer ())
+          | [] -> `Messages (wake ()))
+        else (
+          let interrupt () =
+            Fiber.first await_steer (fun () ->
+              let rec loop () =
+                if not !autonomous_pending
+                then (
+                  Eio.Condition.await_no_mutex wake_cond;
+                  loop ())
+              in
+              loop ())
+          in
+          match Background_tasks.take_next background ~cancel ~interrupt with
+          | _ :: _ as tasks ->
+            `Messages (Background_tasks.delivery_message tasks :: steer ())
+          | [] ->
+            (match steer () with
+             | _ :: _ as msgs -> `Messages msgs
+             | [] -> `Again))
       in
       let messages =
         Exn.protect
@@ -263,10 +313,19 @@ let create
               then (
                 match await_open_work () with
                 | `Autonomous -> continue_loop acc
-                | `Steer msgs ->
-                  record_prompts msgs;
-                  let more = run_one ~kind:Prompt msgs in
-                  continue_loop (acc @ more)
+                | `Inbox | `Jobs ->
+                  let msgs =
+                    match Background_tasks.take_undelivered background with
+                    | [] -> steer ()
+                    | tasks ->
+                      Background_tasks.delivery_message tasks :: steer ()
+                  in
+                  if List.is_empty msgs
+                  then continue_loop acc
+                  else (
+                    record_prompts msgs;
+                    let more = run_one ~kind:Prompt msgs in
+                    continue_loop (acc @ more))
                 | `Exited -> acc
                 | `Cancelled ->
                   acc @ [ aborted_assistant ~adapter:adapter_id ~model ]
@@ -278,12 +337,16 @@ let create
                        adapter_name);
                   acc)
               else (
-                match wake () with
-                | [] -> acc
-                | msgs ->
+                match wake_or_job () with
+                | `Again -> continue_loop acc
+                | `Messages [] -> acc
+                | `Messages msgs ->
                   record_prompts msgs;
-                  let more = run_one ~kind:Prompt msgs in
-                  continue_loop (acc @ more))
+                  if Option.is_some (context.halt ())
+                  then acc
+                  else (
+                    let more = run_one ~kind:Prompt msgs in
+                    continue_loop (acc @ more)))
             in
             continue_loop initial)
       in
@@ -293,7 +356,6 @@ let create
   ; current
   ; harness_model
   ; external_models
-  ; parent_messages
   ; approval_mode
   ; plan_mode
   ; add_spend

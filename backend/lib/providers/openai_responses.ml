@@ -695,12 +695,18 @@ let parse_event (state : Stream_state.t) (event : Sse.Event.t)
        []
      | "response.failed" ->
        state.finished <- true;
-       let message =
-         Option.bind (Json.member "response" json) ~f:(Json.member "error")
-         |> Option.bind ~f:(member "message")
-         |> Option.value ~default:event.data
+       let response = Json.member "response" json in
+       Option.iter
+         (Option.bind response ~f:(Json.member "usage"))
+         ~f:(fun u -> state.usage <- parse_usage u);
+       let error =
+         Option.bind response ~f:(Json.member "error")
+         |> Option.value ~default:json
        in
-       state.error <- Some message;
+       let message =
+         member "message" error |> Option.value ~default:event.data
+       in
+       state.error <- Some (Sse_request.stream_error error message);
        []
      | "error" ->
        state.finished <- true;
@@ -710,7 +716,8 @@ let parse_event (state : Stream_state.t) (event : Sse.Event.t)
            (Option.bind (Json.member "error" json) ~f:(member "message"))
          |> Option.value ~default:event.data
        in
-       state.error <- Some message;
+       let error = Option.value (Json.member "error" json) ~default:json in
+       state.error <- Some (Sse_request.stream_error error message);
        []
      | _ -> [])
 ;;

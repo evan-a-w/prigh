@@ -299,6 +299,48 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test
+    "a host that cannot list its MCP servers keeps its last tools, also after \
+     another host"
+  =
+  with_fake [ Reply.text "one"; Reply.text "two"; Reply.text "three" ]
+  @@ fun _ fake ~settings:_ ->
+  let agent = fake.agent in
+  let on host =
+    ignore
+      (Or_error.ok_exn (Agent.set_active_host agent host ~cwd:None)
+       : Dir_change.Outcome.t)
+  in
+  let prompt text =
+    Or_error.ok_exn (Agent.prompt agent text);
+    Agent.wait_idle agent
+  in
+  on "laptop";
+  prompt "one";
+  on "desktop";
+  fake.auto <- Some Mcp_tools.Listing.empty;
+  prompt "two";
+  (* Back on the laptop, which fails to answer this time. *)
+  on "laptop";
+  fake.auto <- None;
+  Or_error.ok_exn (Agent.prompt agent "three");
+  let exec_id = Queue.dequeue_exn fake.held in
+  Or_error.ok_exn
+    (Agent.tool_exec_result agent ~exec_id (Tool_result.error "unknown op"));
+  Agent.wait_idle agent;
+  [%expect
+    {|
+    host asked for $mcp_servers
+    host answers $mcp_servers
+    model request 1: mcp__srv__echo (prefix A)
+    host asked for $mcp_servers
+    host answers $mcp_servers
+    model request 2:  (prefix B)
+    host asked for $mcp_servers
+    model request 3: mcp__srv__echo (prefix A)
+    |}]
+;;
+
 let%expect_test "external harness turns skip blocking mcp_refresh" =
   with_fake []
   @@ fun t fake ~settings:_ ->

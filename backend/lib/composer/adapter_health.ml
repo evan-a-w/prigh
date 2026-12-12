@@ -54,6 +54,13 @@ module Seen = struct
         }
   [@@deriving sexp_of, equal]
 
+  let same_kind a b =
+    match a, b with
+    | Opened _, Opened _ | Refused _, Refused _ | Check_failed _, Check_failed _
+      -> true
+    | (Opened _ | Refused _ | Check_failed _), _ -> false
+  ;;
+
   module Table = struct
     type seen = t
     type t = seen Key.Table.t

@@ -2,7 +2,8 @@ open! Core
 open! Import
 
 let max_turns = 50
-let name = "subagent"
+
+include Subagent_spec
 
 let instructions =
   "You are a subagent. Complete the task you were given, using the tools \
@@ -11,8 +12,6 @@ let instructions =
    When you are done, reply with a concise report of what you found or changed \
    and anything the caller must know."
 ;;
-
-let continue_name = "subagent_continue"
 
 let fork_advice =
   "Set fork to start it from your conversation so far rather than a blank one: \
@@ -123,50 +122,6 @@ let spec =
   }
 ;;
 
-module External = struct
-  type run_result =
-    { messages : Message.t list
-    ; cost_usd : float
-    }
-
-  type t =
-    { deployed : Engines.t
-    ; current : unit -> Engine_choice.t
-    ; harness_model : unit -> Model.t
-    ; external_models : host:string -> Adapter_id.t -> Model.t list option
-    ; parent_messages : unit -> Message.t list
-    ; approval_mode : unit -> Approval_mode.t
-    ; plan_mode : unit -> bool
-    ; add_spend : usage:Usage.t -> cost_usd:float -> unit
-    ; run :
-        adapter:Adapter_id.t
-        -> host_id:string
-        -> host_name:string
-        -> cwd:string
-        -> model:string option
-        -> thinking:Thinking.t
-        -> approval:Approval_mode.t
-        -> plan:bool
-        -> developer_instructions:string option
-        -> resume:string option
-        -> handoff_from:Engine_choice.t option
-        -> session:Session.t
-        -> on_thread:(string -> unit)
-        -> depth:int
-        -> agent_id:string
-        -> home:(unit -> string option)
-        -> tools:Tool.t list
-        -> context:Tool.Context.t
-        -> emit:(Agent_event.t -> unit)
-        -> steer:(unit -> Message.t list)
-        -> await_steer:(unit -> unit)
-        -> wake:(unit -> Message.t list)
-        -> cancel:Cancellation.t
-        -> prompts:Message.t list
-        -> run_result
-    }
-end
-
 module Fork = struct
   type source =
     | Conversation of Conversation.t
@@ -177,6 +132,9 @@ module Fork = struct
     ; shared : bool
       (** with its caller's system prompt and tools, for the prompt cache *)
     ; refused : string list (** of those tools *)
+    ; read_back : Read_back.Fork_point.t option
+      (** where the copied messages are read back: the caller's session as of
+          the fork *)
     }
 end
 
@@ -226,36 +184,6 @@ module Prepared = struct
     ; fork : Fork.t option
     }
 end
-
-let worktree_arg args =
-  match Json.member "worktree" args with
-  | None | Some `Null | Some `False -> None
-  | Some `True -> Some `Auto
-  | Some (`String s) ->
-    (match String.strip s with
-     | "" | "false" | "no" | "none" -> None
-     | "auto" | "true" | "yes" -> Some `Auto
-     | branch -> Some (`Branch branch))
-  | Some _ ->
-    raise
-      (Tool_args.Invalid "worktree must be a branch name or \"auto\" (or true)")
-;;
-
-let wants_worktree args =
-  match worktree_arg args with
-  | Some _ -> true
-  | None -> false
-  | exception Tool_args.Invalid _ -> false
-;;
-
-let wanted_engine args =
-  match Tool_args.string_opt args "engine" with
-  | Some s ->
-    let s = String.strip s in
-    Option.some_if (not (String.is_empty s)) s
-  | None -> None
-  | exception Tool_args.Invalid _ -> None
-;;
 
 (* [agent/<the name's first words>]. *)
 let auto_branch name =
@@ -357,23 +285,29 @@ let prepare
   let engine_label =
     if same_engine then None else Some (Engine_choice.key choice)
   in
+  (* The caller's own conversation: in memory on prigh's harness, else as its
+     session records it (an agent on an external engine, at any depth). *)
   let fork_source =
-    match Tool_args.bool_opt args "fork", context.conversation, engines_opt with
-    | (None | Some false), _, _ -> None
-    | Some true, Some conversation, _ -> Some (Fork.Conversation conversation)
-    | Some true, None, Some (ext : External.t) ->
-      (match ext.parent_messages () with
-       | [] ->
-         raise
-           (Tool_args.Invalid
-              "fork is not available here (there is no conversation to fork): \
-               call subagent without it, with a self-contained task")
-       | msgs -> Some (Fork.Messages msgs))
-    | Some true, None, None ->
+    let unavailable () =
       raise
         (Tool_args.Invalid
            "fork is not available here (there is no conversation to fork): \
             call subagent without it, with a self-contained task")
+    in
+    match Tool_args.bool_opt args "fork" with
+    | None | Some false -> None
+    | Some true ->
+      (match context.conversation, context.transcript with
+       | Some conversation, _ -> Some (Fork.Conversation conversation)
+       | None, Some (transcript : Transcript.t) ->
+         (match transcript.messages () with
+          | [] -> unavailable ()
+          | msgs -> Some (Fork.Messages msgs))
+       | None, None -> unavailable ())
+  in
+  let read_back =
+    Option.bind context.transcript ~f:(fun (t : Transcript.t) ->
+      t.fork_point ())
   in
   let all_hosts = hosts () in
   let host, moves = host_of ~hosts:all_hosts context args in
@@ -575,7 +509,8 @@ let prepare
   ; worktree = worktree_arg args
   ; created = None
   ; fork =
-      Option.map fork_source ~f:(fun source -> { Fork.source; shared; refused })
+      Option.map fork_source ~f:(fun source ->
+        { Fork.source; shared; refused; read_back })
   }
 ;;
 
@@ -603,71 +538,14 @@ let make_worktree ~worktrees_dir (context : Tool.Context.t) (p : Prepared.t) =
       { p with cwd = created.cwd; created = Some created })
 ;;
 
-(* A subagent's jobs are its own: their reports arrive between its turns,
-   and after it ends its turn while some still run (so it finishes only
-   with none running). Those still running when it stops otherwise
-   (cancelled, out of turns) are killed and returned. *)
-let with_jobs (context : Tool.Context.t) ~emit f =
-  Eio.Switch.run
-  @@ fun sw ->
-  let jobs =
-    Background_tasks.create
-      ~env:context.env
-      ~sw
-      ~first_subagent_id:1
-      ~first_job_id:1
-      ()
-  in
-  Background_tasks.connect jobs ~emit ~on_change:ignore;
-  let result = f jobs in
-  let left =
-    List.filter
-      (Background_tasks.tasks jobs ~kind:Job)
-      ~f:Background_tasks.Task.running
-  in
-  Background_tasks.cancel_all ~discard:true jobs;
-  Background_tasks.wait_all jobs;
-  result, left
-;;
-
-let deliveries = function
-  | [] -> []
-  | tasks -> [ Background_tasks.delivery_message tasks ]
-;;
-
-(* The loop's [steer] and [wake]: finished jobs' reports and the inbox's
-   messages. When the model ends its turn, it carries on with whatever is
-   queued, or waits for a job (or a message) while jobs run; the inbox is
-   closed when it stops, with nothing in between that could take a
-   message. *)
-let feeds ~(context : Tool.Context.t) ~jobs inbox =
-  let steers () =
-    Option.value_map inbox ~default:[] ~f:Subagent_inbox.take_steers
-  in
-  let all () = Option.value_map inbox ~default:[] ~f:Subagent_inbox.take_all in
-  let steer () =
-    deliveries (Background_tasks.take_undelivered jobs) @ steers ()
-  in
-  let rec wake () =
-    match all () with
-    | _ :: _ as messages -> messages
-    | [] ->
-      (match
-         Background_tasks.take_next
-           jobs
-           ~cancel:context.cancel
-           ?interrupt:
-             (Option.map inbox ~f:(fun inbox () -> Subagent_inbox.await inbox))
-       with
-       | _ :: _ as tasks -> deliveries tasks @ all ()
-       | [] ->
-         (match inbox with
-          | Some inbox
-            when (not (Cancellation.is_cancelled context.cancel))
-                 && not (Subagent_inbox.close_if_empty inbox) -> wake ()
-          | Some _ | None -> []))
-  in
-  steer, wake
+let child_session (context : Tool.Context.t) ~agent_id ~cwd =
+  match Option.bind context.background ~f:Background_tasks.session with
+  | None -> Session.create ~dir:cwd ~cwd ~temporary:true ()
+  | Some parent ->
+    let dir =
+      Filename.concat parent.data_dir ("children/" ^ Filename.basename agent_id)
+    in
+    Session.create ~dir ~cwd ~parent:parent.id ~temporary:parent.temporary ()
 ;;
 
 (* [steer], [await_steer] and [wake] for an external harness subagent (no prigh shell jobs). *)
@@ -700,6 +578,7 @@ module Ext_state = struct
     ; developer_instructions : string option
     ; mutable thread_id : string option
     ; mutable handoff_from : Engine_choice.t option
+    ; fork : Handoff.Fork.t option (** for the thread's whole life *)
     }
 end
 
@@ -714,9 +593,11 @@ module State = struct
     ; prepared : Prepared.t
     ; agent_id : string
     ; config : Agent_loop.Config.t option
+    ; complete_external : Compaction.Summariser.Complete.t option
+      (** for a summariser that is an external harness's model *)
     ; ext : Ext_state.t option
     ; worktree : Agent_worktree.t option
-    ; mutable messages : Message.t list
+    ; session : Session.t
     ; mutable turns : int
     ; mutable local_usage : Usage.t (** its own replies' *)
     ; mutable local_cost_usd : float
@@ -862,31 +743,35 @@ let run_once
     match p.target, state.config, state.ext with
     | Harness _, Some config, _ ->
       let added, left =
-        with_jobs context ~emit
-        @@ fun jobs ->
-        let steer, wake = feeds ~context ~jobs inbox in
-        match
-          Agent_loop.run
-            ~env:context.env
-            ~background:jobs
-            ~steer
-            ~wake
+        let runner =
+          Harness_runner.create
             ~provider
-            ~config:{ config with max_turns = Some turn_limit }
-            ~cwd:p.cwd
-            ~cancel:context.cancel
-            ~chat:context.chat
-            ?host:context.host
-            ~execute:context.execute
-            ~approve:context.approve
             ~depth:p.depth
             ~agent_id
-            ~emit
-            ~halt:context.halt
-            ~on_context:(fun messages -> state.messages <- messages)
-            ~context:state.messages
-            ~prompts
+            ?inbox
+            ?host:context.host
+            ~complete_external:(fun () -> state.complete_external)
+            ~config:(fun ~cancel:_ ->
+              { config with max_turns = Some (turn_limit - !run_turns) })
             ()
+        in
+        match
+          Switch.run (fun sw ->
+            Agent.run_child
+              ~sw
+              ~caller:context
+              ~session:state.session
+              ~agent_id
+              ~provider
+              ~runner
+              ~model:config.model
+              ~thinking:p.thinking
+              ~tools:p.tools
+              ~inbox
+              ~emit
+              ~prompts
+              ~stop:(fun () ->
+                !run_turns >= turn_limit || Option.is_some (context.halt ())))
         with
         | added -> added
         | exception exn ->
@@ -917,6 +802,7 @@ let run_once
             ~developer_instructions:ext_state.developer_instructions
             ~resume:ext_state.thread_id
             ~handoff_from:ext_state.handoff_from
+            ~fork:ext_state.fork
             ~session:ext_state.session
             ~on_thread:(fun tid ->
               ext_state.thread_id <- Some tid;
@@ -1009,6 +895,8 @@ let run_once
   in
   let result =
     match last_assistant with
+    | None when Cancellation.is_cancelled context.cancel ->
+      Tool.Result.error ("[cancelled]\n" ^ trailer)
     | None -> Tool.Result.error trailer
     | Some assistant ->
       let report = Message.Assistant.text assistant in
@@ -1058,6 +946,7 @@ let execute
       ~provider
       ~engines_opt
       ~compaction
+      ~complete_external
       ~home
       ~user_info
       ~custom_instructions
@@ -1079,6 +968,7 @@ let execute
   let home =
     Option.value (Option.bind p.host ~f:(fun h -> h.home)) ~default:home
   in
+  let session = child_session context ~agent_id ~cwd:p.cwd in
   let config, ext, messages, prompt =
     match p.target with
     | Harness { model } ->
@@ -1108,6 +998,10 @@ let execute
                ~nix
                ~skills
                ~role:Subagent
+               ?auto_background:
+                 (Option.map
+                    context.background
+                    ~f:Background_tasks.auto_background)
                ?user_info:(user_info ())
                ~custom_instructions:(custom_instructions ())
                ?host:(Option.map p.host ~f:(fun h -> h.name))
@@ -1142,7 +1036,7 @@ let execute
       let messages, prompt =
         match p.fork with
         | None -> [], Message.user p.task
-        | Some { source; shared; refused } ->
+        | Some { source; shared; refused; read_back = _ } ->
           ( fork_messages source ~call_id:context.call_id
           , Subagent_fork.prompt
               { task = p.task
@@ -1161,15 +1055,21 @@ let execute
       in
       Some config, None, messages, prompt
     | External _ ->
-      let external_ = Option.value_exn engines_opt in
-      let session = Session.create ~dir:p.cwd ~cwd:p.cwd ~temporary:true () in
-      let handoff_from, prompt =
+      let (external_ : External.t) = Option.value_exn engines_opt in
+      let fork, prompt =
         match p.fork with
         | None -> None, Message.user p.task
-        | Some { source; _ } ->
-          List.iter (fork_messages source ~call_id:context.call_id) ~f:(fun m ->
+        | Some { source; read_back; _ } ->
+          let copied = fork_messages source ~call_id:context.call_id in
+          List.iter copied ~f:(fun m ->
             ignore (Session.append_message session m : Session.Entry.t));
-          ( Some p.session_engine
+          (* Copied from the caller's session, which the handoffs point to
+             for as many as it indexes alike (none when it is temporary: a
+             nested subagent's). *)
+          let parent =
+            Option.map read_back ~f:(Read_back.of_fork_point ~copied)
+          in
+          ( Some ({ parent } : Handoff.Fork.t)
           , Subagent_fork.prompt
               { task = p.task
               ; extra_context = p.extra_context
@@ -1205,19 +1105,24 @@ let execute
           ; session
           ; developer_instructions
           ; thread_id = None
-          ; handoff_from
+          ; handoff_from =
+              Option.map fork ~f:(fun (_ : Handoff.Fork.t) -> p.session_engine)
+          ; fork
           }
       , []
       , prompt )
   in
+  List.iter messages ~f:(fun m ->
+    ignore (Session.append_message session m : Session.Entry.t));
   let state =
     { State.context
     ; prepared = p
     ; agent_id
     ; config
+    ; complete_external
     ; ext
     ; worktree
-    ; messages
+    ; session
     ; turns = 0
     ; local_usage = Usage.zero
     ; local_cost_usd = 0.
@@ -1265,7 +1170,7 @@ let continue_run
   let needs_prompt =
     Option.is_some state.ext
     ||
-    match List.last state.messages with
+    match List.last (Session.messages state.session) with
     | Some (Message.Tool_result _) -> false
     | Some (User _ | Assistant _) | None -> true
   in
@@ -1359,6 +1264,7 @@ let rec create_with
           ~models
           ~worktrees_dir
           ~compaction
+          ~complete_external
           ~user_info
           ~custom_instructions
           ~hosts
@@ -1377,6 +1283,7 @@ let rec create_with
       ~models
       ~worktrees_dir
       ~compaction
+      ~complete_external
       ~user_info
       ~custom_instructions
       ~hosts
@@ -1434,6 +1341,7 @@ let rec create_with
            (Error.to_string_hum e))
     | Ok prepared ->
       let compaction = compaction () in
+      let complete_external = complete_external () in
       (match context.background, resumable context with
        | Some background, Background ->
          let inbox = Subagent_inbox.create () in
@@ -1455,6 +1363,7 @@ let rec create_with
                     ~provider
                     ~engines_opt
                     ~compaction
+                    ~complete_external
                     ~home
                     ~user_info
                     ~custom_instructions
@@ -1494,6 +1403,7 @@ let rec create_with
              ~provider
              ~engines_opt
              ~compaction
+             ~complete_external
              ~home
              ~user_info
              ~custom_instructions
@@ -1516,6 +1426,7 @@ let create
       ?(models = Model_registry.builtin ())
       ?(worktrees_dir = fun () -> "~/.prigh/worktrees")
       ?(compaction = fun () -> Compaction_settings.window_only)
+      ?(complete_external = fun () -> None)
       ?(user_info = fun () -> None)
       ?(custom_instructions = fun () -> [])
       ?(hosts = fun () -> [])
@@ -1531,6 +1442,7 @@ let create
     ~models
     ~worktrees_dir
     ~compaction
+    ~complete_external
     ~user_info
     ~custom_instructions
     ~hosts
@@ -1571,7 +1483,7 @@ let control_spec ~name ~description parameters =
 let status_tool =
   let spec =
     control_spec
-      ~name:"subagent_status"
+      ~name:status_name
       ~description:
         "List background subagents: id, state, elapsed time, task and last \
          activity."
@@ -1587,7 +1499,7 @@ let status_tool =
 let cancel_tool =
   let spec =
     control_spec
-      ~name:"subagent_cancel"
+      ~name:cancel_name
       ~description:
         "Cancel a background subagent and return whatever it reported."
       (Tool_args.schema ~required:[ "id" ] [ "id", `String, "Agent id" ])
@@ -1610,7 +1522,7 @@ let cancel_tool =
 let message_tool =
   let spec =
     control_spec
-      ~name:"subagent_message"
+      ~name:message_name
       ~description:
         "Send a message to a running background subagent, e.g. to correct its \
          course or give it what it needs: it gets it at its next step (after \

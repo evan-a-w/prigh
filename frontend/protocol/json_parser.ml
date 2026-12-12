@@ -210,9 +210,42 @@ let parse_exn s =
   v
 ;;
 
+(* Up to [width] bytes either side of [pos], escaped: [after ..."x", at
+   "y"...], with [...] where the input goes on. *)
+let context s pos =
+  let width = 24 in
+  let len = String.length s in
+  let pos = Int.clamp_exn pos ~min:0 ~max:len in
+  let start = Int.max 0 (pos - width) in
+  let stop = Int.min len (pos + width) in
+  let part name ~pos ~len ~before ~after =
+    if len = 0
+    then None
+    else Some (sprintf "%s %s%S%s" name before (String.sub s ~pos ~len) after)
+  in
+  match
+    List.filter_opt
+      [ part
+          "after"
+          ~pos:start
+          ~len:(pos - start)
+          ~before:(if start > 0 then "..." else "")
+          ~after:""
+      ; part
+          "at"
+          ~pos
+          ~len:(stop - pos)
+          ~before:""
+          ~after:(if stop < len then "..." else "")
+      ]
+  with
+  | [] -> ""
+  | parts -> sprintf " (%s)" (String.concat ~sep:", " parts)
+;;
+
 let parse s =
   match parse_exn s with
   | v -> Ok v
   | exception Fail (pos, msg) ->
-    Or_error.errorf "invalid JSON at byte %d: %s" pos msg
+    Or_error.errorf "invalid JSON at byte %d: %s%s" pos msg (context s pos)
 ;;

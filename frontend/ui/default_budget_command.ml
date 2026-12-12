@@ -31,10 +31,7 @@ let parse rest =
 
 let fields : Action.t -> _ = function
   | Set usd ->
-    [ ( "max_budget_usd"
-      , Option.value_map usd ~default:`Null ~f:(fun usd ->
-          `Number (sprintf "%g" usd)) )
-    ]
+    [ "max_budget_usd", Option.value_map usd ~default:`Null ~f:P.Json.float ]
   | Show | Error _ -> []
 ;;
 

@@ -773,14 +773,17 @@ let%expect_test "masking and a compaction with pinned messages, either order" =
   (match
      Compaction.compact
        ~env:t.env
-       ~provider
-       ~model
-       ~prompt:
-         { Compaction.Prompt.system = None
-         ; tools = []
-         ; thinking = Off
-         ; cache_key = None
-         }
+       ~summariser:
+         (Direct
+            { provider
+            ; model
+            ; prompt =
+                { Compaction.Prompt.system = None
+                ; tools = []
+                ; thinking = Off
+                ; cache_key = None
+                }
+            })
        ~keep_recent_tokens:2500
        s
    with

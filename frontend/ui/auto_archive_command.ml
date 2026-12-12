@@ -38,7 +38,7 @@ let parse rest =
 ;;
 
 let fields : Action.t -> _ = function
-  | Set n -> [ "archive_after_days", `Number (sprintf "%g" n) ]
+  | Set n -> [ "archive_after_days", P.Json.float n ]
   | Show | Error _ -> []
 ;;
 

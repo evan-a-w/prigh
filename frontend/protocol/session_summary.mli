@@ -20,7 +20,7 @@ type t =
   ; archived : bool
   ; pinned : bool option
     (** [None]: the backend cannot pin sessions (it predates [set_pinned]) *)
-  ; bytes : int (** on disk *)
+  ; bytes : Int64.t (** on disk *)
   ; host : string option (** the tool host its cwd is on, when recorded *)
   ; repo : Repo.t option
     (** where its cwd is in git; [None] outside a repository, or unknown *)
@@ -38,9 +38,9 @@ val of_json : Json.t -> t Or_error.t
 val blurb : t -> string
 
 (** ["512 B"], ["3.4 KB"], ["12.0 MB"]: for confirmations. *)
-val size_string : int -> string
+val size_string : Int64.t -> string
 
-val total_bytes : t list -> int
+val total_bytes : t list -> Int64.t
 
 (** What a [sessions_changed] event says changed: the entries of the
     sessions that changed, as [list_sessions] would show them now, and the

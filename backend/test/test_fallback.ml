@@ -120,7 +120,9 @@ let%expect_test "classifying provider errors" =
     [ ( false
       , {|{"error":{"type":"usage_limit_reached","message":"The usage limit has been reached"}}|}
       )
-    ; false, {|{"error":{"code":"insufficient_quota","message":"Quota gone"}}|}
+    ; ( false
+      , {|{"error":{"type":"billing_error","code":"insufficient_quota","message":"Quota gone"}}|}
+      )
     ; false, {|{"error":{"type":"rate_limit_error","message":"Slow down"}}|}
     ; ( true
       , {|{"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed your account's rate limit."}}|}

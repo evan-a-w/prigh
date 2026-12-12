@@ -112,7 +112,7 @@ let count messages =
       | Assistant _ -> 0)
 ;;
 
-let messages ~env ?cancel ?search_path limit messages =
+let fitter ~env ?cancel ?search_path limit =
   let downscaled = ref 0 in
   let unfit = ref [] in
   let fit_one (image : Image.t) =
@@ -143,7 +143,20 @@ let messages ~env ?cancel ?search_path limit messages =
         unfit := why :: !unfit;
         image)
   in
-  let fit_all images = List.map images ~f:fit_one in
+  let outcome () =
+    { Outcome.downscaled = !downscaled; unfit = List.rev !unfit }
+  in
+  (fun images -> List.map images ~f:fit_one), outcome
+;;
+
+let images ~env ?cancel ?search_path limit images =
+  let fit_all, outcome = fitter ~env ?cancel ?search_path limit in
+  let images = fit_all images in
+  images, outcome ()
+;;
+
+let messages ~env ?cancel ?search_path limit messages =
+  let fit_all, outcome = fitter ~env ?cancel ?search_path limit in
   let messages =
     List.map messages ~f:(fun (m : Message.t) : Message.t ->
       match m with
@@ -153,5 +166,5 @@ let messages ~env ?cancel ?search_path limit messages =
         Tool_result { r with images = fit_all r.images }
       | User _ | Tool_result _ | Assistant _ -> m)
   in
-  messages, { Outcome.downscaled = !downscaled; unfit = List.rev !unfit }
+  messages, outcome ()
 ;;

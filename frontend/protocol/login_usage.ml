@@ -2,25 +2,23 @@ open! Core
 
 module Totals = struct
   type t =
-    { requests : int
-    ; input : int
-    ; output : int
-    ; cache_read : int
+    { requests : Int64.t
+    ; input : Int64.t
+    ; output : Int64.t
+    ; cache_read : Int64.t
     ; cost_usd : float
     }
   [@@deriving sexp_of, equal]
 
   let zero =
-    { requests = 0; input = 0; output = 0; cache_read = 0; cost_usd = 0. }
+    { requests = 0L; input = 0L; output = 0L; cache_read = 0L; cost_usd = 0. }
   ;;
+
+  let is_empty t = Int64.(t.requests = 0L)
 
   let of_json j =
     let open Or_error.Let_syntax in
-    let int name =
-      match Json.field j name with
-      | None -> Ok 0
-      | Some _ -> Json.int_field j name
-    in
+    let int name = Json.int64_default_field j name ~default:0L in
     let%bind requests = int "requests" in
     let%bind input = int "input" in
     let%bind output = int "output" in

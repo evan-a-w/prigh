@@ -50,6 +50,9 @@ module Task : sig
   (** What [run] wrote to its [on_output]. *)
   val output : t -> Output_tail.t
 
+  (** Wait until the output byte count differs from [offset] or the task ends. *)
+  val await_output : t -> offset:int -> unit
+
   (** A job's stdin. *)
   val input : t -> Stdin_feed.t option
 
@@ -90,6 +93,23 @@ end
 
 type t
 
+module Owner : sig
+  type t =
+    { id : string
+    ; parent : string option
+    ; data_dir : string
+    ; temporary : bool
+    }
+end
+
+val bind_session : t -> (unit -> Owner.t) -> unit
+val session : t -> Owner.t option
+
+(** Live descendants, keyed by full subagent id. Job ids are local to each. *)
+val child : t -> agent_id:string -> t option
+
+val with_child : t -> agent_id:string -> t -> f:(unit -> 'a) -> 'a
+
 val create
   :  env:Env.t
   -> sw:Switch.t
@@ -104,11 +124,12 @@ val avoid_subagent_ids : t -> string list -> unit
 
 (** [emit] receives the tasks' events (the agent broadcasts them and rolls up
     their usage); [on_change] is called whenever a task starts, finishes or is
-    delivered, after its state is updated. [auto_background] (default: never)
+    delivered, after its state is updated. [auto_background] (default: none)
     is how many seconds a foreground command may run before it is moved to
-    the background ({!run_foreground}); it is asked each time, so it follows
-    the configuration. [on_queue_change] is called whenever a task's
-    {!Subagent_inbox} changes. *)
+    the background ({!run_foreground}), [None] for {!max_foreground_seconds};
+    it is asked each time, so it follows the configuration.
+    [on_queue_change] is called whenever a task's {!Subagent_inbox}
+    changes. *)
 val connect
   :  ?auto_background:(unit -> float option)
   -> ?on_queue_change:(unit -> unit)
@@ -117,7 +138,18 @@ val connect
   -> on_change:(unit -> unit)
   -> unit
 
-val auto_background : t -> float option
+(** The longest a foreground command may block its caller, in seconds (4m50s):
+    one still running then is moved to the background whatever the
+    configuration says. *)
+val max_foreground_seconds : float
+
+(** When a foreground command is moved to the background: the [auto_background]
+    given to {!connect}, at most {!max_foreground_seconds}. *)
+val auto_background : t -> float
+
+(** The [auto_background] given to {!connect}, for a subagent's tasks to
+    follow. *)
+val auto_background_setting : t -> float option
 
 (** Starts [run] in a fiber of its own and returns the task id. [run] gets the
     id, the task's own cancellation token, the event sink (whose events also
@@ -174,6 +206,12 @@ val run_foreground
 val tasks : t -> kind:Kind.t -> Task.t list
 
 val find : t -> kind:Kind.t -> string -> Task.t Or_error.t
+
+(** Read-only inspection includes completed subagent runs. *)
+val inspect_jobs : t -> agent_id:string option -> Task.t list Or_error.t
+
+val inspect_job : t -> agent_id:string option -> string -> Task.t Or_error.t
+val job_status : t -> agent_id:string option -> string Or_error.t
 
 (** Of [kind], or of any kind. *)
 val has_running : ?kind:Kind.t -> t -> bool

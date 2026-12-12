@@ -444,9 +444,7 @@ let compact
   let provider = Faux_provider.create ~on_request replies in
   match
     Compaction.compact_messages
-      ~provider
-      ~model
-      ~prompt
+      ~summariser:(Direct { provider; model; prompt })
       ?overflowed
       ?instructions
       messages
@@ -704,6 +702,96 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test
+    "an external harness's summariser: a transcript, its reply as reported"
+  =
+  let earlier =
+    Compaction_files.append
+      "## Goal and constraints\nFix the parser."
+      { read = [ "README.md" ]; modified = [] }
+  in
+  let messages =
+    [ Message.user "fix the parser"
+    ; Session.summary_message earlier
+    ; assistant_calls [ "c1", "edit", {|{"path":"src/lexer.ml","edits":[]}|} ]
+    ; result ~text:big "c1"
+    ; assistant_calls [ "c2", "filler", "{}" ]
+    ; result "c2"
+    ]
+  in
+  let model =
+    External_model.model ~adapter:"acp:antigravity" "gemini-3-flash"
+  in
+  let summarise ?(cancel = Cancellation.never) text =
+    let complete ~adapter ~model ~system ~prompt ~cwd ~cancel =
+      if Cancellation.is_cancelled cancel
+      then Or_error.error_string "cancelled"
+      else (
+        printf
+          "%s/%s in %s; system: %s\n"
+          (Adapter_id.to_string adapter)
+          (Option.value model ~default:"-")
+          cwd
+          (List.hd_exn (String.split_lines system));
+        List.iter
+          [ "<previous-summary>"
+          ; "Fix the parser."
+          ; "<conversation>"
+          ; "the lexer"
+          ]
+          ~f:(fun s ->
+            printf "  has %S: %b\n" s (String.is_substring prompt ~substring:s));
+        Ok
+          { Compaction.Summariser.Reply.text
+          ; usage = { input = 300; output = 20; cache_read = 0 }
+          ; cost_usd = 0.002
+          })
+    in
+    match
+      Eio_main.run
+      @@ fun _env ->
+      Compaction.compact_messages
+        ~summariser:
+          (External
+             { model; adapter = Acp "antigravity"; cwd = "/work"; complete })
+        ~cancel
+        ~instructions:"the lexer"
+        messages
+    with
+    | Error e -> print_s [%message "compaction failed" (e : Error.t)]
+    | Ok (_, outcome) -> print_s [%sexp (outcome : Compaction.Outcome.t)]
+  in
+  summarise "## Goal and constraints\nFix the parser, still.";
+  summarise "  ";
+  let cancel = Cancellation.create () in
+  Cancellation.cancel cancel;
+  summarise ~cancel "unused";
+  [%expect
+    {|
+    acp:antigravity/gemini-3-flash in /work; system: You summarise a coding agent's conversation with its user, so that the agent can carry on from the summary alone.
+      has "<previous-summary>": true
+      has "Fix the parser.": true
+      has "<conversation>": true
+      has "the lexer": true
+    ((summary
+       "## Goal and constraints\
+      \nFix the parser, still.\
+      \n\
+      \n## Files touched (recorded from tool calls)\
+      \nFiles read: README.md\
+      \nFiles modified: src/lexer.ml")
+     (usage ((input 300) (output 20) (cache_read 0))) (cost_usd 0.002))
+    acp:antigravity/gemini-3-flash in /work; system: You summarise a coding agent's conversation with its user, so that the agent can carry on from the summary alone.
+      has "<previous-summary>": true
+      has "Fix the parser.": true
+      has "<conversation>": true
+      has "the lexer": true
+    ("compaction failed"
+     (e "compaction failed: model returned an empty summary"))
+    ("compaction failed" (e "compaction aborted"))
+    |}]
+;;
+
 let%expect_test "an earlier summary is updated, and its files carried on" =
   let earlier =
     Compaction_files.append
@@ -958,7 +1046,10 @@ let%expect_test "a session's files are resolved against its cwd at the time" =
   print_s [%sexp (Session.context_cwds session : string list)];
   let provider = Faux_provider.create [ reply "S" ] in
   (match
-     Compaction.compact ~env:t.env ~provider ~model:opus ~prompt session
+     Compaction.compact
+       ~env:t.env
+       ~summariser:(Direct { provider; model = opus; prompt })
+       session
    with
    | Ok outcome -> print_endline outcome.summary
    | Error e -> print_s [%sexp (e : Error.t)]);
@@ -1033,7 +1124,9 @@ let%expect_test "the user's own messages are pinned, shortened, within a budget"
   let context, _ =
     Or_error.ok_exn
       (Eio_main.run (fun _env ->
-         Compaction.compact_messages ~provider ~model:opus ~prompt messages))
+         Compaction.compact_messages
+           ~summariser:(Direct { provider; model = opus; prompt })
+           messages))
   in
   List.iter context ~f:(fun m ->
     match m with
@@ -1092,7 +1185,10 @@ let%expect_test "pinned messages in a session survive a reload, old files load" 
       | _ -> printf "%s\n" (shape m))
   in
   (match
-     Compaction.compact ~env:t.env ~provider ~model:opus ~prompt session
+     Compaction.compact
+       ~env:t.env
+       ~summariser:(Direct { provider; model = opus; prompt })
+       session
    with
    | Ok _ -> ()
    | Error e -> print_s [%sexp (e : Error.t)]);

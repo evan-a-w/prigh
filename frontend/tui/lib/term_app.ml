@@ -346,7 +346,8 @@ let app
     let%arr inject and model in
     fun (event : Event.t) ->
       match event, !paste with
-      | Paste `Start, _ ->
+      | Paste `Start, Collecting _ | Mouse _, Collecting _ -> Effect.Ignore
+      | Paste `Start, Idle ->
         paste := Collecting (Buffer.create 256);
         Effect.Ignore
       | Paste `End, Collecting buf ->
@@ -354,11 +355,9 @@ let app
         inject (Intent (Paste (Buffer.contents buf)))
       | Paste `End, Idle -> Effect.Ignore
       | Key_press _, Collecting buf ->
+        (* A pasted ^C must not expose the remaining bytes as shortcuts
+           or turn the next pasted newline into a submission. *)
         (match Key_of_event.key event with
-         | Some ({ code = Char ("c" | "C"); ctrl = true; alt = false; _ } as key)
-           ->
-           paste := Idle;
-           inject (Key key)
          | Some { code = Char c; ctrl = false; alt = false; _ } ->
            Buffer.add_string buf c;
            Effect.Ignore

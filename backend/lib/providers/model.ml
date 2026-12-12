@@ -731,6 +731,16 @@ let all =
       ~cache_read:0.1
   ; m
       Openai
+      "gpt-6.3-astra"
+      "GPT-6.3 Astra"
+      ~ctx:272000
+      ~max:128000
+      ~thinking:(openai ~default:None five)
+      ~input:8.
+      ~output:40.
+      ~cache_read:0.4
+  ; m
+      Openai
       "gpt-realtime-2.1"
       "GPT-Realtime-2.1"
       ~ctx:128000
@@ -863,6 +873,16 @@ let all =
       ~input:2.
       ~output:10.
       ~cache_read:0.1
+  ; m
+      Openai_codex
+      "gpt-6.3-astra"
+      "GPT-6.3 Astra"
+      ~ctx:272000
+      ~max:128000
+      ~thinking:(openai ~default:None five)
+      ~input:8.
+      ~output:40.
+      ~cache_read:0.4
   ; m
       Deepseek
       "deepseek-flash"

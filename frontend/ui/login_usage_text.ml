@@ -21,17 +21,7 @@ let percent p =
   else sprintf "%.0f%%" p
 ;;
 
-let tokens n =
-  if n < 1000
-  then Int.to_string n
-  else if n < 10000
-  then sprintf "%.1fk" (Float.of_int n /. 1e3)
-  else if n < 1_000_000
-  then sprintf "%dk" (Int.of_float (Float.round (Float.of_int n /. 1e3)))
-  else if n < 10_000_000
-  then sprintf "%.1fM" (Float.of_int n /. 1e6)
-  else sprintf "%dM" (Int.of_float (Float.round (Float.of_int n /. 1e6)))
-;;
+let tokens n = Token_count.to_string (Int64.to_float n)
 
 let limits_of (usage : P.Subscription_usage.t option) ~ref_ =
   Option.bind usage ~f:(fun usage ->
@@ -64,18 +54,22 @@ let limits ?max ~now (status : P.Subscription_usage.Status.t) =
     Some (String.concat ~sep:" · " (List.map windows ~f:(window ~now)))
 ;;
 
-let plural n word = sprintf "%d %s%s" n word (if n = 1 then "" else "s")
+let plural n word =
+  sprintf "%Ld %s%s" n word (if Int64.(n = 1L) then "" else "s")
+;;
 
 let totals ~cost (t : P.Login_usage.Totals.t) =
   String.concat
     ~sep:", "
-    ([ plural t.requests "request"; tokens (t.input + t.output) ^ " tokens" ]
+    ([ plural t.requests "request"
+     ; tokens Int64.(t.input + t.output) ^ " tokens"
+     ]
      @ if cost then [ sprintf "$%.2f" t.cost_usd ] else [])
 ;;
 
 let period_lines ~cost (usage : P.Login_usage.t option) =
   match usage with
-  | Some u when u.last_30_days.requests > 0 ->
+  | Some u when not (P.Login_usage.Totals.is_empty u.last_30_days) ->
     [ "today    " ^ totals ~cost u.today
     ; "7 days   " ^ totals ~cost u.last_7_days
     ; "30 days  " ^ totals ~cost u.last_30_days
@@ -88,7 +82,9 @@ let billed (a : P.Auth_status.Account.t) = not (String.equal a.method_ "oauth")
 let compact ~cost (t : P.Login_usage.Totals.t) =
   String.concat
     ~sep:" "
-    ([ sprintf "%d req" t.requests; tokens (t.input + t.output) ^ " tok" ]
+    ([ sprintf "%Ld req" t.requests
+     ; tokens Int64.(t.input + t.output) ^ " tok"
+     ]
      @ if cost then [ sprintf "$%.2f" t.cost_usd ] else [])
 ;;
 
@@ -100,9 +96,9 @@ let brief ~now ~limits:status (a : P.Auth_status.Account.t) =
   in
   match Option.bind status ~f:(limits ~max:1 ~now), a.usage with
   | Some text, _ -> Some text
-  | None, Some u when u.today.requests > 0 ->
+  | None, Some u when not (P.Login_usage.Totals.is_empty u.today) ->
     Some ("today " ^ compact ~cost:(billed a) u.today)
-  | None, Some u when u.last_30_days.requests > 0 ->
+  | None, Some u when not (P.Login_usage.Totals.is_empty u.last_30_days) ->
     Some ("30d " ^ compact ~cost:(billed a) u.last_30_days)
   | None, _ -> None
 ;;

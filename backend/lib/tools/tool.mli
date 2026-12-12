@@ -23,6 +23,10 @@ and context =
   ; conversation : Conversation.t option
     (** the calling agent's conversation up to this call ([Agent_loop]
         fills it in), for [subagent]'s [fork] *)
+  ; transcript : Transcript.t option
+    (** the session recording the calling agent's conversation, if any: where
+        [subagent]'s [fork] reads its messages back, and copies them from
+        without a [conversation] (an agent on an external engine) *)
   ; emit : Agent_event.t -> unit
   ; background : Background_tasks.t option
     (** where [subagent] and [bash] with [background] start background work;
@@ -60,15 +64,19 @@ and context =
   ; chat : bool
     (** the run is in chat mode: it has no tool host (a subagent it starts
         is a chat too) *)
+  ; wait_limit : float option
+    (** the longest, in seconds, its caller waits for a call (an MCP client
+        gives up on one after its own deadline): [bash] moves a command still
+        running then to the background *)
   }
 
 (** Runs a tool call. [Agent] installs one that forwards [on_host] tools to
     the session's active tool host (or the context's [host]). *)
 and executor = context -> t -> Json.t -> Tool_result.t
 
-(** [Some result] refuses the call with that result (denied, cancelled);
+(** [Some refusal] refuses the call (denied, cancelled, refused by a rule);
     [None] lets it run. *)
-and approver = context -> t -> Json.t -> Tool_result.t option
+and approver = context -> t -> Json.t -> Tool_refusal.t option
 
 module Context : sig
   val create
@@ -80,6 +88,7 @@ module Context : sig
     -> ?call_id:string
     -> ?tools:t list
     -> ?conversation:Conversation.t
+    -> ?transcript:Transcript.t
     -> ?emit:(Agent_event.t -> unit)
     -> ?background:Background_tasks.t
     -> ?cache_key:string
@@ -96,6 +105,7 @@ module Context : sig
     -> ?ui:Ui_host.t
     -> ?host:string
     -> ?chat:bool
+    -> ?wait_limit:float
     -> env:Env.t
     -> cwd:string
     -> unit

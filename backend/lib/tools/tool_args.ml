@@ -32,7 +32,10 @@ let int_opt json name =
      | Some i -> Some i
      | None ->
        (match Float.of_string_opt n with
-        | Some f when Float.is_integer f -> Some (Float.to_int f)
+        | Some f when Float.is_integer f ->
+          (match Float.iround_towards_zero f with
+           | Some i -> Some i
+           | None -> invalid "argument %S is out of range" name)
         | _ -> invalid "argument %S must be an integer" name))
   | Some _ -> invalid "argument %S must be an integer" name
 ;;

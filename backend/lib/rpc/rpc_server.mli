@@ -131,7 +131,7 @@ val create
        (Agent.t
         -> host:string
         -> Adapter.Launch.t
-        -> Line_transport.t Or_error.t)
+        -> (Line_transport.t, Adapter.Start_error.t) Result.t)
        (** starts a composer session's harness on the tool host [host]
            (default: there, with [$process]) *)
   -> new_agent:(?session:Session.t -> cwd:string -> unit -> Agent.t)

@@ -31,6 +31,14 @@ let capabilities_of
   }
 ;;
 
+(* Where a turn of its compact command is. *)
+module Compacting = struct
+  type t =
+    | No
+    | Running
+    | Reported (* it said itself that it compacted ([compaction_update]) *)
+end
+
 type t =
   { codec : Codec.t
   ; driver : Codec.Response.t Adapter.Driver.t
@@ -43,13 +51,16 @@ type t =
   ; mutable agent_default : string option (* its model before we set one *)
   ; mutable login : Antigravity_login.t option
     (* prigh's login, when the process runs on it (Antigravity's) *)
-  ; mutable refused : bool (* a turn was refused with its token *)
   ; mutable plan : bool option
     (* prigh's plan mode as last applied: the agent may leave plan mode
        itself (Grok, its plan approved) and is not put back *)
   ; mutable commands : Codec.Command.t list (* its slash commands *)
-  ; mutable compacting : bool (* a turn running its compact command *)
+  ; mutable compacting : Compacting.t
   ; mutable held : Adapter_event.t option (* the next event, held back *)
+  ; mutable instructions_note : string option
+    (* [developer_instructions] its session could not take (no
+       [systemPrompt.append]) and its thread was not told yet: they go with
+       its next prompt *)
   ; mutable watching_autonomous : bool
   }
 
@@ -116,14 +127,37 @@ let is_turn_activity : Codec.Output.t -> bool = function
   | Send _ | Response _ | Commands _ | Title _ | Config_changed _ -> false
 ;;
 
-(* The agent's own command for compacting its context, when it has one
-   (Antigravity's [/compact]). *)
-let compact_command t =
-  List.find t.commands ~f:(fun (c : Codec.Command.t) ->
-    List.mem
-      [ "compact"; "compress" ]
-      (String.lowercase (String.chop_prefix_if_exists c.name ~prefix:"/"))
-      ~equal:String.equal)
+(* The agent's own command for compacting its context. *)
+module Compact_command = struct
+  type t =
+    { name : string (* without [/] *)
+    ; takes_instructions : bool
+    }
+end
+
+(* One it lists, taking instructions when it says it takes input (but not
+   the one its quirks name, which does not), else the one it always has
+   (Antigravity's [compact]). *)
+let compact_command (quirks : Acp_agent.Quirks.t) t : Compact_command.t option =
+  let always = quirks.compact_command in
+  match
+    List.find t.commands ~f:(fun (c : Codec.Command.t) ->
+      List.mem
+        [ "compact"; "compress" ]
+        (String.lowercase (String.chop_prefix_if_exists c.name ~prefix:"/"))
+        ~equal:String.equal)
+  with
+  | Some c ->
+    let name = String.chop_prefix_if_exists c.name ~prefix:"/" in
+    Some
+      { name
+      ; takes_instructions =
+          Option.is_some c.input_hint
+          && not (Option.equal String.equal always (Some name))
+      }
+  | None ->
+    Option.map always ~f:(fun name ->
+      { Compact_command.name; takes_instructions = false })
 ;;
 
 (* The agent's [thought_level] option, as prigh's thinking levels. *)
@@ -191,6 +225,14 @@ module Thought = struct
       Option.bind wanted ~f:(fun (c : Codec.Config_option.Choice.t) ->
         Option.some_if (not (String.equal c.value current)) (o, c.value)))
   ;;
+
+  (* The setting for a completion of [purpose]'s ({!External_complete.Purpose}):
+     its lowest for [Off], as close to off as it goes. *)
+  let for_completion config purpose =
+    match External_complete.Purpose.thinking purpose with
+    | Off -> lowest config
+    | On _ as thinking -> choice config thinking
+  ;;
 end
 
 let not_logged_in (agent : Acp_agent.t) methods =
@@ -210,12 +252,6 @@ let not_logged_in (agent : Acp_agent.t) methods =
   sprintf "%s is not logged in on this host: %s" agent.display_name how
 ;;
 
-let is_not_logged_in e =
-  String.is_substring
-    (Error.to_string_hum e)
-    ~substring:" is not logged in on this host: "
-;;
-
 let create
       ?(load_quiet = Time_float.Span.of_sec 2.)
       ?(load_timeout = Time_float.Span.of_sec 90.)
@@ -233,6 +269,7 @@ let create
     let capabilities =
       capabilities_of
         ~quirks:agent.quirks
+        ~compact_command:(Option.is_some agent.quirks.compact_command)
         ~backend_hosted
         None
         Codec.Session_config.empty
@@ -241,7 +278,7 @@ let create
     let current_capabilities t =
       capabilities_of
         ~quirks:agent.quirks
-        ~compact_command:(Option.is_some (compact_command t))
+        ~compact_command:(Option.is_some (compact_command agent.quirks t))
         ~backend_hosted
         (Codec.agent_capabilities t.codec)
         (Codec.session_config t.codec)
@@ -251,65 +288,77 @@ let create
     let starts_early = true
     let all_tools = backend_hosted
     let on_backend = backend_hosted
+    let tools_fixed_at_open = backend_hosted
     let takes_login = String.equal agent.name "antigravity"
 
+    let of_login ~mcp ~cwd (l : Antigravity_login.Launch.t) : Adapter.Launch.t =
+      { argv = l.argv
+      ; env_set = l.env_set
+      ; env_unset = l.env_unset
+      ; cwd
+      ; mcp
+      ; secret = l.secret
+      }
+    ;;
+
     let launch (start : Adapter.Start.t) : Adapter.Launch.t =
-      if backend_hosted && takes_login
-      then (
-        let l =
-          Antigravity_login.launch_backend
+      let of_login = of_login ~mcp:true ~cwd:start.cwd in
+      match start.login with
+      | _ when backend_hosted && takes_login ->
+        of_login
+          (Antigravity_login.launch_backend
+             ~credential:start.login
+             ~refused:start.login_refused
+             ~command:agent.command)
+      | Some login when takes_login ->
+        of_login
+          (Antigravity_login.launch
+             login
+             ~refused:start.login_refused
+             ~command:agent.command)
+      | Some _ | None ->
+        { argv = agent.command
+        ; env_set = []
+        ; env_unset = []
+        ; cwd = start.cwd
+        ; mcp = true
+        ; secret = None
+        }
+    ;;
+
+    (* Antigravity has a lean tool-free profile for completions; other
+       agents answer them in an ephemeral session of their session process. *)
+    let completion (start : Adapter.Start.t) : Adapter.Completion_process.t =
+      let lean =
+        if takes_login
+        then
+          Antigravity_login.launch_complete
+            ~on_backend:backend_hosted
             ~credential:start.login
             ~refused:start.login_refused
             ~command:agent.command
-        in
-        { argv = l.argv
-        ; env_set = l.env_set
-        ; env_unset = l.env_unset
-        ; cwd = start.cwd
-        ; mcp = true
-        ; secret = l.secret
-        })
-      else (
-        match start.login with
-        | Some login when takes_login ->
-          let l =
-            Antigravity_login.launch
-              login
-              ~refused:start.login_refused
-              ~command:agent.command
-          in
-          { argv = l.argv
-          ; env_set = l.env_set
-          ; env_unset = l.env_unset
-          ; cwd = start.cwd
-          ; mcp = true
-          ; secret = l.secret
-          }
-        | Some _ | None ->
-          { argv = agent.command
-          ; env_set = []
-          ; env_unset = []
-          ; cwd = start.cwd
-          ; mcp = true
-          ; secret = None
-          })
+        else None
+      in
+      match lean with
+      | Some lean -> Own (of_login ~mcp:false ~cwd:start.cwd lean)
+      | None -> Session_process
     ;;
 
-    let launch_complete (start : Adapter.Start.t) : Adapter.Launch.t =
-      { (launch start) with mcp = false }
-    ;;
-
-    let refused what (r : Codec.Response.t) =
+    let refused what (r : Codec.Response.t)
+      : (unit, Adapter.Start_error.t) Result.t
+      =
       match r with
       | Failed { code = -32000; _ } ->
-        Or_error.error_string (not_logged_in agent [])
+        Error (Not_logged_in (Error.of_string (not_logged_in agent [])))
       | Failed { message; code; _ } ->
-        Or_error.errorf
-          "%s refused %s (%d): %s"
-          agent.display_name
-          what
-          code
-          message
+        Error
+          (Failed
+             (Error.createf
+                "%s refused %s (%d): %s"
+                agent.display_name
+                what
+                code
+                message))
       | _ -> Ok ()
     ;;
 
@@ -375,7 +424,7 @@ let create
               | Mode_set _ | Failed { kind = Set_mode; _ } -> true
               | _ -> false))
         in
-        refused "the mode" r
+        refused "the mode" r |> Adapter.Start_error.to_or_error
     ;;
 
     (* Plan mode is the agent's [plan] mode; the model, its [model] option
@@ -428,7 +477,7 @@ let create
                 | Config_set _ | Failed { kind = Set_config_option; _ } -> true
                 | _ -> false))
           in
-          refused what r
+          refused what r |> Adapter.Start_error.to_or_error
       in
       (* Its default (no model chosen) is the model it started with. *)
       let%bind () =
@@ -538,6 +587,7 @@ let create
         Adapter.Driver.create
           ~sw
           ~name:agent.display_name
+          ~logged_out:agent.quirks.logged_out
           ?interrupt_grace
           ?request_timeout
           transport
@@ -555,10 +605,10 @@ let create
         ; agent_default = None
         ; plan = None
         ; login = None
-        ; refused = false
         ; commands = []
-        ; compacting = false
+        ; compacting = No
         ; held = None
+        ; instructions_note = None
         ; watching_autonomous = false
         }
       in
@@ -594,13 +644,11 @@ let create
                ~code:exit.code
                ~stderr_tail:exit.stderr_tail)
             ~f:(dispatch t));
-      let open Or_error.Let_syntax in
+      let open Result.Let_syntax in
       let starting r =
-        Result.map_error
-          r
-          ~f:
-            (Adapter.Driver.start_failed driver ~hint:(fun exit ->
-               Acp_agent.start_hint agent ~stderr:exit.stderr_tail))
+        Result.map_error r ~f:(fun e ->
+          Adapter.Driver.start_failed driver e ~hint:(fun exit ->
+            Acp_agent.start_hint agent ~stderr:exit.stderr_tail))
       in
       let%bind init =
         Turn_timings.phase "initialize" (fun () ->
@@ -620,19 +668,24 @@ let create
         | Initialized { protocol_version = 1; auth_methods; _ } ->
           Ok auth_methods
         | Initialized { protocol_version; _ } ->
-          Or_error.errorf
-            "%s speaks ACP version %d, and prigh speaks version 1: update \
-             prigh or %s"
-            agent.display_name
-            protocol_version
-            agent.display_name
+          Error
+            (Adapter.Start_error.Failed
+               (Error.createf
+                  "%s speaks ACP version %d, and prigh speaks version 1: \
+                   update prigh or %s"
+                  agent.display_name
+                  protocol_version
+                  agent.display_name))
         | r -> refused "to start" r >>| fun () -> []
       in
       if takes_login
       then
         Option.iter start.login ~f:(fun credential ->
           match
-            Antigravity_login.of_launch credential ~refused:start.login_refused
+            Antigravity_login.of_process
+              credential
+              ~refused:start.login_refused
+              ~token:(Line_transport.login_token transport)
           with
           | Ok login -> t.login <- Some login
           | Error why -> Adapter.Driver.push driver (Notice why));
@@ -644,15 +697,22 @@ let create
       let can_resume =
         Option.value_map caps ~default:false ~f:(fun c -> c.resume_session)
       in
+      let takes_instructions =
+        Option.value_map caps ~default:false ~f:(fun c ->
+          c.system_prompt_append)
+      in
       let system_prompt_append =
-        if
-          backend_hosted
-          && Option.value_map caps ~default:false ~f:(fun c ->
-            c.system_prompt_append)
-        then start.developer_instructions
-        else None
+        if takes_instructions then start.developer_instructions else None
+      in
+      (* What it cannot take in its system prompt goes with the thread's
+         first prompt, which a thread it continues may not have had yet (its
+         process replaced before it, e.g. to see a grown tool set). *)
+      let note_instructions ~new_thread =
+        if (not takes_instructions) && (new_thread || not start.thread_prompted)
+        then t.instructions_note <- start.developer_instructions
       in
       let fresh () =
+        note_instructions ~new_thread:true;
         let%bind opened =
           Turn_timings.phase "session/new" (fun () ->
             Adapter.Driver.request
@@ -696,6 +756,7 @@ let create
       let%bind opened =
         (match start.resume with
          | Some session_id when (not start.fork) && can_resume ->
+           note_instructions ~new_thread:false;
            Turn_timings.phase "session/resume" (fun () ->
              Adapter.Driver.request
                driver
@@ -710,6 +771,7 @@ let create
                | Failed { kind = Resume_session; _ } -> true
                | _ -> false))
          | Some session_id when (not start.fork) && can_load ->
+           note_instructions ~new_thread:false;
            Turn_timings.phase "session/load" (fun () ->
              load
                t
@@ -734,10 +796,12 @@ let create
       let%map () =
         match opened with
         | Failed { code = -32000; _ } ->
-          (match t.login with
-           | Some login ->
-             Or_error.error_string (Antigravity_login.refused_hint login)
-           | None -> Or_error.error_string (not_logged_in agent auth_methods))
+          Error
+            (Adapter.Start_error.Not_logged_in
+               (Error.of_string
+                  (match t.login with
+                   | Some login -> Antigravity_login.refused_hint login
+                   | None -> not_logged_in agent auth_methods)))
         | r -> refused "to open a session" r
       in
       t.agent_default
@@ -759,53 +823,111 @@ let create
           transport
           (start : Adapter.Start.t)
       =
-      let%bind.Or_error t =
+      let%bind.Result t =
         open_session ~sw ?interrupt_grace ?request_timeout transport start
       in
       (* Apply initial mode/model/thinking during startup/prewarm so the first
          [session/prompt] does not pay serial config roundtrips. *)
       match apply t (Adapter.Settings.of_start start) with
       | Ok () -> Ok t
-      | Error _ as e ->
+      | Error e ->
         Adapter.Driver.stop t.driver;
-        e
+        Error (Adapter.Start_error.Failed e)
+    ;;
+
+    (* Whether the model its session runs is one the process listed: an
+       [unknown model key] for it says the process lost its models, not
+       that the model is not to be had. *)
+    let model_listed t =
+      match
+        Codec.Session_config.option
+          (Codec.session_config t.codec)
+          ~category:"model"
+      with
+      | Some { value = Select { current; choices }; _ } ->
+        List.exists choices ~f:(fun (c : Codec.Config_option.Choice.t) ->
+          String.equal c.value current)
+      | Some _ | None -> false
+    ;;
+
+    (* How a failed turn on prigh's login lost the use of it: refused (an
+       authentication error), or lost: failed once the token expired by the
+       clock, or saying its process lost it (agy's [unknown model key] for a
+       model it listed, once its token expired and its models were
+       refreshed on it). Its process is replaced, on a newer token, by every
+       session on it. *)
+    let loss t login ~(kind : Adapter_event.Error_kind.t) ~message
+      : Login_token.Loss.t option
+      =
+      let now_ms = Credential.now_ms () in
+      match kind with
+      | Auth_required _ -> Some Refused
+      | Usage_limit _ | Not_installed _ | Crashed _ -> None
+      | Protocol | Other ->
+        Option.some_if
+          (Antigravity_login.expired login ~now_ms
+           || Acp_agent.Quirks.lost_login agent.quirks ~message
+           || (Acp_agent.Quirks.lost_models agent.quirks ~message
+               && (Antigravity_login.expiring login ~now_ms || model_listed t))
+          )
+          Login_token.Loss.Lost
     ;;
 
     let next_event' t : Adapter_event.t =
       match Adapter.Driver.next_event t.driver, t.login with
-      | ( Turn_end { turn_id; stop = Failed { kind = Auth_required _; message } }
+      | ( (Turn_end { turn_id; stop = Failed { kind; message } } as event)
         , Some login ) ->
-        t.refused <- true;
-        Turn_end
-          { turn_id
-          ; stop =
-              Failed
-                { kind =
-                    Auth_required
-                      { hint = Antigravity_login.refused_hint login }
-                ; message
-                }
-          }
+        (match loss t login ~kind ~message with
+         | None -> event
+         | Some Refused ->
+           Antigravity_login.refuse login;
+           Turn_end
+             { turn_id
+             ; stop =
+                 Failed
+                   { kind =
+                       Auth_required
+                         { hint = Antigravity_login.refused_hint login }
+                   ; message
+                   }
+             }
+         | Some Lost ->
+           Antigravity_login.lose login;
+           Turn_end
+             { turn_id
+             ; stop =
+                 Failed
+                   { kind = Other
+                   ; message =
+                       sprintf
+                         "%s: %s"
+                         message
+                         (Antigravity_login.lost_hint login)
+                   }
+             })
       | event, _ -> event
     ;;
 
     (* A turn of its compact command that ends well compacted the context:
-       said before its end. *)
+       said before its end, unless the agent said so itself. *)
     let next_event t : Adapter_event.t =
       match t.held with
       | Some event ->
         t.held <- None;
         event
       | None ->
-        (match next_event' t with
-         | Turn_end { stop = Done; _ } as event when t.compacting ->
-           t.compacting <- false;
+        (match next_event' t, t.compacting with
+         | (Compacted _ as event), Running ->
+           t.compacting <- Reported;
+           event
+         | (Turn_end { stop = Done; _ } as event), Running ->
+           t.compacting <- No;
            t.held <- Some event;
            Compacted { tokens_before = None; tokens_after = None }
-         | Turn_end _ as event ->
-           t.compacting <- false;
+         | (Turn_end _ as event), (No | Running | Reported) ->
+           t.compacting <- No;
            event
-         | event -> event)
+         | event, (No | Running | Reported) -> event)
     ;;
 
     let inputs_of (input : Adapter.Input.t) =
@@ -815,7 +937,7 @@ let create
       @ List.map input.images ~f:(fun i -> Codec.Input.Image i)
     ;;
 
-    let send t settings (input : Adapter.Input.t) =
+    let send_input t settings (input : Adapter.Input.t) =
       Adapter.Driver.await_idle t.driver;
       if not (Adapter.Driver.alive t.driver)
       then Or_error.errorf "%s is not running" agent.display_name
@@ -832,6 +954,25 @@ let create
           let%map outputs = Codec.prompt t.codec (inputs_of input) in
           Adapter.Driver.begin_turn t.driver;
           List.iter outputs ~f:(dispatch t))
+    ;;
+
+    let send t settings (input : Adapter.Input.t) =
+      match t.instructions_note with
+      | None -> send_input t settings input
+      | Some instructions ->
+        let%map.Or_error () =
+          send_input
+            t
+            settings
+            { input with
+              text =
+                sprintf
+                  "[prigh's instructions for this whole session:\n%s]\n\n%s"
+                  instructions
+                  input.text
+            }
+        in
+        t.instructions_note <- None
     ;;
 
     let limits _ = None
@@ -872,7 +1013,7 @@ let create
 
     (* A session opened only to read its models. *)
     let catalog ~sw ?request_timeout transport (s : Adapter.Start.t) =
-      let%map.Or_error t =
+      let%map.Result t =
         open_session
           ~sw
           ?request_timeout
@@ -895,7 +1036,7 @@ let create
             | Config_set _ | Failed { kind = Set_config_option; _ } -> true
             | _ -> false)
         in
-        refused what r
+        refused what r |> Adapter.Start_error.to_or_error
     ;;
 
     let close_session t =
@@ -941,10 +1082,11 @@ let create
                     resume = None
                   ; fork = false
                   ; mcp_servers = []
-                  ; thinking = Off
+                  ; thinking = External_complete.Purpose.thinking input.purpose
                   ; approval = Ask
                   ; plan = false
-                  })
+                  }
+                |> Adapter.Start_error.to_or_error)
             in
             Exn.protect
               ~finally:(fun () ->
@@ -967,7 +1109,8 @@ let create
                       |> Option.value ~default:req
                     in
                     Some resolved
-                  | None -> External_complete.pick_fast_model advertised
+                  | None ->
+                    External_complete.Purpose.model input.purpose advertised
                 in
                 let config = Codec.session_config t.codec in
                 let%bind () =
@@ -999,7 +1142,8 @@ let create
                            t.model <- Some model
                          | _ -> Ok ()
                        in
-                       (match Thought.lowest (Codec.session_config t.codec) with
+                       let config = Codec.session_config t.codec in
+                       (match Thought.for_completion config input.purpose with
                         | Some (option, value) ->
                           ignore
                             (set_option
@@ -1046,18 +1190,35 @@ let create
                   ())))
     ;;
 
-    (* Its compact command, as a prompt. Not with [instructions]: Antigravity
-       answers a message after its [/compact] as a prompt. *)
-    let compact t settings ~instructions:_ =
-      match compact_command t with
+    (* Its compact command, as a prompt, with [instructions] when it takes
+       them (Antigravity answers a message after its [/compact] as a
+       prompt). *)
+    let compact t settings ~instructions =
+      match compact_command agent.quirks t with
       | None ->
         Or_error.errorf "%s has no command to compact its context" display_name
-      | Some command ->
-        let text =
-          "/" ^ String.chop_prefix_if_exists command.name ~prefix:"/"
+      | Some { name; takes_instructions } ->
+        let instructions =
+          Option.map instructions ~f:String.strip
+          |> Option.filter ~f:(Fn.non String.is_empty)
         in
-        let%map.Or_error () = send t settings { text; images = [] } in
-        t.compacting <- true
+        let text =
+          match instructions with
+          | Some i when takes_instructions -> sprintf "/%s %s" name i
+          | Some _ | None -> "/" ^ name
+        in
+        let%map.Or_error () = send_input t settings { text; images = [] } in
+        t.compacting <- Running;
+        if Option.is_some instructions && not takes_instructions
+        then
+          Adapter.Driver.push
+            t.driver
+            (Notice
+               (sprintf
+                  "%s's /%s does not accept focus instructions; compacting \
+                   without them"
+                  display_name
+                  name))
     ;;
 
     let steer t (input : Adapter.Input.t) =
@@ -1116,12 +1277,17 @@ let create
     let renewal t : Adapter.Login_renewal.t option =
       match t.login with
       | None -> None
-      | Some login when t.refused ->
-        Some (Refused (Antigravity_login.token login))
       | Some login ->
-        Option.some_if
-          (Antigravity_login.expiring login ~now_ms:(Credential.now_ms ()))
-          Adapter.Login_renewal.Expiring
+        let now_ms = Credential.now_ms () in
+        let token = Antigravity_login.token login in
+        (match Antigravity_login.loss login with
+         | Some Refused -> Some (Refused token)
+         | _ when Antigravity_login.expired login ~now_ms -> Some Expired
+         | Some Lost -> Some (Lost token)
+         | None ->
+           Option.some_if
+             (Antigravity_login.expiring login ~now_ms)
+             Adapter.Login_renewal.Expiring)
     ;;
 
     let stop t = Adapter.Driver.stop t.driver

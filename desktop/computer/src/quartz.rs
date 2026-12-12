@@ -8,6 +8,15 @@ use crate::action::Button;
 use crate::keysym::{of_char, Keysym};
 use std::time::{Duration, Instant};
 
+/// CoreGraphics uses usize dimensions; RgbaImage uses u32.
+pub fn bitmap_len(w: usize, h: usize) -> Option<usize> {
+    if w == 0 || h == 0 || w > u32::MAX as usize || h > u32::MAX as usize {
+        return None;
+    }
+    let len = w.checked_mul(h)?.checked_mul(4)?;
+    (len <= isize::MAX as usize).then_some(len)
+}
+
 pub mod event_type {
     pub const LEFT_MOUSE_DOWN: u32 = 1;
     pub const LEFT_MOUSE_UP: u32 = 2;
@@ -58,7 +67,7 @@ pub fn move_event(held: &[Button]) -> u32 {
 /// Successive presses of one button at one place count up (1, 2, 3: a
 /// double, a triple click), as the system counts a real mouse's: a synthetic
 /// event carries its count itself (kCGMouseEventClickState).
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Clicks {
     last: Option<(Button, (i32, i32), Instant, i64)>,
 }
@@ -382,6 +391,16 @@ pub fn combo_key(k: Keysym) -> Result<Key, Option<char>> {
     })
 }
 
+/// Reject unsupported keys before posting any part of a chord.
+pub fn validate_combo(keys: &[Keysym]) -> Result<(), String> {
+    for &k in keys {
+        if combo_key(k) == Err(None) {
+            return Err(format!("{} has no key on a Mac keyboard", crate::keysym::xkb_name(k)));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -399,6 +418,19 @@ mod tests {
             })
             .collect();
         format!("{} flags {:#x}", parts.join(" "), flags(&held))
+    }
+
+    #[test]
+    fn bitmap_sizes() {
+        assert_eq!(bitmap_len(3, 2), Some(24));
+        assert_eq!(bitmap_len(0, 2), None);
+        assert_eq!(bitmap_len(u32::MAX as usize, u32::MAX as usize), None);
+    }
+
+    #[test]
+    fn validate_whole_chord() {
+        assert!(validate_combo(&[0xffeb, of_char('é')]).is_ok());
+        assert!(validate_combo(&[0xffeb, of_name("F21").unwrap()]).is_err());
     }
 
     #[test]
@@ -525,7 +557,7 @@ mod tests {
         let m = crate::scale::Mapping::new(&crate::scale::Limits::default(), 3024, 1964);
         assert_eq!((m.scaled_w, m.scaled_h), (1280, 831));
         let (rx, ry) = m.to_real(640, 415).unwrap();
-        assert_eq!((rx, ry), (1512, 980));
+        assert_eq!((rx, ry), (1512, 981));
         assert_eq!(d.to_pixels(d.to_points(rx, ry).0, d.to_points(rx, ry).1), (rx, ry));
         // a pointer off the display (on another one) is still placed
         let main = Display { origin: (0.0, 0.0), points: (1512.0, 982.0), pixels: (3024, 1964) };

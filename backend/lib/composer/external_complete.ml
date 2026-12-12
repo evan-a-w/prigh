@@ -53,6 +53,29 @@ let pick_fast_model (models : Model.t list) =
       Option.some_if (List.exists words ~f:(matches_word m)) m.id))
 ;;
 
+module Purpose = struct
+  type t = Adapter.Complete_input.Purpose.t =
+    | Short
+    | Summary
+  [@@deriving sexp_of, equal]
+
+  let timeout = function
+    | Short -> default_timeout
+    | Summary -> Time_float.Span.of_sec 180.
+  ;;
+
+  let model t models =
+    match t with
+    | Short -> pick_fast_model models
+    | Summary -> None
+  ;;
+
+  let thinking : t -> Thinking.t = function
+    | Short -> Off
+    | Summary -> On None
+  ;;
+end
+
 let with_cancel_timeout ~cancel ~timeout f =
   if Cancellation.is_cancelled cancel
   then Or_error.error_string "cancelled"
@@ -177,37 +200,39 @@ let run
       ?login
       ?no_sandbox
       ?(catalog_models = [])
-      ?(timeout = default_timeout)
+      ?timeout
       ?request_timeout
       ?on_delta
       ~cancel
       ~cwd
       ~model
+      ~purpose
       ~system
       ~prompt
       ()
   =
+  let timeout = Option.value timeout ~default:(Purpose.timeout purpose) in
   if Cancellation.is_cancelled cancel
   then Or_error.error_string "cancelled"
   else (
     let launch_model =
       match model with
       | Some _ as m -> m
-      | None -> pick_fast_model catalog_models
+      | None -> Purpose.model purpose catalog_models
     in
     let start : Adapter.Start.t =
       { (Adapter.Start.default ~cwd) with
         model = launch_model
-      ; thinking = Off
+      ; thinking = Purpose.thinking purpose
       ; approval = Ask
       ; plan = false
       ; login
       ; no_sandbox
       }
     in
-    let launch = A.launch_complete start in
     let spawned =
-      with_cancel_timeout ~cancel ~timeout (fun () -> spawn launch)
+      with_cancel_timeout ~cancel ~timeout (fun () ->
+        spawn start (A.completion start) |> Adapter.Start_error.to_or_error)
     in
     match spawned with
     | Error _ as e -> e
@@ -224,5 +249,10 @@ let run
               ~cancel
               transport
               start
-              { Adapter.Complete_input.system; prompt; model; catalog_models })))
+              { Adapter.Complete_input.system
+              ; prompt
+              ; model
+              ; purpose
+              ; catalog_models
+              })))
 ;;

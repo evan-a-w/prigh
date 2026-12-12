@@ -258,7 +258,7 @@ let cost_of_json ~what json =
     | None when not required -> Ok 0.
     | Some json ->
       (match Json.float json with
-       | Some f when Float.(f >= 0.) -> Ok f
+       | Some f when Float.(f >= 0.) && Float.is_finite f -> Ok f
        | _ ->
          Or_error.errorf
            "%s.%s must be a non-negative number (USD per million tokens)"
@@ -418,7 +418,7 @@ let override_to_json (o : Model_override.t) =
     Option.value_map v ~default:[] ~f:(fun v -> [ name, f v ])
   in
   let int n = `Number (Int.to_string n) in
-  let float f = `Number (Float.to_string_hum ~strip_zero:true f) in
+  let float f = Json_number.of_float f in
   let bool b = if b then `True else `False in
   `Object
     (List.concat

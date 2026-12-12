@@ -53,11 +53,12 @@ type t =
   ; calls : Call.t String.Table.t
   ; mutable next_order : int
   ; streamed : Buffer.t String.Table.t (* text and thinking items *)
-  ; approvals : Adapter_event.Approval_reply.t String.Table.t
+  ; refusals : Tool_refusal.t String.Table.t
   ; mutable usage : Usage.t (* not yet attached to a message *)
   ; mutable cost_usd : float
-  ; mutable context : int option * int option
+  ; mutable context : Context_size.t (* as the turn reported it *)
   ; mutable last_input : int option
+  ; mutable compacted : bool (* the harness compacted its context *)
   ; mutable thread_id : string option
   ; mutable stop : Adapter_event.Stop.t option
   ; mutable plans : int
@@ -85,11 +86,12 @@ let create_with ~all_tools ~adapter ~model ~cwd ~emit ~notice ~prompts =
   ; calls = String.Table.create ()
   ; next_order = 0
   ; streamed = String.Table.create ()
-  ; approvals = String.Table.create ()
+  ; refusals = String.Table.create ()
   ; usage = Usage.zero
   ; cost_usd = 0.
-  ; context = None, None
+  ; context = Context_size.unknown
   ; last_input = None
+  ; compacted = false
   ; thread_id = None
   ; stop = None
   ; plans = 0
@@ -113,9 +115,12 @@ let default_model t id =
 let cost_usd t = t.cost_usd
 let context t = t.context
 let last_input t = t.last_input
+let compacted t = t.compacted
 
-let note_approval t ~tool_id reply =
-  Hashtbl.set t.approvals ~key:tool_id ~data:reply
+let note_refusal t ~tool_id refusal =
+  match refusal with
+  | Some refusal -> Hashtbl.set t.refusals ~key:tool_id ~data:refusal
+  | None -> Hashtbl.remove t.refusals tool_id
 ;;
 
 let error_text (kind : Adapter_event.Error_kind.t) ~message =
@@ -369,15 +374,6 @@ let tool_start t ~id ~kind ~native_name ~input ~parent =
     delta t o (Tool_call_delta { index; arguments = call.arguments })
 ;;
 
-let denied_text : Adapter_event.Approval_reply.t option -> string option =
-  function
-  | Some (Deny None) -> Some "[denied by user]"
-  | Some (Deny (Some reason)) ->
-    Some (sprintf "[denied by user] Their reason: %s" reason)
-  | Some Cancel -> Some "[cancelled]"
-  | Some (Allow | Allow_always) | None -> None
-;;
-
 let flush_steered t =
   let steered = List.rev t.steered in
   t.steered <- [];
@@ -391,7 +387,9 @@ let rec end_call t (c : Call.t) ~ok ~output ~changes ~images =
     c.ended <- true;
     let text =
       let denied =
-        if ok then None else denied_text (Hashtbl.find t.approvals c.call.id)
+        if ok
+        then None
+        else Option.map (Hashtbl.find t.refusals c.call.id) ~f:Tool_refusal.text
       in
       match denied with
       | Some text -> text
@@ -574,15 +572,20 @@ let feed t (event : Adapter_event.t) =
     Option.iter (Hashtbl.find t.calls id) ~f:(fun c ->
       end_call t c ~ok ~output ~changes ~images)
   | Plan p -> plan t p
-  | Usage { usage; cost_usd; context_tokens; context_window } ->
+  | Usage { usage; scope; cost_usd; context_tokens; context_window } ->
     t.usage <- Usage.add t.usage usage;
-    if usage.input > 0 then t.last_input <- Some usage.input;
+    (* A turn's total spans a compaction in it: not how full it left it. *)
+    (match scope with
+     | _ when usage.input = 0 -> ()
+     | Request -> t.last_input <- Some usage.input
+     | Turn -> if not t.compacted then t.last_input <- Some usage.input);
     Option.iter cost_usd ~f:(fun c -> t.cost_usd <- t.cost_usd +. c);
-    let tokens, window = t.context in
-    t.context
-    <- ( Option.first_some context_tokens tokens
-       , Option.first_some context_window window )
+    t.context <- Context_size.usage t.context ~context_tokens ~context_window
   | Compacted { tokens_before; tokens_after } ->
+    (* What was said of its context before describes it no more. *)
+    t.last_input <- None;
+    t.compacted <- true;
+    t.context <- Context_size.compacted t.context ~tokens_after;
     t.notice
       (sprintf
          "%s compacted its context%s"

@@ -75,5 +75,5 @@ val notes : t -> Note.t list Or_error.t
     typo of one of the note's words), the newest first among equals. *)
 val search : Note.t list -> string -> Note.t list
 
-(** Removes the note with this id or title (compared without case). *)
-val forget : t -> string -> Note.t Or_error.t
+(** Matches an id first, then a title unless [by_id] (case insensitive). *)
+val forget : ?by_id:bool -> t -> string -> Note.t Or_error.t

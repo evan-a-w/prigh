@@ -10,7 +10,7 @@ module Limited = struct
   let engine = Engine_id.Composer
   let capabilities t = t
   let models _ = None
-  let context _ = None, None
+  let context _ = Context_size.unknown
   let run_turn _ _ ~cancel:_ _ = []
 end
 

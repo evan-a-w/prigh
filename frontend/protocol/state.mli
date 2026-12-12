@@ -52,6 +52,7 @@ type t =
     (** backend first, then connected tool-capable clients *)
   ; subagents : Subagent.t list
   ; jobs : Job.t list
+  ; automations : Automation.t list option [@sexp.option]
   ; budget_usd : float option (** no turn starts once [cost_usd] reaches it *)
   ; goal : Goal.t option
   ; reminders : Reminder.t list (** [/remind] *)

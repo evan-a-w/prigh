@@ -63,3 +63,30 @@ let%expect_test "await wakes a waiting fiber" =
     woken
     |}]
 ;;
+
+let%expect_test "either: cancelled once either token is" =
+  Eio_mock.Backend.run
+  @@ fun () ->
+  let show t = printf "%b " (Cancellation.is_cancelled t) in
+  List.iter [ `First; `Second ] ~f:(fun which ->
+    let a = Cancellation.create () in
+    let b = Cancellation.create () in
+    Cancellation.either a b ~f:(fun t ->
+      show t;
+      Cancellation.cancel (if Poly.equal which `First then a else b);
+      Cancellation.await t;
+      show t);
+    print_endline "");
+  (* Already cancelled: so is the token at once. *)
+  Cancellation.either
+    (Cancellation.create ())
+    (let b = Cancellation.create () in
+     Cancellation.cancel b;
+     b)
+    ~f:show;
+  [%expect {|
+    false true
+    false true
+    true
+    |}]
+;;

@@ -31,7 +31,7 @@ let session
   ; failed = false
   ; archived = false
   ; pinned = None
-  ; bytes = 0
+  ; bytes = 0L
   ; host = None
   ; repo =
       Option.map branch ~f:(fun branch ->

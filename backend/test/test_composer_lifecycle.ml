@@ -29,6 +29,7 @@ let with_driver ?interrupt_grace ?request_timeout f =
     Adapter.Driver.create
       ~sw
       ~name:"Codex"
+      ~logged_out:Login_phrases.none
       ?interrupt_grace
       ?request_timeout
       transport
@@ -40,6 +41,40 @@ let with_driver ?interrupt_grace ?request_timeout f =
 
 let text s : Adapter_event.t = Text_done { item = "m"; text = s }
 let ended : Adapter_event.t = Turn_end { turn_id = None; stop = Done }
+
+let%expect_test "stop withdraws a request before the host confirms exit" =
+  Eio_main.run
+  @@ fun _ ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let sent, send = Eio.Promise.create () in
+  let transport =
+    Line_transport.create
+      ~read_line:(fun () -> None)
+      ~write_line:(fun _ -> Eio.Promise.resolve send ())
+      ~stop:ignore
+      ~ended:(fun () -> assert false)
+      ~is_ended:(fun () -> false)
+      ()
+  in
+  let d =
+    Adapter.Driver.create
+      ~sw
+      ~name:"test"
+      ~logged_out:Login_phrases.none
+      transport
+  in
+  Eio.Fiber.both
+    (fun () ->
+       match Adapter.Driver.request d "request" ~matches:(fun () -> true) with
+       | Ok () -> print_endline "late reply"
+       | Error e -> print_endline (Error.to_string_hum e))
+    (fun () ->
+       Eio.Promise.await sent;
+       Adapter.Driver.stop d;
+       Adapter.Driver.answer d ());
+  [%expect {| the process was stopped |}]
+;;
 
 let%expect_test "a turn the harness runs of its own never reaches ours" =
   with_driver
@@ -60,6 +95,7 @@ let%expect_test "a turn the harness runs of its own never reaches ours" =
     d
     (Usage
        { usage = Usage.zero
+       ; scope = Turn
        ; cost_usd = None
        ; context_tokens = None
        ; context_window = None
@@ -85,7 +121,7 @@ let%expect_test "a turn the harness runs of its own never reaches ours" =
     refused: (User_question(request_id q1)(questions()))
     its turn ends
     idle
-    (Usage((usage((input 0)(output 0)(cache_read 0)))(cost_usd())(context_tokens())(context_window())))
+    (Usage((usage((input 0)(output 0)(cache_read 0)))(scope Turn)(cost_usd())(context_tokens())(context_window())))
     notice: Codex is finishing a turn of its own: your message waits for it
     notice: Codex ran a turn of its own between your messages: a background task finished
     (Text_done(item m)(text second))
@@ -409,11 +445,14 @@ let%expect_test "claude: an MCP call it gives up on is stopped and not answered"
   let abandoned, abandon = Eio.Promise.create () in
   let finished, finish = Eio.Promise.create () in
   let injected =
-    Injected_tools.create ~tools:[ Tool_render_ui.tool ] ~execute:(fun _ _ ->
-      Eio.Promise.resolve run ();
-      Fun.protect
-        ~finally:(fun () -> Eio.Promise.resolve abandon ())
-        (fun () -> Eio.Fiber.await_cancel ()))
+    Injected_tools.create
+      ~tools:[ Tool_render_ui.tool ]
+      ~execute:(fun _ _ ~cancel:_ ->
+        Eio.Promise.resolve run ();
+        Fun.protect
+          ~finally:(fun () -> Eio.Promise.resolve abandon ())
+          (fun () -> Eio.Fiber.await_cancel ()))
+      ()
   in
   let read p =
     Option.map (Line_transport.Peer.read_line p) ~f:(fun line ->
@@ -456,6 +495,7 @@ let%expect_test "claude: an MCP call it gives up on is stopped and not answered"
       ~injected
       transport
       (Adapter.Start.default ~cwd:"/work")
+    |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
   Eio.Promise.await abandoned;

@@ -28,7 +28,7 @@ let window m ~now (w : Subscription_usage.Window.t) =
 
 let periods (l : Logins.Login.t) =
   match l.account.usage with
-  | Some u when u.last_30_days.requests > 0 ->
+  | Some u when not (Login_usage.Totals.is_empty u.last_30_days) ->
     let cost = Text.billed l.account in
     let cell name (t : Login_usage.Totals.t) =
       div
@@ -70,7 +70,7 @@ let users (m : App.Model.t) (l : Logins.Login.t) =
                   (if u.you then "You" else u.user)
               ; span
                   ~cls:"tabular-nums"
-                  (if u.usage.last_30_days.requests = 0
+                  (if Login_usage.Totals.is_empty u.usage.last_30_days
                    then "nothing in 30 days"
                    else
                      sprintf
@@ -171,7 +171,7 @@ let card_lines m state ~(line : ?cls:string -> string -> string -> Node.t) =
     in
     let today =
       match l.account.usage with
-      | Some u when u.today.requests > 0 ->
+      | Some u when not (Login_usage.Totals.is_empty u.today) ->
         [ line
             ~cls:"login-today"
             "Login today"

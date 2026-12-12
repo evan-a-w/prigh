@@ -30,56 +30,7 @@ val wanted_engine : Json.t -> string option
 
 (** How [subagent] runs on the backend's deployed engines (the composer's
     external agent CLIs as well as the harness). *)
-module External : sig
-  type run_result =
-    { messages : Message.t list
-    ; cost_usd : float
-    }
-
-  type t =
-    { deployed : Engines.t
-    ; current : unit -> Engine_choice.t
-    ; harness_model : unit -> Model.t
-      (** prigh's own harness model, used when a composer session starts a
-          harness subagent without naming a model *)
-    ; external_models : host:string -> Adapter_id.t -> Model.t list option
-      (** the models [adapter] listed on [host], if known *)
-    ; parent_messages : unit -> Message.t list
-      (** the main session's messages, for [fork] when the caller runs on
-          the composer *)
-    ; approval_mode : unit -> Approval_mode.t
-    ; plan_mode : unit -> bool
-    ; add_spend : usage:Usage.t -> cost_usd:float -> unit
-      (** records spend reported by an external harness on the parent
-          session *)
-    ; run :
-        adapter:Adapter_id.t
-        -> host_id:string
-        -> host_name:string
-        -> cwd:string
-        -> model:string option
-        -> thinking:Thinking.t
-        -> approval:Approval_mode.t
-        -> plan:bool
-        -> developer_instructions:string option
-        -> resume:string option
-        -> handoff_from:Engine_choice.t option
-        -> session:Session.t
-        -> on_thread:(string -> unit)
-        -> depth:int
-        -> agent_id:string
-        -> home:(unit -> string option)
-        -> tools:Tool.t list
-        -> context:Tool.Context.t
-        -> emit:(Agent_event.t -> unit)
-        -> steer:(unit -> Message.t list)
-        -> await_steer:(unit -> unit)
-        -> wake:(unit -> Message.t list)
-        -> cancel:Cancellation.t
-        -> prompts:Message.t list
-        -> run_result
-    }
-end
+module External = Subagent_spec.External
 
 val create
   :  ?name_task:
@@ -96,6 +47,9 @@ val create
   -> ?compaction:(unit -> Compaction_settings.t)
        (** the session's, when the tool runs (default:
            {!Compaction_settings.window_only}) *)
+  -> ?complete_external:(unit -> Compaction.Summariser.Complete.t option)
+       (** reaches an external harness's summariser, when the tool runs
+           ({!Compaction_settings.summariser}) *)
   -> ?user_info:(unit -> string option)
        (** {!User_info}'s text when the tool runs, for the system prompt of
            a subagent that has its own (default: none) *)

@@ -136,7 +136,8 @@ let summary_model (m : App.Model.t) (config : Config.t option) ~inject =
     ~name:"Summaries"
     ~about:
       "Writes the summary when a conversation is compacted: a cheaper model \
-       costs less, but cannot reuse the conversation's prompt cache."
+       costs less, but cannot reuse the conversation's prompt cache. Default: \
+       the conversation's own model (and harness, for an external agent)."
     [ select
         ~cls:"summary-model-choice"
         ~title:"Choose the model (/compaction model)"

@@ -261,6 +261,13 @@ module Listing = struct
   ;;
 end
 
+(* An MCP server answers with as much as it likes: bounded as prigh's own
+   tools bound theirs, by beginning and end. *)
+let bounded (result : Tool_result.t) =
+  let shown = Truncate.head_and_tail result.text in
+  if shown.truncated then { result with text = shown.text } else result
+;;
+
 let tools (listing : Listing.t) ~call =
   List.concat_map listing.servers ~f:(fun (s : Server.t) ->
     match s.status with
@@ -282,7 +289,13 @@ let tools (listing : Listing.t) ~call =
             }
         ; run =
             (fun context args ->
-              call context ~source:s.source ~server:s.name ~tool:tool.name args)
+              bounded
+                (call
+                   context
+                   ~source:s.source
+                   ~server:s.name
+                   ~tool:tool.name
+                   args))
         }))
   |> List.stable_dedup ~compare:(fun (a : Tool.t) b ->
     String.compare a.spec.name b.spec.name)

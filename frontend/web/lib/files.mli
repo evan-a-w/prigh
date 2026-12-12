@@ -22,7 +22,7 @@ module Local_file : sig
   type t =
     { file : int (** the page's id for it *)
     ; name : string
-    ; size : int
+    ; size : Int64.t
     }
   [@@deriving sexp_of, equal]
 end
@@ -62,7 +62,7 @@ module Upload : sig
   type t =
     { local : Local_file.t
     ; dir : string
-    ; sent : int option (** bytes, once the transfer started *)
+    ; sent : Int64.t option (** bytes, once the transfer started *)
     }
   [@@deriving sexp_of, equal]
 end
@@ -70,7 +70,7 @@ end
 module Attachment : sig
   module Status : sig
     type t =
-      | Uploading of int option (** bytes sent, once started *)
+      | Uploading of Int64.t option (** bytes sent, once started *)
       | Ready of string (** its path on the host *)
       | Failed of string
     [@@deriving sexp_of, equal]
@@ -80,7 +80,7 @@ module Attachment : sig
   type t =
     { file : int option (** the page's file, for an upload *)
     ; name : string
-    ; size : int option
+    ; size : Int64.t option
     ; status : Status.t
     }
   [@@deriving sexp_of, equal]
@@ -229,7 +229,7 @@ module Action : sig
         } (** picked or dropped *)
     | Upload_progress of
         { file : int
-        ; sent : int
+        ; sent : Int64.t
         }
     | Upload_done of
         { file : int
@@ -279,6 +279,10 @@ val set_where : t -> Where.t option -> t * Out.t list
 
 (** A dialog is open: it has the keyboard. *)
 val asking : t -> bool
+
+(** How much of [total] bytes [sent] is, from 0 to 100; 100 for an empty
+    file. *)
+val percent : sent:Int64.t -> total:Int64.t -> int
 
 (** What is being transferred, for the status line while it lasts:
     ["Uploading notes.txt 40%"], ["Uploading 3 files 12%"], or the download

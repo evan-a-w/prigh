@@ -746,6 +746,24 @@ let%expect_test "an outbox writes in order, and what waits when it finishes" =
     |}]
 ;;
 
+let%expect_test
+    "a deferred event render failure stops the drain like a failed write"
+  =
+  let outbox = Outbox.create () in
+  let _late =
+    Outbox.send_late outbox ~bytes:1 (fun () -> failwith "bad event")
+  in
+  Outbox.send outbox "not delivered";
+  Outbox.finish outbox;
+  Outbox.run outbox ~write:print_endline;
+  printf
+    "failed=%b waiting=%d bytes=%d\n"
+    (Option.is_some (Eio.Promise.peek (Outbox.failed outbox)))
+    (Outbox.waiting outbox)
+    (Outbox.bytes outbox);
+  [%expect {| failed=true waiting=0 bytes=0 |}]
+;;
+
 let%expect_test "outbox enforces max_bytes on Rendered_late entries" =
   with_sandbox
   @@ fun _ ->

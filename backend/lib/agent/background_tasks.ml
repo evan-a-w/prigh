@@ -44,6 +44,7 @@ module Task = struct
     ; mutable cancel : Cancellation.t
     ; mutable finished : unit Promise.t
     ; output : Output_tail.t
+    ; output_changed : Eio.Condition.t
     ; input : Stdin_feed.t option
     ; mutable inbox : Subagent_inbox.t option
     ; mutable outcome : Outcome.t option
@@ -68,6 +69,12 @@ module Task = struct
   let input t = t.input
   let inbox t = t.inbox
   let running t = Option.is_none t.outcome
+
+  let await_output t ~offset =
+    while running t && Output_tail.total_bytes t.output = offset do
+      Eio.Condition.await_no_mutex t.output_changed
+    done
+  ;;
 
   let report t =
     let word = Kind.word t.kind in
@@ -113,31 +120,95 @@ module Summary = struct
   [@@deriving sexp_of]
 end
 
+module Owner = struct
+  type t =
+    { id : string
+    ; parent : string option
+    ; data_dir : string
+    ; temporary : bool
+    }
+end
+
+(* Only the jobs outlive a child scope, not its switch or callbacks. *)
+module Job_history = struct
+  type t =
+    { mutable next : int
+    ; mutable newest_first : Task.t list
+    ; descendants : t String.Table.t
+    }
+
+  let create next =
+    { next; newest_first = []; descendants = String.Table.create () }
+  ;;
+
+  let rec find t id =
+    match Hashtbl.find t.descendants id with
+    | Some _ as result -> result
+    | None ->
+      Hashtbl.data t.descendants |> List.find_map ~f:(fun h -> find h id)
+  ;;
+end
+
 type t =
   { env : Env.t
   ; sw : Switch.t
   ; mutable tasks : Task.t list (** oldest first *)
+  ; completed : Eio.Condition.t
   ; mutable next_subagent_id : int
-  ; mutable next_job_id : int
+  ; mutable jobs : Job_history.t
   ; mutable emit : Agent_event.t -> unit
   ; mutable on_change : unit -> unit
   ; mutable on_queue_change : unit -> unit
   ; mutable auto_background : unit -> float option
   ; parked : Parked.t String.Table.t
+  ; children : t String.Table.t
+  ; mutable session : (unit -> Owner.t) option
   }
 
 let create ~env ~sw ~first_subagent_id ~first_job_id () =
   { env
   ; sw
   ; tasks = []
+  ; completed = Eio.Condition.create ()
   ; next_subagent_id = first_subagent_id
-  ; next_job_id = first_job_id
+  ; jobs = Job_history.create first_job_id
   ; emit = ignore
   ; on_change = ignore
   ; on_queue_change = ignore
   ; auto_background = (fun () -> None)
   ; parked = String.Table.create ()
+  ; children = String.Table.create ()
+  ; session = None
   }
+;;
+
+let bind_session t f = t.session <- Some f
+let session t = Option.map t.session ~f:(fun f -> f ())
+
+let rec child t ~agent_id =
+  match Hashtbl.find t.children agent_id with
+  | Some _ as found -> found
+  | None -> Hashtbl.data t.children |> List.find_map ~f:(child ~agent_id)
+;;
+
+let with_child t ~agent_id tasks ~f =
+  Hashtbl.add_exn t.children ~key:agent_id ~data:tasks;
+  tasks.jobs
+  <- Hashtbl.find_or_add t.jobs.descendants agent_id ~default:(fun () ->
+       tasks.jobs);
+  Exn.protect ~f ~finally:(fun () -> Hashtbl.remove t.children agent_id)
+;;
+
+let inspect_jobs t ~agent_id =
+  let history =
+    match agent_id with
+    | None -> Some t.jobs
+    | Some id -> Job_history.find t.jobs id
+  in
+  match history with
+  | None ->
+    Or_error.error_string "Unknown subagent; check this session's agent ids"
+  | Some jobs -> Ok (List.rev jobs.newest_first)
 ;;
 
 let connect
@@ -153,7 +224,15 @@ let connect
   t.auto_background <- auto_background
 ;;
 
-let auto_background t = t.auto_background ()
+let max_foreground_seconds = 290.
+let auto_background_setting t = t.auto_background ()
+
+let auto_background t =
+  Option.value_map
+    (auto_background_setting t)
+    ~default:max_foreground_seconds
+    ~f:(Float.min max_foreground_seconds)
+;;
 
 let seconds_text s =
   if Float.is_integer s then sprintf "%.0fs" s else sprintf "%gs" s
@@ -254,8 +333,8 @@ let next_id t (kind : Kind.t) =
       t.next_subagent_id <- n + 1;
       n
     | Job ->
-      let n = t.next_job_id in
-      t.next_job_id <- n + 1;
+      let n = t.jobs.next in
+      t.jobs.next <- n + 1;
       n
   in
   Kind.id_prefix kind ^ Int.to_string n
@@ -284,6 +363,7 @@ let make_task
     ; cancel
     ; finished
     ; output = Option.value_or_thunk output ~default:Output_tail.create
+    ; output_changed = Eio.Condition.create ()
     ; input
     ; inbox
     ; outcome = None
@@ -295,13 +375,16 @@ let make_task
     }
   in
   t.tasks <- t.tasks @ [ task ];
+  if Kind.equal kind Job then t.jobs.newest_first <- task :: t.jobs.newest_first;
   task, resolve
 ;;
 
 let finish t (task : Task.t) outcome =
   task.outcome <- Some outcome;
   task.finished_at <- Some (now t);
-  task.activity <- "finished"
+  task.activity <- "finished";
+  Eio.Condition.broadcast task.output_changed;
+  Eio.Condition.broadcast t.completed
 ;;
 
 let failed_outcome kind exn =
@@ -366,7 +449,8 @@ let run_task t (task : Task.t) resolve ~run =
         Trace.within job (fun () ->
           run ~id:task.id ~cancel:task.cancel ~emit ~on_output:(fun chunk ->
             task.output_at <- now t;
-            Output_tail.add task.output chunk))
+            Output_tail.add task.output chunk;
+            Eio.Condition.broadcast task.output_changed))
       with
       | outcome -> outcome
       | exception (Eio.Cancel.Cancelled _ as exn) ->
@@ -424,7 +508,9 @@ let run_foreground ?input t ~kind ~label ~after ~cancel ~on_output ~run ~outcome
     output_at := now t;
     match !moved with
     | None -> on_output chunk
-    | Some ((task : Task.t), _, _) -> task.output_at <- !output_at
+    | Some ((task : Task.t), _, _) ->
+      task.output_at <- !output_at;
+      Eio.Condition.broadcast task.output_changed
   in
   (* The work runs in the tasks' switch, not the caller's fiber, so that it
      can outlive the call once it is moved. *)
@@ -524,12 +610,12 @@ let mark_delivered t tasks =
   if not (List.is_empty fresh) then t.on_change ()
 ;;
 
-let undelivered t =
-  List.filter t.tasks ~f:(fun (task : Task.t) ->
-    (not task.delivered) && not (Task.running task))
+let awaiting_delivery (task : Task.t) =
+  (not task.delivered) && not (Task.running task)
 ;;
 
-let has_undelivered t = not (List.is_empty (undelivered t))
+let undelivered t = List.filter t.tasks ~f:awaiting_delivery
+let has_undelivered t = List.exists t.tasks ~f:awaiting_delivery
 
 let take_undelivered t =
   let tasks = undelivered t in
@@ -556,8 +642,7 @@ let reports_message reports =
 
 let delivery_message tasks = reports_message (List.map tasks ~f:Task.report)
 
-let find t ~kind id =
-  let candidates = tasks t ~kind in
+let find_in candidates ~kind id =
   match
     List.find candidates ~f:(fun (task : Task.t) -> String.equal task.id id)
   with
@@ -569,7 +654,15 @@ let find t ~kind id =
       id
       (match candidates with
        | [] -> "none"
-       | tasks -> String.concat ~sep:", " (List.map tasks ~f:Task.id))
+       | tasks ->
+         String.concat ~sep:", " (List.map (List.take tasks 50) ~f:Task.id))
+;;
+
+let find t ~kind id = find_in (tasks t ~kind) ~kind id
+
+let inspect_job t ~agent_id id =
+  Or_error.bind (inspect_jobs t ~agent_id) ~f:(fun jobs ->
+    find_in jobs ~kind:Job (String.prefix id 128))
 ;;
 
 let inbox_of t id =
@@ -610,36 +703,29 @@ let queues t =
         Some { Subagent_inbox.Listing.agent_id = task.id; steer; follow_up }))
 ;;
 
-let await_any tasks =
-  Fiber.any
-    (List.map tasks ~f:(fun (task : Task.t) () -> Promise.await task.finished))
-;;
-
 let rec take_next ?interrupt t ~cancel =
   match take_undelivered t with
   | _ :: _ as tasks -> tasks
+  | [] when not (has_running t) -> []
   | [] ->
-    (match List.filter t.tasks ~f:Task.running with
-     | [] -> []
-     | running ->
-       let wait () =
-         match interrupt with
-         | None ->
-           await_any running;
-           `Finished
-         | Some interrupt ->
-           Fiber.first
-             (fun () ->
-                await_any running;
-                `Finished)
-             (fun () ->
-                interrupt ();
-                `Interrupted)
-       in
-       (match Cancellation.protect cancel ~f:wait with
-        | None -> []
-        | Some `Interrupted -> take_undelivered t
-        | Some `Finished -> take_next ?interrupt t ~cancel))
+    let await_any () =
+      (* Recheck inside the race in case a task finished before registration. *)
+      if has_running t && not (has_undelivered t)
+      then Eio.Condition.await_no_mutex t.completed;
+      `Finished
+    in
+    let wait () =
+      match interrupt with
+      | None -> await_any ()
+      | Some interrupt ->
+        Fiber.first await_any (fun () ->
+          interrupt ();
+          `Interrupted)
+    in
+    (match Cancellation.protect cancel ~f:wait with
+     | None -> []
+     | Some `Interrupted -> take_undelivered t
+     | Some `Finished -> take_next ?interrupt t ~cancel)
 ;;
 
 let park t id ~out_of_turns resume =
@@ -747,9 +833,9 @@ let send t ~id kind ~from text =
     match inbox_of t id with
     | Ok inbox -> Subagent_inbox.push inbox kind ~from text
     | Error _ as error ->
-      (match from, reopen t ~id ~from text with
-       | User, Some () -> Ok ()
-       | (User | Caller), _ -> Or_error.map error ~f:ignore))
+      (match from with
+       | User when Option.is_some (reopen t ~id ~from text) -> Ok ()
+       | User | Caller -> Or_error.map error ~f:ignore))
 ;;
 
 let cancel t ~kind id =
@@ -794,15 +880,21 @@ let cancel_all ?(discard = false) t =
 ;;
 
 let forget_finished t =
+  Hashtbl.clear t.jobs.descendants;
+  t.jobs.newest_first <- List.filter t.jobs.newest_first ~f:Task.running;
   Hashtbl.clear t.parked;
   t.tasks <- List.filter t.tasks ~f:Task.running
 ;;
 
 let rec wait_all t =
-  match List.filter t.tasks ~f:Task.running with
+  (* Wait for the whole snapshot before looking for new or restarted tasks. *)
+  match
+    List.filter_map t.tasks ~f:(fun task ->
+      Option.some_if (Task.running task) task.finished)
+  with
   | [] -> ()
-  | running ->
-    await_any running;
+  | pending ->
+    List.iter pending ~f:Promise.await;
     wait_all t
 ;;
 
@@ -814,8 +906,7 @@ let bytes_text n =
   else sprintf "%.1f MB" (Float.of_int n /. 1024. /. 1024.)
 ;;
 
-let status_text t ~kind =
-  match tasks t ~kind with
+let describe t ~(kind : Kind.t) = function
   | [] ->
     (match kind with
      | Subagent -> "no subagents"
@@ -865,6 +956,12 @@ let status_text t ~kind =
            elapsed
            (short_task task.label)
            last))
+;;
+
+let status_text t ~kind = describe t ~kind (tasks t ~kind)
+
+let job_status t ~agent_id =
+  Or_error.map (inspect_jobs t ~agent_id) ~f:(describe t ~kind:Job)
 ;;
 
 module For_testing = struct

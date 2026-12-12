@@ -379,12 +379,11 @@ let to_json t =
     ; "default_cwd", optional t.default_cwd
     ; "default_host", optional t.default_host
     ; ( "max_budget_usd"
-      , Option.value_map t.max_budget_usd ~default:`Null ~f:(fun usd ->
-          `Number (sprintf "%g" usd)) )
+      , Option.value_map t.max_budget_usd ~default:`Null ~f:Json.float )
     ; ( "resume_on_limit_reset"
       , if t.resume_on_limit_reset then `True else `False )
     ; "worktrees_dir", optional t.worktrees_dir
-    ; "archive_after_days", `Number (sprintf "%g" t.archive_after_days)
+    ; "archive_after_days", Json.float t.archive_after_days
     ; "notify", `String t.notify
     ; "snippets", Snippet.list_to_json t.snippets
     ; "compact_at_tokens", `Number (Int.to_string t.compact_at_tokens)

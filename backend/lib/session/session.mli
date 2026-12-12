@@ -202,6 +202,12 @@ module Entry : sig
           over (another adapter or host, a thread that could not resume);
           [from_adapter] is an [Adapter_id], or [harness] after prigh's
           harness engine *)
+      | Agent_compacted of
+          { tokens_after : int option [@jsonaf.option] [@sexp.option] }
+      (** recorded at the end of a turn in which the external agent compacted
+          its own context (its compact command, or on its own): from here it
+          holds what it kept, [tokens_after] tokens at the end of that turn
+          when known, and what comes after ({!context_tokens}) *)
     [@@deriving sexp, jsonaf]
   end
 
@@ -395,10 +401,19 @@ val append_untrim : ?entry:string -> t -> Hidden.t Or_error.t
     answering what it brought back. *)
 val append_undelete : ?entry:string -> t -> Hidden.t Or_error.t
 
-(** The input tokens of the latest reply on the active path's request,
-    adjusted by the estimated tokens the trims, deletions and their undoing
-    since took out or brought back; 0 before any reply. *)
+(** The input tokens of the latest reply on the active path's request, or
+    the size an external agent said it left its context at when it last
+    compacted it ([Agent_compacted], 0 when it did not say), whichever came
+    last; adjusted by the estimated tokens the compactions, trims, deletions
+    and their undoing since took out or brought back (or, after
+    [Agent_compacted], the messages since added); 0 before any reply. *)
 val context_tokens : t -> int
+
+(** The estimated tokens of an external agent's context: since it last
+    compacted it ([Agent_compacted], with no compaction of prigh's since),
+    the size it said it left (0 when it did not) and the messages since;
+    else all the messages. *)
+val agent_context_estimate : t -> int
 
 (** The entry id of each of [messages] ([None] for a compaction summary). *)
 val context_ids : t -> string option list
@@ -421,6 +436,22 @@ val timed_messages : t -> Timed_message.t list
 (** [timed_messages], each with the id of its entry ([None] for the
     summary). *)
 val identified_messages : t -> (string option * Timed_message.t) list
+
+(** {!identified_messages} as they were when [entry] was the head: what a
+    handoff's message indices count, whatever was compacted or trimmed
+    since. A message the user has deleted since is [None] (its index kept);
+    an error when [entry] is no longer on the current branch (rewound past),
+    whose messages the user has abandoned. *)
+val identified_messages_at
+  :  t
+  -> entry:string
+  -> (string option * Timed_message.t option) list Or_error.t
+
+(** All of its {!identified_messages} as of now, at its head; [None] for a
+    temporary or an empty session. *)
+val read_back : t -> Read_back.t option
+
+val transcript : t -> Transcript.t
 
 val model : t -> (string * Thinking.t) option
 
@@ -496,6 +527,10 @@ val record_handoff
   -> to_adapter:string
   -> text:string
   -> Entry.t
+
+(** Records that the external agent compacted its own context
+    ([Agent_compacted]). *)
+val record_agent_compaction : t -> tokens_after:int option -> Entry.t
 
 (** The system prompt fixed for this conversation, if one was recorded on the
     active path. *)

@@ -115,7 +115,7 @@ let%expect_test "/compaction shows the settings, fetching them first" =
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
     │ compaction: at 200k tokens, or 80% of the model's window │
-    │ if that is less; summaries by the session's model;       │
+    │ if that is less; summaries by the conversation's model;  │
     │ observation masking on (/compaction at TOKENS|off,       │
     │ /compaction model MODEL|off, /compaction mask on|off)    │
     └────────────────────────────────────────── Esc dismisses ─┘
@@ -129,7 +129,7 @@ let%expect_test "/compaction shows the settings, fetching them first" =
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
     │ compaction: at 200k tokens, or 80% of the model's window │
-    │ if that is less; summaries by the session's model;       │
+    │ if that is less; summaries by the conversation's model;  │
     │ observation masking on (/compaction at TOKENS|off,       │
     │ /compaction model MODEL|off, /compaction mask on|off)    │
     └────────────────────────────────────────── Esc dismisses ─┘
@@ -184,7 +184,7 @@ let%expect_test "/compaction at and model: set, completed, and a refusal" =
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
     │ compaction: at 150k tokens, or 80% of the model's window │
-    │ if that is less; summaries by the session's model;       │
+    │ if that is less; summaries by the conversation's model;  │
     │ observation masking on (/compaction at TOKENS|off,       │
     │ /compaction model MODEL|off, /compaction mask on|off)    │
     └────────────────────────────────────────── Esc dismisses ─┘
@@ -211,7 +211,7 @@ let%expect_test "/compaction at and model: set, completed, and a refusal" =
 
     ▌ earlier question
       earlier answer
-    ▸ off                         the session's model writes th…
+    ▸ off                         its own model and harness
       anthropic/claude-fable-5    Claude Fable 5
       anthropic/claude-fable-5-1  Claude Fable 5.1
       openai/gpt-5.5              GPT-5.5
@@ -262,9 +262,9 @@ let%expect_test "/compaction at and model: set, completed, and a refusal" =
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
     │ compaction: at 80% of the model's window; summaries by   │
-    │ the session's model; observation masking on (/compaction │
-    │ at TOKENS|off, /compaction model MODEL|off, /compaction  │
-    │ mask on|off)                                             │
+    │ the conversation's model; observation masking on         │
+    │ (/compaction at TOKENS|off, /compaction model MODEL|off, │
+    │ /compaction mask on|off)                                 │
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
@@ -344,7 +344,7 @@ let%expect_test "/compaction mask: completed, set, and shown" =
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
     │ compaction: at 200k tokens, or 80% of the model's window │
-    │ if that is less; summaries by the session's model;       │
+    │ if that is less; summaries by the conversation's model;  │
     │ observation masking off (/compaction at TOKENS|off,      │
     │ /compaction model MODEL|off, /compaction mask on|off)    │
     └────────────────────────────────────────── Esc dismisses ─┘

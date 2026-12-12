@@ -1675,7 +1675,7 @@ let%expect_test "switch_session: the session's recorded host comes with it" =
 
 (* An agent whose tools run on a network host that answers a moment later,
    as a real one does. *)
-let with_remote_agent replies f =
+let with_remote_agent ?(abort_attachment = false) replies f =
   with_sandbox
   @@ fun t ->
   Eio.Switch.run
@@ -1694,6 +1694,14 @@ let with_remote_agent replies f =
   in
   Agent.subscribe agent ~f:(fun e ->
     match e with
+    | Tool_exec { call_id = "attachment"; exec_id; _ } when abort_attachment ->
+      ignore (Agent.abort agent : string list);
+      Eio.Fiber.fork ~sw (fun () ->
+        Eio.Fiber.yield ();
+        ignore
+          (Agent.tool_exec_result agent ~exec_id (Tool_result.error "late")
+           : unit Or_error.t))
+    | Tool_exec_cancel _ when abort_attachment -> print_endline "cancelled read"
     | Tool_exec { exec_id; name; arguments; cwd; _ } ->
       Eio.Fiber.fork ~sw (fun () ->
         Eio.Fiber.yield ();
@@ -1728,6 +1736,28 @@ let with_remote_agent replies f =
       }
     ];
   f t agent
+;;
+
+let%expect_test "abort during queued attachment preparation stops its run" =
+  with_remote_agent
+    ~abort_attachment:true
+    [ Reply.text "one"; Reply.text "unexpected" ]
+  @@ fun _ agent ->
+  Agent.subscribe agent ~f:(function
+    | Loop (Message_end (Assistant a))
+      when String.equal (Message.Assistant.text a) "one" ->
+      Or_error.ok_exn
+        (Agent.follow_up agent "next" ~attachments:[ "notes.txt" ])
+    | _ -> ());
+  Or_error.ok_exn (Agent.prompt agent "first");
+  Agent.wait_idle agent;
+  [%expect
+    {|
+    user: [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
+    assistant: one
+    cancelled read
+    user: next
+    |}]
 ;;
 
 let%expect_test "two prompts while attachments are read start one run" =

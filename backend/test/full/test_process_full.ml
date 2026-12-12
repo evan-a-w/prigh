@@ -35,3 +35,25 @@ let%expect_test "cancel does not wait for a daemon holding the output" =
   Signal_unix.send_i Signal.kill (`Pid daemon);
   [%expect {| ((Cancelled) (under_2s true)) |}]
 ;;
+
+let%expect_test "timeout: SIGTERM first, then SIGKILL for what ignores it" =
+  Eio_main.run
+  @@ fun env ->
+  let run script =
+    let out = sh ~env ~timeout:(Time_ns.Span.of_ms 100.) script in
+    print_s [%sexp (out.exit : Process.Exit.t)];
+    print_string out.stdout
+  in
+  run
+    "trap 'echo saved; exit 0' TERM; echo ready; while :; do sleep 0.01; \
+     done";
+  run "trap '' TERM; echo ready; while :; do sleep 0.01; done";
+  [%expect
+    {|
+    Timed_out
+    ready
+    saved
+    Timed_out
+    ready
+    |}]
+;;

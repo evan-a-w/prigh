@@ -475,7 +475,11 @@ let stop_session t (session : Session.t) =
     let exit =
       Option.value
         t.exit
-        ~default:{ Line_transport.Exit.code = None; stderr_tail = "" }
+        ~default:
+          { Line_transport.Exit.code = None
+          ; stderr_tail = ""
+          ; unavailable = None
+          }
     in
     if not (Promise.is_resolved session.ended)
     then Promise.resolve session.set_ended exit;
@@ -643,7 +647,11 @@ let lease t =
     let exit =
       Option.value
         t.exit
-        ~default:{ Line_transport.Exit.code = None; stderr_tail = "" }
+        ~default:
+          { Line_transport.Exit.code = None
+          ; stderr_tail = ""
+          ; unavailable = None
+          }
     in
     session.stopped <- true;
     Promise.resolve set_ended exit;
@@ -686,6 +694,7 @@ let lease t =
     ~is_ended:(fun () -> Promise.is_resolved session.ended)
     ?mcp
     ?notice:(Line_transport.notice t.transport)
+    ?login_token:(Line_transport.login_token t.transport)
     ()
 ;;
 
@@ -696,7 +705,9 @@ let stop t =
   if t.alive
   then (
     t.alive <- false;
-    let exit = { Line_transport.Exit.code = None; stderr_tail = "" } in
+    let exit =
+      { Line_transport.Exit.code = None; stderr_tail = ""; unavailable = None }
+    in
     t.exit <- Some exit;
     let sessions = Hashtbl.data t.sessions in
     Hashtbl.clear t.sessions;
@@ -784,7 +795,11 @@ let create
        loop ()
      with
      | Eio.Cancel.Cancelled _ as exn ->
-       cleanup { Line_transport.Exit.code = None; stderr_tail = "" };
+       cleanup
+         { Line_transport.Exit.code = None
+         ; stderr_tail = ""
+         ; unavailable = None
+         };
        raise exn
      | exn ->
        eprintf "prigh: harness mux reader failed: %s\n%!" (Exn.to_string exn);
@@ -793,14 +808,24 @@ let create
     let exit =
       match !failed with
       | Some exn ->
-        { Line_transport.Exit.code = None; stderr_tail = Exn.to_string exn }
+        { Line_transport.Exit.code = None
+        ; stderr_tail = Exn.to_string exn
+        ; unavailable = None
+        }
       | None ->
         (try Line_transport.ended transport with
          | Eio.Cancel.Cancelled _ as exn ->
-           cleanup { Line_transport.Exit.code = None; stderr_tail = "" };
+           cleanup
+             { Line_transport.Exit.code = None
+             ; stderr_tail = ""
+             ; unavailable = None
+             };
            raise exn
          | exn ->
-           { Line_transport.Exit.code = None; stderr_tail = Exn.to_string exn })
+           { Line_transport.Exit.code = None
+           ; stderr_tail = Exn.to_string exn
+           ; unavailable = None
+           })
     in
     cleanup exit);
   let init_promise, init_resolve = Promise.create () in

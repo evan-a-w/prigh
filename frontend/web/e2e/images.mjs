@@ -186,13 +186,23 @@ try {
   console.log((await page.locator(".toast").allInnerTexts()).map(clean).filter(t => t.startsWith("Downsized")).join("\n")
     .replace(/[\d.]+ (B|KB|MB) → [\d.]+ (B|KB|MB)/, "<SIZE> → <SIZE>"));
   await screenshot("downsized");
-  await send("what are these?");
+  await send("Compare these two images. What is in the wide strip, and how does it differ from the small square?");
   await chatHas("Two images: a wide strip and a small square.");
   await idle();
   section("sent");
   console.log(`composer cleared: ${(await page.locator(".pending-image").count()) === 0}`);
-  const sizes = await page.locator(".msg.user").last().locator("img.thumb").evaluateAll(list =>
-    list.map(img => `${img.naturalWidth}x${img.naturalHeight}`));
+  const sizes = await page.locator(".msg.user").last().evaluate(async message => {
+    const images = [...message.querySelectorAll("img.thumb")];
+    await Promise.all(images.map(img => img.decode()));
+    const edge = message.querySelector(".bubble").getBoundingClientRect().right;
+    const rects = images.map(img => img.getBoundingClientRect());
+    for (const [i, rect] of rects.entries()) {
+      const next = rects[i + 1];
+      if ((!next || next.top >= rect.bottom) && Math.abs(rect.right - edge) > 1)
+        throw new Error(`Thumbnail row ends at ${rect.right}, bubble at ${edge}`);
+    }
+    return images.map(img => `${img.naturalWidth}x${img.naturalHeight}`);
+  });
   console.log(sizes.join("\n"));
   await screenshot("sent");
 

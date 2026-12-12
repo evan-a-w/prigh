@@ -4,7 +4,7 @@ module Deleted = struct
   type t =
     { path : string
     ; id : string
-    ; bytes : int
+    ; bytes : Int64.t
     }
   [@@deriving sexp_of, equal]
 
@@ -12,7 +12,7 @@ module Deleted = struct
     let open Or_error.Let_syntax in
     let%bind path = Json.string_field j "path" in
     let%bind id = Json.string_field j "id" in
-    let%map bytes = Json.int_field j "bytes" in
+    let%map bytes = Json.int64_field j "bytes" in
     { path; id; bytes }
   ;;
 end
@@ -69,7 +69,8 @@ let summary t =
         (List.length deleted)
         (if List.length deleted = 1 then "" else "s")
         (Session_summary.size_string
-           (List.sum (module Int) deleted ~f:(fun d -> d.bytes)))
+           (List.fold deleted ~init:0L ~f:(fun total d ->
+              Int64.(total + d.bytes))))
       |> Option.some
   in
   String.concat

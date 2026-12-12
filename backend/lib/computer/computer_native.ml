@@ -231,9 +231,7 @@ let anthropic_of_action (action : Computer_action.t) =
     | None -> []
     | Some k -> [ "text", `String k ]
   in
-  let seconds f =
-    `Number (Float.to_string_hum ~strip_zero:true ~decimals:3 f)
-  in
+  let seconds f = Json_number.of_float ~decimals:3 f in
   match action with
   | Screenshot -> "screenshot", []
   | Cursor_position -> "cursor_position", []

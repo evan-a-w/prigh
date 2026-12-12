@@ -86,12 +86,9 @@ let bool t key =
   | _ -> None
 ;;
 
-let int t key =
-  match field t key with
-  | Some (`Number n) ->
-    Option.try_with (fun () -> Float.to_int (Float.of_string n))
-  | _ -> None
-;;
+let number t key ~f = Option.bind (field t key) ~f:(fun v -> Result.ok (f v))
+let int = number ~f:P.Json.to_int
+let int64 = number ~f:P.Json.to_int64
 
 let strings t key =
   match field t key with

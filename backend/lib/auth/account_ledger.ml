@@ -31,9 +31,7 @@ module Totals = struct
       ; "input", int t.input
       ; "output", int t.output
       ; "cache_read", int t.cache_read
-      ; ( "cost_usd"
-        , `Number (Float.to_string_hum ~decimals:6 ~strip_zero:true t.cost_usd)
-        )
+      ; "cost_usd", Json_number.of_float ~decimals:6 t.cost_usd
       ]
   ;;
 
@@ -126,6 +124,61 @@ let map_of_json json ~f =
   | _ -> String.Map.empty
 ;;
 
+(* Before Json_number, costs were written with [Float.to_string_hum]:
+   [1_234.5] from $1000 a day, and [nan] or [inf]. Outside strings, this
+   drops the separators and makes those words [null] (a cost of 0). *)
+let repair_legacy_numbers contents =
+  let buf = Buffer.create (String.length contents) in
+  let len = String.length contents in
+  let word_at i w = String.is_substring_at contents ~pos:i ~substring:w in
+  let rec go i ~in_string =
+    if i < len
+    then (
+      let c = contents.[i] in
+      if in_string
+      then (
+        Buffer.add_char buf c;
+        match c with
+        | '\\' when i + 1 < len ->
+          Buffer.add_char buf contents.[i + 1];
+          go (i + 2) ~in_string
+        | '"' -> go (i + 1) ~in_string:false
+        | _ -> go (i + 1) ~in_string)
+      else (
+        match c with
+        | '"' ->
+          Buffer.add_char buf c;
+          go (i + 1) ~in_string:true
+        | '_' -> go (i + 1) ~in_string
+        | _ ->
+          (match List.find [ "-inf"; "inf"; "nan"; "-nan" ] ~f:(word_at i) with
+           | Some w ->
+             Buffer.add_string buf "null";
+             go (i + String.length w) ~in_string
+           | None ->
+             Buffer.add_char buf c;
+             go (i + 1) ~in_string)))
+  in
+  go 0 ~in_string:false;
+  Buffer.contents buf
+;;
+
+let parse contents =
+  match Json.parse contents with
+  | Ok json -> Some json
+  | Error _ -> Json.parse (repair_legacy_numbers contents) |> Result.ok
+;;
+
+let unused_backup path =
+  let name n =
+    if n = 0 then path ^ ".unreadable" else sprintf "%s.unreadable.%d" path n
+  in
+  let rec go n =
+    if Sys_unix.file_exists_exn (name n) then go (n + 1) else name n
+  in
+  go 0
+;;
+
 let load t =
   let mtime = mtime t in
   match t.data, mtime with
@@ -135,10 +188,15 @@ let load t =
       match In_channel.read_all t.path with
       | exception _ -> String.Map.empty
       | contents ->
-        (match Json.parse contents with
-         | Ok json ->
+        (match parse contents with
+         | Some json ->
            map_of_json json ~f:(map_of_json ~f:(map_of_json ~f:Totals.of_json))
-         | Error _ -> String.Map.empty)
+         | None ->
+           (* Moved aside, never over an earlier one, for the user to look
+              at: the ledger starts again empty. *)
+           (try Core_unix.rename ~src:t.path ~dst:(unused_backup t.path) with
+            | _ -> ());
+           String.Map.empty)
     in
     t.data <- Option.map mtime ~f:(fun m -> m, data);
     data
@@ -161,10 +219,22 @@ let save t (data : data) =
   in
   try
     Core_unix.mkdir_p ~perm:0o700 (Filename.dirname t.path);
-    let tmp = t.path ^ ".tmp" in
-    Out_channel.with_file tmp ~perm:0o600 ~f:(fun oc ->
-      Out_channel.output_string oc (Json.to_string json));
-    Core_unix.rename ~src:tmp ~dst:t.path;
+    (* Unique, so that writers in other processes never share it. *)
+    let tmp =
+      Filename_unix.temp_file
+        ~perm:0o600
+        ~in_dir:(Filename.dirname t.path)
+        (Filename.basename t.path)
+        ".tmp"
+    in
+    (try
+       Out_channel.write_all tmp ~data:(Json.to_string json);
+       Core_unix.rename ~src:tmp ~dst:t.path
+     with
+     | exn ->
+       (try Core_unix.unlink tmp with
+        | _ -> ());
+       raise exn);
     t.data <- Option.map (mtime t) ~f:(fun m -> m, data)
   with
   | _ -> t.data <- None

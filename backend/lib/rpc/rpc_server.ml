@@ -27,7 +27,9 @@ let methods =
   ; "get_pending"
   ; "kill_job"
   ; "job_output"
+  ; "job_detail"
   ; "list_jobs"
+  ; "automation"
   ; "list_skills"
   ; "list_mcp"
   ; "mcp_approve"
@@ -498,6 +500,7 @@ type t =
   ; namespace : string option
   ; backend_host : bool
   ; sessions_dir : string
+  ; automations : Automations.t
   ; cwd : string
   ; new_agent : ?session:Session.t -> cwd:string -> unit -> Agent.t
   ; default_agent : Agent.t option
@@ -517,7 +520,7 @@ type t =
       (Agent.t
        -> host:string
        -> Adapter.Launch.t
-       -> Line_transport.t Or_error.t)
+       -> (Line_transport.t, Adapter.Start_error.t) Result.t)
         option
   ; catalog_keys : (string * string option) String.Table.t
     (** the host and login each composer session's models were last asked
@@ -660,6 +663,8 @@ let temporary_ended_event ~session ~messages ~kept =
 
 (* Its terminals go with it. *)
 let forget_session t id =
+  Guarded.run ~what:"delete session automations" (fun () ->
+    Automations.forget t.automations id);
   let key = terminal_key t ~session:id in
   List.iter (Terminal_relay.close_key t.terminals ~key) ~f:(fun host ->
     Option.iter (host_client t host) ~f:(fun (c : Client.t) ->
@@ -1253,7 +1258,14 @@ let harness_models t (s : Agent.State.t) =
 (* A session's state, with the label of prigh's login its CLI runs on and
    where its harness is with listing its models. *)
 let state_json t (s : Agent.State.t) =
-  let json = Rpc_json.state s in
+  let json =
+    match Rpc_json.state s with
+    | `Object fields when Automations.enabled t.automations && not s.temporary
+      ->
+      `Object
+        (("automations", Automations.json t.automations s.session_id) :: fields)
+    | json -> json
+  in
   match s.engine, json with
   | { engine = Composer; adapter = Some a }, `Object fields ->
     `Object
@@ -1272,18 +1284,20 @@ let state_json t (s : Agent.State.t) =
 (* Tells the session's clients its state when its harness's listing of its
    models moved on (asked, failed) while its model is a placeholder: the
    agent itself has nothing to say then. *)
+let send_state t agent s =
+  let json =
+    `Object
+      [ "type", `String "event"
+      ; "event", `String "state"
+      ; "state", state_json t s
+      ]
+  in
+  List.iter (clients_of t agent) ~f:(fun (c : Client.t) -> c.send json)
+;;
+
 let send_harness_models t agent =
   let s = Agent.state agent in
-  if Option.is_some (harness_models t s)
-  then (
-    let json =
-      `Object
-        [ "type", `String "event"
-        ; "event", `String "state"
-        ; "state", state_json t s
-        ]
-    in
-    List.iter (clients_of t agent) ~f:(fun (c : Client.t) -> c.send json))
+  if Option.is_some (harness_models t s) then send_state t agent s
 ;;
 
 (* The session's model list changed: its clients ask for it again. *)
@@ -1450,30 +1464,40 @@ let adapters_changed t ~hosts =
   broadcast t json
 ;;
 
+(* Records [seen] of [adapter] on [host]: whether that changed what is
+   known. *)
+let record_seen t ~host adapter (seen : Adapter_health.Seen.t) =
+  let table = t.login_seen in
+  let before = Adapter_health.Seen.Table.find table ~host adapter in
+  Adapter_health.Seen.Table.record table ~host adapter seen;
+  let after = Adapter_health.Seen.Table.find table ~host adapter in
+  not (Option.equal Adapter_health.Seen.same_kind before after)
+;;
+
 (* Notes what starting an ACP agent on its own login on [host] showed of
    that login: whether that changed what is known. *)
-let note_seen t ~host (adapter : Adapter_id.t) (result : _ Or_error.t) =
+let note_seen
+      t
+      ~host
+      (adapter : Adapter_id.t)
+      (result : (_, Adapter.Start_error.t) Result.t)
+  =
   match Adapter_id.inner adapter with
   | Codex | Claude | Prigh | Backend _ -> false
   | Acp _ ->
     let at = t.now () in
-    let seen : Adapter_health.Seen.t =
-      match result with
-      | Ok _ -> Opened { at }
-      | Error e when Acp_adapter.is_not_logged_in e -> Refused { at }
-      | Error e -> Check_failed { at; why = Error.to_string_hum e }
-    in
-    let table = t.login_seen in
-    let before = Adapter_health.Seen.Table.find table ~host adapter in
-    Adapter_health.Seen.Table.record table ~host adapter seen;
-    let after = Adapter_health.Seen.Table.find table ~host adapter in
-    let kind : Adapter_health.Seen.t option -> int = function
-      | Some (Opened _) -> 1
-      | Some (Refused _) -> 2
-      | Some (Check_failed _) -> 3
-      | None -> 0
-    in
-    kind before <> kind after
+    (match result with
+     | Error (Not_installed _ | Unreachable _) ->
+       (* It did not run: that says nothing of its login. *)
+       false
+     | Ok _ -> record_seen t ~host adapter (Opened { at })
+     | Error (Not_logged_in _) -> record_seen t ~host adapter (Refused { at })
+     | Error (Failed e) ->
+       record_seen
+         t
+         ~host
+         adapter
+         (Check_failed { at; why = Error.to_string_hum e }))
 ;;
 
 (* The session's active tool host by name, for messages. *)
@@ -1609,12 +1633,21 @@ let server_host_exec t ~host ~cwd : Host_stream.Exec.t =
                        `Stop_daemon
                    in
                    loop ()));
-               Cancellation.protect cancel ~f:(fun () -> Promise.await promise))
+               Cancellation.protect cancel ~f:(fun () ->
+                 Host_watchdog.await
+                   ~sleep:(Eio.Time.sleep (Eio.Stdenv.clock t.env))
+                   ~name
+                   ~arguments
+                   (fun () -> Promise.await promise)))
            in
            match result with
-           | Some r ->
+           | Some (Answer r) ->
              cleanup ();
              r
+           | Some (Silent after) ->
+             send_cancel ();
+             cleanup ();
+             Host_watchdog.silent_result ~host_name:c.name after
            | None ->
              send_cancel ();
              cleanup ();
@@ -1671,6 +1704,14 @@ let pool_protocol_of
   | Claude | Prigh | Backend _ -> None
 ;;
 
+(* Whether a harness can be started on [host] now: the backend, or a
+   connected tool host. A test's [spawn_external] stands in for every host. *)
+let reachable t ~host =
+  String.equal host Agent.Host.backend_id
+  || Option.is_some t.spawn_external
+  || Option.is_some (host_client t host)
+;;
+
 let acquire_external
       t
       agent
@@ -1696,6 +1737,13 @@ let acquire_external
     | None -> host_spawn_on agent ~sw ~host ~host_name launch
   in
   match pool_protocol_of t ~adapter_id ~start ~launch with
+  | _ when not (reachable t ~host) ->
+    Error
+      (Adapter.Start_error.Unreachable
+         (Error.createf
+            "tool host %S is not connected: start prigh's tool host there, or \
+             pick another host"
+            host_name))
   | None -> spawn_direct ()
   | Some protocol ->
     let member =
@@ -1716,29 +1764,10 @@ let acquire_external
       ; login_key
       ; no_sandbox = Option.is_some start.no_sandbox
       ; argv = launch.argv
+      ; mcp = launch.mcp
       ; env_set = launch.env_set
       ; env_unset = launch.env_unset
       }
-    in
-    let token_info =
-      match Adapter_id.inner adapter_id, start.login with
-      | Acp "antigravity", Some cred ->
-        (match
-           Antigravity_login.of_launch cred ~refused:start.login_refused
-         with
-         | Error _ -> None
-         | Ok agy_login ->
-           let secret_digest =
-             Option.map launch.secret ~f:(fun s ->
-               Digestif.SHA256.to_raw_string
-                 (Digestif.SHA256.digest_string s.value))
-           in
-           Some
-             { Harness_pool.Token_info.token = Antigravity_login.token agy_login
-             ; expiring = Antigravity_login.expiring agy_login
-             ; secret_digest
-             })
-      | _ -> None
     in
     let spawn_pooled ~sw =
       match t.spawn_external with
@@ -1761,7 +1790,6 @@ let acquire_external
       t.harness_pool
       ~protocol
       ~key
-      ?token_info
       ?login_refused:start.login_refused
       ~spawn:spawn_pooled
       ()
@@ -1850,7 +1878,12 @@ let catalog_changed t ~host ~login adapter =
 (* Why [adapter_id]'s harness, handed prigh's login [credential], did not
    say its catalog: a refused login is that login's problem, not the
    harness's own login on the host. *)
-let catalog_login_error (adapter_id : Adapter_id.t) credential e =
+let catalog_login_error
+      (adapter_id : Adapter_id.t)
+      credential
+      (e : Adapter.Start_error.t)
+  : Adapter.Start_error.t
+  =
   let label = Cli_credential.label credential in
   let provider = Provider_id.to_string (Cli_credential.provider credential) in
   let what_next =
@@ -1859,25 +1892,24 @@ let catalog_login_error (adapter_id : Adapter_id.t) credential e =
       provider
       (Adapter_id.label adapter_id)
   in
-  let refused =
-    Acp_adapter.is_not_logged_in e
-    || String.is_substring (Error.to_string_hum e) ~substring:"refused prigh's"
-  in
-  match Cli_credential.last credential with
-  | Some (Error why) ->
-    Error.createf
-      "prigh's %s login %S gave it no token (%s): %s"
-      provider
-      label
-      (Error.to_string_hum why)
-      what_next
-  | (Some (Ok _) | None) when refused ->
-    Error.createf
-      "it was refused prigh's %s login %S, or could not use it: %s"
-      provider
-      label
-      what_next
-  | Some (Ok _) | None -> e
+  match Cli_credential.last credential, e with
+  | _, (Not_installed _ | Unreachable _) -> e
+  | Some (Error why), _ ->
+    Not_logged_in
+      (Error.createf
+         "prigh's %s login %S gave it no token (%s): %s"
+         provider
+         label
+         (Error.to_string_hum why)
+         what_next)
+  | (Some (Ok _) | None), Not_logged_in _ ->
+    Not_logged_in
+      (Error.createf
+         "it was refused prigh's %s login %S, or could not use it: %s"
+         provider
+         label
+         what_next)
+  | (Some (Ok _) | None), Failed _ -> e
 ;;
 
 (* Why [adapter]'s own sandbox cannot run on [host], found out once per host
@@ -1935,7 +1967,7 @@ let fetch_catalog
   in
   let launch = A.launch start in
   let result =
-    let%bind.Or_error transport =
+    let%bind.Result transport =
       acquire_external
         t
         agent
@@ -2227,20 +2259,17 @@ let harness_usage t agent : Subscription_usage.Harness_usage.t list =
   | _ -> []
 ;;
 
-let composer_subagent_instructions =
-  "Subagents: always use prigh's MCP `subagent` (and `subagent_*`) tools \
-   rather than any built-in or native subagent, Agent, Task or swarm tool, so \
-   subagents appear in prigh's UI with live progress, worktree tracking and \
-   steering. Default to this session's engine, model and tool host; only pass \
-   a different engine, model or host when the user explicitly asks. Use \
-   prigh's `worktree` tool (or `subagent`'s `worktree` option) for git \
-   worktrees."
+(* For a harness on the tool host, which has a shell of its own. How to use
+   prigh's subagents is said once, by the [subagent] tool it is served. *)
+let composer_worktree_instructions =
+  "Use prigh's `worktree` tool (or `subagent`'s `worktree` option) for git \
+   worktrees, not `git worktree add`."
 ;;
 
 let composer_instructions agent =
   match Agent.user_instructions agent with
-  | None -> Some composer_subagent_instructions
-  | Some user -> Some (composer_subagent_instructions ^ "\n\n" ^ user)
+  | None -> Some composer_worktree_instructions
+  | Some user -> Some (composer_worktree_instructions ^ "\n\n" ^ user)
 ;;
 
 let composer_extra_dirs agent ~cwd =
@@ -2438,7 +2467,6 @@ let subagent_engines t agent =
       | Some (_ :: _ as models) -> Some models
       | Some [] | None ->
         Option.map (catalog_on t ~host adapter) ~f:(fun c -> c.models))
-    ~parent_messages:(fun () -> Agent.messages agent)
     ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
     ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
     ~add_spend:(Agent.add_spend agent)
@@ -2515,11 +2543,33 @@ let direct_available t (model : Model.t) =
       | Ok [] | Error _ -> false)
 ;;
 
+(* How to launch the process [adapter]'s completion runs in
+   ({!Adapter.S.completion}): its own, or the one its sessions share when the
+   pool shares one ({!pool_protocol_of}). One started for the completion alone
+   has no MCP side channel, which only a session's tools use. *)
+let completion_launch
+      t
+      ~adapter:(module A : Adapter.S)
+      ~adapter_id
+      ~start
+      (process : Adapter.Completion_process.t)
+  : Adapter.Launch.t
+  =
+  match process with
+  | Own launch -> launch
+  | Session_process ->
+    let launch = A.launch start in
+    (match pool_protocol_of t ~adapter_id ~start ~launch with
+     | Some _ -> launch
+     | None -> { launch with mcp = false })
+;;
+
 let external_complete
       t
       agent
       ~adapter:adapter_id
       ~model
+      ~purpose
       ~system
       ~prompt
       ~cwd
@@ -2555,15 +2605,9 @@ let external_complete
     in
     let login = cli_credential t agent ~adapter:adapter_name in
     let no_sandbox = no_sandbox t agent ~host ~host_name ~cwd adapter_id in
-    let (module A : Adapter.S) = adapter in
     Switch.run (fun sw ->
-      let spawn launch =
-        let start = { (Adapter.Start.default ~cwd) with login; no_sandbox } in
-        let launch =
-          match pool_protocol_of t ~adapter_id ~start ~launch with
-          | Some _ -> A.launch start
-          | None -> launch
-        in
+      let spawn start process =
+        let launch = completion_launch t ~adapter ~adapter_id ~start process in
         let spawned =
           acquire_external
             t
@@ -2590,6 +2634,7 @@ let external_complete
         ~cancel
         ~cwd
         ~model
+        ~purpose
         ~system
         ~prompt
         ())
@@ -2817,6 +2862,7 @@ let create
     ; namespace
     ; backend_host
     ; sessions_dir
+    ; automations = Automations.create ~sessions_dir
     ; cwd
     ; new_agent
     ; default_agent
@@ -3237,6 +3283,7 @@ let disconnect t (client : Client.t) =
 
 (* Finishing runs evict idle sessions, so iterate over a snapshot. *)
 let shutdown t =
+  Automations.stop t.automations;
   let agents = Hashtbl.data t.agents in
   List.iter agents ~f:Agent.shutdown;
   Login_manager.cancel t.login;
@@ -3346,7 +3393,7 @@ let find_agent t (client : Client.t) key =
 
 (* The live session with this id, a temporary one too, else the saved one,
    loaded with no client: it starts where it last was. *)
-let wake_session t ~session =
+let wake_agent t ~session =
   let agent =
     match Hashtbl.find t.agents session with
     | Some agent -> Ok agent
@@ -3371,7 +3418,11 @@ let wake_session t ~session =
               File_cache.remove t.loaded summary.path;
               Or_error.map loaded ~f:(fun session -> start_agent t session None))))
   in
-  Or_error.map agent ~f:Agent.check_mail
+  agent
+;;
+
+let wake_session t ~session =
+  Or_error.map (wake_agent t ~session) ~f:Agent.check_mail
 ;;
 
 let serve_questions t questions =
@@ -4074,7 +4125,42 @@ let index_sessions t =
 
 let indexed_sessions t = Session_search.indexed t.search
 
+let start_automations t =
+  let prepare session =
+    match wake_agent t ~session with
+    | Error _ -> fun _ -> "Session unavailable"
+    | Ok agent ->
+      fun message ->
+        let steer, follow = Agent.queued_texts agent in
+        if
+          Agent.is_running agent
+          || Agent.has_running_background agent
+          || not (List.is_empty steer && List.is_empty follow)
+        then "Skipped while busy"
+        else if Agent.temporary agent || Session.gone (Agent.session agent)
+        then "Session unavailable"
+        else (
+          match Agent.prompt agent message with
+          | Ok () -> "Sent"
+          | Error _ -> "Not sent — check session")
+  in
+  let changed session =
+    Option.iter (Hashtbl.find t.agents session) ~f:(fun agent ->
+      send_state t agent (Agent.state agent);
+      maybe_evict t agent)
+  in
+  Automations.start t.automations ~sw:t.sw ~now:(t.now ());
+  Fiber.fork_daemon ~sw:t.sw (fun () ->
+    while Automations.enabled t.automations do
+      Eio.Time.sleep (Eio.Stdenv.clock t.env) 5.;
+      Guarded.run ~what:"dispatch automations" (fun () ->
+        Automations.tick t.automations ~now:t.now ~prepare ~changed)
+    done;
+    `Stop_daemon)
+;;
+
 let start_background t =
+  Guarded.run ~what:"load automations" (fun () -> start_automations t);
   Fiber.fork_daemon ~sw:t.sw (fun () ->
     Guarded.run ~what:"background session startup" (fun () ->
       (* The server serves first: a client starting up waits for none of
@@ -4414,7 +4500,7 @@ let btw t (client : Client.t) params =
             [ "btw_id", `String btw_id
             ; "text", `String (Message.Assistant.text reply)
             ; "usage", Usage.jsonaf_of_t reply.usage
-            ; "cost_usd", `Number (sprintf "%.15g" cost_usd)
+            ; "cost_usd", Json_number.of_float cost_usd
             ]))))
 ;;
 
@@ -4827,7 +4913,7 @@ let memory t ~agent ~meth ~params =
        `Object [ "note", Memory.Note.to_json note ]
      | "forget_memory" ->
        let%bind id = string_param params "id" in
-       let%map note = Memory.forget memory id in
+       let%map note = Memory.forget ~by_id:true memory id in
        `Object [ "note", Memory.Note.to_json note ]
      | _ ->
        let%bind enabled =
@@ -5640,6 +5726,20 @@ let dispatch_server t (client : Client.t) ~meth ~params
   let agent = client.agent in
   match meth with
   | "hello" -> Some (hello t client params)
+  | "automation" ->
+    Some
+      (if Agent.temporary agent || not (Session.persisted (Agent.session agent))
+       then Or_error.error_string "Send a message in a saved session first."
+       else
+         Or_error.map
+           (Automations.change
+              t.automations
+              ~session:(session_id agent)
+              ~now:(t.now ())
+              params)
+           ~f:(fun () ->
+             send_state t agent (Agent.state agent);
+             `Object []))
   | "account_share" | "account_share_targets" | "account_hide" | "account_usage"
     -> account_methods t client ~meth ~params
   | "list_users" ->
@@ -6245,9 +6345,23 @@ let dispatch
       in
       Or_error.map (Agent.job_output agent ~job_id ~lines) ~f:(fun text ->
         `Object [ "text", `String text ]))
+  | "job_detail" ->
+    let open Or_error.Let_syntax in
+    let%bind id = string_param params "id" in
+    let%bind agent_id = string_param_opt params "agent_id" in
+    let%map task =
+      Background_tasks.inspect_job (Agent.background_tasks agent) ~agent_id id
+    in
+    Rpc_json.job_detail ~now:(Core_unix.gettimeofday ()) ~agent_id task
   | "list_jobs" ->
+    let open Or_error.Let_syntax in
+    let%bind agent_id = string_param_opt params "agent_id" in
+    let%map jobs =
+      Background_tasks.inspect_jobs (Agent.background_tasks agent) ~agent_id
+    in
     let now = Core_unix.gettimeofday () in
-    ok (`Array (List.map (Agent.jobs agent) ~f:(Rpc_json.job ~now)))
+    let recent = List.take (List.rev jobs) 128 in
+    `Array (List.rev_map recent ~f:(Rpc_json.job ~now))
   | "dequeue" ->
     ok
       (match Agent.dequeue agent with
@@ -6429,8 +6543,10 @@ let dispatch
      | None | Some `Null -> unit_result (Agent.set_budget agent None)
      | Some (`Number n) ->
        (match Float.of_string_opt n with
-        | Some usd -> unit_result (Agent.set_budget agent (Some usd))
-        | None -> Or_error.error_string "param \"usd\" must be a number")
+        | Some usd when Float.is_finite usd ->
+          unit_result (Agent.set_budget agent (Some usd))
+        | Some _ | None ->
+          Or_error.error_string "param \"usd\" must be a finite number")
      | Some _ ->
        Or_error.error_string "param \"usd\" must be a number of dollars or null")
   | "set_goal" ->

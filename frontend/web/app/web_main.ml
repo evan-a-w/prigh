@@ -67,14 +67,16 @@ let refused error = String.is_prefix error ~prefix:"unauthorised"
 
 (* A session the backend no longer has (e.g. never saved before it restarted)
    must not keep us out: we join another, and say which one we lost. *)
-let send_hello client settings ~session =
+let send_hello client settings ~session ~extra =
   let hello session =
     Deferred.map
-      (Client.call client "hello" (Settings.hello settings ~session))
+      (Client.call client "hello" (Settings.hello settings ~session @ extra))
       ~f:(Result.map_error ~f:Error.to_string_hum)
   in
   match%bind.Deferred hello session with
-  | Error error when Option.is_some session && not (refused error) ->
+  | Error error
+    when Option.is_some session
+         && not (refused error || String.is_prefix error ~prefix:"no user ") ->
     Deferred.map (hello None) ~f:(Result.map ~f:(fun reply -> reply, session))
   | result -> Deferred.return (Result.map result ~f:(fun reply -> reply, None))
 ;;
@@ -91,7 +93,7 @@ let connect_timeout = Time_ns.Span.of_sec 10.
 let hello_timeout = Time_ns.Span.of_sec 30.
 
 (* Connects, then says hello, each within its time. *)
-let connect_and_hello client settings ~session =
+let connect_and_hello ?(extra = []) client settings ~session =
   match%bind.Deferred
     Clock_ns.with_timeout connect_timeout (Client.connect client)
   with
@@ -99,7 +101,9 @@ let connect_and_hello client settings ~session =
   | `Result (Error e) -> Deferred.return (Error (Error.to_string_hum e))
   | `Result (Ok ()) ->
     (match%map.Deferred
-       Clock_ns.with_timeout hello_timeout (send_hello client settings ~session)
+       Clock_ns.with_timeout
+         hello_timeout
+         (send_hello client settings ~session ~extra)
      with
      | `Timeout -> Error "timed out"
      | `Result result -> result)
@@ -108,9 +112,9 @@ let connect_and_hello client settings ~session =
 (* Attempts made stale by a newer one stay put when they are due. *)
 let reconnect_gate = Reconnect_gate.create ()
 
-let reconnect client settings ~generation ~session =
+let reconnect client settings ~generation ~session ~extra =
   let session = Option.first_some session (url_session ()) in
-  match%map.Deferred connect_and_hello client settings ~session with
+  match%map.Deferred connect_and_hello ~extra client settings ~session with
   | Error e ->
     if Reconnect_gate.due reconnect_gate ~generation
     then Client.disconnect client;
@@ -346,6 +350,19 @@ let position (el : Dom_html.element Js.t) : Chat_follow.Position.t =
 
 let at_end el = Chat_follow.at_end (position el)
 
+(* Measure before the patch; leave the same scroll container alone if the
+   reader moved away from the end. *)
+let follow_job () =
+  let tail () = Dom_html.getElementById_opt "job-tail" in
+  if Option.value_map (tail ()) ~default:true ~f:(fun el ->
+       let p = position el in
+       Float.(p.height -. p.client -. p.top <= 2.))
+  then
+    Browser.after_render (fun () ->
+      Option.iter (tail ()) ~f:(fun el ->
+        el##.scrollTop := Js.float (Float.of_int el##.scrollHeight)))
+;;
+
 let follow_to_end (el : Dom_html.element Js.t) =
   if Chat_follow.off_end (position el)
   then (
@@ -510,6 +527,9 @@ let perform client settings ctx (model : App.Model.t) (command : App.Command.t) 
       in
       inject (App.Action.Reply (tag, result))
     | Reconnect { generation; delay_ms; session } ->
+      (* The router picks the namespace on the first hello, even when
+         the session is missing and we have to ask again without it. *)
+      let extra = App.reconnect_fields model in
       let%bind.Effect reply =
         Effect.of_deferred_fun
           (fun () ->
@@ -525,7 +545,7 @@ let perform client settings ctx (model : App.Model.t) (command : App.Command.t) 
              if Reconnect_gate.due reconnect_gate ~generation
              then
                Deferred.map
-                 (reconnect client settings ~generation ~session)
+                 (reconnect client settings ~generation ~session ~extra)
                  ~f:Option.some
              else Deferred.return None)
           ()
@@ -712,6 +732,10 @@ let component client settings ~init ~current (local_ graph) =
       ~default_model:init
       ~apply_action:(fun ctx model action ->
         let model', commands = App.update model action in
+        (match action, model'.dialog with
+         | Reply (Job_detail seq, Ok _), Some (Inspector d) when d.seq = seq ->
+           follow_job ()
+         | _ -> ());
         current := model';
         if not (String.equal model.draft model'.draft)
         then Tab_memory.save_draft_soon model'.draft;
@@ -1142,6 +1166,9 @@ let install_listeners ~schedule ~current =
   Browser.on_viewport_change (fun () ->
     set_visual_height ();
     Editor_size.fit ~grown:false;
+    (* Shrinking the chat over a keyboard need not mutate its contents or
+       move scrollTop, so neither observer below will notice the new end. *)
+    if !following then Option.iter (chat_element ()) ~f:follow_to_end;
     schedule (App.Action.Set_narrow (narrow ()));
     schedule (Resize_widget.viewport ()));
   (* Ctrl+Shift+V (Cmd+Shift+V), "paste as plain text": a long paste goes in

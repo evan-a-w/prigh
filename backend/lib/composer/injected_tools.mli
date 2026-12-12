@@ -49,34 +49,95 @@ val canonical_of_mcp : server:string -> tool:string -> string option
 val canonical_of_mcp_all : server:string -> tool:string -> string option
 
 (** The tool's MCP content: [text] (when non-empty, or when there are no
-    images) then the images, with [isError]. *)
+    images) then the images, with [isError]. The text is as the tool made
+    it: prigh's tools bound their own output, and an MCP server's results
+    are bounded where they are made ({!Mcp_tools.tools}). *)
 val result_to_mcp : Tool_result.t -> Json.t
+
+(** What a harness is sent per image: stricter than models' limits
+    ({!Image.Limit.tighten} of the default: half its bytes, 2000 px),
+    since prigh does not know its model's and every image stays in the
+    thread's context. *)
+val image_limit : Image.Limit.t
+
+(** The result with its images within {!image_limit} ({!Image_fit}): for
+    the harness; the session records the original. Images that cannot be
+    made small enough are said in the text, and left out when no model would
+    take them ({!Image.Limit.default}). *)
+val fit_images
+  :  env:Env.t
+  -> ?cancel:Cancellation.t
+  -> ?search_path:string list
+  -> Tool_result.t
+  -> Tool_result.t
+
+(** The longest a call may block the harness, in seconds, below the MCP
+    deadline of the harnesses (Antigravity's is 180s): a [bash] command
+    still running then is moved to the background. *)
+val wait_limit : float
+
+(** How long a harness that lets us say so (Codex: [tool_timeout_sec]) waits
+    for a call: long, as prigh bounds its calls itself ({!wait_limit} for
+    [bash]) and [ask_user] waits for the user. *)
+val client_timeout_seconds : int
 
 type t
 
-(** [execute tool arguments] runs a call (blocking: [ask_user] waits for
-    the user). Exceptions it raises become error results. *)
+(** [execute tool arguments ~cancel] runs a call (blocking: [ask_user] waits
+    for the user). Exceptions it raises become error results. [cancel] is
+    cancelled when the harness sends [notifications/cancelled] for the
+    call's id.
+
+    The tools served grow only: once in [tools/list], a tool stays there
+    (a harness may read it once, when its session opens, and dropping one
+    would cost a new process and its prompt cache). One that is no longer
+    current ({!set_tools}) is refused when called ({!Tool_refusal.Refused}),
+    without running. [previous]: the server of the process this one
+    replaces on the same thread, whose served tools this one serves too. *)
 val create
-  :  tools:Tool.t list
-  -> execute:(Tool.t -> Json.t -> Tool_result.t)
+  :  ?previous:t
+  -> tools:Tool.t list
+  -> execute:(Tool.t -> Json.t -> cancel:Cancellation.t -> Tool_result.t)
+  -> unit
   -> t
 
 (** Like {!create}, for backend-hosted harnesses where all prigh tools run
     through this server. *)
 val create_all
-  :  tools:Tool.t list
-  -> execute:(Tool.t -> Json.t -> Tool_result.t)
+  :  ?previous:t
+  -> tools:Tool.t list
+  -> execute:(Tool.t -> Json.t -> cancel:Cancellation.t -> Tool_result.t)
+  -> unit
   -> t
 
+(** What [tools/list] serves: the current tools and those served before. *)
 val tools : t -> Tool.t list
 
-(** Updates the live tool list served by [tools/list] and [tools/call].
-    Returns [true] (and notifies {!on_tools_changed} listeners) when the
-    exposed tool names changed. *)
-val set_tools : t -> Tool.t list -> bool
+module Change : sig
+  type t =
+    | Unchanged
+    | Redefined
+    (** a served tool's description or input schema changed (compared
+        canonically, {!Json_canonical}): it is served so from now on, and a
+        call runs it as it is now *)
+    | Added
+    (** a tool not served before: a harness that reads its tools
+        once must start again to see it *)
+  [@@deriving sexp_of, equal]
+end
 
-(** Registers a callback invoked whenever {!set_tools} changes the exposed
-    tool names (e.g. to send {!list_changed_notification} over stdio MCP). *)
+(** Makes [tools] the current ones, saying how what [tools/list] serves
+    changed (and notifying {!on_tools_changed} listeners when it did); a
+    tool dropped stays served, so it changes nothing. *)
+val set_tools : t -> Tool.t list -> Change.t
+
+(** The refusal a call of the tool named [name] gets when it is served but
+    no longer current, as [tools/call] answers it: a harness asking
+    approval for such a call is refused at once, the user not asked. *)
+val unavailable : t -> string -> Tool_refusal.t option
+
+(** Registers a callback invoked whenever {!set_tools} changes the served
+    tools (e.g. to send {!list_changed_notification} over stdio MCP). *)
 val on_tools_changed : t -> (unit -> unit) -> unit
 
 (** JSON-RPC 2.0 [notifications/tools/list_changed] line. *)
@@ -84,14 +145,16 @@ val list_changed_notification : string
 
 (** One JSON-RPC message from the harness: the response for a request
     ([initialize], [ping], [tools/list], [tools/call]; an error for other
-    methods), [None] for a notification or a response. A [tools/call] of an
+    methods), [None] for a notification ([notifications/cancelled] cancels
+    the call it names: [client] tells apart those of different clients with
+    the same id) or a response. A [tools/call] of an
     unknown tool or with non-object arguments is an [invalid params]
     error; a tool's own failure is a result with [isError]. *)
-val handle : t -> Json.t -> Json.t option
+val handle : ?client:int -> t -> Json.t -> Json.t option
 
 (** {!handle} on one line of text: [Some line] to send back. A line that
     is not JSON gets a parse error with a null id. *)
-val handle_line : t -> string -> string option
+val handle_line : ?client:int -> t -> string -> string option
 
 (** Claude Code's in-band MCP ([mcp_message] control requests): the line to
     write back to its stdin. Messages for another server get a JSON-RPC

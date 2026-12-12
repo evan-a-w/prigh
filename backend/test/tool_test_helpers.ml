@@ -22,6 +22,21 @@ let write t path content =
 
 let read t path = In_channel.read_all (Filename.concat t.dir path)
 
+(* [json] as text, once every number in it is checked against RFC 8259's
+   grammar (the frontends' parser rejects any other). *)
+let strict_json json =
+  let rec check : Jsonaf.t -> unit = function
+    | `Number n ->
+      if not (Json_number.is_valid n)
+      then raise_s [%message "not a JSON number" (n : string)]
+    | `Array items -> List.iter items ~f:check
+    | `Object fields -> List.iter fields ~f:(fun (_, v) -> check v)
+    | `String _ | `True | `False | `Null -> ()
+  in
+  check json;
+  Jsonaf.to_string json
+;;
+
 let id_re =
   Re.compile (Re.repn (Re.alt [ Re.digit; Re.rg 'a' 'f' ]) 16 (Some 16))
 ;;

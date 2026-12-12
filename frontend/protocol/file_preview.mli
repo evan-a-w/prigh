@@ -23,7 +23,7 @@ end
 type t =
   { path : string
   ; name : string
-  ; size : int
+  ; size : Int64.t
   ; mtime : Time_ns.t option
   ; content : Content.t
   }

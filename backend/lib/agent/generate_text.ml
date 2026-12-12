@@ -64,7 +64,7 @@ module Result = struct
          [ "title", `String s ])
        @ Option.value_map t.body ~default:[] ~f:(fun s -> [ "body", `String s ])
        @ [ "model", `String t.model
-         ; "cost_usd", `Number (sprintf "%.15g" t.cost_usd)
+         ; "cost_usd", Json_number.of_float t.cost_usd
          ])
   ;;
 end

@@ -12,7 +12,6 @@ val create
   -> current:(unit -> Engine_choice.t)
   -> harness_model:(unit -> Model.t)
   -> external_models:(host:string -> Adapter_id.t -> Model.t list option)
-  -> parent_messages:(unit -> Message.t list)
   -> approval_mode:(unit -> Approval_mode.t)
   -> plan_mode:(unit -> bool)
   -> add_spend:(usage:Usage.t -> cost_usd:float -> unit)
@@ -23,7 +22,7 @@ val create
         -> host_name:string
         -> adapter:Adapter_id.t
         -> Adapter.Launch.t
-        -> Line_transport.t Or_error.t)
+        -> (Line_transport.t, Adapter.Start_error.t) Result.t)
   -> ?spawn_start:
        (sw:Switch.t
         -> host:string
@@ -31,12 +30,12 @@ val create
         -> adapter:Adapter_id.t
         -> Adapter.Start.t
         -> Adapter.Launch.t
-        -> Line_transport.t Or_error.t)
+        -> (Line_transport.t, Adapter.Start_error.t) Result.t)
   -> ?on_start:
        (host:string
         -> adapter:Adapter_id.t
         -> Adapter.Start.t
-        -> unit Or_error.t
+        -> (unit, Adapter.Start_error.t) Result.t
         -> unit)
   -> ?login:(adapter:string -> Cli_credential.t option)
   -> ?no_sandbox:

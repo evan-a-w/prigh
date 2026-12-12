@@ -72,7 +72,7 @@ let%expect_test "the section: defaults, then each control" =
            @on_change
            @on_input/>
     (Expire_toast (id 0) (after_ms 6000))
-    Compaction: at 150k tokens, or 80% of the model's window if that is less; summaries by the session's model; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
+    Compaction: at 150k tokens, or 80% of the model's window if that is less; summaries by the conversation's model; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
     |}];
   (* Leaving the field ([change]) applies it too; the settings stay open. *)
   H.input h ~selector:"#compact-at" " 120000 ";
@@ -184,7 +184,7 @@ let%expect_test "summary model: the model picker, then back to settings" =
     Summary model
     (Close (Esc))
     []
-    The conversation's model whichever model the conversation uses ✓
+    The conversation's model and its harness, for an external agent ✓
     Claude Opus 5.5 Anthropic, 200k ctx
     Claude Sonnet 5 Anthropic, 200k ctx
     GPT-6 OpenAI API, 200k ctx, not logged in
@@ -203,7 +203,7 @@ let%expect_test "summary model: the model picker, then back to settings" =
      (params ((config ((compaction_model anthropic/claude-sonnet-5)))))
      (tag Compaction_saved))
     Summaries
-    Writes the summary when a conversation is compacted: a cheaper model costs less, but cannot reuse the conversation's prompt cache.
+    Writes the summary when a conversation is compacted: a cheaper model costs less, but cannot reuse the conversation's prompt cache. Default: the conversation's own model (and harness, for an external agent).
     (Claude Sonnet 5)
     true
     |}];
@@ -220,7 +220,7 @@ let%expect_test "summary model: the model picker, then back to settings" =
     Summary model
     (Close (Esc))
     []
-    The conversation's model whichever model the conversation uses
+    The conversation's model and its harness, for an external agent
     Claude Opus 5.5 Anthropic, 200k ctx
     Claude Sonnet 5 Anthropic, 200k ctx ✓
     GPT-6 OpenAI API, 200k ctx, not logged in
@@ -237,8 +237,23 @@ let%expect_test "summary model: the model picker, then back to settings" =
     (Rpc (method_ set_config) (params ((config ((compaction_model null)))))
      (tag Compaction_saved))
     Summaries
-    Writes the summary when a conversation is compacted: a cheaper model costs less, but cannot reuse the conversation's prompt cache.
+    Writes the summary when a conversation is compacted: a cheaper model costs less, but cannot reuse the conversation's prompt cache. Default: the conversation's own model (and harness, for an external agent).
     (The conversation's model)
+    |}]
+;;
+
+let%expect_test "summary model: an external harness's, as for naming" =
+  let h = settings () in
+  H.act h (Run "/compaction model acp:antigravity/gemini-3-flash");
+  H.reply h "set_config" (config ~model:"acp:antigravity/gemini-3-flash" ());
+  H.text h ~selector:".setting.summary-model .setting-control";
+  [%expect
+    {|
+    (Rpc (method_ set_config)
+     (params ((config ((compaction_model acp:antigravity/gemini-3-flash)))))
+     (tag Compaction_saved))
+    (Expire_toast (id 0) (after_ms 6000))
+    (Gemini 3 Flash)
     |}]
 ;;
 
@@ -368,5 +383,38 @@ let%expect_test "the picker: Esc goes back to settings; from the composer too" =
      (params ((config ((compaction_model openai/gpt-6)))))
      (tag Compaction_saved))
     false
+    |}]
+;;
+
+let%expect_test "summary model: the picker offers a harness's models" =
+  let h = settings () in
+  let models =
+    List.map
+      [ "anthropic", "claude-sonnet-5", "Claude Sonnet 5"
+      ; "acp:antigravity", "gemini-3-flash", "Gemini 3 Flash"
+      ]
+      ~f:(fun (provider, id, name) ->
+        Jsonaf.of_string (H.model_json ~provider ~id ~name ()))
+  in
+  H.quiet h (fun () -> H.act h (Reply (Models, Ok (`Array models))));
+  H.quiet h (fun () -> H.click h ~selector:".summary-model-choice");
+  H.text h ~selector:".modal";
+  H.quiet h (fun () -> H.act h (Picker_query "gemini"));
+  H.key h "Enter" ~target:Field;
+  [%expect
+    {|
+    (Run "/compaction model")
+    Summary model
+    (Close (Esc))
+    []
+    The conversation's model and its harness, for an external agent ✓
+    Claude Sonnet 5 Anthropic, 200k ctx
+    Gemini 3 Flash Antigravity, 200k ctx
+    ↑↓ to move, Enter to choose, Esc to close
+    Dialog_accept
+    (Focus dialog)
+    (Rpc (method_ set_config)
+     (params ((config ((compaction_model acp:antigravity/gemini-3-flash)))))
+     (tag Compaction_saved))
     |}]
 ;;

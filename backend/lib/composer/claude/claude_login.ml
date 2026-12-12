@@ -57,10 +57,10 @@ let env credential ~refused =
        ; unset = competing
        ; secret =
            Some
-             { fd_env = "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"
-             ; env = name
-             ; value = resolved.token
-             }
+             (Adapter.Launch.Secret.create
+                ~fd_env:"CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"
+                ~env:name
+                resolved.token)
        }
      | Api_key ->
        (* Its [CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR] is read only in Anthropic's

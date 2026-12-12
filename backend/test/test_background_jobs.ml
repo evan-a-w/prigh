@@ -11,6 +11,145 @@ let eventually = Test_tool_host.eventually
 let seconds_re = Re.compile (Re.Perl.re {|\b[0-9]+s\b|})
 let clean t s = Re.replace_string seconds_re ~by:"Ns" (mask t s)
 
+let%expect_test "job waiters wake on output and silent completion" =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let jobs =
+    Background_tasks.create
+      ~env:t.env
+      ~sw
+      ~first_subagent_id:1
+      ~first_job_id:1
+      ()
+  in
+  let input = Stdin_feed.create () in
+  let id =
+    Background_tasks.spawn
+      ~input
+      jobs
+      ~kind:Job
+      ~label:"echo"
+      ~run:(fun ~id:_ ~cancel:_ ~emit:_ ~on_output ->
+        (match Stdin_feed.take input with
+         | Data s -> on_output s
+         | Close -> ());
+        ignore (Stdin_feed.take input : Stdin_feed.Item.t);
+        { status = "exited 0"; body = ""; is_error = false })
+  in
+  let task = Background_tasks.find jobs ~kind:Job id |> ok_exn in
+  let wait =
+    Eio.Fiber.fork_promise ~sw (fun () -> Background_tasks.wait_all jobs)
+  in
+  let next =
+    Eio.Fiber.fork_promise ~sw (fun () ->
+      Background_tasks.take_next jobs ~cancel:Cancellation.never)
+  in
+  Stdin_feed.write input "hi" ~close:false |> ok_exn;
+  Background_tasks.Task.await_output task ~offset:0;
+  print_endline (Output_tail.since (Background_tasks.Task.output task) 0);
+  let tool =
+    List.find_exn Tool_jobs.tools ~f:(fun tool ->
+      String.equal (Tool.name tool) "job_input")
+  in
+  let context = Tool.Context.create ~env:t.env ~cwd:t.dir ~background:jobs () in
+  let result =
+    Tool.execute
+      tool
+      context
+      (`Object [ "id", `String id; "input", `String ""; "close", `True ])
+  in
+  print_endline result.text;
+  Eio.Promise.await_exn wait;
+  List.iter (Eio.Promise.await_exn next) ~f:(fun task ->
+    print_endline (Background_tasks.Task.id task));
+  [%expect
+    {|
+    hi
+    sent 0 bytes to job j1 and closed its stdin; it then exited 0
+    (no output yet; job_output shows what comes later)
+    j1
+    |}]
+;;
+
+let%expect_test "job inspection resolves child ids only within the parent" =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let root () =
+    Background_tasks.create
+      ~env:t.env
+      ~sw
+      ~first_subagent_id:1
+      ~first_job_id:1
+      ()
+  in
+  let parent = root () in
+  let spawn jobs label =
+    let id =
+      Background_tasks.spawn
+        jobs
+        ~kind:Job
+        ~label
+        ~run:(fun ~id:_ ~cancel:_ ~emit:_ ~on_output ->
+          on_output (String.make 33_000 'x' ^ "\n" ^ label);
+          { status = "exited 0"; body = ""; is_error = false })
+    in
+    Background_tasks.wait_all jobs;
+    print_endline id
+  in
+  spawn parent "own";
+  List.iter [ "child"; "continued" ] ~f:(fun label ->
+    let child = root () in
+    Background_tasks.with_child parent ~agent_id:"a26" child ~f:(fun () ->
+      spawn child label));
+  let agent_id = Some "a26" in
+  let task = Background_tasks.inspect_job parent ~agent_id "j1" |> ok_exn in
+  let detail = Rpc_json.job_detail ~now:0. ~agent_id task in
+  let tail = Tool_args.string detail "tail" in
+  printf "%d %s\n" (String.length tail) (String.suffix tail 5);
+  let context =
+    Tool.Context.create ~env:t.env ~cwd:t.dir ~background:parent ()
+  in
+  List.iter [ "job_status"; "job_output" ] ~f:(fun name ->
+    let tool =
+      List.find_exn Tool_jobs.tools ~f:(fun tool ->
+        String.equal (Tool.name tool) name)
+    in
+    let fields =
+      if String.equal name "job_output" then [ "id", `String "j1" ] else []
+    in
+    let result =
+      Tool.execute
+        tool
+        context
+        (`Object (("agent_id", `String "a26") :: fields))
+    in
+    printf "%s: %b\n" name (String.is_substring result.text ~substring:"child"));
+  let unavailable jobs =
+    print_s
+      [%sexp
+        (Result.is_error (Background_tasks.inspect_job jobs ~agent_id "j1")
+         : bool)]
+  in
+  unavailable (root ());
+  Background_tasks.forget_finished parent;
+  unavailable parent;
+  [%expect
+    {|
+    j1
+    j1
+    j2
+    32768 child
+    job_status: true
+    job_output: true
+    true
+    true
+    |}]
+;;
+
 let summaries (l : Background_tasks.Summary.t list) =
   String.concat
     ~sep:"; "
@@ -521,7 +660,25 @@ let%expect_test
     {|
     (bash read write edit ls grep find web_fetch web_search subagent
      subagent_continue job_status job_output job_input job_kill)
-    {"type":"object","properties":{"command":{"type":"string","description":"The command to run"},"timeout":{"type":"integer","description":"Timeout in seconds (default 600, none in the background). The command is killed when it expires."},"background":{"type":"boolean","description":"Start it as a background job and return at once with the job id, to run commands side by side or keep a server running while you work. Its report arrives when it exits, even after you end your turn; job_output, job_input and job_kill act on it meanwhile. You finish only once your jobs have exited: kill the ones you no longer need."},"stdin":{"type":"boolean","description":"With background: keep its stdin open (a pipe, not a terminal) for input you send with job_input. Otherwise it reads end of input at once, like a foreground command."}},"required":["command"],"additionalProperties":false}
+    {"type":"object","properties":{"command":{"type":"string","description":"The command to run"},"timeout":{"type":"integer","description":"Timeout in seconds (default 600, or 3600 once moved to the background; none with background). The command is killed when it expires, even once moved to the background."},"background":{"type":"boolean","description":"Start it as a background job and return at once with the job id, to run commands side by side or keep a server running while you work. Its report arrives when it exits, even after you end your turn; job_output, job_input and job_kill act on it meanwhile. You finish only once your jobs have exited: kill the ones you no longer need."},"stdin":{"type":"boolean","description":"With background: keep its stdin open (a pipe, not a terminal) for input you send with job_input. Otherwise it reads end of input at once, like a foreground command."}},"required":["command"],"additionalProperties":false}
+    |}];
+  (* A subagent given bash (only) gets the tools for its jobs: a long
+     command may become one. *)
+  let only names =
+    Tools.for_context
+      ~parent:(tools ~provider:(Faux_provider.create []))
+      ~depth:1
+      ~only:names
+      ()
+    |> Or_error.ok_exn
+    |> List.map ~f:Tool.name
+  in
+  print_s [%sexp (only [ "bash"; "read" ] : string list)];
+  print_s [%sexp (only [ "read" ] : string list)];
+  [%expect
+    {|
+    (bash read job_status job_output job_input job_kill)
+    (read)
     |}]
 ;;
 
@@ -568,7 +725,10 @@ let%expect_test
     "a background subagent that ends its turn while its job runs is woken by \
      the job's report, and only then reports to the main agent"
   =
+  let gates = Gates.create () in
+  Gates.hold gates "build";
   with_agent
+    ~before:(Gates.before gates)
     ~main:
       [ Test_background_subagents.spawn "build"
       ; Reply.text "started a1"
@@ -587,11 +747,11 @@ let%expect_test
     | Loop (Subagent { agent_id; event = inner; _ }) ->
       (match inner with
        | Agent_start -> printf "  %s: agent_start\n" agent_id
-       | Agent_end _ -> printf "  %s: agent_end\n" agent_id
+       | Agent_end _ ->
+         child_waiting := true;
+         printf "  %s: agent_end\n" agent_id
        | Message_end m ->
          let line = clean t (message_line m) in
-         if String.is_suffix line ~suffix:"waiting for the build"
-         then child_waiting := true;
          printf "  %s: %s\n" agent_id line
        | _ -> ())
     | Loop (Subagent_end { agent_id; result; _ }) ->
@@ -601,8 +761,9 @@ let%expect_test
         (Test_background_subagents.one_line result.text)
     | _ -> ());
   Or_error.ok_exn (Agent.prompt agent "go");
-  ignore (eventually t (fun () -> !child_waiting) : bool);
   Test_background_subagents.wait_turn agent;
+  Gates.release gates "build";
+  ignore (eventually t (fun () -> !child_waiting) : bool);
   printf
     "--- the subagent ended its turn; still running: %b\n"
     (Agent.has_running_subagents agent);
@@ -624,7 +785,9 @@ let%expect_test
       a1: assistant:  bash{"command":"while [ ! -f gate ]; do sleep 0.02; done; echo built","background":true}
       a1: tool_result bash: started job j1: while [ ! -f gate ]; do sleep 0.02; done; echo built; its output is being recorded; you will be notified when it exits, even after you end your turn (you finish only once your jobs have exited). Use job_output to peek, job_kill to stop it.
       a1: assistant: waiting for the build
+      a1: agent_end
     --- the subagent ended its turn; still running: true
+      a1: agent_start
       a1: user: [job j1 exited 0] while [ ! -f gate ]; do sleep 0.02; done; echo built | built
       a1: assistant: built
       a1: agent_end

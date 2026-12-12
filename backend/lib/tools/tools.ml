@@ -113,6 +113,8 @@ let unavailable ~depth name =
   else None
 ;;
 
+let job_tools = List.map Tool_jobs.tools ~f:Tool.name
+
 let for_context ~parent ~depth ?only () =
   let available =
     List.filter_map parent ~f:(fun t ->
@@ -126,6 +128,17 @@ let for_context ~parent ~depth ?only () =
   match only with
   | None -> Ok available
   | Some names ->
+    (* [bash] moves a long command to the background: the tools acting on
+       its jobs come with it. *)
+    let names =
+      if List.mem names "bash" ~equal:String.equal
+      then
+        names
+        @ List.filter job_tools ~f:(fun job ->
+          (not (List.mem names job ~equal:String.equal))
+          && List.exists available ~f:(fun t -> String.equal (Tool.name t) job))
+      else names
+    in
     (* Either editor's name stands for the one this model has. *)
     let names =
       match editor available with

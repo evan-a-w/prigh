@@ -22,7 +22,7 @@ let tool_calls j =
     Or_error.all
       (List.map fields ~f:(fun (name, value) ->
          Or_error.map
-           (Json.int_field (Json.obj [ name, value ]) name)
+           (Or_error.tag (Json.to_int value) ~tag:(sprintf "field %S" name))
            ~f:(fun count -> name, count)))
   | Some other ->
     Or_error.errorf

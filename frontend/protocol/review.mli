@@ -25,7 +25,7 @@ module Snapshot : sig
       | Text of { md5 : string }
       | Absent (** no such file *)
       | Binary of { md5 : string }
-      | Too_large of { bytes : int } (** not kept *)
+      | Too_large of { bytes : Int64.t } (** not kept *)
     [@@deriving sexp_of, equal]
 
     val of_json : Json.t -> t Or_error.t

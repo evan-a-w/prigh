@@ -60,6 +60,11 @@ val is_placeholder : Model.t -> bool
 (** Whether [model] is one of [adapter]'s. *)
 val of_adapter : adapter:string -> Model.t -> bool
 
+(** The harness whose model [model] is ([codex], [claude], [acp:NAME], or
+    one of those on the backend's host), by its provider; [None] for prigh's
+    own models. *)
+val adapter : Model.t -> Adapter_id.t option
+
 (** The id to send the harness: [None] for a placeholder. *)
 val native_id : Model.t -> string option
 

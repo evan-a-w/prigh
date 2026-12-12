@@ -78,12 +78,26 @@ let log_events agent =
     | _ -> ())
 ;;
 
-let with_agent ?(extra_tools = []) ?before ?on_request ~main children f =
+let with_agent
+      ?(log = true)
+      ?(extra_tools = [])
+      ?after_parent
+      ?(before = fun ~key:_ -> ())
+      ?on_request
+      ~main
+      children
+      f
+  =
   with_sandbox
   @@ fun t ->
   Eio.Switch.run
   @@ fun sw ->
-  let provider = Routed_provider.create ?before ?on_request ~main children in
+  let gates = Gates.create () in
+  let before ~key =
+    Gates.before gates ~key;
+    before ~key
+  in
+  let provider = Routed_provider.create ~before ?on_request ~main children in
   let agent =
     Agent.create
       ~env:t.env
@@ -95,7 +109,14 @@ let with_agent ?(extra_tools = []) ?before ?on_request ~main children f =
       ~cwd:t.dir
       ()
   in
-  log_events agent;
+  if log then log_events agent;
+  (* Let the child request start, but hold its reply until the parent
+     goes idle, including on subsequent subagent_continue calls. *)
+  Option.iter after_parent ~f:(fun key ->
+    Agent.subscribe agent ~f:(function
+      | Loop Agent_start -> Gates.hold gates key
+      | State_changed s when not s.running -> Gates.release gates key
+      | _ -> ()));
   f t agent
 ;;
 
@@ -112,6 +133,49 @@ let spawn ?(id = "c1") task =
     ~name:"subagent"
     ~arguments:(sprintf {|{"task":%S}|} task)
     ()
+;;
+
+let%expect_test "a child that ended its run wakes from j1 without a steer" =
+  with_agent
+    ~log:false
+    ~main:[ spawn "work"; Reply.text "started"; Reply.text "ok" ]
+    [ "work", [ Reply.text "waiting"; Reply.text "finished" ] ]
+  @@ fun _ agent ->
+  let parent = Agent.background_tasks agent in
+  let child () =
+    Option.value_exn (Background_tasks.child parent ~agent_id:"a1")
+  in
+  let gate, release = Eio.Promise.create () in
+  let runs = ref 0 in
+  let reports = ref 0 in
+  Agent.subscribe agent ~f:(function
+    | Loop (Subagent { event = Agent_start; _ }) ->
+      incr runs;
+      if !runs = 1
+      then (
+        let id =
+          Background_tasks.spawn
+            (child ())
+            ~kind:Job
+            ~label:"gate"
+            ~run:(fun ~id:_ ~cancel:_ ~emit:_ ~on_output:_ ->
+              Eio.Promise.await gate;
+              { status = "exited 0"; body = "finished"; is_error = false })
+        in
+        assert (String.equal id "j1"))
+    | Loop (Subagent { event = Agent_end _; _ }) when !runs = 1 ->
+      Eio.Promise.resolve release ()
+    | Loop (Subagent { event = Message_end (User { text; _ }); _ })
+      when String.is_prefix text ~prefix:"[job j1 exited 0]" -> incr reports
+    | _ -> ());
+  Or_error.ok_exn (Agent.prompt agent "go");
+  Agent.wait_idle agent;
+  printf
+    "child runs=%d reports=%d parent jobs=%d\n"
+    !runs
+    !reports
+    (List.length (Agent.jobs agent));
+  [%expect {| child runs=2 reports=1 parent jobs=0 |}]
 ;;
 
 (* A tool that blocks until [promise] resolves, so a subagent can finish
@@ -197,13 +261,7 @@ let%expect_test "a report arriving mid-run is injected after the tool results" =
   let requests = ref [] in
   with_agent
     ~extra_tools:[ hold_tool both_done ]
-    ~before:(fun ~key ->
-      (* The agents run while the main turn is busy with [hold]. *)
-      if String.equal key "main" && List.length !requests = 2
-      then (
-        Gates.release gates "one";
-        Gates.release gates "two");
-      Gates.before gates ~key)
+    ~before:(Gates.before gates)
     ~on_request:(fun ~key request ->
       if String.equal key "main" then requests := request :: !requests)
     ~main:
@@ -216,11 +274,11 @@ let%expect_test "a report arriving mid-run is injected after the tool results" =
       ]
     [ "one", [ Reply.text "report one" ]; "two", [ Reply.text "report two" ] ]
   @@ fun _t agent ->
-  let ended = ref 0 in
   Agent.subscribe agent ~f:(function
-    | Loop (Subagent_end _) ->
-      incr ended;
-      if !ended = 2 then Eio.Promise.resolve resolve_both ()
+    | Loop (Tool_start { name = "hold"; _ }) -> Gates.release gates "one"
+    | Loop (Subagent_end { agent_id = "a1"; _ }) -> Gates.release gates "two"
+    | Loop (Subagent_end { agent_id = "a2"; _ }) ->
+      Eio.Promise.resolve resolve_both ()
     | _ -> ());
   Or_error.ok_exn (Agent.prompt agent "go");
   Agent.wait_idle agent;
@@ -239,11 +297,11 @@ let%expect_test "a report arriving mid-run is injected after the tool results" =
     state: running=true subagents=[a1 running; a2 running]
     tool_result subagent: started agent a1 (one); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
     tool_result subagent: started agent a2 (two); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
+    assistant:  hold{}
     subagent_end a1: ok report one | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[a1 done; a2 running]
     subagent_end a2: ok report two | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[a1 done; a2 done]
-    assistant:  hold{}
     tool_result hold: held
     state: running=true subagents=[]
     user: [subagent a1 finished] one | report one | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000] |  | [subagent a2 finished] two | report two | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
@@ -265,6 +323,7 @@ let%expect_test "subagent_status and subagent_cancel" =
   let gates = Gates.create () in
   Gates.hold gates "slow";
   with_agent
+    ~after_parent:"quick"
     ~before:(Gates.before gates)
     ~main:
       [ Reply.tool_calls
@@ -305,10 +364,10 @@ let%expect_test "subagent_status and subagent_cancel" =
     state: running=true subagents=[a1 running; a2 running]
     tool_result subagent: started agent a1 (quick); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
     tool_result subagent: started agent a2 (slow); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-    subagent_end a1: ok quick report | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
-    state: running=true subagents=[a1 done; a2 running]
     assistant: waiting for a1
     agent_end
+    state: running=false subagents=[a1 running; a2 running]
+    subagent_end a1: ok quick report | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[a2 running]
     agent_start
     user: [subagent a1 finished] quick | quick report | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
@@ -423,6 +482,9 @@ let%expect_test "reports ready at an abort wait for the next prompt" =
     [ "quick", [ Reply.text "quick report" ] ]
   @@ fun _t agent ->
   Agent.subscribe agent ~f:(function
+    (* Stop the next request before it executes hold. The child may finish
+       after the parent has already started that request. *)
+    | Loop (Subagent_start _) -> Gates.hold gates "main"
     | Loop (Subagent_end _) -> Eio.Promise.resolve resolve_finished ()
     | _ -> ());
   Or_error.ok_exn (Agent.prompt agent "go");
@@ -430,6 +492,7 @@ let%expect_test "reports ready at an abort wait for the next prompt" =
   print_s [%sexp (Agent.abort agent : string list)];
   wait_turn agent;
   print_endline "--- idle with a report pending";
+  Gates.release gates "main";
   Or_error.ok_exn (Agent.prompt agent "next");
   Agent.wait_idle agent;
   [%expect
@@ -444,8 +507,7 @@ let%expect_test "reports ready at an abort wait for the next prompt" =
     subagent_end a1: ok quick report | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[a1 done]
     ()
-    assistant:  hold
-    tool_result hold: [cancelled]
+    assistant:
     agent_end
     state: running=false subagents=[a1 done]
     --- idle with a report pending
@@ -582,6 +644,7 @@ let%expect_test
     "a deleted subagent call: the model no longer sees it; its id is not reused"
   =
   with_agent
+    ~after_parent:"look"
     ~on_request:(fun ~key (r : Provider.Request.t) ->
       if String.equal key "main" && List.length r.messages > 4
       then (
@@ -641,10 +704,10 @@ let%expect_test
     subagent_start a1: look
     state: running=true subagents=[a1 running]
     tool_result subagent: started agent a1 (look); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-    subagent_end a1: ok look report | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
-    state: running=true subagents=[a1 done]
     assistant: spawned
     agent_end
+    state: running=false subagents=[a1 running]
+    subagent_end a1: ok look report | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[]
     agent_start
     user: [subagent a1 finished] look | look report | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]

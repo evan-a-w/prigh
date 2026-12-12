@@ -162,12 +162,20 @@
             export PRIGH_BACKEND="''${PRIGH_BACKEND:-${prighBackend}/bin/prigh}"
             export PRIGH_WEB_ROOT="''${PRIGH_WEB_ROOT:-${prighWebRoot}}"
             export PRIGH_TMUX="''${PRIGH_TMUX:-${pkgs.tmux}/bin/tmux}"
-            # Worktrees, diffs, review and the git hosts run git: fall back
-            # to ours when PATH has none (a systemd service's PATH rarely
-            # includes the user's profile). Appended, so the user's git wins.
-            # ImageMagick likewise: images too large for a model are
-            # downscaled with it (on upload and before each request).
-            export PATH="''${PATH:+$PATH:}${pkgs.git}/bin:${pkgs.imagemagick}/bin"
+            # Worktrees, diffs, review and the git hosts run git; grep and
+            # find run rg; ImageMagick downscales images. A systemd service's
+            # PATH rarely includes the user's profile, so append
+            # ~/.nix-profile/bin and ~/.local/bin (when present) before our
+            # fallbacks: existing PATH entries always win.
+            for _prigh_dir in "''${HOME:+$HOME/.nix-profile/bin}" "''${HOME:+$HOME/.local/bin}"; do
+              if [ -n "$_prigh_dir" ] && [ -d "$_prigh_dir" ]; then
+                case ":''${PATH:-}:" in
+                  *":$_prigh_dir:"*) ;;
+                  *) PATH="''${PATH:+$PATH:}$_prigh_dir" ;;
+                esac
+              fi
+            done
+            export PATH="''${PATH:+$PATH:}${pkgs.git}/bin:${pkgs.ripgrep}/bin:${pkgs.imagemagick}/bin"
             if [ "''${1:-}" = "-web" ]; then
               shift
               for arg in "$@"; do

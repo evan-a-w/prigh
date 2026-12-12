@@ -117,7 +117,7 @@ let common_params =
     flag
       "-cwd"
       (optional string)
-      ~doc:"DIR working directory (default: current)"
+      ~doc:"DIR new session directory (default: default_cwd, else current)"
   and no_tools = flag "-no-tools" no_arg ~doc:" disable all tools"
   and max_budget_usd =
     flag
@@ -147,9 +147,11 @@ let common_params =
     in
     let { Namespace.World.home; sessions_dir; store; getenv } = world in
     Option.iter max_budget_usd ~f:(fun usd ->
-      if Float.( <= ) usd 0.
+      if not (Float.is_finite usd && Float.(usd > 0.))
       then (
-        eprintf "-max-budget-usd %g: must be a positive number of dollars\n" usd;
+        eprintf
+          "-max-budget-usd %g: must be a finite positive number of dollars\n"
+          usd;
         exit 2));
     let cwd_given = Option.is_some cwd in
     Option.iter cwd ~f:(fun dir ->
@@ -302,6 +304,8 @@ let common_params =
           ~models
           ~worktrees_dir
           ~compaction
+          ~complete_external:(fun () ->
+            Option.bind !agent_ref ~f:Agent.complete_summary)
           ~user_info:(fun () -> User_info.text user_info)
           ~custom_instructions:(fun () ->
             Custom_instructions.for_model custom_instructions)

@@ -64,11 +64,26 @@ module Approval_reply = struct
     | Deny of string option
     | Cancel
   [@@deriving sexp_of, equal]
+
+  let of_refusal : Tool_refusal.t option -> t = function
+    | None -> Allow
+    | Some Cancelled -> Cancel
+    | Some (Denied reason) -> Deny reason
+    | Some (Refused text) -> Deny (Some text)
+  ;;
 end
 
 module Usage_report = struct
+  module Scope = struct
+    type t =
+      | Request
+      | Turn
+    [@@deriving sexp_of, equal]
+  end
+
   type t =
     { usage : Usage.t
+    ; scope : Scope.t
     ; cost_usd : float option
     ; context_tokens : int option
     ; context_window : int option

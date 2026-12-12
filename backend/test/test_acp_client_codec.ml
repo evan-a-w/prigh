@@ -214,11 +214,11 @@ let%expect_test "a turn: text, thoughts, a command, a diff, a plan, usage" =
     (Text_delta (item m2) (text Done.))
     < {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_1","update":{"sessionUpdate":"usage_update","used":5000,"size":200000,"cost":{"amount":0.25,"currency":"USD"}}}}
     (Usage
-     ((usage ((input 0) (output 0) (cache_read 0))) (cost_usd (0.25))
-      (context_tokens (5000)) (context_window (200000))))
+     ((usage ((input 0) (output 0) (cache_read 0))) (scope Request)
+      (cost_usd (0.25)) (context_tokens (5000)) (context_window (200000))))
     < {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_1","update":{"sessionUpdate":"usage_update","used":6000,"size":200000,"cost":{"amount":0.40,"currency":"USD"}}}}
     (Usage
-     ((usage ((input 0) (output 0) (cache_read 0)))
+     ((usage ((input 0) (output 0) (cache_read 0))) (scope Request)
       (cost_usd (0.15000000000000002)) (context_tokens (6000))
       (context_window (200000))))
     < {"jsonrpc":"2.0","id":2,"result":{"stopReason":"end_turn"}}
@@ -382,7 +382,7 @@ let%expect_test "a loaded session's running cost counts from its replay" =
     {|
     < {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_old","update":{"sessionUpdate":"usage_update","used":200,"size":1000,"cost":{"amount":0.75,"currency":"USD"}}}}
     (Usage
-     ((usage ((input 0) (output 0) (cache_read 0)))
+     ((usage ((input 0) (output 0) (cache_read 0))) (scope Request)
       (cost_usd (0.15000000000000002)) (context_tokens (200))
       (context_window (1000))))
     (0.75)
@@ -678,8 +678,8 @@ let%expect_test "Antigravity: steering with another prompt, and its usage" =
     (Text_delta (item turn-1-m1) (text "Tabs it is."))
     < {"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn","usage":{"inputTokens":10,"cachedReadTokens":1000,"outputTokens":5}}}
     (Usage
-     ((usage ((input 1010) (output 50) (cache_read 1000))) (cost_usd ())
-      (context_tokens ()) (context_window ())))
+     ((usage ((input 1010) (output 50) (cache_read 1000))) (scope Turn)
+      (cost_usd ()) (context_tokens ()) (context_window ())))
     (Text_done (item turn-1-m1) (text "Tabs it is."))
     (Turn_end (turn_id (turn-1)) (stop Done))
     (Error "no turn is running")
@@ -833,6 +833,103 @@ let%expect_test "Grok: questions after a stop or outside a turn; typed answers" 
     (Request_withdrawn (request_id q2))
     < {"jsonrpc":"2.0","id":"q3","method":"x.ai/ask_user_question","params":{"sessionId":"ses_1","questions":[{"question":"Which file?","options":[{"label":"a.ml"}]},{"question":"Why?","options":[]},{"question":"","options":[]}]}}
       > {"jsonrpc":"2.0","id":"q3","result":{"outcome":"cancelled"}}
+    |}]
+;;
+
+let%expect_test "Antigravity: replies that may be executor errors are held" =
+  let t = started ~quirks:(quirks "antigravity") () in
+  ignore ([%expect.output] : string);
+  let id = ref 1 in
+  (* Prints only the events: chunks as sent, then how the turn ends. *)
+  let turn ?(stop = {|"result":{"stopReason":"end_turn"}|}) updates =
+    incr id;
+    ignore (C.prompt t [ Text "x" ] : _ Or_error.t);
+    let events line =
+      List.iter (C.handle_line t line) ~f:(function
+        | Event (Turn_started _) -> ()
+        | o -> print_output o)
+    in
+    List.iter updates ~f:(fun update ->
+      events
+        (sprintf
+           {|{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_1","update":%s}}|}
+           update));
+    events (sprintf {|{"jsonrpc":"2.0","id":%d,%s}|} !id stop)
+  in
+  let text s =
+    sprintf
+      {|{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":%s}}|}
+      (Jsonaf.to_string (`String s))
+  in
+  let error = "\u{26A0}\u{FE0F} agent executor error: boom" in
+  (* A reply only of a warning sign: passed on at the end. *)
+  turn [ text "\u{26A0}\u{FE0F}" ];
+  [%expect
+    {|
+    (Text_delta (item turn-1-m1) (text "\226\154\160\239\184\143"))
+    (Text_done (item turn-1-m1) (text "\226\154\160\239\184\143"))
+    (Turn_end (turn_id (turn-1)) (stop Done))
+    |}];
+  (* A warning that is not an executor error: passed on once it is not. *)
+  turn [ text "\u{26A0}\u{FE0F} agent exec"; text "ution paused"; text "." ];
+  [%expect
+    {|
+    (Text_delta (item turn-2-m1)
+     (text "\226\154\160\239\184\143 agent execution paused"))
+    (Text_delta (item turn-2-m1) (text .))
+    (Text_done (item turn-2-m1)
+     (text "\226\154\160\239\184\143 agent execution paused."))
+    (Turn_end (turn_id (turn-2)) (stop Done))
+    |}];
+  (* An executor error a byte at a time: the turn's failure. *)
+  turn (String.to_list error |> List.map ~f:(fun c -> text (String.of_char c)));
+  [%expect
+    {|
+    (Turn_end (turn_id (turn-3))
+     (stop (Failed (kind Other) (message "agent executor error: boom"))))
+    |}];
+  (* Without the emoji selector, or the sign. *)
+  turn [ text "\u{26A0} agent executor error: boom" ];
+  turn [ text "failed to construct executor: boom" ];
+  [%expect
+    {|
+    (Turn_end (turn_id (turn-4))
+     (stop (Failed (kind Other) (message "agent executor error: boom"))))
+    (Turn_end (turn_id (turn-5))
+     (stop (Failed (kind Other) (message "failed to construct executor: boom"))))
+    |}];
+  (* A start held when a call, or a thought, follows: passed on. *)
+  turn
+    [ text "agent exec"
+    ; {|{"sessionUpdate":"tool_call","toolCallId":"c1","title":"ls","kind":"read","status":"completed","rawInput":{}}|}
+    ];
+  turn
+    [ text "\u{26A0}"
+    ; {|{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"hm"}}|}
+    ];
+  [%expect
+    {|
+    (Text_delta (item turn-6-m1) (text "agent exec"))
+    (Text_done (item turn-6-m1) (text "agent exec"))
+    (Tool_start (id c1) (kind Read) (native_name read) (title ls)
+     (input (Object ())) (parent ()))
+    (Tool_end (id c1) (ok true) (output "") (changes ()) (images ()))
+    (Turn_end (turn_id (turn-6)) (stop Done))
+    (Text_delta (item turn-7-m1) (text "\226\154\160"))
+    (Text_done (item turn-7-m1) (text "\226\154\160"))
+    (Thinking_delta (item turn-7-t2) (text hm))
+    (Thinking_done (item turn-7-t2) (text hm))
+    (Turn_end (turn_id (turn-7)) (stop Done))
+    |}];
+  (* Interrupted while it is held, even an error: passed on, interrupted. *)
+  turn ~stop:{|"result":{"stopReason":"cancelled"}|} [ text error ];
+  [%expect
+    {|
+    (Text_delta (item turn-8-m1)
+     (text "\226\154\160\239\184\143 agent executor error: boom"))
+    (Text_done (item turn-8-m1)
+     (text "\226\154\160\239\184\143 agent executor error: boom"))
+    (Turn_end (turn_id (turn-8)) (stop Interrupted))
     |}]
 ;;
 
@@ -1352,5 +1449,39 @@ let%expect_test
              (choices
               (((value m1) (name "Model 1") (description ()) (group ()))
                ((value m2) (name "Model 2") (description ()) (group ())))))))))))))
+    |}]
+;;
+
+let%expect_test "compaction_update: its sizes, once per compaction" =
+  let t = started () in
+  ignore ([%expect.output] : string);
+  let update fields =
+    recv
+      t
+      (sprintf
+         {|{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_1","update":{"sessionUpdate":"compaction_update",%s}}}|}
+         fields)
+  in
+  update {|"compactionId":"c1","status":"running"|};
+  update
+    {|"compactionId":"c1","status":"completed","tokensBefore":9000,"tokensAfter":1500|};
+  (* A later patch of the same one. *)
+  update {|"compactionId":"c1","status":"completed","tokensAfter":1400|};
+  update
+    {|"compactionId":"c2","status":"completed","tokens_before":8000,"tokens_after":900|};
+  update {|"status":"completed"|};
+  update {|"compactionId":"c3","status":"failed","error":"too short"|};
+  [%expect
+    {|
+    < {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_1","update":{"sessionUpdate":"compaction_update","compactionId":"c1","status":"running"}}}
+    < {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_1","update":{"sessionUpdate":"compaction_update","compactionId":"c1","status":"completed","tokensBefore":9000,"tokensAfter":1500}}}
+    (Compacted (tokens_before (9000)) (tokens_after (1500)))
+    < {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_1","update":{"sessionUpdate":"compaction_update","compactionId":"c1","status":"completed","tokensAfter":1400}}}
+    < {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_1","update":{"sessionUpdate":"compaction_update","compactionId":"c2","status":"completed","tokens_before":8000,"tokens_after":900}}}
+    (Compacted (tokens_before (8000)) (tokens_after (900)))
+    < {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_1","update":{"sessionUpdate":"compaction_update","status":"completed"}}}
+    (Compacted (tokens_before ()) (tokens_after ()))
+    < {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_1","update":{"sessionUpdate":"compaction_update","compactionId":"c3","status":"failed","error":"too short"}}}
+    (Notice "compaction failed: too short")
     |}]
 ;;
