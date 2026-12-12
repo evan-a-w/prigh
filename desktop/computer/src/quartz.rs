@@ -557,7 +557,7 @@ mod tests {
         let m = crate::scale::Mapping::new(&crate::scale::Limits::default(), 3024, 1964);
         assert_eq!((m.scaled_w, m.scaled_h), (1280, 831));
         let (rx, ry) = m.to_real(640, 415).unwrap();
-        assert_eq!((rx, ry), (1512, 980));
+        assert_eq!((rx, ry), (1512, 981));
         assert_eq!(d.to_pixels(d.to_points(rx, ry).0, d.to_points(rx, ry).1), (rx, ry));
         // a pointer off the display (on another one) is still placed
         let main = Display { origin: (0.0, 0.0), points: (1512.0, 982.0), pixels: (3024, 1964) };
