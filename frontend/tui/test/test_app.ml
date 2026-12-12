@@ -9617,7 +9617,7 @@ let%expect_test "/setusr: lists users, acts as one, reconnects as them" =
 
     ────────────────────────────────────────────────────── usage: /setusr [user] ───
     > ▏
-    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  user:s
+    connecting…
     |}]
 ;;
 
