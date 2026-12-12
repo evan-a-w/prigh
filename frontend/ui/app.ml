@@ -3006,20 +3006,29 @@ let server_user m =
     m.user
 ;;
 
-(* Everything that came from the old connection (the session, the user, the
-   models, any dialog about them), as when switching users; the editor's
-   draft and the prompt history are the user's and stay. *)
+let reset_user m =
+  let m, commands = reset_session m in
+  ( { m with
+      state = None
+    ; auth = []
+    ; usage_limits = None
+    ; forge = []
+    ; sessions = None
+    ; known_sessions = Session_link.Known.empty
+    ; config = None
+    ; known_paths = String.Set.empty
+    ; login_lines = []
+    ; mode = Editing
+    ; autocomplete = None
+    ; pending_quit = false
+    }
+  , commands )
+;;
+
 let reset_connection m =
-  let m, (_ : Command.t list) = reset_session m in
+  let m, (_ : Command.t list) = reset_user m in
   { m with
-    state = None
-  ; models = []
-  ; auth = []
-  ; usage_limits = None
-  ; forge = []
-  ; sessions = None
-  ; known_sessions = Session_link.Known.empty
-  ; config = None
+    models = []
   ; client_id = None
   ; namespace = None
   ; user = None
@@ -3027,13 +3036,7 @@ let reset_connection m =
   ; pasted_text = false
   ; deployed = P.Deployed_engines.harness_only
   ; stderr_tail = []
-  ; known_paths = String.Set.empty
-  ; login_lines = []
-  ; btw = None
   ; nix_gc = None
-  ; mode = Editing
-  ; autocomplete = None
-  ; pending_quit = false
   }
 ;;
 
@@ -8392,13 +8395,11 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
               } as hello)
             ->
             let m, session_commands =
-              reset_session
+              reset_user
                 { m with
                   client_id = Some client_id
                 ; namespace
                 ; user
-                ; sessions = None
-                ; known_sessions = Session_link.Known.empty
                 ; pasted_text = P.Hello_reply.pasted_text hello
                 ; deployed = hello.deployed
                 }

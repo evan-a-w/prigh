@@ -146,6 +146,18 @@ let%expect_test
   let h = Test_app.connected () in
   H.keys h "/setusr a";
   H.enter h;
+  H.reply
+    ~quiet:true
+    h
+    (Usage_limits { show = false })
+    {|{"fetched_at_ms":1000,"providers":[]}|};
+  let caches () =
+    printf
+      "state:%b usage:%b\n"
+      (Option.is_some h.model.state)
+      (Option.is_some h.model.usage_limits)
+  in
+  caches ();
   H.keys h "my draft";
   H.event h (confirm "a1" "make");
   H.keys h "r";
@@ -154,6 +166,7 @@ let%expect_test
   [%expect
     {|
     (Rpc (method_ set_user) (params ((user a))) (tag User_switched))
+    state:true usage:true
     ((mode   text_prompt)
      (editor because)
      (pending_confirms  ())
@@ -162,6 +175,7 @@ let%expect_test
      (agents 0))
     |}];
   H.reply h User_switched {|{"client_id":"c2","namespace":"me","user":"a"}|};
+  caches ();
   session_state h;
   [%expect
     {|
@@ -172,6 +186,7 @@ let%expect_test
     (Rpc (method_ forge_status) (params ()) (tag Forge_refresh))
     (Rpc (method_ get_config) (params ()) (tag Config))
     (Rpc (method_ list_sessions) (params ()) (tag Sessions_cache))
+    state:false usage:false
     ((mode   editing)
      (editor "my draft")
      (pending_confirms  ())
