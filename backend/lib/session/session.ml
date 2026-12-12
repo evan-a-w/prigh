@@ -1209,16 +1209,29 @@ let skip t ~number reason =
 
 (* A line after the header. *)
 let read_json t ~number ~offset json =
+  (* Parents in an append-only log precede their children. Enforce this
+     even for unreadable entries: a cycle would make [walk] loop forever. *)
+  let known id = Hashtbl.mem t.by_id id || Hashtbl.mem t.unreadable id in
+  let parent_of = function
+    | Some id when not (known id) ->
+      skip t ~number "ignored a parent that is not an earlier entry";
+      None
+    | parent -> parent
+  in
   match Line.t_of_jsonaf json with
   | Header _ -> skip t ~number "skipped a second header"
+  | Entry e when known e.id -> skip t ~number "skipped a duplicate entry id"
   | Entry e ->
+    let parent = parent_of e.parent in
     Hashtbl.set t.offsets ~key:e.id ~data:offset;
-    add_entry t e
+    add_entry t { e with parent }
   | Head id -> set_head t (Some id)
   | exception _ ->
     (match unreadable_entry json with
+     | Some (id, _, _) when known id ->
+       skip t ~number "skipped a duplicate entry id"
      | Some (id, parent, kind) ->
-       Hashtbl.set t.unreadable ~key:id ~data:parent;
+       Hashtbl.set t.unreadable ~key:id ~data:(parent_of parent);
        set_head t (Some id);
        skip
          t

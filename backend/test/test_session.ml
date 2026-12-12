@@ -61,6 +61,24 @@ let%expect_test "append, persist, reload" =
     |}]
 ;;
 
+let%expect_test "a cyclic unknown entry cannot trap the path walk" =
+  with_dir
+  @@ fun dir ->
+  let t = Session.create ~dir ~cwd:"/proj" () in
+  let (_ : Session.Entry.t) = Session.append_message t (Message.user "hi") in
+  Out_channel.with_file (Session.path t) ~append:true ~f:(fun oc ->
+    Out_channel.output_lines
+      oc
+      [ {|["Entry",{"id":"x","parent":"x","payload":["Future"]}]|}
+      ; {|["Entry",{"id":"x","parent":"x","payload":["Future"]}]|}
+      ]);
+  let t = Or_error.ok_exn (Session.load (Session.path t)) in
+  [%test_result: int] (List.length (Session.skipped t)) ~expect:3;
+  let (_ : Session.Entry.t) = Session.append_message t (Message.user "ok") in
+  print_s [%sexp (kinds t : string list)];
+  [%expect {| (user:ok) |}]
+;;
+
 let%expect_test "rewind branches the tree; the file records the head move" =
   with_dir
   @@ fun dir ->
