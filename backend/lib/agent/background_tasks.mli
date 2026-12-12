@@ -50,6 +50,9 @@ module Task : sig
   (** What [run] wrote to its [on_output]. *)
   val output : t -> Output_tail.t
 
+  (** Wait until the output byte count differs from [offset] or the task ends. *)
+  val await_output : t -> offset:int -> unit
+
   (** A job's stdin. *)
   val input : t -> Stdin_feed.t option
 

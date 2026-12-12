@@ -11,6 +11,68 @@ let eventually = Test_tool_host.eventually
 let seconds_re = Re.compile (Re.Perl.re {|\b[0-9]+s\b|})
 let clean t s = Re.replace_string seconds_re ~by:"Ns" (mask t s)
 
+let%expect_test "job waiters wake on output and silent completion" =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let jobs =
+    Background_tasks.create
+      ~env:t.env
+      ~sw
+      ~first_subagent_id:1
+      ~first_job_id:1
+      ()
+  in
+  let input = Stdin_feed.create () in
+  let id =
+    Background_tasks.spawn
+      ~input
+      jobs
+      ~kind:Job
+      ~label:"echo"
+      ~run:(fun ~id:_ ~cancel:_ ~emit:_ ~on_output ->
+        (match Stdin_feed.take input with
+         | Data s -> on_output s
+         | Close -> ());
+        ignore (Stdin_feed.take input : Stdin_feed.Item.t);
+        { status = "exited 0"; body = ""; is_error = false })
+  in
+  let task = Background_tasks.find jobs ~kind:Job id |> ok_exn in
+  let wait =
+    Eio.Fiber.fork_promise ~sw (fun () -> Background_tasks.wait_all jobs)
+  in
+  let next =
+    Eio.Fiber.fork_promise ~sw (fun () ->
+      Background_tasks.take_next jobs ~cancel:Cancellation.never)
+  in
+  Stdin_feed.write input "hi" ~close:false |> ok_exn;
+  Background_tasks.Task.await_output task ~offset:0;
+  print_endline (Output_tail.since (Background_tasks.Task.output task) 0);
+  let tool =
+    List.find_exn Tool_jobs.tools ~f:(fun tool ->
+      String.equal (Tool.name tool) "job_input")
+  in
+  let context = Tool.Context.create ~env:t.env ~cwd:t.dir ~background:jobs () in
+  let result =
+    Tool.execute
+      tool
+      context
+      (`Object [ "id", `String id; "input", `String ""; "close", `True ])
+  in
+  print_endline result.text;
+  Eio.Promise.await_exn wait;
+  List.iter (Eio.Promise.await_exn next) ~f:(fun task ->
+    print_endline (Background_tasks.Task.id task));
+  [%expect
+    {|
+    hi
+    sent 0 bytes to job j1 and closed its stdin; it then exited 0
+    (no output yet; job_output shows what comes later)
+    j1
+    |}]
+;;
+
 let summaries (l : Background_tasks.Summary.t list) =
   String.concat
     ~sep:"; "
@@ -536,7 +598,8 @@ let%expect_test
   in
   print_s [%sexp (only [ "bash"; "read" ] : string list)];
   print_s [%sexp (only [ "read" ] : string list)];
-  [%expect {|
+  [%expect
+    {|
     (bash read job_status job_output job_input job_kill)
     (read)
     |}]

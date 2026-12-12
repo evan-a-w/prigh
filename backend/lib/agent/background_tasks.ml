@@ -44,6 +44,7 @@ module Task = struct
     ; mutable cancel : Cancellation.t
     ; mutable finished : unit Promise.t
     ; output : Output_tail.t
+    ; output_changed : Eio.Condition.t
     ; input : Stdin_feed.t option
     ; mutable inbox : Subagent_inbox.t option
     ; mutable outcome : Outcome.t option
@@ -68,6 +69,12 @@ module Task = struct
   let input t = t.input
   let inbox t = t.inbox
   let running t = Option.is_none t.outcome
+
+  let await_output t ~offset =
+    while running t && Output_tail.total_bytes t.output = offset do
+      Eio.Condition.await_no_mutex t.output_changed
+    done
+  ;;
 
   let report t =
     let word = Kind.word t.kind in
@@ -117,6 +124,7 @@ type t =
   { env : Env.t
   ; sw : Switch.t
   ; mutable tasks : Task.t list (** oldest first *)
+  ; completed : Eio.Condition.t
   ; mutable next_subagent_id : int
   ; mutable next_job_id : int
   ; mutable emit : Agent_event.t -> unit
@@ -130,6 +138,7 @@ let create ~env ~sw ~first_subagent_id ~first_job_id () =
   { env
   ; sw
   ; tasks = []
+  ; completed = Eio.Condition.create ()
   ; next_subagent_id = first_subagent_id
   ; next_job_id = first_job_id
   ; emit = ignore
@@ -292,6 +301,7 @@ let make_task
     ; cancel
     ; finished
     ; output = Option.value_or_thunk output ~default:Output_tail.create
+    ; output_changed = Eio.Condition.create ()
     ; input
     ; inbox
     ; outcome = None
@@ -309,7 +319,9 @@ let make_task
 let finish t (task : Task.t) outcome =
   task.outcome <- Some outcome;
   task.finished_at <- Some (now t);
-  task.activity <- "finished"
+  task.activity <- "finished";
+  Eio.Condition.broadcast task.output_changed;
+  Eio.Condition.broadcast t.completed
 ;;
 
 let failed_outcome kind exn =
@@ -374,7 +386,8 @@ let run_task t (task : Task.t) resolve ~run =
         Trace.within job (fun () ->
           run ~id:task.id ~cancel:task.cancel ~emit ~on_output:(fun chunk ->
             task.output_at <- now t;
-            Output_tail.add task.output chunk))
+            Output_tail.add task.output chunk;
+            Eio.Condition.broadcast task.output_changed))
       with
       | outcome -> outcome
       | exception (Eio.Cancel.Cancelled _ as exn) ->
@@ -432,7 +445,9 @@ let run_foreground ?input t ~kind ~label ~after ~cancel ~on_output ~run ~outcome
     output_at := now t;
     match !moved with
     | None -> on_output chunk
-    | Some ((task : Task.t), _, _) -> task.output_at <- !output_at
+    | Some ((task : Task.t), _, _) ->
+      task.output_at <- !output_at;
+      Eio.Condition.broadcast task.output_changed
   in
   (* The work runs in the tasks' switch, not the caller's fiber, so that it
      can outlive the call once it is moved. *)
@@ -532,12 +547,12 @@ let mark_delivered t tasks =
   if not (List.is_empty fresh) then t.on_change ()
 ;;
 
-let undelivered t =
-  List.filter t.tasks ~f:(fun (task : Task.t) ->
-    (not task.delivered) && not (Task.running task))
+let awaiting_delivery (task : Task.t) =
+  (not task.delivered) && not (Task.running task)
 ;;
 
-let has_undelivered t = not (List.is_empty (undelivered t))
+let undelivered t = List.filter t.tasks ~f:awaiting_delivery
+let has_undelivered t = List.exists t.tasks ~f:awaiting_delivery
 
 let take_undelivered t =
   let tasks = undelivered t in
@@ -618,36 +633,29 @@ let queues t =
         Some { Subagent_inbox.Listing.agent_id = task.id; steer; follow_up }))
 ;;
 
-let await_any tasks =
-  Fiber.any
-    (List.map tasks ~f:(fun (task : Task.t) () -> Promise.await task.finished))
-;;
-
 let rec take_next ?interrupt t ~cancel =
   match take_undelivered t with
   | _ :: _ as tasks -> tasks
+  | [] when not (has_running t) -> []
   | [] ->
-    (match List.filter t.tasks ~f:Task.running with
-     | [] -> []
-     | running ->
-       let wait () =
-         match interrupt with
-         | None ->
-           await_any running;
-           `Finished
-         | Some interrupt ->
-           Fiber.first
-             (fun () ->
-                await_any running;
-                `Finished)
-             (fun () ->
-                interrupt ();
-                `Interrupted)
-       in
-       (match Cancellation.protect cancel ~f:wait with
-        | None -> []
-        | Some `Interrupted -> take_undelivered t
-        | Some `Finished -> take_next ?interrupt t ~cancel))
+    let await_any () =
+      (* Recheck inside the race in case a task finished before registration. *)
+      if has_running t && not (has_undelivered t)
+      then Eio.Condition.await_no_mutex t.completed;
+      `Finished
+    in
+    let wait () =
+      match interrupt with
+      | None -> await_any ()
+      | Some interrupt ->
+        Fiber.first await_any (fun () ->
+          interrupt ();
+          `Interrupted)
+    in
+    (match Cancellation.protect cancel ~f:wait with
+     | None -> []
+     | Some `Interrupted -> take_undelivered t
+     | Some `Finished -> take_next ?interrupt t ~cancel)
 ;;
 
 let park t id ~out_of_turns resume =
@@ -807,10 +815,14 @@ let forget_finished t =
 ;;
 
 let rec wait_all t =
-  match List.filter t.tasks ~f:Task.running with
+  (* Wait for the whole snapshot before looking for new or restarted tasks. *)
+  match
+    List.filter_map t.tasks ~f:(fun task ->
+      Option.some_if (Task.running task) task.finished)
+  with
   | [] -> ()
-  | running ->
-    await_any running;
+  | pending ->
+    List.iter pending ~f:Promise.await;
     wait_all t
 ;;
 

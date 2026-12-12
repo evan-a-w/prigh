@@ -142,26 +142,29 @@ let quiet_ms = 300
 (* What the job printed after [offset] bytes: until it exits, [wait_ms]
    pass, or the output that started arriving goes quiet. *)
 let collect_output (context : Tool.Context.t) task ~offset ~wait_ms =
-  let clock = Eio.Stdenv.clock context.env in
-  let start = Eio.Time.now clock in
-  let output = Background_tasks.Task.output task in
-  let rec go ~last_total ~last_change =
-    let now = Eio.Time.now clock in
-    let total = Output_tail.total_bytes output in
-    let last_change = if total <> last_total then now else last_change in
-    let elapsed_ms = (now -. start) *. 1000. in
-    if
-      (not (Background_tasks.Task.running task))
-      || Float.(elapsed_ms >= of_int wait_ms)
-      || (total > offset
-          && Float.((now -. last_change) *. 1000. >= of_int quiet_ms))
-      || Cancellation.is_cancelled context.cancel
-    then ()
-    else (
-      Eio.Time.sleep clock 0.02;
-      go ~last_total:total ~last_change)
+  let clock = Eio.Stdenv.mono_clock context.env in
+  let now () =
+    Int64.to_float (Mtime.to_uint64_ns (Eio.Time.Mono.now clock)) /. 1e9
   in
-  go ~last_total:offset ~last_change:start;
+  let deadline = now () +. (Float.of_int wait_ms /. 1000.) in
+  let output = Background_tasks.Task.output task in
+  let rec wait () =
+    let total = Output_tail.total_bytes output in
+    let remaining = deadline -. now () in
+    if Background_tasks.Task.running task && Float.(remaining > 0.)
+    then (
+      let delay =
+        if total > offset
+        then Float.min remaining (Float.of_int quiet_ms /. 1000.)
+        else remaining
+      in
+      Fiber.first
+        (fun () -> Background_tasks.Task.await_output task ~offset:total)
+        (fun () -> Eio.Time.Mono.sleep clock delay);
+      if Output_tail.total_bytes output <> total then wait ())
+  in
+  if wait_ms > 0
+  then ignore (Cancellation.protect context.cancel ~f:wait : unit option);
   Output_tail.since output offset
 ;;
 
