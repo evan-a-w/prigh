@@ -41,6 +41,7 @@ let jobs (m : Model.t) =
 
 let something (m : Model.t) =
   Option.is_some m.subagent_chat
+  || Option.is_some (Automation_view.entries m)
   || not
        (List.is_empty (agents m)
         && List.is_empty (jobs m)
@@ -72,6 +73,12 @@ let main_attr (m : Model.t) =
   else Attr.empty
 ;;
 
+let heading =
+  "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[12.5px] \
+   text-foreground/90 hover:bg-accent narrow:h-11 [&_svg]:size-3.5 \
+   [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
+;;
+
 let section
       (m : Model.t)
       ~inject
@@ -99,10 +106,7 @@ let section
     (fun c ->
        [ Loon.Collapsible.trigger
            c
-           ~class_:
-             "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left \
-              text-[12.5px] text-foreground/90 hover:bg-accent narrow:h-11 \
-              [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
+           ~class_:heading
            [ Icon.view glyph
            ; Node.span
                ~attrs:[ Attr.class_ "min-w-0 flex-1 truncate" ]
@@ -547,6 +551,7 @@ let sections (m : Model.t) ~inject =
          ~name:"Jobs"
          ~count:(Option.some_if (active > 0) active)
          (job_rows m ~inject jobs)))
+  ; Automation_view.row m ~inject ~cls:heading
   ; (if List.is_empty worktrees || in_subagent
      then Node.none
      else

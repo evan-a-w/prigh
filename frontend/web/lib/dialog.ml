@@ -129,6 +129,7 @@ type t =
       }
   | Pasted of int
   | Inspector of Inspector.t
+  | Automations of Automation_form.t
   | Mcp_tools of Mcp_server.t
   | Mcp_sign_in of
       { source : string
@@ -194,6 +195,7 @@ let per_session = function
   | Permissions _
   | Pasted _
   | Inspector _
+  | Automations _
   | Mcp_tools _
   | Mcp_sign_in _
   | Loading _

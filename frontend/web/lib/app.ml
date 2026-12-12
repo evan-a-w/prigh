@@ -146,6 +146,7 @@ module Reply_tag = struct
     | Jobs
     | Agent_jobs of int
     | Job_detail of int
+    | Automation_saved of int
     | Job_started
     | Auth_status of Auth_purpose.t
     | Paths of string
@@ -621,6 +622,8 @@ module Action = struct
     | Cancel_subagent of string
     | Kill_job of string
     | Inspect_job of string
+    | Open_automations
+    | Automation_edit of Automation_form.Action.t
     | Dequeue
     | Edit_queued of Recipient.t * Queued.Message.t
     | Remove_queued of Recipient.t * Queued.Message.t
@@ -9738,6 +9741,17 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
             in
             { m with agent_jobs }, []))
      | _ -> m, [])
+  | Automation_saved seq, result ->
+    (match m.dialog with
+     | Some (Automations d) when d.pending && d.seq = seq ->
+       let d =
+         match result with
+         | Ok _ when d.review -> Automation_form.empty
+         | Ok _ -> { d with pending = false; deleting = None }
+         | Error e -> { d with pending = false; review = false; error = Some e }
+       in
+       { m with dialog = Some (Automations d) }, []
+     | _ -> m, [])
   | Job_detail seq, result ->
     (match m.dialog with
      | Some (Inspector d) when d.pending && d.seq = seq ->
@@ -12720,6 +12734,7 @@ let dialog_accept (m : Model.t) =
       | Mcp_sign_in _
       | Diff _ ) -> close_dialog m
   | Some (Pasted _ | Inspector _) -> close_dialog m
+  | Some (Automations _) -> m, []
   | Some (Loading _) -> m, []
   | Some (Scoped_models { checked; _ }) ->
     let m, cmds = save_scoped m checked in
@@ -13433,6 +13448,24 @@ let update_connected (m : Model.t) (action : Action.t) =
   | Cancel_subagent id -> stop m (Agent id)
   | Kill_job id -> stop m (Job id)
   | Inspect_job id -> inspect_job m id
+  | Open_automations -> open_dialog m (Automations Automation_form.empty)
+  | Automation_edit action ->
+    (match m.state, m.dialog with
+     | Some state, Some (Automations d) ->
+       let d, request =
+         Automation_form.update d ~now:(Automation_form.now ()) action
+       in
+       (match request with
+        | None -> { m with dialog = Some (Automations d) }, []
+        | Some fields ->
+          let seq = m.job_seq + 1 in
+          ( { m with job_seq = seq; dialog = Some (Automations { d with seq }) }
+          , [ rpc
+                "automation"
+                (("session", str state.session_id) :: fields)
+                ~tag:(Automation_saved seq)
+            ] ))
+     | _ -> m, [])
   | Dequeue ->
     ( m
     , [ (match Model.recipient m with

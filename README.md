@@ -150,6 +150,16 @@ Beyond the TUI it has:
 - reconnection in place (draft, panels and dialogs kept) and fast loading
   of long sessions.
 
+**Automations.** In a saved session, open **Automations** under Jobs in
+the session card (the count is active schedules). Review a message to send
+every N minutes or hours, for a number of hours, until a local date and
+time, or until stopped. **Each run can cost money** and uses the session's
+then-current model, tools, approvals and budget, even with the browser
+closed. The backend saves schedules per user and session. The first send
+is one interval after confirmation or resume. Busy and missed runs are
+skipped, not queued for catch-up. Pause keeps the end time; deleting a
+schedule or pausing it doesn't cancel an already submitted turn.
+
 **Installing it as an app** ("Install app" in Chrome and Edge, "Add to
 Home Screen" on a phone, "Add to Dock" in Safari): a service worker keeps
 the app shell, so it opens with the backend down. Browsers allow this only

@@ -1022,6 +1022,7 @@ let inspector (d : Dialog.Inspector.t) ~inject =
 let view (m : App.Model.t) (dialog : Dialog.t) ~inject =
   match dialog with
   | Inspector d -> Some (inspector d ~inject)
+  | Automations d -> Some (Automation_view.view m d ~inject)
   | Hotkeys -> Some (hotkeys ~inject)
   | Filter _ -> None
   | Scoped_models { picker; checked } ->

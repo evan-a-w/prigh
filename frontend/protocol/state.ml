@@ -61,6 +61,7 @@ type t =
     (** backend first, then connected tool-capable clients *)
   ; subagents : Subagent.t list
   ; jobs : Job.t list
+  ; automations : Automation.t list option [@sexp.option]
   ; budget_usd : float option
   ; goal : Goal.t option
   ; reminders : Reminder.t list
@@ -85,6 +86,11 @@ type t =
 let of_json j =
   let open Or_error.Let_syntax in
   let%bind session_id = Json.string_field j "session_id" in
+  let%bind automations =
+    match Json.field j "automations" with
+    | None -> Ok None
+    | Some a -> Or_error.map (Json.list a ~f:Automation.of_json) ~f:Option.some
+  in
   let%bind session_path = Json.string_field j "session_path" in
   let%bind session_name = Json.string_opt_field j "session_name" in
   let%bind session_description =
@@ -189,6 +195,7 @@ let of_json j =
   ; hosts
   ; subagents
   ; jobs
+  ; automations
   ; budget_usd
   ; goal
   ; reminders

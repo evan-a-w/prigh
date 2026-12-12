@@ -156,6 +156,7 @@ type t =
       between the two, each with a way to forget it *)
   | Pasted of int (** the composer's pasted text: view, insert, remove *)
   | Inspector of Inspector.t
+  | Automations of Automation_form.t
   | Mcp_tools of Mcp_server.t (** a ready server's tools *)
   | Mcp_sign_in of
       { source : string

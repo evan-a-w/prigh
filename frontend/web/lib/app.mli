@@ -168,6 +168,7 @@ module Reply_tag : sig
     | Jobs (** [list_jobs] *)
     | Agent_jobs of int
     | Job_detail of int
+    | Automation_saved of int
     | Job_started (** [!&command]: the job's id *)
     | Auth_status of Auth_purpose.t
     | Paths of string (** the completion prefix listed *)
@@ -779,6 +780,8 @@ module Action : sig
     | Cancel_subagent of string (** agent id *)
     | Kill_job of string (** job id *)
     | Inspect_job of string
+    | Open_automations
+    | Automation_edit of Automation_form.Action.t
     | Dequeue
     (** the last message queued for the composer's recipient back into the
         editor *)
