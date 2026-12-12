@@ -93,6 +93,13 @@ end
 
 type t
 
+val bind_session : t -> (unit -> Session.t) -> unit
+val session : t -> Session.t option
+
+(** Live descendants, keyed by full subagent id. Job ids are local to each. *)
+val child : t -> agent_id:string -> t option
+val with_child : t -> agent_id:string -> t -> f:(unit -> 'a) -> 'a
+
 val create
   :  env:Env.t
   -> sw:Switch.t

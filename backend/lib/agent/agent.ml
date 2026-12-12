@@ -616,6 +616,7 @@ let broadcast t (event : Event.t) =
 ;;
 
 let session t = t.session
+let background_tasks t = t.background
 let messages t = Session.messages t.session
 let is_running t = Option.is_some t.run
 let is_busy t = is_running t || Option.is_some t.busy
@@ -5474,6 +5475,7 @@ let create
   restore_told t;
   load_subagent_log t;
   restore_resume t;
+  Background_tasks.bind_session t.background (fun () -> t.session);
   Background_tasks.connect
     t.background
     ~auto_background:(fun () -> Config.auto_background t.config)

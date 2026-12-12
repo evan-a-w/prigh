@@ -650,6 +650,7 @@ val shutdown : t -> unit
 
 (** Every job of this agent, oldest first. *)
 val jobs : t -> Background_tasks.Task.t list
+val background_tasks : t -> Background_tasks.t
 
 (** Kills a running job (on its host); its report is still delivered. *)
 val kill_job : t -> job_id:string -> unit Or_error.t
