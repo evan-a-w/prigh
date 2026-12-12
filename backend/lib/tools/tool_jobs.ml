@@ -26,6 +26,12 @@ let spec ~name ~description parameters =
 
 let now (context : Tool.Context.t) = Eio.Time.now (Eio.Stdenv.clock context.env)
 
+let agent_param =
+  ( "agent_id"
+  , `String
+  , "Inspect a subagent's jobs by its id (default: your own jobs)" )
+;;
+
 let status_tool =
   let spec =
     spec
@@ -33,11 +39,13 @@ let status_tool =
       ~description:
         "List background shell jobs: id, state, elapsed time, command, output \
          size and last output line."
-      (Tool_args.schema [])
+      (Tool_args.schema [ agent_param ])
   in
-  let run context _args =
+  let run context args =
+    let agent_id = Tool_args.string_opt args "agent_id" in
     Tool.Result.ok
-      (Background_tasks.status_text (background_of context) ~kind:Job)
+      (ok_or_invalid
+         (Background_tasks.job_status (background_of context) ~agent_id))
   in
   { Tool.spec; run }
 ;;
@@ -85,6 +93,7 @@ let output_tool =
       (Tool_args.schema
          ~required:[ "id" ]
          [ "id", `String, "Job id"
+         ; agent_param
          ; "lines", `Integer, "How many lines (default 50)"
          ; ( "offset"
            , `Integer
@@ -96,8 +105,10 @@ let output_tool =
     let id = Tool_args.string args "id" in
     let lines = Option.value (Tool_args.int_opt args "lines") ~default:50 in
     let offset = Option.value (Tool_args.int_opt args "offset") ~default:0 in
+    let agent_id = Tool_args.string_opt args "agent_id" in
     let task =
-      ok_or_invalid (Background_tasks.find (background_of context) ~kind:Job id)
+      ok_or_invalid
+        (Background_tasks.inspect_job (background_of context) ~agent_id id)
     in
     Tool.Result.ok
       (output_text

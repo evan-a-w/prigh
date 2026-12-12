@@ -207,6 +207,12 @@ val tasks : t -> kind:Kind.t -> Task.t list
 
 val find : t -> kind:Kind.t -> string -> Task.t Or_error.t
 
+(** Read-only inspection includes completed subagent runs. *)
+val inspect_jobs : t -> agent_id:string option -> Task.t list Or_error.t
+
+val inspect_job : t -> agent_id:string option -> string -> Task.t Or_error.t
+val job_status : t -> agent_id:string option -> string Or_error.t
+
 (** Of [kind], or of any kind. *)
 val has_running : ?kind:Kind.t -> t -> bool
 

@@ -73,6 +73,83 @@ let%expect_test "job waiters wake on output and silent completion" =
     |}]
 ;;
 
+let%expect_test "job inspection resolves child ids only within the parent" =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let root () =
+    Background_tasks.create
+      ~env:t.env
+      ~sw
+      ~first_subagent_id:1
+      ~first_job_id:1
+      ()
+  in
+  let parent = root () in
+  let spawn jobs label =
+    let id =
+      Background_tasks.spawn
+        jobs
+        ~kind:Job
+        ~label
+        ~run:(fun ~id:_ ~cancel:_ ~emit:_ ~on_output ->
+          on_output (String.make 33_000 'x' ^ "\n" ^ label);
+          { status = "exited 0"; body = ""; is_error = false })
+    in
+    Background_tasks.wait_all jobs;
+    print_endline id
+  in
+  spawn parent "own";
+  List.iter [ "child"; "continued" ] ~f:(fun label ->
+    let child = root () in
+    Background_tasks.with_child parent ~agent_id:"a26" child ~f:(fun () ->
+      spawn child label));
+  let agent_id = Some "a26" in
+  let task = Background_tasks.inspect_job parent ~agent_id "j1" |> ok_exn in
+  let detail = Rpc_json.job_detail ~now:0. ~agent_id task in
+  let tail = Tool_args.string detail "tail" in
+  printf "%d %s\n" (String.length tail) (String.suffix tail 5);
+  let context =
+    Tool.Context.create ~env:t.env ~cwd:t.dir ~background:parent ()
+  in
+  List.iter [ "job_status"; "job_output" ] ~f:(fun name ->
+    let tool =
+      List.find_exn Tool_jobs.tools ~f:(fun tool ->
+        String.equal (Tool.name tool) name)
+    in
+    let fields =
+      if String.equal name "job_output" then [ "id", `String "j1" ] else []
+    in
+    let result =
+      Tool.execute
+        tool
+        context
+        (`Object (("agent_id", `String "a26") :: fields))
+    in
+    printf "%s: %b\n" name (String.is_substring result.text ~substring:"child"));
+  let unavailable jobs =
+    print_s
+      [%sexp
+        (Result.is_error (Background_tasks.inspect_job jobs ~agent_id "j1")
+         : bool)]
+  in
+  unavailable (root ());
+  Background_tasks.forget_finished parent;
+  unavailable parent;
+  [%expect
+    {|
+    j1
+    j1
+    j2
+    32768 child
+    job_status: true
+    job_output: true
+    true
+    true
+    |}]
+;;
+
 let summaries (l : Background_tasks.Summary.t list) =
   String.concat
     ~sep:"; "

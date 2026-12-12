@@ -27,6 +27,7 @@ let methods =
   ; "get_pending"
   ; "kill_job"
   ; "job_output"
+  ; "job_detail"
   ; "list_jobs"
   ; "list_skills"
   ; "list_mcp"
@@ -6276,9 +6277,23 @@ let dispatch
       in
       Or_error.map (Agent.job_output agent ~job_id ~lines) ~f:(fun text ->
         `Object [ "text", `String text ]))
+  | "job_detail" ->
+    let open Or_error.Let_syntax in
+    let%bind id = string_param params "id" in
+    let%bind agent_id = string_param_opt params "agent_id" in
+    let%map task =
+      Background_tasks.inspect_job (Agent.background_tasks agent) ~agent_id id
+    in
+    Rpc_json.job_detail ~now:(Core_unix.gettimeofday ()) ~agent_id task
   | "list_jobs" ->
+    let open Or_error.Let_syntax in
+    let%bind agent_id = string_param_opt params "agent_id" in
+    let%map jobs =
+      Background_tasks.inspect_jobs (Agent.background_tasks agent) ~agent_id
+    in
     let now = Core_unix.gettimeofday () in
-    ok (`Array (List.map (Agent.jobs agent) ~f:(Rpc_json.job ~now)))
+    let recent = List.take (List.rev jobs) 128 in
+    `Array (List.rev_map recent ~f:(Rpc_json.job ~now))
   | "dequeue" ->
     ok
       (match Agent.dequeue agent with

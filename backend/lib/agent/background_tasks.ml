@@ -129,13 +129,33 @@ module Owner = struct
     }
 end
 
+(* Only the jobs outlive a child scope, not its switch or callbacks. *)
+module Job_history = struct
+  type t =
+    { mutable next : int
+    ; mutable newest_first : Task.t list
+    ; descendants : t String.Table.t
+    }
+
+  let create next =
+    { next; newest_first = []; descendants = String.Table.create () }
+  ;;
+
+  let rec find t id =
+    match Hashtbl.find t.descendants id with
+    | Some _ as result -> result
+    | None ->
+      Hashtbl.data t.descendants |> List.find_map ~f:(fun h -> find h id)
+  ;;
+end
+
 type t =
   { env : Env.t
   ; sw : Switch.t
   ; mutable tasks : Task.t list (** oldest first *)
   ; completed : Eio.Condition.t
   ; mutable next_subagent_id : int
-  ; mutable next_job_id : int
+  ; mutable jobs : Job_history.t
   ; mutable emit : Agent_event.t -> unit
   ; mutable on_change : unit -> unit
   ; mutable on_queue_change : unit -> unit
@@ -151,7 +171,7 @@ let create ~env ~sw ~first_subagent_id ~first_job_id () =
   ; tasks = []
   ; completed = Eio.Condition.create ()
   ; next_subagent_id = first_subagent_id
-  ; next_job_id = first_job_id
+  ; jobs = Job_history.create first_job_id
   ; emit = ignore
   ; on_change = ignore
   ; on_queue_change = ignore
@@ -173,7 +193,22 @@ let rec child t ~agent_id =
 
 let with_child t ~agent_id tasks ~f =
   Hashtbl.add_exn t.children ~key:agent_id ~data:tasks;
+  tasks.jobs
+  <- Hashtbl.find_or_add t.jobs.descendants agent_id ~default:(fun () ->
+       tasks.jobs);
   Exn.protect ~f ~finally:(fun () -> Hashtbl.remove t.children agent_id)
+;;
+
+let inspect_jobs t ~agent_id =
+  let history =
+    match agent_id with
+    | None -> Some t.jobs
+    | Some id -> Job_history.find t.jobs id
+  in
+  match history with
+  | None ->
+    Or_error.error_string "Unknown subagent; check this session's agent ids"
+  | Some jobs -> Ok (List.rev jobs.newest_first)
 ;;
 
 let connect
@@ -298,8 +333,8 @@ let next_id t (kind : Kind.t) =
       t.next_subagent_id <- n + 1;
       n
     | Job ->
-      let n = t.next_job_id in
-      t.next_job_id <- n + 1;
+      let n = t.jobs.next in
+      t.jobs.next <- n + 1;
       n
   in
   Kind.id_prefix kind ^ Int.to_string n
@@ -340,6 +375,7 @@ let make_task
     }
   in
   t.tasks <- t.tasks @ [ task ];
+  if Kind.equal kind Job then t.jobs.newest_first <- task :: t.jobs.newest_first;
   task, resolve
 ;;
 
@@ -606,8 +642,7 @@ let reports_message reports =
 
 let delivery_message tasks = reports_message (List.map tasks ~f:Task.report)
 
-let find t ~kind id =
-  let candidates = tasks t ~kind in
+let find_in candidates ~kind id =
   match
     List.find candidates ~f:(fun (task : Task.t) -> String.equal task.id id)
   with
@@ -619,7 +654,15 @@ let find t ~kind id =
       id
       (match candidates with
        | [] -> "none"
-       | tasks -> String.concat ~sep:", " (List.map tasks ~f:Task.id))
+       | tasks ->
+         String.concat ~sep:", " (List.map (List.take tasks 50) ~f:Task.id))
+;;
+
+let find t ~kind id = find_in (tasks t ~kind) ~kind id
+
+let inspect_job t ~agent_id id =
+  Or_error.bind (inspect_jobs t ~agent_id) ~f:(fun jobs ->
+    find_in jobs ~kind:Job (String.prefix id 128))
 ;;
 
 let inbox_of t id =
@@ -837,6 +880,8 @@ let cancel_all ?(discard = false) t =
 ;;
 
 let forget_finished t =
+  Hashtbl.clear t.jobs.descendants;
+  t.jobs.newest_first <- List.filter t.jobs.newest_first ~f:Task.running;
   Hashtbl.clear t.parked;
   t.tasks <- List.filter t.tasks ~f:Task.running
 ;;
@@ -861,8 +906,7 @@ let bytes_text n =
   else sprintf "%.1f MB" (Float.of_int n /. 1024. /. 1024.)
 ;;
 
-let status_text t ~kind =
-  match tasks t ~kind with
+let describe t ~(kind : Kind.t) = function
   | [] ->
     (match kind with
      | Subagent -> "no subagents"
@@ -912,6 +956,12 @@ let status_text t ~kind =
            elapsed
            (short_task task.label)
            last))
+;;
+
+let status_text t ~kind = describe t ~kind (tasks t ~kind)
+
+let job_status t ~agent_id =
+  Or_error.map (inspect_jobs t ~agent_id) ~f:(describe t ~kind:Job)
 ;;
 
 module For_testing = struct

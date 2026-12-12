@@ -378,16 +378,28 @@ let state (s : Agent.State.t) =
        [ "account", str (Account_ref.to_string id) ]))
 ;;
 
-let job ~now task =
+let clipped limit text =
+  if String.length text <= limit
+  then Utf8.sanitize text
+  else Utf8.sanitize (String.prefix text limit) ^ "…"
+;;
+
+let job_fields ~now ~command_limit task =
   let module Task = Background_tasks.Task in
   let output = Task.output task in
+  let last_line =
+    Output_tail.since output (Output_tail.total_bytes output - 1024)
+    |> String.split_lines
+    |> List.rev
+    |> List.find ~f:(fun s -> not (String.is_empty (String.strip s)))
+  in
   `Object
     [ "id", str (Task.id task)
-    ; "command", str (Task.label task)
+    ; "command", str (clipped command_limit (Task.label task))
     ; "running", bool (Task.running task)
     ; ( "exit"
       , Option.value_map (Task.outcome task) ~default:`Null ~f:(fun o ->
-          str o.status) )
+          str (clipped 256 o.status)) )
     ; "delivered", bool (Task.delivered task)
     ; ( "elapsed"
       , float
@@ -395,7 +407,23 @@ let job ~now task =
            -. Task.started_at task) )
     ; "bytes", int (Output_tail.total_bytes output)
     ; ( "last_line"
-      , Option.value_map (Output_tail.last_line output) ~default:`Null ~f:str )
+      , Option.value_map last_line ~default:`Null ~f:(fun line ->
+          str (clipped 256 line)) )
+    ]
+;;
+
+let job ~now task = job_fields ~now ~command_limit:512 task
+
+let job_detail ~now ~agent_id task =
+  let output = Background_tasks.Task.output task in
+  let bytes = Output_tail.total_bytes output in
+  let tail = Output_tail.since output (bytes - 32_768) in
+  `Object
+    [ "job", job_fields ~now ~command_limit:16_384 task
+    ; "agent_id", Option.value_map agent_id ~default:`Null ~f:str
+    ; "tail", str (Utf8.sanitize tail)
+    ; "truncated", bool (bytes > String.length tail)
+    ; "merged", bool true
     ]
 ;;
 
