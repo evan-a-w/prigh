@@ -578,15 +578,35 @@ let question_dialog ~width ~utc_offset form =
   Boxed.render ~title ~width body, cursor
 ;;
 
+(* End-edited fields need their newest input and a cell for the cursor. *)
+let field_tail text ~width =
+  if width <= 0
+  then ""
+  else if Text_width.string text <= width
+  then text
+  else (
+    let rec take room acc = function
+      | (s, w) :: rest when w <= room -> take (room - w) (s :: acc) rest
+      | _ -> String.concat acc
+    in
+    let ellipsis = if width > 2 then "…" else "" in
+    ellipsis
+    ^ take
+        (width - Text_width.string ellipsis)
+        []
+        (List.rev (Text_width.uchars text)))
+;;
+
 (* The [/signin] dialog: the cursor ends the focused field. *)
 let sign_in_dialog ~width form =
   let inner = Boxed.inner_width ~width in
   let field (which : Sign_in_form.Field.t) label value =
     let focused = Sign_in_form.Field.equal (Sign_in_form.focus form) which in
+    let label_width = Int.max 1 (Int.min 7 (inner - 3)) in
     [ span
         ~style:(if focused then Style.bold attention else gray)
-        (sprintf "%-7s" label)
-    ; span value
+        (String.prefix (sprintf "%-7s" label) label_width)
+    ; span (field_tail value ~width:(inner - label_width - 1))
     ]
   in
   let user = field User "user" (Sign_in_form.user form) in
@@ -1498,6 +1518,7 @@ let mode_overlays (m : App.Model.t) ~width ~rows : Overlay.t list =
   | Text_prompt { question; _ } ->
     Overlay.create (Boxed.render ~title:question ~width []) :: autocomplete ()
   | Search { query; _ } ->
+    let query = field_tail query ~width:(width - 3) in
     [ Overlay.create
         ~cursor:(0, 2 + Text_width.string query)
         [ [ span ~style:(Style.bold (Style.fg Yellow)) "/ "; span query ] ]
@@ -1553,8 +1574,18 @@ let overlays (m : App.Model.t) ~width ~rows : Overlay.t list =
       then box :: cut rest (room - List.length box.lines)
       else if keep = 0
       then cut rest room
-      else
-        { box with lines = List.take box.lines keep } :: cut rest (room - keep)
+      else (
+        (* A short terminal may only fit a slice of a form. Keep the
+           focused field in that slice, not just the title and first rows. *)
+        let start =
+          match box.cursor with
+          | None -> 0
+          | Some (row, _) ->
+            Int.max 0 (Int.min (List.length box.lines) (row + 1) - keep)
+        in
+        let lines = List.take (List.drop box.lines start) keep in
+        let cursor = Option.map box.cursor ~f:(fun (r, c) -> r - start, c) in
+        { Overlay.lines; cursor } :: cut rest (room - keep))
   in
   optional @ cut primary room
 ;;
