@@ -298,6 +298,7 @@ module Tool_calls = struct
     ; mutable ids : (string * int) list
     ; mutable pending : Buffer.t Int.Map.t
     ; mutable last : int
+    ; mutable next : int
     ; mutable started_ids : (string * int) list
     ; mutable extras : Json.t Int.Map.t
       (** each call's latest [extra_content] (Gemini's thought signature),
@@ -309,6 +310,7 @@ module Tool_calls = struct
     ; ids = []
     ; pending = Int.Map.empty
     ; last = 0
+    ; next = 0
     ; started_ids = []
     ; extras = Int.Map.empty
     }
@@ -377,11 +379,16 @@ let parse_tool_call_delta (state : Tool_calls.t) json : Assistant_event.t list =
          Option.bind id ~f:(List.Assoc.find state.ids ~equal:String.equal), name
        with
        | Some index, _ -> index
-       | None, Some _ when Set.mem state.started state.last ->
-         1 + Option.value_exn (Set.max_elt state.started)
+       | None, _
+         when Option.is_some id
+              && List.exists state.ids ~f:(fun (_, i) -> i = state.last) ->
+         (* A pending call owns its slot even before its name arrives. *)
+         state.next
+       | None, Some _ when Set.mem state.started state.last -> state.next
        | None, _ -> state.last)
   in
   state.last <- index;
+  state.next <- Int.max state.next (index + 1);
   (match Json.member "extra_content" json with
    | Some (`Object _ as extra) ->
      state.extras <- Map.set state.extras ~key:index ~data:extra

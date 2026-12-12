@@ -1294,6 +1294,25 @@ let%expect_test "chat: id and arguments before the name, interleaved by index" =
     |}]
 ;;
 
+let%expect_test "chat: distinct indexless IDs cannot inherit pending arguments" =
+  let reply =
+    Openai_chat.For_testing.parse_reply
+      (List.map
+         [ {|{"choices":[{"delta":{"tool_calls":[{"id":"A","function":{"arguments":"{\"a\":"}}]}}]}|}
+         ; {|{"choices":[{"delta":{"tool_calls":[{"id":"B","function":{"name":"ls","arguments":"{}"}}]}}]}|}
+         ; {|{"choices":[{"delta":{"tool_calls":[{"id":"A","function":{"name":"read","arguments":"1}"}}]}}]}|}
+         ]
+         ~f:Json.of_string)
+  in
+  List.iter (Message.Assistant.tool_calls reply) ~f:(fun c ->
+    printf "%s %s %s\n" c.id c.name c.arguments);
+  [%expect
+    {|
+    B ls {}
+    A read {"a":1}
+    |}]
+;;
+
 (* Gemini's OpenAI-compatible endpoint signs a step's first tool call in
    [extra_content], on whichever delta of the call it likes, and rejects the
    next request unless the signature comes back with the call. *)
