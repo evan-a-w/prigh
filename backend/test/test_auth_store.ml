@@ -70,6 +70,29 @@ let%expect_test "oauth_needs_refresh uses a five minute margin" =
     |}]
 ;;
 
+let%expect_test
+    "a failed update leaves the store usable and ignores stale temp files"
+  =
+  with_sandbox
+  @@ fun t ->
+  let path = Filename.concat t.dir "auth.json" in
+  let store = Auth_store.create ~path in
+  Out_channel.write_all (path ^ ".tmp") ~data:"unrelated";
+  Or_error.ok_exn (Auth_store.set store Deepseek (Api_key "old"));
+  (match Auth_store.modify store Deepseek ~f:(fun _ -> failwith "refresh") with
+   | exception Failure _ -> ()
+   | _ -> failwith "expected failure");
+  print_s
+    [%sexp (Auth_store.read store Deepseek : Credential.t option Or_error.t)];
+  Or_error.ok_exn (Auth_store.set store Deepseek (Api_key "new"));
+  print_endline (In_channel.read_all (path ^ ".tmp"));
+  [%expect
+    {|
+    (Ok ((Api_key old)))
+    unrelated
+    |}]
+;;
+
 let%expect_test "store: set/read/list/remove, unknown providers preserved" =
   with_sandbox
   @@ fun t ->
