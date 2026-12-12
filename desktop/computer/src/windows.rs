@@ -332,6 +332,7 @@ pub struct Windows {
     integrity: u32,
     /// Baseline VK key state for physical keyboard takeover detection.
     baseline_vks: [bool; 256],
+    held: Vec<KEYBDINPUT>,
 }
 
 struct EnumeratedMonitor {
@@ -416,6 +417,7 @@ impl Windows {
                 dxgi_failed: None,
                 integrity: integrity(GetCurrentProcess()).unwrap_or(0x2000),
                 baseline_vks: [false; 256],
+                held: Vec::new(),
             };
             w.reset_input_monitor();
             w.open_duplication();
@@ -437,11 +439,21 @@ impl Windows {
         }
     }
 
-    fn send(&self, inputs: &[INPUT]) -> Result<(), String> {
+    fn send(&mut self, inputs: &[INPUT]) -> Result<(), String> {
         if inputs.is_empty() {
             return Ok(());
         }
         let sent = unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as i32) };
+        for input in &inputs[..sent as usize] {
+            if input.r#type == INPUT_KEYBOARD {
+                let key = unsafe { input.Anonymous.ki };
+                if key.dwFlags.0 & KEYEVENTF_KEYUP.0 == 0 {
+                    self.held.push(key);
+                } else if let Some(i) = self.held.iter().rposition(|k| k.wVk == key.wVk && k.wScan == key.wScan) {
+                    self.held.remove(i);
+                }
+            }
+        }
         if sent as usize != inputs.len() {
             let error = windows::core::Error::from_thread();
             input_desktop()?;
@@ -484,7 +496,7 @@ impl Windows {
         }
     }
 
-    fn key_inputs(&self, k: Keysym, up: bool) -> Result<Vec<INPUT>, String> {
+    fn key_inputs(&self, k: Keysym) -> Result<Vec<INPUT>, String> {
         let key = win_input::key_of_keysym(k)
             .ok_or_else(|| format!("{} has no key on Windows (F25 and above, ...)", xkb_name(k)))?;
         let mut keys: Vec<(u16, bool)> = Vec::new();
@@ -496,19 +508,11 @@ impl Windows {
                 let scan = if units.len() == 1 { unsafe { VkKeyScanW(units[0]) } } else { -1 };
                 if scan == -1 {
                     // not on this layout: as the character itself
-                    return Ok(units
-                        .iter()
-                        .map(|&u| {
-                            keyboard(0, u, KEYEVENTF_UNICODE | if up { KEYEVENTF_KEYUP } else { Default::default() })
-                        })
-                        .collect());
+                    return Ok(units.iter().map(|&u| keyboard(0, u, KEYEVENTF_UNICODE)).collect());
                 }
                 keys.extend(win_input::scan_modifiers((scan >> 8) as u8).into_iter().map(|m| (m, false)));
                 keys.push(((scan & 0xff) as u16, false));
             }
-        }
-        if up {
-            keys.reverse();
         }
         Ok(keys
             .into_iter()
@@ -517,13 +521,28 @@ impl Windows {
                 if extended {
                     flags |= KEYEVENTF_EXTENDEDKEY;
                 }
-                if up {
-                    flags |= KEYEVENTF_KEYUP;
-                }
                 keyboard(vk, unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16, flags)
             })
             .collect())
     }
+}
+
+// The driver releases a whole chord at once. The keyboard layout may
+// have changed since the press; don't translate the keysyms again.
+fn releases(held: &[KEYBDINPUT]) -> Vec<INPUT> {
+    held.iter().rev().map(|k| keyboard(k.wVk.0, k.wScan, k.dwFlags | KEYEVENTF_KEYUP)).collect()
+}
+
+#[test]
+fn releases_preserve_injected_keys() {
+    let held = [
+        KEYBDINPUT { wVk: VIRTUAL_KEY(0x10), ..Default::default() },
+        KEYBDINPUT { wVk: VIRTUAL_KEY(0x41), wScan: 30, ..Default::default() },
+    ];
+    let up = releases(&held);
+    let first = unsafe { up[0].Anonymous.ki };
+    assert_eq!((first.wVk.0, first.wScan, first.dwFlags.0), (0x41, 30, KEYEVENTF_KEYUP.0));
+    assert_eq!(unsafe { up[1].Anonymous.ki.wVk.0 }, 0x10);
 }
 
 fn keyboard(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
@@ -615,14 +634,19 @@ impl Backend for Windows {
     }
 
     fn keys(&mut self, keys: &[Keysym], down: bool) -> Result<(), String> {
-        if down {
-            self.check_uipi(unsafe { GetForegroundWindow() }, "keys")?;
+        if !down {
+            return self.release_all();
         }
+        self.check_uipi(unsafe { GetForegroundWindow() }, "keys")?;
         let mut inputs = Vec::new();
         for &k in keys {
-            inputs.extend(self.key_inputs(k, !down)?);
+            inputs.extend(self.key_inputs(k)?);
         }
         self.send(&inputs)
+    }
+
+    fn release_all(&mut self) -> Result<(), String> {
+        self.send(&releases(&self.held))
     }
 
     fn type_text(&mut self, text: &str) -> Result<(), String> {
@@ -658,7 +682,7 @@ impl Backend for Windows {
         keybind.matches_windows(|vk| unsafe { (GetAsyncKeyState(vk as i32) as u16) & 0x8000 != 0 })
     }
 
-    fn poll_user_key(&mut self, held: &[Keysym]) -> bool {
+    fn poll_user_key(&mut self, _held: &[Keysym]) -> bool {
         let mut ignored = [false; 256];
         for vk in 0x08..=0xfe_usize {
             let down = unsafe { (GetAsyncKeyState(vk as i32) as u16) & 0x8000 != 0 };
@@ -667,14 +691,8 @@ impl Backend for Windows {
             }
             ignored[vk] = self.baseline_vks[vk];
         }
-        for &k in held {
-            if let Ok(inputs) = self.key_inputs(k, false) {
-                for input in inputs {
-                    // key_inputs only constructs INPUT_KEYBOARD events.
-                    let vk = unsafe { input.Anonymous.ki.wVk.0 };
-                    win_input::ignore_held(&mut ignored, vk);
-                }
-            }
+        for key in &self.held {
+            win_input::ignore_held(&mut ignored, key.wVk.0);
         }
         for vk in 0x08..=0xfe_usize {
             if !ignored[vk] && unsafe { (GetAsyncKeyState(vk as i32) as u16) & 0x8000 != 0 } {
