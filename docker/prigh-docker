@@ -536,9 +536,16 @@ nix_root_env() {
 store_invalid() {
 	if [ -n "$dry_run" ]; then
 		echo "+ nix-store --check-validity --print-invalid <the $# paths in $nix_seed/store>" >&2
-		local p
+		local p db="$root/nix/var/nix/db/valid"
 		for p in "$@"; do
-			grep -qxF -- "$p" "$root/nix/var/nix/db/valid" 2>/dev/null || echo "$p"
+			if [ ! -e "$db" ]; then
+				echo "$p"
+			elif grep -qxF -- "$p" "$db" 2>/dev/null; then
+				continue
+			else
+				[ "$?" = 1 ] || return 2
+				echo "$p"
+			fi
 		done
 	else
 		nix_root_env
@@ -575,7 +582,8 @@ copy_store_path() {
 # collector can reclaim what only it used.
 seed_nix() {
 	local seed="$root$nix_seed" store="$root/nix/store" p base
-	local paths=() copied=() invalid=()
+	local paths=() invalid
+	local -A copied=()
 	[ -d "$seed/store" ] || die "the image has no Nix seed ($nix_seed): prigh cannot run"
 	mkdir -p "$store"
 	rm -rf "$store"/.prigh-seed-*
@@ -584,20 +592,24 @@ seed_nix() {
 		paths+=("/nix/store/$base")
 		if [ ! -e "$store/$base" ]; then
 			copy_store_path "$base"
-			copied+=("$base")
+			copied[$base]=1
 		fi
 	done
-	mapfile -t invalid < <(store_invalid "${paths[@]}")
-	for p in "${invalid[@]}"; do
+	# Process substitution would hide a failed check, possibly after partial output.
+	invalid=$(store_invalid "${paths[@]}") || die "cannot check the Nix store; check the /nix volume and database"
+	local missing=0
+	while IFS= read -r p; do
+		[ -n "$p" ] || continue
+		missing=$((missing + 1))
 		base="${p##*/}"
-		if [[ " ${copied[*]} " != *" $base "* ]]; then
+		if [ -z "${copied[$base]:-}" ]; then
 			log "$p is in the store but not registered: replacing it with the image's copy"
 			rm -rf "${store:?}/$base"
 			copy_store_path "$base"
 		fi
-	done
-	if [ ${#invalid[@]} -gt 0 ]; then
-		log "adding the image's store paths to /nix (${#invalid[@]} missing or unregistered)"
+	done <<<"$invalid"
+	if [ "$missing" -gt 0 ]; then
+		log "adding the image's store paths to /nix ($missing missing or unregistered)"
 		load_seed_db
 	fi
 	rm -rf "$root$nix_roots"

@@ -300,8 +300,10 @@ nix profile install nixpkgs#gh                                    # keep it on P
   substituters or keys); what `cache.nixos.org` lacks is built locally as
   `nixbld1`…`nixbld8`, without a sandbox (see [Isolation](#isolation)).
 - The entrypoint seeds prigh's own store paths from `/opt/nix-seed` at
-  every start. If a new image's older Nix refuses the volume's database,
-  `docker volume rm <project>_prigh-nix`.
+  every start. If the store check fails, startup stops before replacing
+  the GC roots. Check the Nix error and volume first. If an older Nix
+  refuses the database, return to the previous image or back up and
+  recreate just `prigh-nix` with the stack down.
 - `PRIGH_EXTRA_APT_PACKAGES` bakes Debian packages in at build time.
 
 ### Garbage collection

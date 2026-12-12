@@ -152,6 +152,15 @@ run_tests() {
 	section "Nix: restart with the same image, then an upgrade"
 	pd PRIGH_TOKEN=tok
 	nix_seed 2 dddd-glibc-2.41 bbbb-nix-2.35 eeee-openssl-3
+	# An unreadable database must not commit the upgrade or drop old roots.
+	mv "$r/nix/var/nix/db/valid" "$r/valid"
+	mkdir "$r/nix/var/nix/db/valid"
+	pd prigh sessions list | grep -Fxq '[exit 2]'
+	grep -Fxq seed-1 "$r/nix/var/prigh/seed"
+	test -L "$r/nix/var/nix/gcroots/prigh/aaaa-glibc-2.40"
+	rmdir "$r/nix/var/nix/db/valid"
+	mv "$r/valid" "$r/nix/var/nix/db/valid"
+	rm -rf "$r/nix/store/dddd-glibc-2.41" "$r/nix/store/eeee-openssl-3"
 	pd PRIGH_TOKEN=tok
 	nix_volume
 
