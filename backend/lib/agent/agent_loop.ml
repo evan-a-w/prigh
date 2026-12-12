@@ -629,6 +629,24 @@ let run
         | _ -> assistant
       in
       let assistant = attempt 1 ~overflows:0 in
+      let calls = Message.Assistant.tool_calls assistant in
+      (* A late approval for one call could authorise another even if
+         executed sequentially. Reject the batch before asking. *)
+      let assistant =
+        match assistant.stop_reason with
+        | Error _ | Aborted -> assistant
+        | End_turn | Tool_use | Length ->
+          if
+            List.contains_dup
+              (List.map calls ~f:(fun c -> c.id))
+              ~compare:String.compare
+          then
+            { assistant with
+              stop_reason =
+                Error "duplicate tool call ids; no tools ran, try again"
+            }
+          else assistant
+      in
       Context.append messages (Assistant assistant);
       added := Assistant assistant :: !added;
       emit (Message_end (Assistant assistant));
@@ -639,7 +657,6 @@ let run
          := Some
               ( assistant.usage.input + assistant.usage.output
               , Context.length messages ));
-      let calls = Message.Assistant.tool_calls assistant in
       let conversation =
         { Conversation.model = config.model
         ; thinking = config.thinking
@@ -692,12 +709,6 @@ let run
       in
       let parallel =
         List.length calls > 1
-        (* Concurrent confirmations and output are keyed by call id. A
-           provider reusing one must not overwrite a pending resolver. *)
-        && (not
-              (List.contains_dup
-                 (List.map calls ~f:(fun c -> c.id))
-                 ~compare:String.compare))
         && List.for_all calls ~f:(fun call ->
           match
             List.find config.tools ~f:(fun t ->

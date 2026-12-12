@@ -666,18 +666,6 @@ let%expect_test
 let%expect_test "reused call ids never share a live approval slot" =
   with_sandbox
   @@ fun t ->
-  let active = ref false in
-  let tool : Tool.t =
-    { spec = { Tool_read.tool.spec with parallel_safe = true }
-    ; run =
-        (fun _ _ ->
-          printf "overlap=%b\n" !active;
-          active := true;
-          Eio.Fiber.yield ();
-          active := false;
-          Tool.Result.ok "ok")
-    }
-  in
   let provider =
     Faux_provider.create
       [ Reply.tool_calls
@@ -685,11 +673,22 @@ let%expect_test "reused call ids never share a live approval slot" =
       ; Reply.text "done"
       ]
   in
-  let _added, _events = run_silent ~tools:[ tool ] t provider "go" in
+  let added, events = run_silent ~tools:[ Tool_read.tool ] t provider "go" in
+  printf
+    "started=%d\n"
+    (List.count events ~f:(function
+       | Agent_event.Tool_start _ -> true
+       | _ -> false));
+  List.iter added ~f:(function
+    | Message.Assistant { stop_reason = Error e; _ } -> print_endline e
+    | Tool_result r -> print_endline r.text
+    | _ -> ());
   [%expect
     {|
-    overlap=false
-    overlap=false
+    started=0
+    duplicate tool call ids; no tools ran, try again
+    [cancelled]
+    [cancelled]
     |}]
 ;;
 
