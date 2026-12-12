@@ -604,8 +604,11 @@ let record_told t =
 let broadcast t (event : Event.t) =
   match event with
   | Loop e when Option.is_some (worktrees_changed e) ->
-    Option.iter (worktrees_changed e) ~f:(fun (agent, added, removed) ->
-      record_worktrees t ~agent ~added ~removed)
+    (match t.dependency with
+     | Some d -> d.emit e
+     | None ->
+       Option.iter (worktrees_changed e) ~f:(fun (agent, added, removed) ->
+         record_worktrees t ~agent ~added ~removed))
   | Loop (Custom_instruction_set { id; instruction }) ->
     (* The model made this change: it is not told it back. *)
     t.told
@@ -4451,7 +4454,11 @@ and run_now ~kind ~tried ~then_ t prompts =
      subagent was allowed it since the last one. *)
   t.computer_needs_reset <- true;
   ignore (Computer_consent.revoke t.computer_consent : bool);
-  let cancel = Cancellation.create () in
+  let cancel =
+    match t.dependency with
+    | None -> Cancellation.create ()
+    | Some d -> Cancellation.child d.caller.cancel
+  in
   let finished, resolve = Promise.create () in
   let run = { Run.cancel; finished } in
   t.run <- Some run;
