@@ -358,8 +358,24 @@ summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; bor
 .entries > .msg.noted:first-child, .entries > .day-sep + .msg.noted { margin-top: 0; }
 .msg.noted > .msg.user { margin-top: 4px; }
 
-/* Files attached with @path */
-.msg.user .attachments { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Keep even the last wrapped row against the bubble's edge. */
+.msg.user .attachments, .msg.user .images {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: flex-end;
+  max-width: 100%;
+  gap: 6px;
+}
+/* Cap the button too: otherwise it can take the screenshot's intrinsic
+   width and leave the smaller thumbnail centred inside it. */
+.msg.user button.image {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  max-width: min(260px, 100%);
+  min-width: 0;
+}
 .msg.user .attachment {
   font: 12px var(--mono);
   color: var(--muted-foreground);

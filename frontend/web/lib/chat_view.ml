@@ -213,14 +213,6 @@ let user ?skill ~fold times (u : Message.User.t) =
     div
       (if Option.is_some skill then "msg user skill" else "msg user")
       [ Option.value_map skill ~default:Node.none ~f:skill_card
-      ; Image_view.thumbs u.images
-      ; (if String.is_empty (String.strip text)
-         then Node.none
-         else
-           Node.div
-             ~attrs:[ Attr.class_ "bubble"; Attr.create "dir" "auto" ]
-             [ Node.text text ])
-      ; pasted_texts ~fold u pasted
       ; (match attachments with
          | [] -> Node.none
          | paths ->
@@ -231,6 +223,14 @@ let user ?skill ~fold times (u : Message.User.t) =
                   ~attrs:
                     [ Attr.class_ "attachment"; Attr.title "Attached file" ]
                   [ Node.text ("@" ^ path) ])))
+      ; Image_view.thumbs u.images
+      ; (if String.is_empty (String.strip text)
+         then Node.none
+         else
+           Node.div
+             ~attrs:[ Attr.class_ "bubble"; Attr.create "dir" "auto" ]
+             [ Node.text text ])
+      ; pasted_texts ~fold u pasted
       ; Option.value_map u.at ~default:Node.none ~f:(time times)
       ]
   in
