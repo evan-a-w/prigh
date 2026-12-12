@@ -469,20 +469,29 @@ let gone t = t.persisted && not (Sys_unix.file_exists_exn t.path)
 
 let create_file t =
   Core_unix.mkdir_p (Filename.dirname t.path);
-  Out_channel.with_file t.path ~f:(fun oc ->
-    output_line oc (header t);
-    let entries = List.rev t.entries in
-    List.iter entries ~f:(fun e ->
-      Hashtbl.set
-        t.offsets
-        ~key:e.id
-        ~data:(Int64.to_int_exn (Out_channel.pos oc));
-      output_line oc (Entry e));
-    match t.head, List.last entries with
-    | Some head, Some last when not (String.equal head last.id) ->
-      output_line oc (Head head)
-    | _ -> ());
-  t.persisted <- true
+  let tmp = t.path ^ "." ^ new_id () ^ ".tmp" in
+  try
+    Out_channel.with_file tmp ~f:(fun oc ->
+      output_line oc (header t);
+      let entries = List.rev t.entries in
+      List.iter entries ~f:(fun e ->
+        Hashtbl.set
+          t.offsets
+          ~key:e.id
+          ~data:(Int64.to_int_exn (Out_channel.pos oc));
+        output_line oc (Entry e));
+      match t.head, List.last entries with
+      | Some head, Some last when not (String.equal head last.id) ->
+        output_line oc (Head head)
+      | _ -> ());
+    Core_unix.rename ~src:tmp ~dst:t.path;
+    t.persisted <- true
+  with
+  | exn ->
+    Hashtbl.clear t.offsets;
+    (try Core_unix.unlink tmp with
+     | _ -> ());
+    raise exn
 ;;
 
 (* The file is created on the first line worth saving, with everything
@@ -526,9 +535,9 @@ let write_line t (line : Line.t) =
 let keep t =
   if t.temporary
   then (
-    t.temporary <- false;
     if List.exists t.entries ~f:(fun e -> worth_saving (Entry e))
-    then create_file t)
+    then create_file t;
+    t.temporary <- false)
 ;;
 
 let default_dir ~home = Filename.concat home ".prigh/sessions"
@@ -1972,7 +1981,9 @@ let fork ?at t ~dir =
     then
       Or_error.error_s [%message "entry not on the active path" (at : string)]
     else (
-      let forked = create ~dir ~cwd:t.cwd ~parent:t.id () in
+      (* Publish only the completed copy, with one buffered write stream
+         instead of an open, seek and close per entry. *)
+      let forked = create ~dir ~cwd:t.cwd ~parent:t.id ~temporary:true () in
       (* Copies get new ids, which a compaction's references follow. *)
       let ids = String.Table.create () in
       let renamed id = Option.value (Hashtbl.find ids id) ~default:id in
@@ -2103,6 +2114,7 @@ let fork ?at t ~dir =
       then ignore (append forked (Home { home = t.home }) : Entry.t);
       Option.iter t.transcript_filter ~f:(fun filter ->
         ignore (set_transcript_filter forked (Some filter) : Entry.t));
+      keep forked;
       Ok forked)
 ;;
 

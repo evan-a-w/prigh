@@ -207,6 +207,13 @@ let%expect_test "fork copies the active path up to a point" =
   let e2 = Session.append_message t (assistant "a1") in
   let (_ : Session.Entry.t) = Session.append_message t (Message.user "q2") in
   let forked = Or_error.ok_exn (Session.fork t ~at:e2.id ~dir) in
+  assert (not (Session.temporary forked));
+  List.iter (Session.entries forked) ~f:(fun e ->
+    let offset = Option.value_exn (Session.entry_offset forked e.id) in
+    let read =
+      Option.value_exn (Session.read_entry_at (Session.path forked) ~offset)
+    in
+    [%test_result: string] read.id ~expect:e.id);
   print_s
     [%sexp
       { forked = (kinds forked : string list)
