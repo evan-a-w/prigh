@@ -8,6 +8,7 @@ open! Import
 val create
   :  ?depth:int
   -> ?agent_id:string
+  -> ?inbox:Subagent_inbox.t
   -> ?host:string
   -> ?complete_external:(unit -> Compaction.Summariser.Complete.t option)
        (** for a summariser that is an external harness's model, at the

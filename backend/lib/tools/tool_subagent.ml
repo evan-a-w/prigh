@@ -748,6 +748,7 @@ let run_once
             ~provider
             ~depth:p.depth
             ~agent_id
+            ?inbox
             ?host:context.host
             ~complete_external:(fun () -> state.complete_external)
             ~config:(fun ~cancel:_ ->
@@ -894,6 +895,8 @@ let run_once
   in
   let result =
     match last_assistant with
+    | None when Cancellation.is_cancelled context.cancel ->
+      Tool.Result.error ("[cancelled]\n" ^ trailer)
     | None -> Tool.Result.error trailer
     | Some assistant ->
       let report = Message.Assistant.text assistant in

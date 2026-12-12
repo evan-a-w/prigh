@@ -290,11 +290,11 @@ let%expect_test "a report arriving mid-run is injected after the tool results" =
     state: running=true subagents=[a1 running; a2 running]
     tool_result subagent: started agent a1 (one); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
     tool_result subagent: started agent a2 (two); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
+    assistant:  hold{}
     subagent_end a1: ok report one | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[a1 done; a2 running]
     subagent_end a2: ok report two | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[a1 done; a2 done]
-    assistant:  hold{}
     tool_result hold: held
     state: running=true subagents=[]
     user: [subagent a1 finished] one | report one | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000] |  | [subagent a2 finished] two | report two | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
@@ -356,10 +356,10 @@ let%expect_test "subagent_status and subagent_cancel" =
     state: running=true subagents=[a1 running; a2 running]
     tool_result subagent: started agent a1 (quick); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
     tool_result subagent: started agent a2 (slow); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-    subagent_end a1: ok quick report | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
-    state: running=true subagents=[a1 done; a2 running]
     assistant: waiting for a1
     agent_end
+    state: running=false subagents=[a1 running; a2 running]
+    subagent_end a1: ok quick report | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[a2 running]
     agent_start
     user: [subagent a1 finished] quick | quick report | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
@@ -499,8 +499,7 @@ let%expect_test "reports ready at an abort wait for the next prompt" =
     subagent_end a1: ok quick report | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[a1 done]
     ()
-    assistant:  hold
-    tool_result hold: [cancelled]
+    assistant:
     agent_end
     state: running=false subagents=[a1 done]
     --- idle with a report pending
@@ -696,10 +695,10 @@ let%expect_test
     subagent_start a1: look
     state: running=true subagents=[a1 running]
     tool_result subagent: started agent a1 (look); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-    subagent_end a1: ok look report | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
-    state: running=true subagents=[a1 done]
     assistant: spawned
     agent_end
+    state: running=false subagents=[a1 running]
+    subagent_end a1: ok look report | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[]
     agent_start
     user: [subagent a1 finished] look | look report | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]

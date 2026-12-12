@@ -33,10 +33,10 @@ let%expect_test "a background subagent whose loop raises still ends" =
     subagent_start a1: explode
     state: running=true subagents=[a1 running]
     tool_result subagent: started agent a1 (explode); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-    subagent_end a1: error subagent failed: ("no script for agent" (key explode))
-    state: running=true subagents=[a1 done]
     assistant: started
     agent_end
+    state: running=false subagents=[a1 running]
+    subagent_end a1: error subagent failed: ("no script for agent" (key explode))
     state: running=true subagents=[]
     agent_start
     user: [subagent a1 failed] explode | subagent failed: ("no script for agent" (key explode))

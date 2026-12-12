@@ -411,10 +411,10 @@ let%expect_test
     request work: u(work)
     state: running=true subagents=[a1 running]
     tool_result subagent: started agent a1 (work); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-    subagent_end a1: ok done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
-    state: running=true subagents=[a1 done]
     assistant: spawned
     agent_end
+    state: running=false subagents=[a1 running]
+    subagent_end a1: ok done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[]
     agent_start
     user: [subagent a1 finished] work | done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
@@ -477,10 +477,10 @@ let%expect_test
     subagent_start a1: work
     state: running=true subagents=[a1 running]
     tool_result subagent: started agent a1 (work); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-    subagent_end a1: ok done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
-    state: running=true subagents=[a1 done]
     assistant: spawned
     agent_end
+    state: running=false subagents=[a1 running]
+    subagent_end a1: ok done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[]
     agent_start
     user: [subagent a1 finished] work | done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
@@ -488,10 +488,10 @@ let%expect_test
     subagent_start a1: work
     state: running=true subagents=[a1 running]
     tool_result subagent_continue: continuing a1; its report will be delivered to you when it finishes: keep working or end your turn meanwhile
-    subagent_end a1: ok more done | [subagent: 2 turns, 20 in / 10 out tokens, $0.0000]
-    state: running=true subagents=[a1 done]
     assistant: ok
     agent_end
+    state: running=false subagents=[a1 running]
+    subagent_end a1: ok more done | [subagent: 2 turns, 20 in / 10 out tokens, $0.0000]
     state: running=true subagents=[]
     agent_start
     user: [subagent a1 finished] work | more done | [subagent: 2 turns, 20 in / 10 out tokens, $0.0000]
@@ -659,10 +659,10 @@ let%expect_test
     state: running=true subagents=[a2 running]
     tool_result subagent: started agent a2 (again); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
       [a2] assistant: again done
-    subagent_end a2: ok again done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
-    state: running=true subagents=[a2 done]
     assistant: spawned again
     agent_end
+    state: running=false subagents=[a2 running]
+    subagent_end a2: ok again done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[]
     agent_start
     user: [subagent a2 finished] again | again done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
@@ -762,10 +762,10 @@ let%expect_test
     request again: u(again)
     state: running=true subagents=[a2 running]
     tool_result subagent: started agent a2 (again); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-    subagent_end a2: ok again done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
-    state: running=true subagents=[a2 done]
     assistant: spawned again
     agent_end
+    state: running=false subagents=[a2 running]
+    subagent_end a2: ok again done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[]
     agent_start
     user: [subagent a2 finished] again | again done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
