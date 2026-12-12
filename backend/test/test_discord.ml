@@ -67,6 +67,9 @@ let%expect_test
               | Text_delta text ->
                 Eio.Promise.await release;
                 Eio.Stream.add events text
+              | Disconnected _ ->
+                Eio.Stream.add events "disconnected";
+                failwith "a handler failure must not bring down the bot"
               | _ -> ())
           |> Or_error.ok_exn
         in
@@ -77,13 +80,15 @@ let%expect_test
         for _ = 1 to 3 do
           print_endline (Eio.Stream.take events)
         done;
-        Prigh_rpc.close rpc)));
+        Prigh_rpc.close rpc;
+        print_endline (Eio.Stream.take events))));
   [%expect
     {|
     hello, prompt and steer acknowledged
     hello
     prompt
     steer
+    disconnected
     |}]
 ;;
 

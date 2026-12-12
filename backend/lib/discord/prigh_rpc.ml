@@ -373,15 +373,13 @@ let connect
        RPC reply. The socket reader must keep reading while it waits. *)
     Fiber.fork_daemon ~sw (fun () ->
       let rec deliver () =
-        match Eio.Stream.take events with
-        | Event.Disconnected _ as ev ->
-          on_event ev;
-          `Stop_daemon
-        | ev ->
-          (try on_event ev with
-           | Eio.Cancel.Cancelled _ as exn -> raise exn
-           | _ -> ());
-          deliver ()
+        let ev = Eio.Stream.take events in
+        (try on_event ev with
+         | Eio.Cancel.Cancelled _ as exn -> raise exn
+         | _ -> ());
+        match ev with
+        | Event.Disconnected _ -> `Stop_daemon
+        | _ -> deliver ()
       in
       deliver ());
     Fiber.fork_daemon ~sw (fun () ->
