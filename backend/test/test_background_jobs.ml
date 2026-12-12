@@ -648,7 +648,10 @@ let%expect_test
     "a background subagent that ends its turn while its job runs is woken by \
      the job's report, and only then reports to the main agent"
   =
+  let gates = Gates.create () in
+  Gates.hold gates "build";
   with_agent
+    ~before:(Gates.before gates)
     ~main:
       [ Test_background_subagents.spawn "build"
       ; Reply.text "started a1"
@@ -667,11 +670,11 @@ let%expect_test
     | Loop (Subagent { agent_id; event = inner; _ }) ->
       (match inner with
        | Agent_start -> printf "  %s: agent_start\n" agent_id
-       | Agent_end _ -> printf "  %s: agent_end\n" agent_id
+       | Agent_end _ ->
+         child_waiting := true;
+         printf "  %s: agent_end\n" agent_id
        | Message_end m ->
          let line = clean t (message_line m) in
-         if String.is_suffix line ~suffix:"waiting for the build"
-         then child_waiting := true;
          printf "  %s: %s\n" agent_id line
        | _ -> ())
     | Loop (Subagent_end { agent_id; result; _ }) ->
@@ -681,8 +684,9 @@ let%expect_test
         (Test_background_subagents.one_line result.text)
     | _ -> ());
   Or_error.ok_exn (Agent.prompt agent "go");
-  ignore (eventually t (fun () -> !child_waiting) : bool);
   Test_background_subagents.wait_turn agent;
+  Gates.release gates "build";
+  ignore (eventually t (fun () -> !child_waiting) : bool);
   printf
     "--- the subagent ended its turn; still running: %b\n"
     (Agent.has_running_subagents agent);

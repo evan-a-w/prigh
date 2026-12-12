@@ -303,8 +303,11 @@ let%expect_test
     "a subagent's spend counts while it runs, the budget stops it, and it is \
      recorded in the session"
   =
+  let gates = Routed_provider.Gates.create () in
+  Routed_provider.Gates.hold gates "dig";
   let provider =
     Routed_provider.create
+      ~before:(Routed_provider.Gates.before gates)
       ~main:
         [ Reply.tool_call
             ~id:"s1"
@@ -351,6 +354,8 @@ let%expect_test
     | _ -> ());
   Or_error.ok_exn (Agent.set_budget agent (Some 0.5));
   Or_error.ok_exn (Agent.prompt agent "delegate");
+  Test_background_subagents.wait_turn agent;
+  Routed_provider.Gates.release gates "dig";
   Agent.wait_idle agent;
   let cost agent =
     print_s
