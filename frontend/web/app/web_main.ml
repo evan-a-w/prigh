@@ -1142,6 +1142,9 @@ let install_listeners ~schedule ~current =
   Browser.on_viewport_change (fun () ->
     set_visual_height ();
     Editor_size.fit ~grown:false;
+    (* Shrinking the chat over a keyboard need not mutate its contents or
+       move scrollTop, so neither observer below will notice the new end. *)
+    if !following then Option.iter (chat_element ()) ~f:follow_to_end;
     schedule (App.Action.Set_narrow (narrow ()));
     schedule (Resize_widget.viewport ()));
   (* Ctrl+Shift+V (Cmd+Shift+V), "paste as plain text": a long paste goes in

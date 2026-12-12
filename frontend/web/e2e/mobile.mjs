@@ -318,12 +318,18 @@ const visit = async (w, h, { safe = false } = {}) => {
   if (engineName !== "firefox") {
     section(`${tag}: the keyboard`);
     await editor.focus();
+    const following = height => page.waitForFunction(height => {
+      const chat = document.querySelector("#chat");
+      return Math.abs(document.querySelector(".app").clientHeight - height) <= 1 &&
+        chat.scrollHeight - chat.scrollTop - chat.clientHeight <= 2;
+    }, height);
+    await following(h);
     if (engineName === "chromium") {
       const cdp = await context.newCDPSession(page);
       await cdp.send("Emulation.setVisibleSize", { width: w, height: Math.round(h * 0.55) }).catch(() => {});
     }
     await page.setViewportSize({ width: w, height: Math.round(h * 0.55) });
-    await page.waitForTimeout(250);
+    await following(Math.round(h * 0.55));
     console.log(await page.evaluate(() => {
       const c = document.querySelector(".composer").getBoundingClientRect();
       const vh = window.visualViewport?.height ?? innerHeight;
