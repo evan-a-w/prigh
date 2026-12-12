@@ -364,13 +364,29 @@ let%expect_test
     {|
     (((Text_delta partial)) Length)
     (() (Error boom))
-    (() (Error limit))
+    (() (Error "limit (usage limit reached)"))
     (((Text_delta done)) End_turn)
     (() (Error "the response was cut short (content_filter)"))
     (() (Error "the response was cut short (no reason given)"))
     (() Length)
     (() (Error "the response was cancelled"))
     (((Text_delta half)) (Error "the stream ended before the response finished"))
+    |}]
+;;
+
+let%expect_test "failed responses retain partial output and reported usage" =
+  let events, stop, usage =
+    Openai_responses.For_testing.parse_events
+      [ {|{"type":"response.output_text.delta","delta":"half"}|}
+      ; {|{"type":"response.failed","response":{"usage":{"input_tokens":5,"output_tokens":1},"error":{"message":"boom"}}}|}
+      ]
+  in
+  print_s [%sexp (events : Assistant_event.t list), (stop : Stop_reason.t)];
+  printf "%d %d\n" usage.input usage.output;
+  [%expect
+    {|
+    (((Text_delta half)) (Error boom))
+    5 1
     |}]
 ;;
 

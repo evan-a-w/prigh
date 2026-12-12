@@ -439,7 +439,7 @@ let parse_chunk ?(tool_calls = Tool_calls.create ()) (json : Json.t)
     let message =
       Option.value (member_string "message" err) ~default:(Json.to_string err)
     in
-    Or_error.error_string message
+    Or_error.error_string (Sse_request.stream_error err message)
   | None ->
     let choice =
       match Json.member "choices" json with
