@@ -84,6 +84,23 @@ pub fn scan_modifiers(state: u8) -> Vec<u16> {
     [(1, VK_SHIFT), (2, VK_CONTROL), (4, VK_MENU)].iter().filter(|(bit, _)| state & bit != 0).map(|&(_, v)| v).collect()
 }
 
+/// GetAsyncKeyState reports both sided and aggregate modifiers. Generic
+/// modifiers from VkKeyScanW are injected as left-hand keys.
+pub fn ignore_held(ignored: &mut [bool; 256], vk: u16) {
+    if let Some(slot) = ignored.get_mut(vk as usize) {
+        *slot = true;
+    }
+    match vk {
+        VK_SHIFT => ignored[0xa0] = true,
+        VK_CONTROL => ignored[0xa2] = true,
+        VK_MENU => ignored[0xa4] = true,
+        0xa0 | 0xa1 => ignored[VK_SHIFT as usize] = true,
+        0xa2 | 0xa3 => ignored[VK_CONTROL as usize] = true,
+        0xa4 | 0xa5 => ignored[VK_MENU as usize] = true,
+        _ => {}
+    }
+}
+
 /// One keyboard event of typed text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextEvent {
@@ -263,6 +280,18 @@ mod tests {
         assert_eq!(scan_modifiers(0), Vec::<u16>::new());
         assert_eq!(scan_modifiers(1), vec![VK_SHIFT]);
         assert_eq!(scan_modifiers(6), vec![VK_CONTROL, VK_MENU]);
+    }
+
+    #[test]
+    fn shifted_punctuation_does_not_mask_the_opposite_shift() {
+        let mut ignored = [false; 256];
+        for vk in scan_modifiers(1).into_iter().chain([0xbb]) {
+            ignore_held(&mut ignored, vk);
+        }
+        assert!(ignored[0xbb] && ignored[VK_SHIFT as usize] && ignored[0xa0]);
+        assert!(!ignored[0xa1]);
+        ignore_held(&mut ignored, 0xa3);
+        assert!(ignored[VK_CONTROL as usize] && !ignored[0xa2]);
     }
 
     #[test]

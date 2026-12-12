@@ -443,12 +443,9 @@ impl Windows {
         }
         let sent = unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as i32) };
         if sent as usize != inputs.len() {
+            let error = windows::core::Error::from_thread();
             input_desktop()?;
-            return Err(format!(
-                "SendInput took {sent} of {} events: {}",
-                inputs.len(),
-                windows::core::Error::from_thread()
-            ));
+            return Err(format!("SendInput took {sent} of {} events: {}", inputs.len(), error));
         }
         Ok(())
     }
@@ -603,7 +600,10 @@ impl Backend for Windows {
     }
 
     fn button(&mut self, button: Button, down: bool) -> Result<(), String> {
-        self.check_uipi(self.at_cursor(), "clicks")?;
+        // A drag may end over a different window. Always attempt the release.
+        if down {
+            self.check_uipi(self.at_cursor(), "clicks")?;
+        }
         let (flags, data) = win_input::button_flags(button, down);
         self.send(&[mouse(0, 0, data as i32, flags)])
     }
@@ -668,16 +668,11 @@ impl Backend for Windows {
             ignored[vk] = self.baseline_vks[vk];
         }
         for &k in held {
-            if let Some(Key::Vk { vk, .. }) = win_input::key_of_keysym(k) {
-                let v = vk as usize;
-                if v < ignored.len() {
-                    ignored[v] = true;
-                }
-                match vk {
-                    0xa0 | 0xa1 => ignored[win_input::VK_SHIFT as usize] = true,
-                    0xa2 | 0xa3 => ignored[win_input::VK_CONTROL as usize] = true,
-                    0xa4 | 0xa5 => ignored[win_input::VK_MENU as usize] = true,
-                    _ => {}
+            if let Ok(inputs) = self.key_inputs(k, false) {
+                for input in inputs {
+                    // key_inputs only constructs INPUT_KEYBOARD events.
+                    let vk = unsafe { input.Anonymous.ki.wVk.0 };
+                    win_input::ignore_held(&mut ignored, vk);
                 }
             }
         }
