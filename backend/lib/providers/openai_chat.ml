@@ -296,6 +296,7 @@ module Tool_calls = struct
   type t =
     { mutable started : Int.Set.t
     ; mutable ids : (string * int) list
+    ; mutable pending : Buffer.t Int.Map.t
     ; mutable last : int
     ; mutable started_ids : (string * int) list
     ; mutable extras : Json.t Int.Map.t
@@ -306,6 +307,7 @@ module Tool_calls = struct
   let create () =
     { started = Int.Set.empty
     ; ids = []
+    ; pending = Int.Map.empty
     ; last = 0
     ; started_ids = []
     ; extras = Int.Map.empty
@@ -375,7 +377,7 @@ let parse_tool_call_delta (state : Tool_calls.t) json : Assistant_event.t list =
          Option.bind id ~f:(List.Assoc.find state.ids ~equal:String.equal), name
        with
        | Some index, _ -> index
-       | None, Some _ when not (Set.is_empty state.started) ->
+       | None, Some _ when Set.mem state.started state.last ->
          1 + Option.value_exn (Set.max_elt state.started)
        | None, _ -> state.last)
   in
@@ -391,15 +393,39 @@ let parse_tool_call_delta (state : Tool_calls.t) json : Assistant_event.t list =
     match name with
     | Some name when not (Set.mem state.started index) ->
       state.started <- Set.add state.started index;
-      let id = Option.value id ~default:(sprintf "call_%d" index) in
+      let id =
+        Option.first_some
+          id
+          (List.find_map state.ids ~f:(fun (id, i) ->
+             Option.some_if (i = index) id))
+        |> Option.value ~default:(sprintf "call_%d" index)
+      in
       state.started_ids <- (id, index) :: state.started_ids;
-      [ Assistant_event.Tool_call_start { index; id; name } ]
+      let start = Assistant_event.Tool_call_start { index; id; name } in
+      (match Map.find state.pending index with
+       | None -> [ start ]
+       | Some buf ->
+         state.pending <- Map.remove state.pending index;
+         [ start; Tool_call_delta { index; arguments = Buffer.contents buf } ])
     | _ -> []
   in
   let delta =
     match arguments with
     | Some arguments when not (String.is_empty arguments) ->
-      [ Assistant_event.Tool_call_delta { index; arguments } ]
+      if Set.mem state.started index
+      then [ Assistant_event.Tool_call_delta { index; arguments } ]
+      else (
+        (* Builders cannot attach arguments until the name opens a block. *)
+        state.pending
+        <- Map.update state.pending index ~f:(fun buf ->
+             let buf =
+               match buf with
+               | Some b -> b
+               | None -> Buffer.create 64
+             in
+             Buffer.add_string buf arguments;
+             buf);
+        [])
     | _ -> []
   in
   start @ delta

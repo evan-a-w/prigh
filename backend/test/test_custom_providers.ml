@@ -1275,6 +1275,25 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test "chat: id and arguments before the name, interleaved by index" =
+  let reply =
+    Openai_chat.For_testing.parse_reply
+      (List.map
+         [ {|{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"first","function":{"arguments":"{"}}]}}]}|}
+         ; {|{"choices":[{"delta":{"tool_calls":[{"index":1,"id":"second","function":{"name":"ls","arguments":"{}"}}]}}]}|}
+         ; {|{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"read","arguments":"}"}}]}}]}|}
+         ]
+         ~f:Json.of_string)
+  in
+  List.iter (Message.Assistant.tool_calls reply) ~f:(fun c ->
+    printf "%s %s %s\n" c.id c.name c.arguments);
+  [%expect
+    {|
+    second ls {}
+    first read {}
+    |}]
+;;
+
 (* Gemini's OpenAI-compatible endpoint signs a step's first tool call in
    [extra_content], on whichever delta of the call it likes, and rejects the
    next request unless the signature comes back with the call. *)
