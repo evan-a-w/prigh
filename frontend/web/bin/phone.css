@@ -327,7 +327,7 @@
 .app.narrow .model-rail-rule { width: 0; height: 22px; border-top: 0; border-left: 1px solid var(--border); margin: 0 4px; }
 .app.narrow .model-menu-main { padding: 0 max(4px, var(--safe-r)) 0 max(4px, var(--safe-l)); }
 .app.narrow .model-menu-main .popover-search { padding: 4px 8px; }
-.app.narrow .model-menu-main .popover-items { height: 0; min-height: 64px; flex: 1 1 auto; overflow-y: auto; }
+.app.narrow .model-menu-main .popover-items { height: 0; min-height: 64px; flex: 1 1 auto; overflow-y: auto; overscroll-behavior-y: auto; }
 .app.narrow .model-row { min-height: var(--tap); }
 .app.narrow .model-key { display: none; }
 .app.narrow .model-star { width: var(--tap); height: var(--tap); }
