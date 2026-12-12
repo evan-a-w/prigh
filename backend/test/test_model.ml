@@ -68,6 +68,31 @@ let%expect_test "GPT-6.2 Astra and Sol on the OpenAI API and Codex" =
     |}]
 ;;
 
+let%expect_test "GPT-6.3 Astra on the OpenAI API and Codex" =
+  show "openai/gpt-6.3-astra";
+  show "openai-codex/gpt-6.3-astra";
+  show "GPT-6.3 Astra";
+  [%expect
+    {|
+    (openai/gpt-6.3-astra
+     ((id gpt-6.3-astra) (provider Openai) (name "GPT-6.3 Astra")
+      (context_window 272000) (max_output 128000)
+      (thinking_levels (Low Medium High Xhigh Max)) (can_disable_thinking false)
+      (thinking_default ()) (thinking_style (Effort (off_is_none false)))
+      (cost ((input 8) (output 40) (cache_read 0.4))) (supports_images true)
+      (native_computer Openai) (legacy false)))
+    (openai-codex/gpt-6.3-astra
+     ((id gpt-6.3-astra) (provider Openai_codex) (name "GPT-6.3 Astra")
+      (context_window 272000) (max_output 128000)
+      (thinking_levels (Low Medium High Xhigh Max)) (can_disable_thinking false)
+      (thinking_default ()) (thinking_style (Effort (off_is_none false)))
+      (cost ((input 8) (output 40) (cache_read 0.4))) (supports_images true)
+      (legacy false)))
+    ("GPT-6.3 Astra"
+     "model \"GPT-6.3 Astra\" is ambiguous; one of: openai/gpt-6.3-astra, openai-codex/gpt-6.3-astra")
+    |}]
+;;
+
 let%expect_test "GPT-6.1 Sol cost: cached input is billed at the cache rate" =
   let m = Option.value_exn (Model.find "openai-codex/gpt-6.1-sol") in
   print_s
@@ -183,6 +208,7 @@ let%expect_test
     openai/gpt-6.1-terra                 off default low medium high xhigh max      medium   (Effort(off_is_none true))
     openai/gpt-6.2-astra                 default low medium high xhigh max          ?        (Effort(off_is_none false))
     openai/gpt-6.2-sol                   default low medium high xhigh max          medium   (Effort(off_is_none false))
+    openai/gpt-6.3-astra                 default low medium high xhigh max          ?        (Effort(off_is_none false))
     openai/gpt-realtime-2.1              default minimal low medium high xhigh      low      (Effort(off_is_none false))
     openai/o3                            default low medium high                    medium   (Effort(off_is_none false))
     openai/o3-pro                        default low medium high                    medium   (Effort(off_is_none false))
@@ -196,6 +222,7 @@ let%expect_test
     openai-codex/gpt-6.1-terra           off default low medium high xhigh max      medium   (Effort(off_is_none true))
     openai-codex/gpt-6.2-astra           default low medium high xhigh max          ?        (Effort(off_is_none false))
     openai-codex/gpt-6.2-sol             default low medium high xhigh max          medium   (Effort(off_is_none false))
+    openai-codex/gpt-6.3-astra           default low medium high xhigh max          ?        (Effort(off_is_none false))
     deepseek/deepseek-flash              off default low high max                   high     (Effort(off_is_none false))
     deepseek/deepseek-v4-pro             off default low high max                   high     (Effort(off_is_none false))
     |}]
@@ -270,14 +297,16 @@ let%expect_test "legacy models: out of the pickers, still resolvable" =
     [ "anthropic/claude-opus-4-6"; "gpt-5.5"; "openai-codex/gpt-5.6-sol" ]
     ~f:(fun q ->
       match Model.resolve q with
-      | Ok m -> print_s [%sexp (q : string), (Model.key m : string), (m.legacy : bool)]
+      | Ok m ->
+        print_s [%sexp (q : string), (Model.key m : string), (m.legacy : bool)]
       | Error e -> print_s [%sexp (e : Error.t)]);
   let json = Rpc_json.model (Option.value_exn (Model.find "claude-opus-4-6")) in
   print_s
     [%sexp
       (Jsonaf.member "legacy" json |> Option.map ~f:Jsonaf.to_string
        : string option)];
-  [%expect {|
+  [%expect
+    {|
     (shown
      (anthropic/claude-fable-5 anthropic/claude-fable-5-1
       anthropic/claude-fable-5-2 anthropic/claude-haiku-5-5
@@ -286,10 +315,11 @@ let%expect_test "legacy models: out of the pickers, still resolvable" =
       anthropic/claude-opus-5-5 anthropic/claude-sonnet-5
       anthropic/claude-sonnet-5-5 openai/chat-latest openai/gpt-6-astra
       openai/gpt-6-luna openai/gpt-6-sol openai/gpt-6.1-sol openai/gpt-6.1-terra
-      openai/gpt-6.2-astra openai/gpt-6.2-sol openai/gpt-realtime-2.1 openai/o3
-      openai/o3-pro openai-codex/gpt-6-astra openai-codex/gpt-6-luna
-      openai-codex/gpt-6-sol openai-codex/gpt-6.1-sol openai-codex/gpt-6.1-terra
-      openai-codex/gpt-6.2-astra openai-codex/gpt-6.2-sol deepseek/deepseek-flash
+      openai/gpt-6.2-astra openai/gpt-6.2-sol openai/gpt-6.3-astra
+      openai/gpt-realtime-2.1 openai/o3 openai/o3-pro openai-codex/gpt-6-astra
+      openai-codex/gpt-6-luna openai-codex/gpt-6-sol openai-codex/gpt-6.1-sol
+      openai-codex/gpt-6.1-terra openai-codex/gpt-6.2-astra
+      openai-codex/gpt-6.2-sol openai-codex/gpt-6.3-astra deepseek/deepseek-flash
       deepseek/deepseek-v4-pro))
     (legacy
      (anthropic/claude-haiku-4-5 anthropic/claude-haiku-4-5-20251001
