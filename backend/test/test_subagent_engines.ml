@@ -950,6 +950,72 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test "a prigh job wakes a child even with open ACP work" =
+  let module P = Test_acp_adapter.P in
+  let gate, release = Eio.Promise.create () in
+  let received = ref false in
+  with_acp_subagents
+    ~peer:(fun p ->
+      acp_handshake p ~session_id:"child";
+      let req = Option.value_exn (acp_read_prompt p) in
+      P.update
+        p
+        "child"
+        {|{"sessionUpdate":"tool_call","toolCallId":"open","title":"watch","kind":"execute","status":"in_progress","rawInput":{"command":"watch"}}|};
+      P.text p "child" "waiting";
+      P.result p req {|{"stopReason":"end_turn"}|};
+      Option.iter (acp_read_prompt p) ~f:(fun req ->
+        received
+        := String.is_substring (Json.to_string req) ~substring:"job j1 exited 0";
+        P.update
+          p
+          "child"
+          {|{"sessionUpdate":"tool_call_update","toolCallId":"open","status":"completed"}|};
+        P.text p "child" "done";
+        P.result p req {|{"stopReason":"end_turn"}|};
+        ignore (P.read p : Json.t option)))
+    ~main:
+      [ call "subagent" {|{"task":"work","engine":"antigravity"}|}
+      ; Reply.text "started"
+      ; Reply.text "ok"
+      ]
+  @@ fun _ agent ->
+  let parent = Agent.background_tasks agent in
+  let child () = Background_tasks.child parent ~agent_id:"a1" in
+  let launched = ref false in
+  Agent.subscribe agent ~f:(function
+    | Loop (Subagent { event = Tool_end { result; _ }; _ })
+      when (not !launched) && String.equal result.text "[running in background]"
+      ->
+      launched := true;
+      let tasks = Option.value_exn (child ()) in
+      let session = Option.value_exn (Background_tasks.session tasks) in
+      assert (
+        Option.equal
+          String.equal
+          (Session.parent session)
+          (Some (Session.id (Agent.session agent))));
+      let id =
+        Background_tasks.spawn
+          tasks
+          ~kind:Job
+          ~label:"gate"
+          ~run:(fun ~id:_ ~cancel:_ ~emit:_ ~on_output:_ ->
+            Eio.Promise.await gate;
+            { status = "exited 0"; body = "finished"; is_error = false })
+      in
+      assert (String.equal id "j1");
+      Eio.Promise.resolve release ()
+    | _ -> ());
+  Or_error.ok_exn (Agent.prompt agent "go");
+  Agent.wait_idle agent;
+  printf
+    "report received=%b child detached=%b\n"
+    !received
+    (Option.is_none (child ()));
+  [%expect {| report received=true child detached=true |}]
+;;
+
 let%expect_test
     "ACP subagent: normal completion exits at once; steer, cancel, exit, and \
      timeout during open work"

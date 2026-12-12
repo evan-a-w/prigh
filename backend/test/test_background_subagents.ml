@@ -78,7 +78,15 @@ let log_events agent =
     | _ -> ())
 ;;
 
-let with_agent ?(extra_tools = []) ?before ?on_request ~main children f =
+let with_agent
+      ?(log = true)
+      ?(extra_tools = [])
+      ?before
+      ?on_request
+      ~main
+      children
+      f
+  =
   with_sandbox
   @@ fun t ->
   Eio.Switch.run
@@ -95,7 +103,7 @@ let with_agent ?(extra_tools = []) ?before ?on_request ~main children f =
       ~cwd:t.dir
       ()
   in
-  log_events agent;
+  if log then log_events agent;
   f t agent
 ;;
 
@@ -112,6 +120,49 @@ let spawn ?(id = "c1") task =
     ~name:"subagent"
     ~arguments:(sprintf {|{"task":%S}|} task)
     ()
+;;
+
+let%expect_test "a child that ended its run wakes from j1 without a steer" =
+  with_agent
+    ~log:false
+    ~main:[ spawn "work"; Reply.text "started"; Reply.text "ok" ]
+    [ "work", [ Reply.text "waiting"; Reply.text "finished" ] ]
+  @@ fun _ agent ->
+  let parent = Agent.background_tasks agent in
+  let child () =
+    Option.value_exn (Background_tasks.child parent ~agent_id:"a1")
+  in
+  let gate, release = Eio.Promise.create () in
+  let runs = ref 0 in
+  let reports = ref 0 in
+  Agent.subscribe agent ~f:(function
+    | Loop (Subagent { event = Agent_start; _ }) ->
+      incr runs;
+      if !runs = 1
+      then (
+        let id =
+          Background_tasks.spawn
+            (child ())
+            ~kind:Job
+            ~label:"gate"
+            ~run:(fun ~id:_ ~cancel:_ ~emit:_ ~on_output:_ ->
+              Eio.Promise.await gate;
+              { status = "exited 0"; body = "finished"; is_error = false })
+        in
+        assert (String.equal id "j1"))
+    | Loop (Subagent { event = Agent_end _; _ }) when !runs = 1 ->
+      Eio.Promise.resolve release ()
+    | Loop (Subagent { event = Message_end (User { text; _ }); _ })
+      when String.is_prefix text ~prefix:"[job j1 exited 0]" -> incr reports
+    | _ -> ());
+  Or_error.ok_exn (Agent.prompt agent "go");
+  Agent.wait_idle agent;
+  printf
+    "child runs=%d reports=%d parent jobs=%d\n"
+    !runs
+    !reports
+    (List.length (Agent.jobs agent));
+  [%expect {| child runs=2 reports=1 parent jobs=0 |}]
 ;;
 
 (* A tool that blocks until [promise] resolves, so a subagent can finish
