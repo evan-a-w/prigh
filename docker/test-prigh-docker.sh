@@ -179,6 +179,8 @@ run_tests() {
 	pd prigh sessions list | grep -Fxq '[exit 2]'
 	grep -Fxq seed-2 "$r/nix/var/prigh/seed"
 	test -L "$r/nix/var/nix/gcroots/prigh/dddd-glibc-2.41"
+	test ! -e "$r/nix/var/nix/gcroots/prigh.new"
+	test ! -e "$r/nix/var/prigh/seed.new"
 
 	section "Nix: other commands seed a fresh volume first (docker compose run)"
 	fake_root
