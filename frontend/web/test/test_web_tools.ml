@@ -460,6 +460,31 @@ let%expect_test "web_fetch: the URL as a link, the page folded" =
     |}]
 ;;
 
+let%expect_test "closed cards offer each job once, not ids in arbitrary output" =
+  Chat_harness.show
+    ~fold:Fold.default
+    ~selector:"button[data-inspect-job]"
+    (Chat_harness.chat
+       [ tool_end
+           ~name:"job_status"
+           ~arguments:"{}"
+           "j12  running  1s  make\nj3  exited 0  3s  echo j4\nj3  duplicate"
+       ; tool_end ~id:"c2" ~name:"job_status" ~arguments:"{}" "no jobs"
+       ; tool_end
+           ~id:"c3"
+           ~name:"job_kill"
+           ~arguments:{|{"ids":["j5","j5","bad"]}|}
+           "[job j5 killed] make"
+       ; tool_end ~id:"c4" ~name:"bash" ~arguments:"{}" "j8  running  3s  make"
+       ]);
+  [%expect
+    {|
+    <button type="button" data-inspect-job="j12"> Inspect j12 </button>
+    <button type="button" data-inspect-job="j3"> Inspect j3 </button>
+    <button type="button" data-inspect-job="j5"> Inspect j5 </button>
+    |}]
+;;
+
 let%expect_test "job_input: the job and what it was sent, escaped" =
   let arguments = {|{"id":"j1","input":"print(1)\n","close":true}|} in
   Chat_harness.show
@@ -478,6 +503,7 @@ let%expect_test "job_input: the job and what it was sent, escaped" =
         <span class="name"> job_input </span>
         <span class="arg input"> j1 "print(1)\n" </span>
       </div>
+      <button type="button" data-inspect-job="j1"> Inspect j1 </button>
     </div>
     |}];
   Chat_harness.show
@@ -503,6 +529,7 @@ let%expect_test "job_input: the job and what it was sent, escaped" =
         <span class="arg input"> j1 "print(1)\n" </span>
         <span class="chev">  </span>
       </button>
+      <button type="button" data-inspect-job="j1"> Inspect j1 </button>
       <div data-slot="collapsible-content" class="tool-body">
         <span class="details"> closes its stdin </span>
         <div class="output">
