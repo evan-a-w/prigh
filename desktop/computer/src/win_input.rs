@@ -189,12 +189,22 @@ pub fn button_flags(button: Button, down: bool) -> (u32, u32) {
     (if down { d } else { u }, data)
 }
 
+/// Size through the last pixel, without assuming padding after the last row.
+pub fn capture_len(width: u32, height: u32, stride: usize) -> Option<usize> {
+    let row = (width as usize).checked_mul(4)?;
+    if row == 0 || stride < row {
+        return None;
+    }
+    let len = stride.checked_mul(height.checked_sub(1)? as usize)?.checked_add(row)?;
+    (len <= isize::MAX as usize).then_some(len)
+}
+
 /// GDI's and DXGI's B8G8R8A8 rows (`stride` bytes apart) as RGBA, opaque.
 pub fn bgra_to_rgba(src: &[u8], width: u32, height: u32, stride: usize) -> Result<image::RgbaImage, String> {
-    let row = width as usize * 4;
-    if stride < row || src.len() < stride * (height as usize).saturating_sub(1) + row {
+    if capture_len(width, height, stride).is_none_or(|len| len > src.len()) {
         return Err(format!("a {width}×{height} capture came with {} bytes ({stride} a row)", src.len()));
     }
+    let row = width as usize * 4;
     let mut out = Vec::with_capacity(row * height as usize);
     for y in 0..height as usize {
         for px in src[y * stride..y * stride + row].chunks_exact(4) {
@@ -305,6 +315,9 @@ mod tests {
 
     #[test]
     fn pixels() {
+        assert_eq!(capture_len(2, 2, 12), Some(20));
+        assert_eq!(capture_len(1, 2, usize::MAX), None);
+        assert_eq!(capture_len(1, 0, 4), None);
         // 2×2 with 4 bytes of row padding
         let src = [1, 2, 3, 0, 4, 5, 6, 0, 9, 9, 9, 9, 7, 8, 9, 0, 10, 11, 12, 0];
         let img = bgra_to_rgba(&src, 2, 2, 12).unwrap();

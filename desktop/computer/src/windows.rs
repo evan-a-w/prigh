@@ -55,8 +55,8 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, MapVirtualKeyW, SendInput, VkKeyScanW, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
-    KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOUSEEVENTF_ABSOLUTE,
-    MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
+    KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC,
+    MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowTextW, GetWindowThreadProcessId,
@@ -158,7 +158,7 @@ impl Duplication {
                         .ok_or_else(|| "DXGI gave no frame".to_string())
                         .and_then(|r| r.cast::<ID3D11Texture2D>().map_err(|e| e.to_string()))
                         .map(|t| self.context.CopyResource(&self.staging, &t));
-                    let _ = self.duplication.ReleaseFrame();
+                    self.duplication.ReleaseFrame().map_err(|e| format!("DXGI ReleaseFrame: {e}"))?;
                     copied.map_err(|e| format!("DXGI frame: {e}"))?;
                     self.have_frame = true;
                 }
@@ -172,8 +172,13 @@ impl Duplication {
                 .Map(&self.staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
                 .map_err(|e| format!("DXGI Map: {e}"))?;
             let stride = mapped.RowPitch as usize;
-            let bytes = std::slice::from_raw_parts(mapped.pData as *const u8, stride * height as usize);
-            let img = win_input::bgra_to_rgba(bytes, width, height, stride);
+            let img = match win_input::capture_len(width, height, stride) {
+                Some(len) if !mapped.pData.is_null() => {
+                    let bytes = std::slice::from_raw_parts(mapped.pData as *const u8, len);
+                    win_input::bgra_to_rgba(bytes, width, height, stride)
+                }
+                _ => Err("DXGI: invalid mapped frame".into()),
+            };
             self.context.Unmap(&self.staging, 0);
             img
         }
@@ -182,40 +187,56 @@ impl Duplication {
 
 /// The screen with GDI: slower, but works wherever there is a desktop.
 fn gdi_capture(x: i32, y: i32, width: u32, height: u32) -> Result<RgbaImage, String> {
+    let stride = (width as usize).checked_mul(4).ok_or("GDI: row too wide")?;
+    let len = win_input::capture_len(width, height, stride).ok_or("GDI: invalid bitmap dimensions")?;
     unsafe {
         let screen = GetDC(None);
         if screen.is_invalid() {
             return Err("GDI: GetDC failed".into());
         }
         let mem = CreateCompatibleDC(Some(screen));
+        if mem.is_invalid() {
+            ReleaseDC(None, screen);
+            return Err("GDI: CreateCompatibleDC failed".into());
+        }
         let bitmap = CreateCompatibleBitmap(screen, width as i32, height as i32);
-        let old = SelectObject(mem, bitmap.into());
-        let result = BitBlt(mem, 0, 0, width as i32, height as i32, Some(screen), x, y, SRCCOPY | CAPTUREBLT)
-            .map_err(|e| format!("GDI BitBlt: {e}"))
-            .and_then(|()| {
-                let mut info = BITMAPINFO {
-                    bmiHeader: BITMAPINFOHEADER {
-                        biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                        biWidth: width as i32,
-                        // negative: rows top-down
-                        biHeight: -(height as i32),
-                        biPlanes: 1,
-                        biBitCount: 32,
-                        biCompression: BI_RGB.0,
-                        ..Default::default()
-                    },
+        let result = (|| {
+            if bitmap.is_invalid() {
+                return Err("GDI: CreateCompatibleBitmap failed".into());
+            }
+            let old = SelectObject(mem, bitmap.into());
+            if old.is_invalid() {
+                return Err("GDI: cannot select capture bitmap".into());
+            }
+            let blit = BitBlt(mem, 0, 0, width as i32, height as i32, Some(screen), x, y, SRCCOPY | CAPTUREBLT);
+            if SelectObject(mem, old).is_invalid() {
+                return Err("GDI: cannot deselect capture bitmap".into());
+            }
+            blit.map_err(|e| format!("GDI BitBlt: {e}"))?;
+            let mut info = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: width as i32,
+                    // negative: rows top-down
+                    biHeight: -(height as i32),
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
                     ..Default::default()
-                };
-                let mut buf = vec![0u8; width as usize * height as usize * 4];
-                SelectObject(mem, old);
-                let lines = GetDIBits(mem, bitmap, 0, height, Some(buf.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS);
-                if lines != height as i32 {
-                    return Err(format!("GDI GetDIBits copied {lines} of {height} rows"));
-                }
-                win_input::bgra_to_rgba(&buf, width, height, width as usize * 4)
-            });
-        let _ = DeleteObject(bitmap.into());
+                },
+                ..Default::default()
+            };
+            let mut buf = vec![0u8; len];
+            let lines = GetDIBits(mem, bitmap, 0, height, Some(buf.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS);
+            if lines != height as i32 {
+                return Err(format!("GDI GetDIBits copied {lines} of {height} rows"));
+            }
+            win_input::bgra_to_rgba(&buf, width, height, stride)
+        })();
         let _ = DeleteDC(mem);
+        if !bitmap.is_invalid() {
+            let _ = DeleteObject(bitmap.into());
+        }
         ReleaseDC(None, screen);
         result
     }
@@ -258,10 +279,16 @@ fn integrity(process: HANDLE) -> Result<u32, String> {
     unsafe {
         let mut token = HANDLE::default();
         OpenProcessToken(process, TOKEN_QUERY, &mut token).map_err(|e| e.to_string())?;
-        let mut buf = [0u8; 128];
+        // The returned TOKEN_MANDATORY_LABEL contains a pointer and needs its alignment.
+        let mut buf = [0usize; 128 / std::mem::size_of::<usize>()];
         let mut len = 0;
-        let got =
-            GetTokenInformation(token, TokenIntegrityLevel, Some(buf.as_mut_ptr().cast()), buf.len() as u32, &mut len);
+        let got = GetTokenInformation(
+            token,
+            TokenIntegrityLevel,
+            Some(buf.as_mut_ptr().cast()),
+            std::mem::size_of_val(&buf) as u32,
+            &mut len,
+        );
         let _ = CloseHandle(token);
         got.map_err(|e| e.to_string())?;
         let label = &*(buf.as_ptr() as *const TOKEN_MANDATORY_LABEL);
@@ -346,7 +373,8 @@ fn enumerate_monitors() -> Vec<EnumeratedMonitor> {
 
     let mut list: Vec<EnumeratedMonitor> = Vec::new();
     unsafe {
-        let _ = EnumDisplayMonitors(None, None, Some(callback), LPARAM(&mut list as *mut Vec<EnumeratedMonitor> as isize));
+        let _ =
+            EnumDisplayMonitors(None, None, Some(callback), LPARAM(&mut list as *mut Vec<EnumeratedMonitor> as isize));
     }
     list
 }
