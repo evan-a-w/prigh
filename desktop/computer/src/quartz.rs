@@ -8,6 +8,15 @@ use crate::action::Button;
 use crate::keysym::{of_char, Keysym};
 use std::time::{Duration, Instant};
 
+/// CoreGraphics uses usize dimensions; RgbaImage uses u32.
+pub fn bitmap_len(w: usize, h: usize) -> Option<usize> {
+    if w == 0 || h == 0 || w > u32::MAX as usize || h > u32::MAX as usize {
+        return None;
+    }
+    let len = w.checked_mul(h)?.checked_mul(4)?;
+    (len <= isize::MAX as usize).then_some(len)
+}
+
 pub mod event_type {
     pub const LEFT_MOUSE_DOWN: u32 = 1;
     pub const LEFT_MOUSE_UP: u32 = 2;
@@ -399,6 +408,13 @@ mod tests {
             })
             .collect();
         format!("{} flags {:#x}", parts.join(" "), flags(&held))
+    }
+
+    #[test]
+    fn bitmap_sizes() {
+        assert_eq!(bitmap_len(3, 2), Some(24));
+        assert_eq!(bitmap_len(0, 2), None);
+        assert_eq!(bitmap_len(u32::MAX as usize, u32::MAX as usize), None);
     }
 
     #[test]

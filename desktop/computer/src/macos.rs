@@ -168,9 +168,19 @@ fn responsible_app() -> String {
     quartz::responsible_app(var("__CFBundleIdentifier").as_deref(), var("TERM_PROGRAM").as_deref())
 }
 
-/// An object handed from a completion handler's queue to the waiting thread.
-struct Sent(*mut c_void);
-unsafe impl Send for Sent {}
+// Keep ownership in the channel so a late completion after timeout also releases it.
+struct Content(Retained<AnyObject>);
+// Only used for the immutable SCShareableContent snapshot.
+unsafe impl Send for Content {}
+
+struct Image(CGImageRef);
+unsafe impl Send for Image {}
+
+impl Drop for Image {
+    fn drop(&mut self) {
+        unsafe { CGImageRelease(self.0) };
+    }
+}
 
 fn description(error: *mut AnyObject) -> String {
     match unsafe { error.as_ref() } {
@@ -200,20 +210,21 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// ScreenCaptureKit's screenshot of `display` at `w`×`h` pixels, pointer
 /// included; `None` before macOS 14 (no SCScreenshotManager).
-fn sck_capture(display: u32, w: usize, h: usize) -> Result<Option<CGImageRef>, String> {
+fn sck_capture(display: u32, w: usize, h: usize) -> Result<Option<Image>, String> {
     // Loaded, not linked: the framework is missing before macOS 12.3.
-    let loaded =
-        unsafe { dlopen(c"/System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit".as_ptr(), 1) };
-    if loaded.is_null() {
+    static LOADED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*LOADED.get_or_init(|| unsafe {
+        !dlopen(c"/System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit".as_ptr(), 1).is_null()
+    }) {
         return Ok(None);
     }
     let Some(manager) = AnyClass::get(c"SCScreenshotManager") else { return Ok(None) };
     autoreleasepool(|_| unsafe {
-        let (tx, rx) = mpsc::channel::<Result<Sent, String>>();
+        let (tx, rx) = mpsc::channel::<Result<Content, String>>();
         let block: RcBlock<dyn Fn(*mut AnyObject, *mut AnyObject)> =
             RcBlock::new(move |content: *mut AnyObject, error: *mut AnyObject| {
                 let r = match Retained::retain(content) {
-                    Some(c) => Ok(Sent(Retained::into_raw(c) as *mut c_void)),
+                    Some(c) => Ok(Content(c)),
                     None => Err(description(error)),
                 };
                 let _ = tx.send(r);
@@ -223,7 +234,7 @@ fn sck_capture(display: u32, w: usize, h: usize) -> Result<Option<CGImageRef>, S
             .recv_timeout(TIMEOUT)
             .map_err(|_| "ScreenCaptureKit did not list the displays in time".to_string())?
             .map_err(|e| format!("ScreenCaptureKit cannot list the displays: {e}"))?;
-        let content: Retained<AnyObject> = Retained::from_raw(content.0 as *mut AnyObject).unwrap();
+        let content = content.0;
         let displays: Retained<AnyObject> = msg_send![&*content, displays];
         let n: usize = msg_send![&*displays, count];
         let mut found = None;
@@ -243,14 +254,14 @@ fn sck_capture(display: u32, w: usize, h: usize) -> Result<Option<CGImageRef>, S
         let _: () = msg_send![&*config, setHeight: h];
         let _: () = msg_send![&*config, setShowsCursor: true];
 
-        let (tx, rx) = mpsc::channel::<Result<Sent, String>>();
+        let (tx, rx) = mpsc::channel::<Result<Image, String>>();
         let block: RcBlock<dyn Fn(*mut c_void, *mut AnyObject)> =
             RcBlock::new(move |image: *mut c_void, error: *mut AnyObject| {
                 let r = if image.is_null() {
                     Err(description(error))
                 } else {
                     CFRetain(image);
-                    Ok(Sent(image))
+                    Ok(Image(image))
                 };
                 let _ = tx.send(r);
             });
@@ -264,7 +275,7 @@ fn sck_capture(display: u32, w: usize, h: usize) -> Result<Option<CGImageRef>, S
             .recv_timeout(TIMEOUT)
             .map_err(|_| "ScreenCaptureKit took no screenshot in time".to_string())?
             .map_err(|e| format!("ScreenCaptureKit took no screenshot: {e}"))?;
-        Ok(Some(image.0))
+        Ok(Some(image))
     })
 }
 
@@ -272,7 +283,8 @@ fn sck_capture(display: u32, w: usize, h: usize) -> Result<Option<CGImageRef>, S
 /// image's own layout).
 unsafe fn rgba(image: CGImageRef) -> Result<RgbaImage, String> {
     let (w, h) = (CGImageGetWidth(image), CGImageGetHeight(image));
-    let mut data = vec![0u8; w * h * 4];
+    let len = quartz::bitmap_len(w, h).ok_or_else(|| format!("invalid screenshot dimensions: {w}×{h}"))?;
+    let mut data = vec![0u8; len];
     let space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     let context = CGBitmapContextCreate(
         data.as_mut_ptr() as *mut c_void,
@@ -542,14 +554,16 @@ impl Backend for Macos {
         let (w, h) = (self.display.pixels.0 as usize, self.display.pixels.1 as usize);
         let (image, has_pointer) = match sck_capture(self.display_id, w, h)? {
             Some(image) => (image, true),
-            None => (unsafe { CGDisplayCreateImage(self.display_id) }, false),
+            None => {
+                let image = unsafe { CGDisplayCreateImage(self.display_id) };
+                if image.is_null() {
+                    return Err("macOS gave no screenshot of the display".into());
+                }
+                (Image(image), false)
+            }
         };
-        if image.is_null() {
-            return Err("macOS gave no screenshot of the display".into());
-        }
-        let img = unsafe { rgba(image) };
-        unsafe { CGImageRelease(image) };
-        let mut img = img?;
+        let mut img = unsafe { rgba(image.0) }?;
+        drop(image);
         if (img.width(), img.height()) != self.display.pixels {
             img =
                 image::imageops::resize(&img, self.display.pixels.0, self.display.pixels.1, image::imageops::Triangle);
@@ -582,10 +596,7 @@ impl Backend for Macos {
         let max_x = self.display.origin.0 + (self.display.points.0 - 1.0).max(0.0);
         let min_y = self.display.origin.1;
         let max_y = self.display.origin.1 + (self.display.points.1 - 1.0).max(0.0);
-        let next = CGPoint {
-            x: (at.x + dx / s).clamp(min_x, max_x),
-            y: (at.y + dy / s).clamp(min_y, max_y),
-        };
+        let next = CGPoint { x: (at.x + dx / s).clamp(min_x, max_x), y: (at.y + dy / s).clamp(min_y, max_y) };
         let button = self.held_buttons.first().copied().unwrap_or(Button::Left);
         let kind = quartz::move_event(&self.held_buttons);
         let event = unsafe { CGEventCreateMouseEvent(self.source, kind, next, quartz::button_number(button)) };
