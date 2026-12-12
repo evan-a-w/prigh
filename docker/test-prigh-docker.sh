@@ -352,6 +352,15 @@ EOF
 	pd PRIGH_MODE=tui login alice anthropic
 	dirs
 
+	# An image rebuilt with a different PRIGH_GID but the same PRIGH_UID.
+	sed -i 's/^prigh:x:1000:1000:/prigh:x:1000:2000:/' "$r/etc/passwd"
+	sed -i 's/^prigh:x:1000:/prigh:x:2000:/' "$r/etc/group"
+	local launch
+	launch=$(pd PRIGH_MODE=tui PRIGH_CWD=/home/prigh/new)
+	grep -Fxq '+ chown -R 1000:2000 /home/prigh' <<<"$launch"
+	grep -Fxq '+ chown 1000:2000 /home/prigh/new' <<<"$launch"
+	grep -Fq 'exec setpriv --reuid=1000 --regid=2000 ' <<<"$launch"
+
 	section "errors"
 	fake_root
 	pd users

@@ -107,18 +107,27 @@ mode_of() {
 	stat -c %a -- "$1"
 }
 
-# set_owner [-R] UID PATH (the group is the uid too)
+group_of() {
+	if [ -n "$dry_run" ]; then
+		awk -v p="${1#"$root"}" '$1 == p { g = ($3 == "" ? $2 : $3) } END { print g }' "$root/owners"
+	else
+		stat -c %g -- "$1"
+	fi
+}
+
+# set_owner [-R] UID PATH [GID]
 set_owner() {
 	local opts=()
 	if [ "$1" = -R ]; then
 		opts=(-R)
 		shift
 	fi
+	local gid="${3:-$1}"
 	if [ -n "$dry_run" ]; then
-		show + chown "${opts[@]}" "$1:$1" "$2"
-		echo "${2#"$root"} $1" >>"$root/owners"
+		show + chown "${opts[@]}" "$1:$gid" "$2"
+		echo "${2#"$root"} $1 $gid" >>"$root/owners"
 	else
-		chown "${opts[@]}" "$1:$1" -- "$2"
+		chown "${opts[@]}" "$1:$gid" -- "$2"
 	fi
 }
 
@@ -315,7 +324,7 @@ require_accounts() {
 		die "no users are set up ($users_file is missing): is the container running (through its entrypoint, in a network mode)?"
 }
 
-# lookup_user NAME: u_uid, u_home of a container user or prigh.
+# lookup_user NAME: u_uid, u_gid, u_home of a container user or prigh.
 lookup_user() {
 	local line file="$root$extrausers/passwd"
 	if [ "$1" = "$service_user" ]; then
@@ -325,7 +334,7 @@ lookup_user() {
 	fi
 	line=$(awk -F: -v n="$1" '$1 == n' "$file")
 	[ -n "$line" ] || die "no user '$1' (see prigh-docker users)"
-	IFS=: read -r _ _ u_uid _ _ u_home _ <<<"$line"
+	IFS=: read -r _ _ u_uid u_gid _ u_home _ <<<"$line"
 }
 
 # --- Environments and privilege dropping --------------------------------------
@@ -361,7 +370,7 @@ as_user() {
 	if [ "$my_uid" = "$u_uid" ]; then
 		as_prefix=()
 	elif [ "$my_uid" = 0 ]; then
-		as_prefix=(setpriv --reuid="$u_uid" --regid="$u_uid" --init-groups)
+		as_prefix=(setpriv --reuid="$u_uid" --regid="$u_gid" --init-groups)
 	else
 		die "must run as root (or as $1) to run commands as $1"
 	fi
@@ -411,18 +420,21 @@ migrate_home() {
 	mv -- "$tmp" "$h/prigh"
 }
 
-# ensure_home NAME UID: /home/NAME owned by UID:UID with mode 700; an existing
+# ensure_home NAME UID [GID]: /home/NAME owned by UID:GID with mode 700; an existing
 # one owned by someone else is chowned recursively.
 ensure_home() {
-	local dir="$root/home/$1" uid="$2"
+	local dir="$root/home/$1" uid="$2" gid="${3:-$2}"
 	[ ! -L "$dir" ] || die "${dir#"$root"} is a symlink"
 	if [ ! -e "$dir" ]; then
 		mkdir -p "$dir"
 		cp -a "$root/etc/skel/." "$dir/"
-		set_owner -R "$uid" "$dir"
+		set_owner -R "$uid" "$dir" "$gid"
 	elif [ "$(owner_of "$dir")" != "$uid" ]; then
 		log "${dir#"$root"} is owned by uid $(owner_of "$dir"), not $uid: chowning it recursively"
-		set_owner -R "$uid" "$dir"
+		set_owner -R "$uid" "$dir" "$gid"
+	elif [ "$1" = "$service_user" ] && [ "$(group_of "$dir")" != "$gid" ]; then
+		log "/home/$1 needs gid $gid: chowning it recursively"
+		set_owner -R "$uid" "$dir" "$gid"
 	fi
 	set_mode 700 "$dir"
 }
@@ -434,7 +446,7 @@ setup_service_home() {
 	if [ "$(owner_of "$h")" != 0 ]; then set_owner 0 "$h"; fi
 	set_mode 755 "$h"
 	lookup_user "$service_user"
-	ensure_home "$service_user" "$u_uid"
+	ensure_home "$service_user" "$u_uid" "$u_gid"
 }
 
 # Older images kept the projects in /workspace/<name>, now the users work in
@@ -990,10 +1002,9 @@ start_tui_mode() {
 	start_nix_daemon
 	start_nix_gc_helper
 	lookup_user "$service_user"
-	local prigh_uid="$u_uid"
 	if [ ! -e "$root$cwd" ]; then
 		mkdir -p "$root$cwd"
-		set_owner "$prigh_uid" "$root$cwd"
+		set_owner "$u_uid" "$root$cwd" "$u_gid"
 	fi
 	git_defaults "$service_user"
 	[ -n "$dry_run" ] || [ -t 0 ] ||
