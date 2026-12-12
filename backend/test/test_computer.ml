@@ -186,6 +186,38 @@ let show_result (r : Tool_result.t) =
        | None -> "unknown size"))
 ;;
 
+let%expect_test "safety acknowledgements preserve the interruption marker" =
+  Eio_main.run (fun _ ->
+    let helper =
+      Computer_helper.create
+        (Computer_fake.info (Computer_fake.create ()))
+        ~start:(fun ?monitor:_ () ->
+          { send = ignore
+          ; receive =
+              (fun () ->
+                Some
+                  {|{"id":0,"ok":false,"interrupted":true,"error":"user moved"}|})
+          ; kill = ignore
+          })
+    in
+    let result =
+      Tool_computer.execute
+        (Some helper)
+        ~cancel:Cancellation.never
+        (Json.of_string {|{"action":"click","safety_checks":[{"id":"check"}]}|})
+    in
+    printf
+      "interrupted: %b\n%s\n"
+      (Computer_helper.interrupted result)
+      result.text);
+  [%expect
+    {|
+    interrupted: true
+    [interrupted] user moved
+    OpenAI safety checks acknowledged: check
+    |}]
+;;
+
 let%expect_test "a host without computer use says how to turn it on" =
   show_result
     (Tool_computer.execute
