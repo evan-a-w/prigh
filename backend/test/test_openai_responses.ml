@@ -390,6 +390,33 @@ let%expect_test "failed responses retain partial output and reported usage" =
     |}]
 ;;
 
+let%expect_test
+    "Responses: every byte split including UTF-8, CRLF and a final error at EOF"
+  =
+  let wire =
+    "data: {\"type\":\"response.output_text.delta\",\r\n\
+     data: \"delta\":\"café\"}\r\n\
+     \r\n\
+     data: {\"type\":\"error\",\"message\":\"boom\"}"
+  in
+  let parse i =
+    let parser = Sse.create () in
+    let first = Sse.feed parser (String.prefix wire i) in
+    let second = Sse.feed parser (String.drop_prefix wire i) in
+    let events = first @ second @ Option.to_list (Sse.finish parser) in
+    let deltas, stop, _ =
+      T.parse_events (List.map events ~f:(fun e -> e.data))
+    in
+    match deltas, stop with
+    | [ Text_delta text ], Error message -> text ^ ": " ^ message
+    | _ -> failwithf "unexpected stream at byte %d" i ()
+  in
+  List.init (String.length wire + 1) ~f:parse
+  |> List.dedup_and_sort ~compare:String.compare
+  |> List.iter ~f:print_endline;
+  [%expect {| café: boom |}]
+;;
+
 let sse events =
   String.concat
     (List.map events ~f:(fun data ->
