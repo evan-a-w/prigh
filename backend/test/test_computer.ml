@@ -67,6 +67,18 @@ let%expect_test "type preview never cuts a UTF-8 character in half" =
   [%expect {| type “aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…” |}]
 ;;
 
+let%expect_test "out-of-range numbers return action errors instead of raising" =
+  action {|{"action":"click","x":1e100,"y":2}|};
+  action {|{"action":"scroll","dy":-1e100}|};
+  action {|{"action":"click","count":1e100}|};
+  [%expect
+    {|
+    error: click: "x" must be a coordinate, 0 or more
+    error: scroll: "dy" must be a whole number
+    error: click: "count" must be a whole number
+    |}]
+;;
+
 let%expect_test "actions: errors say what to send" =
   List.iter
     ~f:action
