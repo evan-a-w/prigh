@@ -704,7 +704,9 @@ let%expect_test
       a1: assistant:  bash{"command":"while [ ! -f gate ]; do sleep 0.02; done; echo built","background":true}
       a1: tool_result bash: started job j1: while [ ! -f gate ]; do sleep 0.02; done; echo built; its output is being recorded; you will be notified when it exits, even after you end your turn (you finish only once your jobs have exited). Use job_output to peek, job_kill to stop it.
       a1: assistant: waiting for the build
+      a1: agent_end
     --- the subagent ended its turn; still running: true
+      a1: agent_start
       a1: user: [job j1 exited 0] while [ ! -f gate ]; do sleep 0.02; done; echo built | built
       a1: assistant: built
       a1: agent_end
