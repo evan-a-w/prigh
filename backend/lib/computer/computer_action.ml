@@ -373,7 +373,9 @@ let to_json t =
 
 let quoted text =
   let text =
-    if String.length text > 40 then String.prefix text 37 ^ "…" else text
+    if String.length text > 40
+    then fst (Utf8.split_incomplete_suffix (String.prefix text 37)) ^ "…"
+    else text
   in
   "“" ^ text ^ "”"
 ;;

@@ -61,6 +61,12 @@ let%expect_test "actions: parsed, described, canonical" =
     |}]
 ;;
 
+let%expect_test "type preview never cuts a UTF-8 character in half" =
+  let text = String.make 36 'a' ^ "😃!" in
+  print_endline (Computer_action.describe (Type text));
+  [%expect {| type “aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…” |}]
+;;
+
 let%expect_test "actions: errors say what to send" =
   List.iter
     ~f:action
