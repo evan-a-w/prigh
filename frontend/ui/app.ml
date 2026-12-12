@@ -3331,6 +3331,11 @@ let reconnect_reply m ~generation result =
     when generation = current ->
     (match result with
      | Error e
+       when Option.is_some (Model.acting_as m)
+            && (String.is_prefix e ~prefix:"no user "
+                || String.is_prefix e ~prefix:"unauthorised") ->
+       signed_out m ~reason:(e ^ ": /signin again as yourself"), []
+     | Error e
        when Server_link.is_rejection e && Option.is_some (remote_address m) ->
        signed_out m ~reason:e, []
      | Error e when Option.is_some (Server_link.proxy_signin_of_error e) ->

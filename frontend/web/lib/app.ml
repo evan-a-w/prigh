@@ -9670,6 +9670,9 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
          ; pasted = pasted @ m.pasted
          }
        , cmds ))
+  | Reconnect _, Error e
+    when Option.is_some (acting_as m) && String.is_prefix e ~prefix:"no user " ->
+    m, [ Command.Auth_failed (e ^ ": sign in again as yourself.") ]
   | Reconnect _, Error e when Rejoin.refused e ->
     m, [ Command.Auth_failed (Rejoin.refused_message e) ]
   (* The banner says that we are reconnecting: a toast per attempt would

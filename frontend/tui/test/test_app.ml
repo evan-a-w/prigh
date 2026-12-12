@@ -9579,6 +9579,12 @@ let%expect_test "/setusr: lists users, acts as one, reconnects as them" =
     |}];
   (* A reconnect asks to act as a again. *)
   H.step h Backend_closed;
+  let missing, commands =
+    App.update h.model (Reply (Reconnect 1, Error {|no user "a"|}))
+  in
+  (match missing.connection, commands with
+   | Disconnected { reason }, [] -> print_endline reason
+   | _ -> print_endline "unexpected retry");
   [%expect
     {|
     (Reconnect
@@ -9586,6 +9592,7 @@ let%expect_test "/setusr: lists users, acts as one, reconnects as them" =
       (delay_ms   0)
       (session (/home/u/.prigh/sessions/1.jsonl))
       (as_user (a)))
+    no user "a": /signin again as yourself
     |}];
   H.reply
     ~quiet:true

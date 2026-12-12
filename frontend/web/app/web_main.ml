@@ -74,7 +74,9 @@ let send_hello client settings ~session ~extra =
       ~f:(Result.map_error ~f:Error.to_string_hum)
   in
   match%bind.Deferred hello session with
-  | Error error when Option.is_some session && not (refused error) ->
+  | Error error
+    when Option.is_some session
+         && not (refused error || String.is_prefix error ~prefix:"no user ") ->
     Deferred.map (hello None) ~f:(Result.map ~f:(fun reply -> reply, session))
   | result -> Deferred.return (Result.map result ~f:(fun reply -> reply, None))
 ;;
@@ -99,7 +101,9 @@ let connect_and_hello ?(extra = []) client settings ~session =
   | `Result (Error e) -> Deferred.return (Error (Error.to_string_hum e))
   | `Result (Ok ()) ->
     (match%map.Deferred
-       Clock_ns.with_timeout hello_timeout (send_hello client settings ~session ~extra)
+       Clock_ns.with_timeout
+         hello_timeout
+         (send_hello client settings ~session ~extra)
      with
      | `Timeout -> Error "timed out"
      | `Result result -> result)
