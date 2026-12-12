@@ -265,7 +265,7 @@ let%expect_test
       <input id="control-input"
              data-slot="command-input"
              type="text"
-             aria-label="Search sessions, settings and commands"
+             aria-label="Filter verbosity"
              role="combobox"
              aria-controls="control-list"
              aria-expanded="true"
@@ -526,6 +526,7 @@ let%expect_test "nothing found says what to do; a command runs" =
   H.act h Open_control;
   H.input h ~selector:"#control-input" "zzzz";
   palette h;
+  H.text h ~selector:".control-empty[role=status]";
   [%expect
     {|
     (Focus control-input)
@@ -534,6 +535,7 @@ let%expect_test "nothing found says what to do; a command runs" =
     [zzzz] (Close (Esc))
     Nothing matches “zzzz”: Backspace widens the search.
     ↑↓ move ↵ open ⌫ back esc close
+    Nothing matches “zzzz”: Backspace widens the search.
     |}];
   H.input h ~selector:"#control-input" "/hotkeys";
   H.key h "Enter" ~target:Field;
