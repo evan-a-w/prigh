@@ -1307,6 +1307,7 @@ val offered_models : Model.t -> Llm.t list
 
 (** Whether the user signed in as a superuser. *)
 val superuser : Model.t -> bool
+val reconnect_fields : Model.t -> (string * Json.t) list
 
 (** The backend deploys the composer engine ([hello]'s [engines] feature):
     Settings shows Engines. *)

@@ -459,6 +459,9 @@ let%expect_test "switching user resets everything that was the old user's" =
   H.act h (Run "/setusr bob");
   H.reply h "set_user" {|{"client_id":"c1","namespace":"bob","user":"alice"}|};
   let m = H.model h in
+  let offline, _ = App.update m Backend_closed in
+  print_endline
+    (Prigh_protocol.Json.to_string (`Object (App.reconnect_fields offline)));
   print_s
     [%message
       ""
@@ -487,6 +490,7 @@ let%expect_test "switching user resets everything that was the old user's" =
     (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
     (Rpc (method_ get_config) (params ()) (tag Config))
     (Rpc (method_ forge_status) (params ()) (tag (Forge Status)))
+    {"as_user":"bob"}
     ((state false) (entries 0) (sessions 0) (hits false) (dialog false)
      (btw false))
     |}]

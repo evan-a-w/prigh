@@ -1979,6 +1979,11 @@ module Key = Pref_sync.Key
    only, until we are back. *)
 let acting_as (m : Model.t) = Option.bind m.hello ~f:Hello_reply.acting_as
 
+let reconnect_fields m =
+  Option.value_map (acting_as m) ~default:[] ~f:(fun user ->
+    [ "as_user", `String user ])
+;;
+
 let saves_prefs (m : Model.t) =
   Pref_sync.saving m.prefs && Option.is_none (acting_as m)
 ;;
