@@ -150,6 +150,12 @@ let view (m : App.Model.t) ~(root : Control_centre.t) ~options ~inject =
       sprintf "Filter %s" (String.lowercase (Control_setting.short o.setting))
     | None -> "Search sessions, settings and commands"
   in
+  let placeholder =
+    match m.narrow, options with
+    | true, None -> "Search prigh…"
+    | true, Some _ -> "Filter…"
+    | false, _ -> label ^ "…"
+  in
   Node.div
     ~attrs:
       [ Attr.class_
@@ -218,7 +224,7 @@ let view (m : App.Model.t) ~(root : Control_centre.t) ~options ~inject =
                      then Attr.empty
                      else
                        Attr.create "aria-activedescendant" (option_id selected))
-                  ; Attr.placeholder (label ^ "…")
+                  ; Attr.placeholder placeholder
                   ; Attr.value query
                   ; Attr.create "autocomplete" "off"
                   ; Attr.create "spellcheck" "false"

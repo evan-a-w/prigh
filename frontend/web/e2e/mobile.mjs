@@ -253,12 +253,19 @@ const visit = async (w, h, { safe = false } = {}) => {
   await step("the control centre", async () => {
     await page.locator("#control-open").tap();
     await page.locator("#control-centre").waitFor();
+    await page.locator("#control-input").evaluate(input => {
+      if (input.placeholder !== "Search prigh…" ||
+          input.getAttribute("aria-label") !== "Search sessions, settings and commands")
+        throw new Error("Expected a short phone hint and the full accessible name");
+    });
   });
   await step("the control centre: a setting's values", async () => {
     await page.locator("#control-input").fill("set verbosity");
     await page.locator(".control-row.selected", { hasText: "Set verbosity" }).waitFor();
     await page.locator(".control-row.selected").tap();
     await page.locator(".control-crumb").waitFor();
+    if (await page.locator("#control-input").getAttribute("placeholder") !== "Filter…")
+      throw new Error("Expected a short filter hint alongside the crumb");
   });
   await close();
   await page.waitForSelector("#control-centre", { state: "detached" });
