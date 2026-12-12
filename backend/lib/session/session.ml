@@ -1225,7 +1225,8 @@ let read_json t ~number ~offset json =
     let parent = parent_of e.parent in
     Hashtbl.set t.offsets ~key:e.id ~data:offset;
     add_entry t { e with parent }
-  | Head id -> set_head t (Some id)
+  | Head id when known id -> set_head t (Some id)
+  | Head _ -> skip t ~number "ignored a head that is not an earlier entry"
   | exception _ ->
     (match unreadable_entry json with
      | Some (id, _, _) when known id ->

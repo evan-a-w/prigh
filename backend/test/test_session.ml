@@ -61,6 +61,22 @@ let%expect_test "append, persist, reload" =
     |}]
 ;;
 
+let%expect_test "a dangling head cannot orphan the next append" =
+  with_dir
+  @@ fun dir ->
+  let t = Session.create ~dir ~cwd:"/proj" () in
+  let (_ : Session.Entry.t) = Session.append_message t (Message.user "hi") in
+  let path = Session.path t in
+  Out_channel.with_file path ~append:true ~f:(fun oc ->
+    Out_channel.output_lines oc [ {|["Head","missing"]|} ]);
+  let t = Or_error.ok_exn (Session.load path) in
+  let (_ : Session.Entry.t) = Session.append_message t (Message.user "ok") in
+  let t = Or_error.ok_exn (Session.load path) in
+  [%test_result: int] (List.length (Session.skipped t)) ~expect:1;
+  print_s [%sexp (kinds t : string list)];
+  [%expect {| (user:hi user:ok) |}]
+;;
+
 let%expect_test "a cyclic unknown entry cannot trap the path walk" =
   with_dir
   @@ fun dir ->
