@@ -2,6 +2,35 @@ open! Core
 open! Prigh
 module H = Acp_harness
 
+let%expect_test "withdrawal releases the waiter without an editor reply" =
+  Eio_main.run
+  @@ fun _ ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let rpc = Json_rpc.create ~sw ~write_line:print_endline in
+  let sent, signal = Eio.Promise.create () in
+  let result =
+    Eio.Fiber.fork_promise ~sw (fun () ->
+      Json_rpc.request ~on_id:(Eio.Promise.resolve signal) rpc "ask" `Null)
+  in
+  Json_rpc.cancel_request rpc (Eio.Promise.await sent);
+  Json_rpc.flush rpc;
+  Json_rpc.serve
+    rpc
+    ~read_line:(fun () -> None)
+    ~on_request:(fun ~method_:_ ~params:_ -> assert false)
+    ~on_notification:(fun ~method_:_ ~params:_ -> ());
+  (match Eio.Promise.await_exn result with
+   | Error e -> printf "error %d\n" e.code
+   | Ok _ -> print_endline "not cancelled");
+  [%expect
+    {|
+    {"jsonrpc":"2.0","id":0,"method":"ask","params":null}
+    {"jsonrpc":"2.0","method":"$/cancel_request","params":{"requestId":0}}
+    error -32800
+    |}]
+;;
+
 (* [prigh acp]'s protocol: initialization, sessions, turns and their
    updates, permissions, cancellation, modes and config options, errors. *)
 
