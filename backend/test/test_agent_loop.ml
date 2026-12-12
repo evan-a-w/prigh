@@ -663,6 +663,36 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test "reused call ids never share a live approval slot" =
+  with_sandbox
+  @@ fun t ->
+  let active = ref false in
+  let tool : Tool.t =
+    { spec = { Tool_read.tool.spec with parallel_safe = true }
+    ; run =
+        (fun _ _ ->
+          printf "overlap=%b\n" !active;
+          active := true;
+          Eio.Fiber.yield ();
+          active := false;
+          Tool.Result.ok "ok")
+    }
+  in
+  let provider =
+    Faux_provider.create
+      [ Reply.tool_calls
+          [ "same", "read", {|{"path":"a"}|}; "same", "read", {|{"path":"b"}|} ]
+      ; Reply.text "done"
+      ]
+  in
+  let _added, _events = run_silent ~tools:[ tool ] t provider "go" in
+  [%expect
+    {|
+    overlap=false
+    overlap=false
+    |}]
+;;
+
 let%expect_test "mixed turn with a non-parallel-safe tool runs sequentially" =
   with_sandbox
   @@ fun t ->

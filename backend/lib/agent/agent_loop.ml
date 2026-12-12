@@ -692,6 +692,12 @@ let run
       in
       let parallel =
         List.length calls > 1
+        (* Concurrent confirmations and output are keyed by call id. A
+           provider reusing one must not overwrite a pending resolver. *)
+        && (not
+              (List.contains_dup
+                 (List.map calls ~f:(fun c -> c.id))
+                 ~compare:String.compare))
         && List.for_all calls ~f:(fun call ->
           match
             List.find config.tools ~f:(fun t ->
