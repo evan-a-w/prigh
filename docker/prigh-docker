@@ -433,8 +433,8 @@ ensure_home() {
 		log "${dir#"$root"} is owned by uid $(owner_of "$dir"), not $uid: chowning it recursively"
 		set_owner -R "$uid" "$dir" "$gid"
 	elif [ "$1" = "$service_user" ] && [ "$(group_of "$dir")" != "$gid" ]; then
-		log "/home/$1 needs gid $gid: chowning it recursively"
-		set_owner -R "$uid" "$dir" "$gid"
+		# A group-only change must not rewrite projects or nested mounts.
+		set_owner "$uid" "$dir" "$gid"
 	fi
 	set_mode 700 "$dir"
 }
