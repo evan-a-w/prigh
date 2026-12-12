@@ -235,8 +235,20 @@ module Resume = struct
     }
 end
 
+module Dependency = struct
+  type t =
+    { caller : Tool.Context.t
+    ; inbox : Subagent_inbox.t option
+    ; emit : Agent_event.t -> unit
+    ; stop : unit -> bool
+    ; mutable added_rev : Message.t list
+    ; mutable failed : exn option
+    }
+end
+
 type t =
-  { env : Env.t
+  { dependency : Dependency.t option
+  ; env : Env.t
   ; sw : Switch.t
   ; provider : Provider.t
   ; mutable runner : Runner.t option
@@ -4409,6 +4421,13 @@ let prewarm t = prewarm_with ~mcp_listed:false t
 (* No run starts on a session this backend cannot run (its engine is not
    deployed here): neither the user's nor mail, resumes, goals or
    background reports, which would otherwise run the harness in its place. *)
+let stopped t =
+  Option.exists t.dependency ~f:(fun d ->
+    Option.is_some d.failed
+    || Cancellation.is_cancelled d.caller.cancel
+    || d.stop ())
+;;
+
 let rec start_run
           ?(kind = Engine_intf.Turn.Kind.Prompt)
           ?(tried = String.Set.empty)
@@ -4418,12 +4437,14 @@ let rec start_run
   =
   if
     (not t.shutting_down)
+    && (not (stopped t))
     && Option.is_none t.unavailable
     && Option.is_none t.busy
   then run_now ~kind ~tried ~then_ t prompts
 
 and run_now ~kind ~tried ~then_ t prompts =
-  if not t.chat_mode then refresh_location t;
+  let root = Option.is_none t.dependency in
+  if root && not t.chat_mode then refresh_location t;
   cancel_resume_timer t;
   close_interrupted t;
   (* A run starts without control of the screen, even when a background
@@ -4484,7 +4505,8 @@ and run_now ~kind ~tried ~then_ t prompts =
                | Prompt | Compact _ -> false
              in
              if
-               (not t.chat_mode)
+               root
+               && (not t.chat_mode)
                && (not is_autonomous)
                && (own_loop t || on_backend_composer t)
              then
@@ -4611,12 +4633,44 @@ and run_now ~kind ~tried ~then_ t prompts =
                      | _ -> broadcast t (Loop event))
                }
              in
+             let services =
+               match t.dependency with
+               | None -> services
+               | Some d ->
+                 let caller = d.caller in
+                 { services with
+                   approve = caller.approve
+                 ; execute = caller.execute
+                 ; ui = caller.ui
+                 ; tools = t.tools
+                 ; halt = caller.halt
+                 ; ask_user =
+                     (fun ~call_id:_ ~timeout_seconds:_ _ ->
+                       User_question.Reply.Unavailable
+                         "subagents cannot ask the user directly: make a \
+                          reasonable choice or put the question in your report")
+                 ; steer =
+                     (fun () ->
+                       deliveries t
+                       @ Option.value_map
+                           d.inbox
+                           ~default:[]
+                           ~f:Subagent_inbox.take_steers)
+                 ; emit =
+                     (fun event ->
+                       (match event with
+                        | Compacted _ -> d.emit event
+                        | _ -> ());
+                       services.emit event)
+                 }
+             in
              (* If an external harness is already past the compaction threshold
                 before this prompt (e.g. a prior auto-compaction failed on quota
                 or the threshold was lowered), compact first so this turn does not
                 run on an oversized context. *)
              if
-               (not (own_loop t))
+               root
+               && (not (own_loop t))
                && phys_equal session t.session
                && (not (Cancellation.is_cancelled cancel))
                && not t.shutting_down
@@ -4666,12 +4720,19 @@ and run_now ~kind ~tried ~then_ t prompts =
                  | added -> added
                  | exception (Eio.Cancel.Cancelled _ as exn) -> raise exn
                  | exception exn ->
+                   Option.iter t.dependency ~f:(fun d -> d.failed <- Some exn);
                    broadcast t (Notice ("run failed: " ^ Exn.to_string exn));
                    [])
              in
+             Option.iter t.dependency ~f:(fun d ->
+               d.added_rev <- List.rev_append added d.added_rev;
+               match last_stop added with
+               | Some (Error _ | Aborted | Length) | None ->
+                 t.shutting_down <- true
+               | Some (End_turn | Tool_use) -> ());
              (* An external harness says what its models are, and how big the
           context of the one it runs is. *)
-             models_changed t;
+             if root then models_changed t;
              if is_external t.model
              then (
                let r = runner t in
@@ -4701,7 +4762,7 @@ and run_now ~kind ~tried ~then_ t prompts =
              let cancelled = Cancellation.is_cancelled cancel in
              let current = phys_equal session t.session in
              let unavailable =
-               if cancelled || not current
+               if (not root) || cancelled || not current
                then None
                else unavailable_error added
              in
@@ -4784,7 +4845,9 @@ and run_now ~kind ~tried ~then_ t prompts =
        first: they were sent before any follow-up still queued. *)
              if Steer_queue.steers_first t.queue then queue_update t;
              let summarised =
-               if own_loop t
+               if not root
+               then false
+               else if own_loop t
                then (
                  if current && (not cancelled) && not t.shutting_down
                  then auto_compact ~cancel t;
@@ -4857,7 +4920,7 @@ and run_now ~kind ~tried ~then_ t prompts =
              if cancelled || t.shutting_down || not current
              then t.external_wakeup_pending <- false;
              let next =
-               if t.shutting_down
+               if t.shutting_down || stopped t
                then None
                else (
                  match handover with
@@ -4937,7 +5000,7 @@ and run_now ~kind ~tried ~then_ t prompts =
                    [ user_message ~cancel t queued ])
                | `Prompts prompts -> start_run t prompts
                | `Autonomous -> start_run ~kind:Autonomous t []);
-             auto_describe t))
+             if root then auto_describe t))
       ~finally:(fun () ->
         if Option.is_none (Promise.peek finished)
         then (
@@ -5276,7 +5339,8 @@ let following_account agent provider =
     Option.bind (agent ()) ~f:pinned_account)
 ;;
 
-let create
+let create_internal
+      ~dependency
       ~env
       ~sw
       ~provider
@@ -5320,9 +5384,12 @@ let create
     | None -> Eio.Time.sleep_until (Eio.Stdenv.clock env)
   in
   let config =
-    match Config.load ~home with
-    | Ok config -> config
-    | Error _ -> Config.default
+    match dependency with
+    | Some _ -> Config.default
+    | None ->
+      (match Config.load ~home with
+       | Ok config -> config
+       | Error _ -> Config.default)
   in
   let model =
     match model with
@@ -5361,7 +5428,8 @@ let create
         || Provider_id.is_custom provider
   in
   let t =
-    { env
+    { dependency
+    ; env
     ; sw
     ; provider
     ; runner
@@ -5470,15 +5538,23 @@ let create
     }
   in
   (pinned := fun () -> pinned_account t);
-  restore_settings t;
-  restore_host t;
-  restore_told t;
-  load_subagent_log t;
-  restore_resume t;
+  if Option.is_none dependency
+  then (
+    restore_settings t;
+    restore_host t;
+    restore_told t;
+    load_subagent_log t;
+    restore_resume t);
   Background_tasks.bind_session t.background (fun () -> t.session);
   Background_tasks.connect
     t.background
-    ~auto_background:(fun () -> Config.auto_background t.config)
+    ~auto_background:(fun () ->
+      match dependency with
+      | None -> Config.auto_background t.config
+      | Some d ->
+        Option.bind
+          d.caller.background
+          ~f:Background_tasks.auto_background_setting)
     ~emit:(fun event ->
       account t event;
       broadcast t (Loop event))
@@ -5487,6 +5563,7 @@ let create
   t
 ;;
 
+let create = create_internal ~dependency:None
 let megabytes bytes = sprintf "%.1f MB" (Float.of_int bytes /. 1_048_576.)
 
 let check_pasted pasted =
@@ -5767,6 +5844,91 @@ let external_woke t =
     if is_running t
     then t.external_wakeup_pending <- true
     else start_run ~kind:Autonomous t []
+;;
+
+let run_child
+      ~sw
+      ~caller
+      ~session
+      ~agent_id
+      ~provider
+      ~runner
+      ~model
+      ~thinking
+      ~tools
+      ~inbox
+      ~emit
+      ~stop
+      ~prompts
+  =
+  let d =
+    { Dependency.caller; inbox; emit; stop; added_rev = []; failed = None }
+  in
+  let t =
+    create_internal
+      ~dependency:(Some d)
+      ~env:caller.env
+      ~sw
+      ~provider
+      ~runner
+      ~tools
+      ~session
+      ~model
+      ~thinking
+      ~cwd:(Session.cwd session)
+      ~backend_host:false
+      ~sessions_dir:(Filename.dirname (Session.path session))
+      ~home:""
+      ()
+  in
+  t.chat_mode <- caller.chat;
+  subscribe t ~f:(function
+    | Loop event -> emit event
+    | _ -> ());
+  let run () =
+    start_run t prompts;
+    (* Only observe quiescence here. Job completions go through
+       background_changed even when the last run has gone idle. *)
+    let rec settle () =
+      match t.run with
+      | Some run ->
+        Promise.await run.finished;
+        settle ()
+      | None when t.shutting_down || stopped t -> ()
+      | None ->
+        (match
+           Option.value_map inbox ~default:[] ~f:Subagent_inbox.take_all
+         with
+         | _ :: _ as messages ->
+           start_run t messages;
+           settle ()
+         | [] when Background_tasks.has_running t.background ->
+           let wait () = Background_tasks.wait_all t.background in
+           (match inbox with
+            | None -> wait ()
+            | Some i -> Fiber.first wait (fun () -> Subagent_inbox.await i));
+           settle ()
+         | [] ->
+           Option.iter inbox ~f:(fun i ->
+             ignore (Subagent_inbox.close_if_empty i : bool)))
+    in
+    ignore (Cancellation.protect caller.cancel ~f:settle : unit option);
+    t.shutting_down <- true;
+    Option.iter t.run ~f:(fun r -> Cancellation.cancel r.cancel);
+    let left =
+      List.filter
+        (Background_tasks.tasks t.background ~kind:Job)
+        ~f:Background_tasks.Task.running
+    in
+    Background_tasks.cancel_all t.background ~discard:true;
+    wait_idle t;
+    Option.iter d.failed ~f:raise;
+    List.rev d.added_rev, left
+  in
+  match caller.background with
+  | None -> run ()
+  | Some parent ->
+    Background_tasks.with_child parent ~agent_id t.background ~f:run
 ;;
 
 let shutdown t =

@@ -6,7 +6,10 @@ open! Import
     the start of each run. Compaction and observation masking act on the
     session the run started in. *)
 val create
-  :  ?complete_external:(unit -> Compaction.Summariser.Complete.t option)
+  :  ?depth:int
+  -> ?agent_id:string
+  -> ?host:string
+  -> ?complete_external:(unit -> Compaction.Summariser.Complete.t option)
        (** for a summariser that is an external harness's model, at the
            start of each run *)
   -> provider:Provider.t

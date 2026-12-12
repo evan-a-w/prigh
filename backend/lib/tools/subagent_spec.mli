@@ -3,6 +3,7 @@ open! Import
 
 (** Parts of delegation the parent must know before running the tool. *)
 val name : string
+
 val continue_name : string
 val worktree_arg : Json.t -> [ `Auto | `Branch of string ] option
 val wants_worktree : Json.t -> bool

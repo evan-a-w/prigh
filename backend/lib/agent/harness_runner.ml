@@ -3,6 +3,9 @@ open! Import
 
 type t =
   { provider : Provider.t
+  ; depth : int
+  ; host : string option
+  ; agent_id : string option
   ; config : cancel:Cancellation.t -> Agent_loop.Config.t
   ; complete_external : unit -> Compaction.Summariser.Complete.t option
   }
@@ -30,6 +33,9 @@ let run_turn
   let config = t.config ~cancel in
   let session = services.session in
   Agent_loop.run
+    ~depth:t.depth
+    ?host:t.host
+    ?agent_id:t.agent_id
     ~env:services.env
     ~provider:t.provider
     ~config
@@ -68,7 +74,15 @@ let run_turn
     ()
 ;;
 
-let create ?(complete_external = fun () -> None) ~provider ~config () =
+let create
+      ?(depth = 0)
+      ?agent_id
+      ?host
+      ?(complete_external = fun () -> None)
+      ~provider
+      ~config
+      ()
+  =
   Runner.create
     (module struct
       type nonrec t = t
@@ -79,5 +93,5 @@ let create ?(complete_external = fun () -> None) ~provider ~config () =
       let context = context
       let run_turn = run_turn
     end)
-    { provider; config; complete_external }
+    { provider; config; complete_external; depth; host; agent_id }
 ;;
