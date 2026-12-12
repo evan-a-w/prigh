@@ -3037,16 +3037,29 @@ let use_listing t (listing : Mcp_tools.Listing.t) =
    that refused the token sent is asked again once, when the token could
    be refreshed. *)
 let mcp_exec t ?(cancel = Cancellation.never) name args =
+  let host = t.active_host
+  and cwd = t.cwd in
+  let current () = String.equal host t.active_host && String.equal cwd t.cwd in
+  let stale () =
+    Or_error.error_string
+      "the MCP host or directory changed; list servers again"
+  in
   let run tokens =
-    Host_ops.listing_of_result
-      (host_exec
-         t
-         ~cancel
-         ~on_output:ignore
-         ~call_id:"mcp"
-         ~cwd:t.cwd
-         ~name
-         ~arguments:(args ~tokens))
+    if not (current ())
+    then stale ()
+    else (
+      let result =
+        Host_ops.listing_of_result
+          (host_exec
+             t
+             ~cancel
+             ~on_output:ignore
+             ~call_id:"mcp"
+             ~cwd:t.cwd
+             ~name
+             ~arguments:(args ~tokens))
+      in
+      if current () then result else stale ())
   in
   let tokens = mcp_tokens t in
   match run tokens, t.mcp_auth with
@@ -3067,7 +3080,11 @@ let mcp_exec t ?(cancel = Cancellation.never) name args =
             Mcp_auth.renew auth ~url ~rejected)
         | _ -> None)
     in
-    if List.exists renewed ~f:Fn.id then run (mcp_tokens t) else Ok listing
+    if not (current ())
+    then stale ()
+    else if List.exists renewed ~f:Fn.id
+    then run (mcp_tokens t)
+    else Ok listing
   | result, _ -> result
 ;;
 

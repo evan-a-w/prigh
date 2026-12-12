@@ -356,6 +356,49 @@ let http_server ~url ~dir =
   }
 ;;
 
+let%expect_test "broken tools/list pages fail without poisoning the cache" =
+  run
+  @@ fun ~env ~sw ~dir ->
+  let requests = ref 0 in
+  let handler (request : Server.Request.t) =
+    if not (String.is_substring request.body ~substring:"tools/list")
+    then mcp_handler request
+    else (
+      incr requests;
+      let id =
+        Option.value_exn (Json.member "id" (ok_exn (Json.parse request.body)))
+      in
+      let page =
+        match !requests with
+        | 1 | 2 -> `Object [ "tools", `Array []; "nextCursor", `String "loop" ]
+        | 3 -> `Object []
+        | _ -> `Object [ "tools", `Array [] ]
+      in
+      Server.Reply.simple
+        ~headers:[ "Content-Type", "application/json" ]
+        200
+        (Json.to_string
+           (`Object [ "jsonrpc", `String "2.0"; "id", id; "result", page ])))
+  in
+  let server = Server.start ~sw ~env ~handler in
+  let client =
+    connect ~env ~sw (http_server ~url:(Server.url server "/mcp") ~dir)
+  in
+  for _ = 1 to 4 do
+    match Mcp_client.tools client with
+    | Error e -> print_endline (Error.to_string_hum e)
+    | Ok _ -> printf "ready after %d requests\n" !requests
+  done;
+  Mcp_client.close client;
+  [%expect
+    {|
+    tools/list: repeated cursor
+    tools/list: expected a tools array
+    ready after 4 requests
+    ready after 4 requests
+  |}]
+;;
+
 let%expect_test "http: JSON and SSE replies, the session id, server requests" =
   run
   @@ fun ~env ~sw ~dir ->
