@@ -467,20 +467,24 @@ let persisted t = t.persisted
 let temporary t = t.temporary
 let gone t = t.persisted && not (Sys_unix.file_exists_exn t.path)
 
-let create_file t =
+let create_file ?pending t =
   Core_unix.mkdir_p (Filename.dirname t.path);
   let tmp = t.path ^ "." ^ new_id () ^ ".tmp" in
   try
     Out_channel.with_file tmp ~f:(fun oc ->
       output_line oc (header t);
-      let entries = List.rev t.entries in
+      let entries, head =
+        match pending with
+        | None -> List.rev t.entries, t.head
+        | Some (e : Entry.t) -> List.rev (e :: t.entries), Some e.id
+      in
       List.iter entries ~f:(fun e ->
         Hashtbl.set
           t.offsets
           ~key:e.id
           ~data:(Int64.to_int_exn (Out_channel.pos oc));
         output_line oc (Entry e));
-      match t.head, List.last entries with
+      match head, List.last entries with
       | Some head, Some last when not (String.equal head last.id) ->
         output_line oc (Head head)
       | _ -> ());
@@ -528,8 +532,11 @@ let write_line t (line : Line.t) =
       t.torn <- false;
       Option.iter !offset ~f:(fun (key, data) ->
         Hashtbl.set t.offsets ~key ~data))
-  else if worth_saving line && not t.temporary
-  then create_file t
+  else if (not t.temporary) && worth_saving line
+  then (
+    match line with
+    | Entry pending -> create_file ~pending t
+    | Header _ | Head _ -> ())
 ;;
 
 let keep t =
@@ -1350,15 +1357,9 @@ let read_entry_at path ~offset =
 
 let append_at t ~at payload =
   let entry = { Entry.id = new_id (); parent = t.head; at; payload } in
-  (* Never parent the next append to a failed write. Initial creation,
-     unlike an append, serialises the in-memory entries themselves. *)
-  if t.persisted
-  then (
-    write_line t (Entry entry);
-    add_entry t entry)
-  else (
-    add_entry t entry;
-    write_line t (Entry entry));
+  (* Never parent the next append to a failed write, even on creation. *)
+  write_line t (Entry entry);
+  add_entry t entry;
   entry
 ;;
 

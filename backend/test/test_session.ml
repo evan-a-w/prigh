@@ -61,6 +61,26 @@ let%expect_test "append, persist, reload" =
     |}]
 ;;
 
+let%expect_test "retrying initial creation saves the first message only once" =
+  with_dir
+  @@ fun dir ->
+  let t = Session.create ~dir ~cwd:"/proj" () in
+  let path = Session.path t in
+  let send () = Session.append_message t (Message.user "hi") in
+  Core_unix.mkdir_p path;
+  assert (Or_error.is_error (Or_error.try_with send));
+  print_s [%sexp (kinds t : string list)];
+  Core_unix.rmdir path;
+  let (_ : Session.Entry.t) = send () in
+  let loaded = Or_error.ok_exn (Session.load path) in
+  print_s [%sexp (kinds loaded : string list)];
+  [%expect
+    {|
+    ()
+    (user:hi)
+    |}]
+;;
+
 let%expect_test "a failed append cannot become the parent of a later one" =
   with_dir
   @@ fun dir ->
