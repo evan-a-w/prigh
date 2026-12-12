@@ -117,7 +117,7 @@ let common_params =
     flag
       "-cwd"
       (optional string)
-      ~doc:"DIR working directory (default: current)"
+      ~doc:"DIR new session directory (default: default_cwd, else current)"
   and no_tools = flag "-no-tools" no_arg ~doc:" disable all tools"
   and max_budget_usd =
     flag

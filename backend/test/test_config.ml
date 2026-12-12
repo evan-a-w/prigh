@@ -202,6 +202,24 @@ let%expect_test "malformed JSON and wrong types are errors" =
     |}]
 ;;
 
+let%expect_test "a fallback config cannot overwrite a broken file" =
+  with_sandbox
+  @@ fun t ->
+  let file = ".prigh/config.json" in
+  write t file {|{"approval_mode":"ask","notify":"loud"}|};
+  (match
+     Config.save ~home:t.dir { Config.default with default_chat_mode = true }
+   with
+   | Error e -> print_endline (mask t (Error.to_string_hum e))
+   | Ok () -> print_endline "saved");
+  print_endline (In_channel.read_all (Config.path ~home:t.dir));
+  [%expect
+    {|
+    Fix $DIR/.prigh/config.json before saving settings: config.notify must be "off", "bell" or "desktop", not "loud"
+    {"approval_mode":"ask","notify":"loud"}
+    |}]
+;;
+
 let%expect_test
     "problems: wrong types and unknown settings say where and what to do"
   =
@@ -657,7 +675,8 @@ let%expect_test "float settings are strict JSON numbers that round trip" =
       match Config.of_json (`Object [ key, `Number "1e999" ]) with
       | Ok _ -> printf "%s: accepted\n" key
       | Error e -> print_endline (Error.to_string_hum e));
-  [%expect {|
+  [%expect
+    {|
     config.max_budget_usd must be a positive number of dollars (or null for none)
     config.ask_user_timeout_seconds must be a number of seconds (0: never time out)
     config.archive_after_days must be a number of days (0: never)

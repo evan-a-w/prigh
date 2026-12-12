@@ -471,11 +471,14 @@ for tool calls Gemini did not write (another model's history).
 | `.prigh/skills/`, `.claude/skills/`, `.agents/skills/` | skills |
 | `~/.prigh/history` | prompt history |
 
-Common `config.json` keys:
+If `config.json` fails validation, new sessions use built-in settings.
+Fix the reported field in the file before saving settings again.
+Common keys:
 
 | Key | Meaning | Command |
 |---|---|---|
 | `default_model`, `default_thinking` | what new sessions start with | `/change_default` |
+| `default_cwd` | new session directory unless `-cwd` is given; resumed sessions keep their directory | `/default-dir` |
 | `scoped_models` | the models Ctrl+P cycles | `/scoped-models` |
 | `fallback_models` | models that take over when usage runs out | `/fallback` |
 | `approval_mode`, `default_chat_mode` | the mode new sessions start in | `/confirm` |
@@ -628,7 +631,9 @@ host's `~/.prigh/mcp.json`, or in a project's `.mcp.json`:
 Stdio servers run on the session's tool host; HTTP ones that need OAuth
 sign in from `/mcp`. Tools appear as `mcp__<server>__<tool>`. A project's
 servers start only once you approve them in `/mcp`, which also shows their
-state (`/mcp reconnect` restarts failed ones).
+state (`/mcp reconnect` restarts failed ones). For the same server name,
+the nearest project definition wins, then the host's `~/.prigh/mcp.json`,
+then enabled entries from Settings → MCP servers.
 
 ## Headless use
 
