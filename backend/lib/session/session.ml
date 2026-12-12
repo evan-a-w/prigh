@@ -498,21 +498,27 @@ let write_line t (line : Line.t) =
     | exception Core_unix.Unix_error (ENOENT, _, _) -> ()
     | fd ->
       let oc = Core_unix.out_channel_of_descr fd in
-      Exn.protect
-        ~f:(fun () ->
-          (match line with
-           | Entry e ->
-             (* The channel's position does not start at the end. *)
-             let at = Int64.to_int_exn (Out_channel.length oc) in
-             Hashtbl.set
-               t.offsets
-               ~key:e.id
-               ~data:(if t.torn then at + 1 else at)
-           | Header _ | Head _ -> ());
-          if t.torn then Out_channel.newline oc;
-          t.torn <- false;
-          output_line oc line)
-        ~finally:(fun () -> Out_channel.close oc))
+      let offset = ref None in
+      (try
+         Exn.protect
+           ~f:(fun () ->
+             (match line with
+              | Entry e ->
+                (* The channel's position does not start at the end. *)
+                let at = Int64.to_int_exn (Out_channel.length oc) in
+                offset := Some (e.id, if t.torn then at + 1 else at)
+              | Header _ | Head _ -> ());
+             if t.torn then Out_channel.newline oc;
+             output_line oc line)
+           ~finally:(fun () -> Out_channel.close oc)
+       with
+       | exn ->
+         (* Even a failed close may have flushed a prefix. *)
+         t.torn <- true;
+         raise exn);
+      t.torn <- false;
+      Option.iter !offset ~f:(fun (key, data) ->
+        Hashtbl.set t.offsets ~key ~data))
   else if worth_saving line && not t.temporary
   then create_file t
 ;;
@@ -1331,8 +1337,15 @@ let read_entry_at path ~offset =
 
 let append_at t ~at payload =
   let entry = { Entry.id = new_id (); parent = t.head; at; payload } in
-  add_entry t entry;
-  write_line t (Entry entry);
+  (* Never parent the next append to a failed write. Initial creation,
+     unlike an append, serialises the in-memory entries themselves. *)
+  if t.persisted
+  then (
+    write_line t (Entry entry);
+    add_entry t entry)
+  else (
+    add_entry t entry;
+    write_line t (Entry entry));
   entry
 ;;
 
@@ -1938,8 +1951,8 @@ let rewind t ~to_ =
   if Hashtbl.mem t.by_id to_
   then (
     let kinds = hidden_kinds t in
-    set_head t (Some to_);
     write_line t (Head to_);
+    set_head t (Some to_);
     keep_hidden t kinds;
     Ok ())
   else Or_error.error_s [%message "no such entry" (to_ : string)]

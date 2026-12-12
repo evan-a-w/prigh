@@ -61,6 +61,25 @@ let%expect_test "append, persist, reload" =
     |}]
 ;;
 
+let%expect_test "a failed append cannot become the parent of a later one" =
+  with_dir
+  @@ fun dir ->
+  let t = Session.create ~dir ~cwd:"/proj" () in
+  let append s = Session.append_message t (Message.user s) in
+  let (_ : Session.Entry.t) = append "one" in
+  let path = Session.path t in
+  let backup = path ^ ".bak" in
+  Core_unix.rename ~src:path ~dst:backup;
+  Core_unix.mkdir_p path;
+  assert (Or_error.is_error (Or_error.try_with (fun () -> append "failed")));
+  Core_unix.rmdir path;
+  Core_unix.rename ~src:backup ~dst:path;
+  let (_ : Session.Entry.t) = append "two" in
+  let loaded = Or_error.ok_exn (Session.load path) in
+  print_s [%sexp (kinds t : string list), (kinds loaded : string list)];
+  [%expect {| ((user:one user:two) (user:one user:two)) |}]
+;;
+
 let%expect_test "a dangling head cannot orphan the next append" =
   with_dir
   @@ fun dir ->
