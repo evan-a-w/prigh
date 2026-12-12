@@ -306,6 +306,37 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test "compaction references cannot reach across branches" =
+  with_dir
+  @@ fun dir ->
+  let t = Session.create ~dir ~cwd:"/proj" () in
+  let root = Session.append_message t (Message.user "root") in
+  let other = Session.append_message t (Message.user "other") in
+  Or_error.ok_exn (Session.rewind t ~to_:root.id);
+  let kept = Session.append_message t (Message.user "kept") in
+  let (_ : Session.Entry.t) =
+    Session.append_compaction t ~summary:"stale" ~kept_from:other.id
+  in
+  print_s [%sexp (kinds t : string list)];
+  let (_ : Session.Entry.t) =
+    Session.append_compaction
+      t
+      ~summary:"current"
+      ~kept_from:kept.id
+      ~pinned:[ { id = other.id; shortened = false } ]
+  in
+  let loaded = Or_error.ok_exn (Session.load (Session.path t)) in
+  List.iter [ t; loaded ] ~f:(fun s ->
+    print_s
+      [%sexp (Session.context_ids s |> List.filter_opt |> List.length : int)]);
+  [%expect
+    {|
+    (user:root user:kept)
+    1
+    1
+    |}]
+;;
+
 let%expect_test
     "a compaction's kept and pinned messages survive a fork and a reload"
   =

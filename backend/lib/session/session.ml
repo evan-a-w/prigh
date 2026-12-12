@@ -792,6 +792,9 @@ let step ~find position (s : Path_state.t) (e : Entry.t) : Path_state.t =
     let ((rev_context, hidden) as acc) = s.rev_context, s.hidden in
     match e.payload with
     | Message _ -> Option.to_list (message e) @ rev_context, hidden
+    (* A missing boundary would discard the entire context. The file-wide
+       lookup can also see entries on other branches (or later in replay). *)
+    | Compaction { kept_from; _ } when Option.is_none (pos kept_from) -> acc
     | Compaction { summary; kept_from; pinned } ->
       let from = pos kept_from in
       Option.iter from ~f:(fun from ->
@@ -804,7 +807,8 @@ let step ~find position (s : Path_state.t) (e : Entry.t) : Path_state.t =
       in
       let pinned =
         List.filter_map pinned ~f:(fun (pin : Pinned_messages.Pin.t) ->
-          Option.bind (find pin.id) ~f:message
+          Option.bind (pos pin.id) ~f:(fun _ -> find pin.id)
+          |> Option.bind ~f:message
           |> Option.map ~f:(fun (id, (m : Timed_message.t)) ->
             if pin.shortened
             then id, { m with message = Pinned_messages.shorten m.message }
