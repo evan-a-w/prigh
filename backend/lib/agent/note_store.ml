@@ -105,8 +105,10 @@ let set_enabled t enabled =
 
 let read t =
   match In_channel.read_all t.path with
-  | exception Sys_error _ -> Ok File.empty
-  | data when String.is_empty (String.strip data) -> Ok File.empty
+  | exception (Sys_error _ as exn) ->
+    (match Sys_unix.file_exists t.path with
+     | `No -> Ok File.empty
+     | `Yes | `Unknown -> Or_error.of_exn exn)
   | data ->
     let invalid why =
       Or_error.errorf "%s %s: fix it, or move it aside" t.path why
@@ -117,21 +119,37 @@ let read t =
      | Ok json ->
        (match Json.member "notes" json with
         | Some (`Array notes) ->
-          let notes = List.filter_map notes ~f:Note.of_json in
-          let next =
-            Option.bind (Json.member "next" json) ~f:Json.int
-            |> Option.value ~default:1
+          let open Or_error.Let_syntax in
+          let%bind notes =
+            match Option.all (List.map notes ~f:Note.of_json) with
+            | Some notes -> Ok notes
+            | None -> invalid "contains a malformed note"
           in
-          (* Never below an id in the file, so that ids are not reused. *)
-          let next =
-            List.fold notes ~init:next ~f:(fun next (note : Note.t) ->
+          let%bind next =
+            match Json.member "next" json with
+            | None -> Ok 1
+            | Some value ->
+              (match Json.int value with
+               | Some n when n > 0 -> Ok n
+               | _ -> invalid "has an invalid next id")
+          in
+          let prefix = t.config.id_prefix in
+          let seen = String.Hash_set.create () in
+          let%bind next =
+            List.fold_result notes ~init:next ~f:(fun next (note : Note.t) ->
               match
                 Option.bind
-                  (String.chop_prefix note.id ~prefix:t.config.id_prefix)
-                  ~f:(fun n -> Int.of_string_opt n)
+                  (String.chop_prefix note.id ~prefix)
+                  ~f:Int.of_string_opt
               with
-              | Some n -> Int.max next (n + 1)
-              | None -> next)
+              | Some n
+                when n > 0
+                     && n < Int.max_value
+                     && String.equal note.id (prefix ^ Int.to_string n)
+                     && not (Hash_set.mem seen note.id) ->
+                Hash_set.add seen note.id;
+                Ok (Int.max next (n + 1))
+              | _ -> invalid "contains an invalid or duplicate id")
           in
           Ok { File.next; notes }
         | _ -> invalid "must be an object with a \"notes\" array"))
@@ -163,9 +181,12 @@ let update t ~f =
            ~f:(fun () ->
              let open Or_error.Let_syntax in
              let%bind file = read t in
-             let%map file, result = f file in
-             write t file;
-             result)
+             let%bind file, result = f file in
+             if file.File.next <= 0
+             then Or_error.errorf "%s has exhausted its ids" t.path
+             else (
+               write t file;
+               Ok result))
            ()))
   in
   if Or_error.is_ok result then changed t;

@@ -123,13 +123,19 @@ let search notes query =
     |> List.map ~f:snd
 ;;
 
-let forget t key =
+let forget ?(by_id = false) t key =
   let key = String.strip key in
   update t ~f:(fun file ->
-    let matches (note : Note.t) =
-      String.Caseless.equal note.id key || Note.has_title note key
+    let found =
+      match
+        List.find file.notes ~f:(fun (note : Note.t) ->
+          String.Caseless.equal note.id key)
+      with
+      | None when not by_id ->
+        List.find file.notes ~f:(fun note -> Note.has_title note key)
+      | result -> result
     in
-    match List.find file.notes ~f:matches with
+    match found with
     | Some note ->
       Ok
         ( { file with

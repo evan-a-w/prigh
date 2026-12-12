@@ -4858,7 +4858,7 @@ let memory t ~agent ~meth ~params =
        `Object [ "note", Memory.Note.to_json note ]
      | "forget_memory" ->
        let%bind id = string_param params "id" in
-       let%map note = Memory.forget memory id in
+       let%map note = Memory.forget ~by_id:true memory id in
        `Object [ "note", Memory.Note.to_json note ]
      | _ ->
        let%bind enabled =
