@@ -4469,15 +4469,20 @@ and run_now ~kind ~tried ~then_ t prompts =
           ~what:"a run"
           ~on_error:(run_failed t ~run ~resolve)
           (fun () ->
-             Trace.run t.tracer
+             (* Children inherit the caller's subagent span and track. *)
+             let with_trace f = if root then Trace.run t.tracer f else f () in
+             with_trace
              @@ fun () ->
              Turn_timings.with_ (Turn_timings.create ())
              @@ fun () ->
              let prompt_span =
-               Trace.start
-                 ~root:true
-                 "prompt"
-                 ~attrs:[ "model", String (Model.key t.model) ]
+               if root
+               then
+                 Trace.start
+                   ~root:true
+                   "prompt"
+                   ~attrs:[ "model", String (Model.key t.model) ]
+               else None
              in
              Trace.within prompt_span
              @@ fun () ->
