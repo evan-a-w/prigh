@@ -33,12 +33,12 @@ let prefix s ~max_lines ~max_bytes =
     then scan (i + 1) (lines + 1) (i + 1)
     else scan (i + 1) lines boundary
   in
-  String.prefix s (scan 0 0 0)
+  String.prefix s (fst (Utf8.boundaries s (scan 0 0 0)))
 ;;
 
 let suffix s ~max_lines ~max_bytes =
   let n = String.length s in
-  let start = Int.max 0 (n - max_bytes) in
+  let start = Int.max 0 (n - Int.max 0 max_bytes) in
   let rec scan i lines boundary =
     if lines >= max_lines
     then i
@@ -51,7 +51,7 @@ let suffix s ~max_lines ~max_bytes =
     then if lines + 1 >= max_lines then i else scan (i - 1) (lines + 1) i
     else scan (i - 1) lines boundary
   in
-  String.drop_prefix s (scan n 0 n)
+  String.drop_prefix s (snd (Utf8.boundaries s (scan n 0 n)))
 ;;
 
 let head ?(max_lines = default_max_lines) ?(max_bytes = default_max_bytes) s =
@@ -81,6 +81,8 @@ let head_and_tail
       ?(max_bytes = default_max_bytes)
       s
   =
+  let max_lines = Int.max 0 max_lines in
+  let max_bytes = Int.max 0 max_bytes in
   let total_lines = count_lines s in
   let total_bytes = String.length s in
   if total_lines <= max_lines && total_bytes <= max_bytes

@@ -522,8 +522,7 @@ module Lines = struct
     then (
       let line = Buffer.contents t.partial in
       Buffer.clear t.partial;
-      t.sent <- t.sent + 1;
-      t.send (Up.to_line (Out { seq = t.sent; line = Utf8.sanitize line })))
+      emit t [ line ])
   ;;
 end
 
@@ -583,6 +582,17 @@ module Stderr = struct
   let tail t =
     Utf8.sanitize
       (String.strip (String.concat ~sep:"\n" (Output_tail.lines t.tail)))
+  ;;
+
+  let finish t =
+    (* An incomplete character at EOF is no longer waiting for another read. *)
+    if not (String.is_empty t.pending)
+    then (
+      let n = String.length t.pending in
+      if n <= t.rate - t.forwarded
+      then t.send (Up.to_line (Err (Utf8.sanitize t.pending)))
+      else t.dropped <- t.dropped + n);
+    report_dropped t
   ;;
 end
 
@@ -887,7 +897,7 @@ let run ~env ~self ~outer ~cancel ~on_output ~cwd (args : Arguments.t) =
      | exit ->
        pid := None;
        Lines.finish lines;
-       Stderr.report_dropped stderr;
+       Stderr.finish stderr;
        if lines.too_long
        then
          Outcome.Failed

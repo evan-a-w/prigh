@@ -70,11 +70,12 @@ let%expect_test "the file editor suits the model" =
 let%expect_test "bash: output, exit codes, cwd, streaming" =
   with_sandbox
   @@ fun t ->
-  run t Tool_bash.tool {|{"command": "echo hello; echo err >&2"}|};
+  run t Tool_bash.tool {|{"command": "echo hello; echo err >&2; echo end"}|};
   [%expect
     {|
     hello
     err
+    end
     |}];
   run t Tool_bash.tool {|{"command": "echo partial; exit 4"}|};
   [%expect

@@ -80,6 +80,33 @@ module Browser = struct
   ;;
 end
 
+let%expect_test "a failed open does not leave a live relay" =
+  Eio_main.run
+  @@ fun _ ->
+  let relay = Terminal_relay.create () in
+  let channel =
+    Terminal_channel.Fed.create ~send:ignore |> Terminal_channel.Fed.channel
+  in
+  let host = "host" in
+  (try
+     Terminal_relay.serve
+       relay
+       ~host
+       ~key:"key"
+       ~cwd:"/"
+       ~cols:80
+       ~rows:24
+       ~send_event:(fun _ -> raise Exit)
+       channel
+   with
+   | Exit -> ());
+  let params = `Object [ "term_id", `String "term-1" ] in
+  printf
+    "still live: %b\n"
+    (Result.is_ok (Terminal_relay.closed relay ~host params));
+  [%expect {| still live: false |}]
+;;
+
 let%expect_test "terminal relay: target, frames both ways, closes, host loss" =
   with_sandbox
   @@ fun t ->

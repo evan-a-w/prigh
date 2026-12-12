@@ -3,6 +3,59 @@ open! Prigh
 
 let show t = print_s [%sexp (t : Truncate.t)]
 
+let%expect_test
+    "byte budgets keep whole characters, including at extreme limits"
+  =
+  let s = "a😀éz" in
+  List.iter [ Int.min_value; 0; 1; 2; 3; 5; Int.max_value ] ~f:(fun max_bytes ->
+    printf
+      "%s|%s\n"
+      (Truncate.head ~max_bytes s).text
+      (Truncate.tail ~max_bytes s).text);
+  print_endline (Truncate.head_and_tail ~max_bytes:6 s).text;
+  printf "%S\n" (Truncate.tail ~max_lines:0 s).text;
+  printf "%S\n" (Truncate.head_and_tail ~max_lines:(-1) "").text;
+  [%expect
+    {|
+    |
+    |
+    a|z
+    a|z
+    a|éz
+    a😀|éz
+    a😀éz|a😀éz
+    a[... 0 lines (4 bytes) omitted ...]
+    éz
+    ""
+    ""
+    |}]
+;;
+
+let%expect_test
+    "job tails: exact fits, compaction, single long lines and byte offsets"
+  =
+  let tail = Output_tail.create ~capacity:4 () in
+  List.iter [ "x\nabc\n"; "before\ndef\n"; "123456"; "😀ab" ] ~f:(fun chunk ->
+    Output_tail.add tail chunk;
+    print_s [%sexp (Output_tail.lines tail : string list)]);
+  printf
+    "%d %s\n"
+    (Output_tail.total_bytes tail)
+    (Output_tail.since tail (Output_tail.total_bytes tail - 2));
+  let small = Output_tail.create ~capacity:3 () in
+  Output_tail.add small "hello";
+  print_endline (Output_tail.since small Int.min_value);
+  [%expect
+    {|
+    (abc)
+    (def)
+    (3456)
+    (ab)
+    29 ab
+    llo
+    |}]
+;;
+
 let%expect_test "exact byte windows, original endings and a split long line" =
   printf "%S\n" (Truncate.tail ~max_bytes:4 "x\nabc\n").text;
   printf "%S\n" (Truncate.tail ~max_bytes:4 "abcdef\n").text;
