@@ -14,8 +14,10 @@ let%expect_test
   H.text h ~selector:".automation-dialog .primary";
   [%expect
     {|
+    Open_automations
     Automations
-    Confirm schedule |}]
+    (Confirm schedule)
+    |}]
 ;;
 
 let%expect_test
