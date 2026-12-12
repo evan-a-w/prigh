@@ -27,7 +27,7 @@ import { audit } from "./phone_audit.mjs";
 
 const { chromium, firefox, webkit } = await import(process.env.PLAYWRIGHT_MODULE);
 
-const [engineName] = process.argv.slice(2);
+const [engineName, part] = process.argv.slice(2);
 const engine = { chromium, firefox, webkit }[engineName];
 if (!engine) throw new Error("usage: mobile.mjs chromium|firefox|webkit");
 const { PRIGH_BACKEND: backend, SITE: site, TOKEN: token } = process.env;
@@ -156,8 +156,58 @@ const where = page => page.evaluate(() => {
 
 const shoot = async (page, tag) => {
   if (!process.env.SHOTS) return;
-  await page.waitForTimeout(250);
+  if (part !== "fold") await page.waitForTimeout(250);
   await page.screenshot({ path: join(process.env.SHOTS, `mobile-${engineName}-${tag}.png`) });
+};
+
+// SCRIPTS=mobile:fold only. Keep the same page and unsent draft throughout.
+const fold = async (page, editor) => {
+  const draft = "Keep the default port at 8080.";
+  await editor.tap();
+  await editor.fill(draft);
+  await page.locator(".composer .send:enabled").waitFor();
+  const check = async (label, width, height) => {
+    section(`fold: ${label} ${width}x${height}`);
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(({ width, height }) => {
+      const chat = document.querySelector("#chat");
+      const app = document.querySelector(".app");
+      return innerWidth === width && app && Math.abs(app.clientHeight - height) <= 1
+        && chat && chat.scrollHeight - chat.scrollTop - chat.clientHeight <= 2;
+    }, { width, height });
+    await shoot(page, `fold-${label}`);
+    if (!await page.locator(".app.narrow").count()) throw new Error("Lost touch drawer layout");
+    if (label === "keyboard" && !await editor.evaluate(e => e === document.activeElement))
+      throw new Error("Lost editor focus with keyboard open");
+    if (await editor.inputValue() !== draft) throw new Error("Lost draft");
+    const issues = await audit(page);
+    if (issues !== "ok") throw new Error(issues);
+    // The audit skips vertically clipped controls inside scrollers. Check
+    // before any tap, which could scroll an unreachable control into view.
+    for (const selector of ["#editor", ".composer .model-chip", ".composer .send"]) {
+      const reachable = await page.locator(selector).evaluate(e => {
+        const r = e.getBoundingClientRect();
+        return r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0
+          && r.bottom <= (window.visualViewport?.height ?? innerHeight) + 1
+          && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      });
+      if (!reachable) throw new Error(`Cannot tap ${selector}`);
+    }
+    console.log("ok");
+  };
+  await check("phone", 390, 844);
+  await check("unfolded", 840, 800);
+  await page.getByRole("button", { name: "Panels and settings" }).tap();
+  await page.locator(".chrome-menu .settings-row").waitFor();
+  await shoot(page, "fold-panels");
+  const issues = await audit(page);
+  if (issues !== "ok") throw new Error(issues);
+  await page.keyboard.press("Escape");
+  await page.locator(".chrome-menu").waitFor({ state: "hidden" });
+  await check("rotated", 800, 840);
+  await editor.tap();
+  await check("keyboard", 800, 462);
+  await check("refolded", 390, 844);
 };
 
 let first = true;
@@ -189,6 +239,10 @@ const visit = async (w, h, { safe = false } = {}) => {
     sessionUrl = page.url();
   } else {
     await page.waitForFunction(() => document.querySelector("#chat")?.innerText.includes("Done."));
+  }
+  if (part === "fold") {
+    await fold(page, editor);
+    return context.close();
   }
   const step = async (label, f) => {
     if (f) await f();
@@ -366,10 +420,13 @@ const desktop = async () => {
 
 try {
   await visit(390, 844);
-  await visit(320, 640);
-  if (engineName === "chromium") await visit(390, 844, { safe: true });
-  await desktop();
+  if (part !== "fold") {
+    await visit(320, 640);
+    if (engineName === "chromium") await visit(390, 844, { safe: true });
+    await desktop();
+  }
   if (errors.length) {
+    if (part === "fold") process.exitCode = 1;
     section("errors");
     console.log(errors.join("\n"));
   }
