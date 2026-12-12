@@ -6860,7 +6860,11 @@ let login_prompt m ~id ~(prompt : P.Auth_event.Prompt.t) (intent : Intent.t) =
         }
       , [ rpc "auth_respond" ~params:[ "id", str id; "value", str value ] ] )
   | Cancel | Interrupt ->
-    ( { m with editor = Editor.clear m.editor; mode = Editing; login_lines = [] }
+    ( { m with
+        editor = Editor.clear_private m.editor
+      ; mode = Editing
+      ; login_lines = []
+      }
     , [ rpc "auth_cancel" ] )
   | Force_quit -> { m with quitting = true }, [ Quit ]
   | Up
@@ -7412,6 +7416,14 @@ let intent m (intent : Intent.t) =
 
 (* ---- backend events --------------------------------------------------- *)
 
+let leave_login m =
+  match m.mode with
+  | Login_prompt _ ->
+    { m with mode = Editing; editor = Editor.clear_private m.editor }
+  | Picker { kind = Auth_select _; _ } -> { m with mode = Editing }
+  | _ -> m
+;;
+
 let auth_event m (e : P.Auth_event.t) =
   match e with
   | Auth_url { url; instructions } ->
@@ -7425,11 +7437,10 @@ let auth_event m (e : P.Auth_event.t) =
             | Login_prompt _ | Picker { kind = Auth_select _; _ } -> true
             | _ -> false)
     then
-      ( warn
-          m
-          "login prompt arrived while a dialog was open; press Esc to reach it"
+      ( warn m "login cancelled; close the dialog and retry /login"
       , [ rpc "auth_cancel" ] )
     else (
+      let m = leave_login m in
       match prompt with
       | Select { message; options } ->
         let items =
@@ -7462,36 +7473,26 @@ let auth_event m (e : P.Auth_event.t) =
         let editor =
           match prompt with
           | Text { default; _ } ->
-            Editor.set_text (Editor.clear m.editor) default
-          | Secret _ | Manual_code _ | Select _ -> Editor.clear m.editor
+            Editor.set_text (Editor.clear_private m.editor) default
+          | Secret _ | Manual_code _ | Select _ -> Editor.clear_private m.editor
         in
         ( { m with
             mode = Login_prompt { id; prompt }
           ; editor
+          ; autocomplete = None
           ; login_lines = m.login_lines @ lines
           }
         , [] ))
   | Prompt_cancelled { id } ->
     (match m.mode with
      | Login_prompt { id = current; _ } when String.equal id current ->
-       ( { m with
-           mode = Editing
-         ; editor = Editor.clear m.editor
-         ; login_lines = []
-         }
-       , [] )
+       { (leave_login m) with login_lines = [] }, []
      | Picker { kind = Auth_select current; _ } when String.equal id current ->
        { m with mode = Editing; login_lines = [] }, []
      | _ -> m, [])
   | Progress message -> { m with login_lines = m.login_lines @ [ message ] }, []
   | Done { provider; method_; account = _ } ->
-    let m =
-      match m.mode with
-      | Login_prompt _ | Picker { kind = Auth_select _; _ } ->
-        { m with mode = Editing }
-      | _ -> m
-    in
-    let m = { m with login_lines = [] } in
+    let m = { (leave_login m) with login_lines = [] } in
     let m = notice m (sprintf "logged in to %s (%s)" provider method_) in
     let same =
       Option.value_map m.state ~default:false ~f:(fun s ->
@@ -7504,24 +7505,13 @@ let auth_event m (e : P.Auth_event.t) =
        then []
        else [ rpc "list_models" ~tag:(Models_after_login provider) ]) )
   | Failed { provider; error = e } ->
-    let m =
-      match m.mode with
-      | Login_prompt _ | Picker { kind = Auth_select _; _ } ->
-        { m with mode = Editing }
-      | _ -> m
-    in
-    let m = { m with login_lines = [] } in
+    let m = { (leave_login m) with login_lines = [] } in
     error m (sprintf "login to %s failed: %s" provider e), []
   | Logged_out { provider; account = _ } ->
     ( notice m (sprintf "logged out of %s" provider)
     , [ rpc "auth_status" ~tag:Auth_refresh ] )
   | Forge_done { host; user; method_ } ->
-    let m =
-      match m.mode with
-      | Login_prompt _ | Picker { kind = Auth_select _; _ } ->
-        { m with mode = Editing }
-      | _ -> m
-    in
+    let m = leave_login m in
     let m = { m with login_lines = [] } in
     ( notice
         m
