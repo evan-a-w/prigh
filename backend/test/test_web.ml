@@ -100,6 +100,17 @@ let%expect_test
     {| protocol error: data frame while a fragmented message is pending |}];
   show "\x83\x00";
   [%expect {| protocol error: unknown opcode 3 |}];
+  show "\xc1\x00";
+  show (frame ~fin:false Ping "");
+  show "\x89\x7e";
+  show (frame Close "x");
+  [%expect
+    {|
+    protocol error: unexpected reserved bits
+    protocol error: invalid control frame
+    protocol error: invalid control frame
+    protocol error: invalid close payload
+    |}];
   show "\x81\x7f\xff\xff\xff\xff\xff\xff\xff\xff";
   [%expect {| protocol error: frame too large |}];
   show "\x81\x05Hel";
