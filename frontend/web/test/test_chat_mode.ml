@@ -174,7 +174,7 @@ let%expect_test "/chat toggles; leaving returns to the mode before; Alt+M" =
       (Mode_set
        "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
     Mode Chat mode
-    (Expire_toast (id 0) (after_ms 6000))
+    (Expire_toast (id 0) (after_ms 4340))
     (Rpc (method_ push_pref) (params ((key history) (value /chat) (max 500)))
      (tag Ignore))
     (Rpc (method_ set_mode)
@@ -266,7 +266,7 @@ let%expect_test "no tool host: the banner, the message kept, one click to chat" 
   H.text h ~selector:".no-host-banner";
   [%expect
     {|
-    (Expire_toast (id 1) (after_ms 6000))
+    (Expire_toast (id 1) (after_ms 4340))
     (Rpc (method_ push_pref)
      (params ((key history) (value "what is a monad?") (max 500))) (tag Ignore))
     Scroll_to_bottom

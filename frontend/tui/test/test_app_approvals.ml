@@ -1000,6 +1000,7 @@ let%expect_test "/confirm chat: new sessions are chats, over the approval mode" 
         Notice_on_success
         "chat mode, also for new sessions (leaving it: auto-edit)")))
 
+
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
     ▌ earlier question
