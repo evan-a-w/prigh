@@ -48,7 +48,6 @@ let%expect_test "the names of the controls" =
     button "Branch: main. Change it" -- Work in another worktree (/worktree)
     [switch] button "Temporary" -- Make it temporary: not saved or listed (Ctrl+Shift+O)
     textarea "Message"
-    [group] div "Start a session"
     [separator] div "Resize the sessions sidebar" -- Drag to resize, double-click for the default size
     [link] span "New session"
     [region] div "Transcript"
@@ -74,7 +73,6 @@ let%expect_test "the names of the controls" =
     button "Settings" -- Settings (Ctrl+, or /settings)
     button "Usage and limits" -- Usage and limits (/usage)
     button "Commands and keys" -- Commands and keys (/help)
-    [group] div "Start a session"
     [checkbox] button "work 0 B Fix the build" -- /sessions/s1.jsonl
     |}]
 ;;

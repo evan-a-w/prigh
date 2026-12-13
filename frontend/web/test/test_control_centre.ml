@@ -116,12 +116,7 @@ let%expect_test
 let%expect_test "the sidebar's Search opens it; Esc closes it, nothing changed" =
   let h = H.create ~sessions () in
   H.text h ~selector:".sidebar-actions";
-  H.text h ~selector:".session-start";
-  [%expect
-    {|
-    (Search Ctrl K)
-    (New Chat) (New Code)
-    |}];
+  [%expect {| (Search) (Chat) (Code) |}];
   H.click h ~selector:"#control-open";
   H.input h ~selector:"#control-input" "verbos";
   H.key h "Escape" ~target:Field;

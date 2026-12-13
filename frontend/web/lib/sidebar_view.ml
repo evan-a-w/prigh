@@ -41,7 +41,6 @@ let toggle_click ev =
 
 module Session_worktrees = Prigh_ui.Session_worktrees
 module Button = Loon.Button
-module Kbd = Loon.Kbd
 
 (* A context menu's event: at the pointer, or (from the keyboard, which
    gives no position) under the row. *)
@@ -663,6 +662,7 @@ let view (m : App.Model.t) ~inject =
   in
   let session = session m ~inject ~current in
   let new_session cls label glyph action =
+    let name = "New " ^ label in
     let starting =
       match m.pending.session with
       | Some Starting -> true
@@ -672,17 +672,17 @@ let view (m : App.Model.t) ~inject =
       ~variant:Ghost
       ~size:Sm
       ~class_:
-        ("new-session min-w-0 flex-1 gap-1.5 px-1 narrow:h-11 "
+        ("new-session gap-1.5 px-2 narrow:h-11 narrow:px-1.5 "
          ^ cls
          ^ if starting then " opening" else "")
       ~disabled:starting
       ~attrs:
-        ([ Attr.title (if starting then "Starting a session…" else label)
-         ; Attr.create "aria-label" label
+        ([ Attr.title (if starting then "Starting a session…" else name)
+         ; Attr.create "aria-label" name
          ]
          @ if starting then [ Attr.create "aria-busy" "true" ] else [])
       ~on_click:(inject action)
-      [ icon glyph; Node.text label ]
+      [ Loon.Icon.view glyph; Node.text label ]
   in
   Node.aside
     ~attrs:
@@ -705,12 +705,12 @@ let view (m : App.Model.t) ~inject =
         ; span ~cls:"brand logo px-1 font-semibold tracking-tight" "prigh"
         ]
     ; div
-        ~cls:"sidebar-actions flex shrink-0 items-center gap-0.5 px-2"
+        ~cls:"sidebar-actions flex shrink-0 items-center gap-1 px-2"
         [ Button.view
             ~variant:Ghost
             ~size:Sm
             ~class_:
-              "control-open min-w-0 flex-1 justify-start gap-2 px-2 \
+              "control-open mr-auto min-w-0 justify-start gap-1.5 px-2 \
                font-normal text-muted-foreground hover:text-foreground \
                narrow:h-11"
             ~attrs:
@@ -719,26 +719,9 @@ let view (m : App.Model.t) ~inject =
               ; Attr.create "aria-label" "Search"
               ]
             ~on_click:(inject Action.Open_control)
-            [ icon Search
-            ; Node.text "Search"
-            ; Kbd.view ~class_:"ml-auto narrow:hidden" [ Node.text "Ctrl K" ]
-            ]
-        ]
-    ; div
-        ~cls:
-          "session-start mx-2 my-1 flex shrink-0 rounded-lg border \
-           border-border bg-background"
-        ~attrs:[ Attr.role "group"; Attr.create "aria-label" "Start a session" ]
-        [ new_session
-            "new-chat rounded-r-none"
-            "New Chat"
-            Message
-            Action.New_chat
-        ; new_session
-            "new-code rounded-l-none border-l border-border"
-            "New Code"
-            Terminal
-            Action.New_code
+            [ icon Search; Node.text "Search" ]
+        ; new_session "new-chat" "Chat" Message_circle Action.New_chat
+        ; new_session "new-code" "Code" Code_xml Action.New_code
         ]
     ; (match m.sessions with
        | [] -> Node.none

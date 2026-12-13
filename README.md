@@ -134,7 +134,7 @@ prigh-tui -connect server:7790 -token sekrit -cwd ~/proj   # terminals use the s
 
 Beyond the TUI it has:
 
-- **New Chat** and **New Code** below Search start a session directly.
+- **Chat** and **Code** beside Search start a session directly.
   Chat hides the tool host, project and coding panels. Use **Switch to
   Code** or **Switch to Chat** in the current session’s ⋯ menu (`/chat`)
   to keep the conversation and draft. `/new` uses your configured default;
