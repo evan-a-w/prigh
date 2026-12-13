@@ -23,9 +23,12 @@ let row m ~inject ~cls =
         ]
       [ Loon.Icon.view Clock
       ; span ~cls:"min-w-0 flex-1 truncate" "Automations"
-      ; span
-          ~cls:"text-[11px] tabular-nums text-muted-foreground"
-          (Int.to_string count)
+      ; (if count = 0
+         then Node.none
+         else
+           span
+             ~cls:"text-[11px] tabular-nums text-muted-foreground"
+             (Int.to_string count))
       ; Loon.Icon.view Chevron_right
       ]
 ;;
