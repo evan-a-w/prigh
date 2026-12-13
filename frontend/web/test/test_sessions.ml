@@ -200,6 +200,23 @@ let%expect_test "no sessions yet" =
   [%expect {| No sessions yet: send a message to start one. |}]
 ;;
 
+let%expect_test "on phones session navigation leaves the editor unfocused" =
+  let h = H.create ~sessions () in
+  H.act h (Set_narrow true);
+  H.act h (Switch_session "/sessions/s1.jsonl");
+  H.act h (Switch_session "/sessions/s2.jsonl");
+  H.act h New_session;
+  [%expect
+    {|
+    (Rpc (method_ switch_session) (params ((path /sessions/s2.jsonl)))
+     (tag Reload_state))
+    (Rpc (method_ get_messages_page)
+     (params ((session /sessions/s2.jsonl) (limit 60)))
+     (tag (Page (path /sessions/s2.jsonl) (before ()))))
+    (Rpc (method_ new_session) (params ()) (tag Reload_state))
+    |}]
+;;
+
 let%expect_test "switching resets what belonged to the old session" =
   let h = H.create ~sessions () in
   H.act h (Switch_session "/sessions/s1.jsonl");
