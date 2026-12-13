@@ -5185,7 +5185,7 @@ none
 === chromium: chat: a new session with no tool host ===
 mode: Chat: no tool host
 host chip: no host
-placeholder: Chat: no files or commands…
+placeholder: Ask anything…
 strip: (none)
 === chromium: chat: a reply, with no tool host ===
 you: what is a monad? (time)
@@ -5209,7 +5209,7 @@ messages: 1
 === chromium: chat: chat without a host: sent ===
 mode: Chat: no tool host
 host chip: no host
-placeholder: Chat: no files or commands…
+placeholder: Ask anything…
 strip: (none)
 draft: ""
 you: what is a monad? (time) | and a functor? (time)
@@ -5217,7 +5217,7 @@ replies: 2
 === chromium: chat: phone 390x844: chat ===
 mode: Chat: no tool host
 host chip: no host
-placeholder: Chat: no files or commands…
+placeholder: Ask anything…
 strip: (none)
 audit: ok
 === chromium: chat: phone 390x844: the model sheet's access ===
@@ -5233,7 +5233,7 @@ after Chat without a host: strip (none)
 === chromium: chat: phone 320x640: chat ===
 mode: Chat: no tool host
 host chip: no host
-placeholder: Chat: no files or commands…
+placeholder: Ask anything…
 strip: (none)
 audit: ok
 === chromium: chat: phone 320x640: the model sheet's access ===
@@ -5249,7 +5249,7 @@ after Chat without a host: strip (none)
 === chromium: chat: phone 390x844-pwa: chat ===
 mode: Chat: no tool host
 host chip: no host
-placeholder: Chat: no files or commands…
+placeholder: Ask anything…
 strip: (none)
 audit: ok
 === chromium: chat: phone 390x844-pwa: the model sheet's access ===

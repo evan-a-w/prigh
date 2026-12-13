@@ -65,7 +65,6 @@ let%expect_test "Chat omits host controls on desktop and phone" =
   let hidden () =
     List.iter
       [ ".host-chip"
-      ; ".session-project"
       ; ".branch-line"
       ; ".files-toggle"
       ; ".terminal-toggle"
@@ -74,6 +73,8 @@ let%expect_test "Chat omits host controls on desktop and phone" =
       ]
       ~f:(fun selector -> H.show h ~selector)
   in
+  H.text h ~selector:".session-project";
+  [%expect {| work |}];
   hidden ();
   H.quiet h (fun () ->
     H.act h (Set_narrow true);
@@ -114,7 +115,7 @@ let%expect_test "in chat mode: the model chip and the placeholder" =
     Mode Chat: no tool host
     <textarea id="editor"
               data-slot="input-group-control"
-              placeholder="Chat: no files or commands…"
+              placeholder="Ask anything…"
               aria-label="Message"
               dir="auto"
               rows="1"
@@ -141,7 +142,7 @@ let%expect_test "in chat mode: the model chip and the placeholder" =
     Close_dialog
     <textarea id="editor"
               data-slot="input-group-control"
-              placeholder="Chat: no files or commands…"
+              placeholder="Ask anything…"
               aria-label="Message"
               dir="auto"
               rows="1"
@@ -231,7 +232,7 @@ let%expect_test "no tool host: the banner, the message kept, one click to chat" 
       <icon class="server_off"> </icon>
       <span class="flex-1 leading-tight line-clamp-2 min-w-0 no-host-banner-text"> No tool host connected </span>
       <button type="button"
-              title="Switch this session to chat mode (no files or commands) and send your message"
+              title="Switch to Chat and send your message"
               class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 active:not-aria-[haspopup]:translate-y-px aria-expanded:bg-muted aria-expanded:text-foreground aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-background bg-clip-padding border border-border dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:border-input dark:hover:bg-input/50 disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 font-medium gap-1.5 group/button h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground in-data-[slot=button-group]:rounded-lg inline-flex items-center justify-center narrow:h-11 no-host-banner-chat outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg select-none shrink-0 text-[0.8rem] text-primary transition-all whitespace-nowrap"
               @on_click>
         <icon class="message"> </icon>
