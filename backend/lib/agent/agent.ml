@@ -8,6 +8,7 @@ module Queued = struct
       (** what the model gets instead: a skill's or a command's prompt *)
     ; source : Injected.Source.t option
     ; attachments : string list
+    ; chat_files : (string * string) list
     ; pasted : string list
     ; images : Image.t list
     ; client : Client_kind.t option
@@ -270,6 +271,7 @@ type t =
   ; models : Model_registry.t
   ; backend_host_enabled : bool
   ; mutable session : Session.t
+  ; mutable chat_uploads : Chat_upload.t
   ; mutable cwd : string
   ; mutable git_branch : string option
   ; mutable repo_asked : (string * string) option
@@ -3647,23 +3649,28 @@ let set_unavailable t why =
 
 (* The text with the attachments' [<file>] blocks, what they are, and their
    images. *)
-let with_attachments t ~cancel text attachments =
+let with_attachments t ~cancel ~chat_files text attachments =
   match attachments with
   | [] -> text, [], []
   | _ ->
     let block path =
-      let result =
-        host_exec
-          t
-          ~cancel
-          ~on_output:ignore
-          ~call_id:"attachment"
-          ~cwd:t.cwd
-          ~name:Host_ops.read_file_op
-          ~arguments:
-            (Seen_files.with_scope
-               (`Object [ "path", `String path ])
-               ~scope:(seen_scope t ~host:t.active_host))
+      let result : Tool.Result.t =
+        match List.Assoc.find chat_files ~equal:String.equal path with
+        | Some text -> Tool.Result.ok text
+        | None when t.chat_mode || Chat_upload.is_handle path ->
+          Tool.Result.error "Not uploaded to this chat"
+        | None ->
+          host_exec
+            t
+            ~cancel
+            ~on_output:ignore
+            ~call_id:"attachment"
+            ~cwd:t.cwd
+            ~name:Host_ops.read_file_op
+            ~arguments:
+              (Seen_files.with_scope
+                 (`Object [ "path", `String path ])
+                 ~scope:(seen_scope t ~host:t.active_host))
       in
       match result with
       | { is_error = true; text; images = _ } ->
@@ -3721,7 +3728,7 @@ let user_message ~cancel t (q : Queued.t) =
     let text = Option.value q.expanded ~default:q.text in
     let text, pasted = with_pasted text q.pasted in
     let text, attachments, attached =
-      with_attachments t ~cancel text q.attachments
+      with_attachments t ~cancel ~chat_files:q.chat_files text q.attachments
     in
     let notes = take_notes t in
     let origin = { Injected.notes; pasted; attachments; source = q.source } in
@@ -5512,6 +5519,7 @@ let create_internal
     ; approval_mode = config.approval_mode
     ; plan_mode = false
     ; chat_mode = false
+    ; chat_uploads = Chat_upload.create ()
     ; session_rules = []
     ; plan = None
     ; shell_seq = 0
@@ -5616,15 +5624,16 @@ let check_pasted pasted =
       (megabytes Injected.Pasted.max_bytes)
 ;;
 
+let stage_chat_upload t ~session_id ~path data =
+  if t.chat_mode && String.equal session_id (Session.id t.session)
+  then Chat_upload.add t.chat_uploads ~path data
+  else Or_error.error_string "Chat session changed. Attach the file again."
+;;
+
 (* What [prompt], [steer] and [follow_up] queue: the text with its skill
    expanded, or the answer through a component. *)
 let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
   match ui_action with
-  | None when t.chat_mode && not (List.is_empty attachments) ->
-    Or_error.error_string
-      "attached files are read on the tool host, and chat mode has none: paste \
-       what matters into the message, or leave chat mode (/mode) to attach \
-       them"
   | None when t.chat_mode && Option.is_some (Skill.invocation text) ->
     Or_error.error_string
       "skills are read on the tool host, and chat mode has none: leave chat \
@@ -5645,6 +5654,7 @@ let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
         ; expanded = None
         ; source = None
         ; attachments = []
+        ; chat_files = []
         ; pasted = []
         ; images = []
         ; client
@@ -5652,11 +5662,15 @@ let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
         })
   | None ->
     let%bind.Or_error () = check_pasted pasted in
+    let%bind.Or_error chat_files =
+      Chat_upload.resolve t.chat_uploads ~chat:t.chat_mode attachments
+    in
     Or_error.map (expand_skill t text) ~f:(fun expanded ->
       { Queued.text
       ; expanded
       ; source = None
       ; attachments
+      ; chat_files
       ; pasted
       ; images
       ; client
@@ -6312,6 +6326,7 @@ let command_prompt ?client t ~text ~expanded ~source =
       ; expanded = Some expanded
       ; source = Some source
       ; attachments = []
+      ; chat_files = []
       ; pasted = []
       ; images = []
       ; client
@@ -6383,6 +6398,7 @@ let submit_review ?client ?root t =
           ; expanded = Some text
           ; source = Some (Review_comments { count })
           ; attachments = []
+          ; chat_files = []
           ; pasted = []
           ; images = []
           ; client
@@ -6731,6 +6747,7 @@ let replace_session t session ~keep_host =
   t.unavailable <- None;
   t.aux_noted <- false;
   t.session <- session;
+  t.chat_uploads <- Chat_upload.create ();
   Hashtbl.clear t.judgements;
   t.tracer <- tracer_for ~clock:t.trace_clock ~config:t.config session;
   Reminder.Tracker.reset t.reminder_tracker;

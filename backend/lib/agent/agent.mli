@@ -183,6 +183,7 @@ module Queued : sig
         command's prompt *)
     ; source : Injected.Source.t option
     ; attachments : string list
+    ; chat_files : (string * string) list
     ; pasted : string list
     ; images : Image.t list
     ; client : Client_kind.t option
@@ -427,8 +428,9 @@ val session : t -> Session.t
 val env : t -> Env.t
 val messages : t -> Message.t list
 
-(** Attachments are paths (relative to the agent cwd or absolute) whose
-    contents are appended to the user message as [<file>] blocks, read with
+(** Attachments append [<file>] blocks. Chat accepts only handles issued by
+    [fs_upload] for this session and snapshots their text on enqueue. Code
+    also accepts paths relative to the agent cwd or absolute, read with
     [Tool_read] limits (image files are attached as images, like [images]).
 
     [pasted] are texts the user pasted, sent in full as [<pasted_text>]
@@ -1320,6 +1322,14 @@ val keep : t -> unit
 (** Records a file uploaded to [path] on the active host (a temporary
     session's only). *)
 val note_upload : t -> path:string -> unit
+
+(** Stage text from a Chat upload ticket, checking the session again at PUT. *)
+val stage_chat_upload
+  :  t
+  -> session_id:string
+  -> path:string
+  -> string
+  -> unit Or_error.t
 
 (** Records what an earlier run of the session left (a temporary
     session's only). *)
