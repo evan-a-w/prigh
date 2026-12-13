@@ -12911,13 +12911,13 @@ let sent_to_bottom ((m : Model.t), cmds) =
 
 let update_connected (m : Model.t) (action : Action.t) =
   match action with
-  | Open_chip Attach when Model.chatting m -> m, [ Command.Pick_images ]
-  | Files (Chosen { files; _ }) when Model.chatting m ->
-    let m, cmds = toast m "Only images can be attached in Chat." in
-    m, List.map files ~f:(fun f -> Command.Files (Forget f.file)) @ cmds
+  | Open_chip Attach when Model.chatting m ->
+    with_files m (Files.update m.files (Pick Chat))
+  | Files (Chosen { dest = Here; files }) when Model.chatting m ->
+    m, List.map files ~f:(fun f -> Command.Files (Forget f.file))
   | Open_chip Host
   | Toggle_terminal | New_shell
-  | Files (Toggle | Open _ | Pick _ | Attach _)
+  | Files (Toggle | Open _ | Pick Here | Attach _)
   | Code _
   | Review _
   | Git _
