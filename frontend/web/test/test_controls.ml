@@ -761,9 +761,9 @@ let%expect_test
   [%expect
     {|
     button "Add files or images" -- Add files or images (or paste, or drop them here)
-    button "Stop" -- Stop (Esc)
     button "backend" -- Tools run on the backend (/host switches)
     button "Model: Claude Opus 5.5, Medium" -- Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
+    button "Stop" -- Stop (Esc)
     button "Steer" -- Steer (Enter)
     |}];
   (* Nothing else is left under the box. *)
