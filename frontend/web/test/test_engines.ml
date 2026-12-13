@@ -88,12 +88,14 @@ let%expect_test
      (tag Reload_state))
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new claude") (max 500))) (tag Ignore))
-    (Rpc (method_ new_session) (params ((engine composer) (adapter claude)))
+    (Rpc (method_ new_session)
+     (params ((engine composer) (adapter claude) (chat_mode false)))
      (tag Reload_state))
     (Focus editor)
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new harness") (max 500))) (tag Ignore))
-    (Rpc (method_ new_session) (params ((engine harness))) (tag Reload_state))
+    (Rpc (method_ new_session) (params ((engine harness) (chat_mode false)))
+     (tag Reload_state))
     (Focus editor)
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new gemini") (max 500))) (tag Ignore))
@@ -145,7 +147,8 @@ let%expect_test "the new-session screen's engine chip picks the engine" =
     Claude Code Anthropic's Claude Code CLI on the session's tool host
     ↑↓ to move, Enter to choose, Esc to close
     (Focus editor)
-    (Rpc (method_ new_session) (params ((engine composer) (adapter claude)))
+    (Rpc (method_ new_session)
+     (params ((engine composer) (adapter claude) (chat_mode false)))
      (tag Reload_state))
     (Focus editor)
     |}]
@@ -169,7 +172,8 @@ let%expect_test "the new-session screen's tray does not name prigh's own" =
     (/work work) (main) (Temporary)
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new codex") (max 500))) (tag Ignore))
-    (Rpc (method_ new_session) (params ((engine composer) (adapter codex)))
+    (Rpc (method_ new_session)
+     (params ((engine composer) (adapter codex) (chat_mode false)))
      (tag Reload_state))
     (Focus editor)
     |}]

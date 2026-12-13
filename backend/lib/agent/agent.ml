@@ -1464,12 +1464,13 @@ let set_config ?(session_mode = true) t (config : Config.t) =
 
 let save_as_default t =
   Or_error.bind (Config.load ~home:t.home) ~f:(fun config ->
+    let model = Some (Model.key t.model) in
+    let thinking = Some t.thinking in
     set_config
       t
-      { config with
-        default_model = Some (Model.key t.model)
-      ; default_thinking = Some t.thinking
-      })
+      (if t.chat_mode
+       then { config with chat_model = model; chat_thinking = thinking }
+       else { config with default_model = model; default_thinking = thinking }))
 ;;
 
 (* ---- tool hosts ------------------------------------------------------- *)
@@ -5414,15 +5415,24 @@ let create_internal
        | Ok config -> config
        | Error _ -> Config.default)
   in
+  let chat =
+    match Option.bind session ~f:Session.approval with
+    | Some mode -> mode.chat
+    | None -> config.default_chat_mode
+  in
   let model =
     match model with
     | Some model -> model
     | None ->
-      Option.bind (Config.start_model config) ~f:(Model_registry.find models)
+      Option.bind
+        (Config.start_model ~chat config)
+        ~f:(Model_registry.find models)
       |> Option.value ~default:fallback_model
   in
   let thinking =
-    Option.first_some thinking config.default_thinking
+    Option.first_some
+      thinking
+      (if chat then config.chat_thinking else config.default_thinking)
     |> Option.value ~default:Thinking.default
     |> settle_thinking model
   in
@@ -5434,6 +5444,7 @@ let create_internal
         match Option.map config.default_cwd ~f:Tool.expand_home with
         | Some dir
           when use_default_cwd
+               && (not chat)
                && ((not backend_host) || Sys_unix.is_directory_exn dir) -> dir
         | Some _ | None -> cwd
       in

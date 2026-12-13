@@ -297,7 +297,7 @@
    level and the mode are in the model's sheet; the verbosity in the ⋯
    sheet. */
 .app.narrow .composer-controls { flex: 0 1 auto; }
-/* Dense, so that Stop by the ring (steering) leaves the model's name whole. */
+/* Leave room for Stop beside Steer when a draft is present. */
 .app.narrow :is(.composer-row, .composer-buttons) { gap: 2px; }
 .app.narrow .composer-plus .btn.plus { width: 40px; height: 40px; }
 /* The ring's card is a sheet (Context_ring_view): shown only tapped open. */

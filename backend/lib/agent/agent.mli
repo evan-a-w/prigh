@@ -282,9 +282,9 @@ val create
   -> home:string
   -> ?session:Session.t
   -> ?model:Model.t
-       (** default: the config's [default_model], else [fallback_model] *)
+       (** default: the configured model for Chat or Code, else [fallback_model] *)
   -> ?thinking:Thinking.t
-       (** default: the config's [default_thinking], else [Off] *)
+       (** default: the configured thinking for Chat or Code, else [Thinking.default] *)
   -> ?fallback_model:Model.t (** default: [Model.default] *)
   -> ?models:Model_registry.t
        (** resolves the session's and the config's model keys *)

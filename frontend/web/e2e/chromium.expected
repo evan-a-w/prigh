@@ -4005,6 +4005,30 @@ New sessions
 What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
 Start with
 From the next new session
+Mode
+What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto); or a chat without the tool host (Chat).
+Ask
+Auto-edit
+Smart
+Auto
+Chat
+Chat
+Without a tool host
+Model
+The model for conversations without a tool host.
+Auto
+Thinking
+How much reasoning to use in a new chat.
+Off
+Provider's default
+Minimal
+Low
+Medium
+High
+Xhigh
+Max
+Code
+With a tool host
 Model
 The backend picks a model from your signed-in providers.
 Auto
@@ -4019,13 +4043,6 @@ Medium
 High
 Xhigh
 Max
-Mode
-What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto); or a chat without the tool host (Chat).
-Ask
-Auto-edit
-Smart
-Auto
-Chat
 Tool host
 New sessions you start here run their tools where the session you are on does.
 Where you are
@@ -4045,6 +4062,30 @@ New sessions
 What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
 Start with
 From the next new session
+Mode
+What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto); or a chat without the tool host (Chat).
+Ask
+Auto-edit
+Smart
+Auto
+Chat
+Chat
+Without a tool host
+Model
+The model for conversations without a tool host.
+Auto
+Thinking
+How much reasoning to use in a new chat.
+Off
+Provider's default
+Minimal
+Low
+Medium
+High
+Xhigh
+Max
+Code
+With a tool host
 Model
 New sessions start with Claude Fable 5.
 Claude Fable 5
@@ -4059,13 +4100,6 @@ Medium
 High
 Xhigh
 Max
-Mode
-What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto); or a chat without the tool host (Chat).
-Ask
-Auto-edit
-Smart
-Auto
-Chat
 Tool host
 New sessions you start here run their tools on laptop, while it is connected.
 laptop
@@ -4087,6 +4121,30 @@ New sessions
 What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
 Start with
 From the next new session
+Mode
+What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto); or a chat without the tool host (Chat).
+Ask
+Auto-edit
+Smart
+Auto
+Chat
+Chat
+Without a tool host
+Model
+The model for conversations without a tool host.
+Auto
+Thinking
+How much reasoning to use in a new chat.
+Off
+Provider's default
+Minimal
+Low
+Medium
+High
+Xhigh
+Max
+Code
+With a tool host
 Model
 New sessions start with Claude Fable 5.
 Claude Fable 5
@@ -4101,13 +4159,6 @@ Medium
 High
 Xhigh
 Max
-Mode
-What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto); or a chat without the tool host (Chat).
-Ask
-Auto-edit
-Smart
-Auto
-Chat
 Tool host
 New sessions you start here run their tools on laptop, while it is connected.
 laptop
@@ -4176,6 +4227,30 @@ New sessions
 What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
 Start with
 From the next new session
+Mode
+What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto); or a chat without the tool host (Chat).
+Ask
+Auto-edit
+Smart
+Auto
+Chat
+Chat
+Without a tool host
+Model
+The model for conversations without a tool host.
+Auto
+Thinking
+How much reasoning to use in a new chat.
+Off
+Provider's default
+Minimal
+Low
+Medium
+High
+Xhigh
+Max
+Code
+With a tool host
 Model
 The backend picks a model from your signed-in providers.
 Auto
@@ -4190,13 +4265,6 @@ Medium
 High
 Xhigh
 Max
-Mode
-What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto); or a chat without the tool host (Chat).
-Ask
-Auto-edit
-Smart
-Auto
-Chat
 Tool host
 New sessions you start here run their tools where the session you are on does.
 Where you are

@@ -464,6 +464,8 @@ module Action = struct
     | Complete_choose of int
     | Complete_close
     | New_session
+    | New_chat
+    | New_code
     | Set_temporary of bool
     | Pick_engine (** the new-session screen's engine chip: [/new]'s choices *)
     | New_temporary
@@ -1173,6 +1175,7 @@ module Model = struct
   ;;
 
   let focused t = (t.review.open_ || t.code.open_) && not t.narrow
+  let chatting t = Option.exists t.state ~f:(fun s -> s.chat_mode)
   let docked t = t.sidebar_open && not (t.narrow || focused t)
 
   let drawer t =
@@ -2237,6 +2240,20 @@ let refresh_hosts (m : Model.t) =
   | _ -> m
 ;;
 
+(* Closing the panels for Chat isn't a preference change. Do this before
+   retargeting them so they don't list the new session's files or diff. *)
+let close_host_panels (m : Model.t) =
+  { m with
+    files = { m.files with open_ = false }
+  ; terminal = { m.terminal with open_ = false }
+  ; code = { m.code with open_ = false; chip = None }
+  ; review = { m.review with open_ = false }
+  ; git_bar = Git_bar.empty
+  ; worktrees = Worktrees.reset m.worktrees
+  ; completion = None
+  }
+;;
+
 let set_state (m : Model.t) (state : State.t) =
   let old_state = m.state in
   let hosts_changed =
@@ -2264,6 +2281,7 @@ let set_state (m : Model.t) (state : State.t) =
     | Some _ | None -> m, []
   in
   let m = if hosts_changed then refresh_hosts m else m in
+  let m = if state.chat_mode then close_host_panels m else m in
   let m, more = with_files m (Files.set_where m.files (files_where m)) in
   let m =
     { m with
@@ -2282,7 +2300,7 @@ let set_state (m : Model.t) (state : State.t) =
       m
       (Code_review.set_session
          m.review
-         (Some state.session_id)
+         (Option.some_if (not state.chat_mode) state.session_id)
          ~watching:m.files.open_)
   in
   m, cmds @ models @ more @ review
@@ -2945,6 +2963,7 @@ let set_draft (m : Model.t) ?cursor draft =
 let complete_draft (m : Model.t) ~skills =
   match
     Completion.compute
+      ~chat_mode:(Model.chatting m)
       ~skills
       ~snippets:(Option.value_map m.config ~default:[] ~f:(fun c -> c.snippets))
       ~reminders:
@@ -2999,7 +3018,8 @@ let complete_draft (m : Model.t) ~skills =
 let fetch_skills (m : Model.t) =
   match Skills.place m.state with
   | Some place
-    when String.is_prefix m.draft ~prefix:"/skill:"
+    when (not (Model.chatting m))
+         && String.is_prefix m.draft ~prefix:"/skill:"
          && Skills.unknown m.skills ~place ->
     ( { m with skills = Skills.requested ~place }
     , [ call List_skills ~tag:(Skills { place; purpose = Complete }) ] )
@@ -4234,7 +4254,7 @@ let set_mode ?(then_send = false) (m : Model.t) (mode : Session_mode.t) =
       ; pending = { m.pending with mode = Some mode }
       }
     in
-    ( m
+    ( (if mode.chat then close_host_panels m else m)
     , [ rpc
           "set_mode"
           (Session_mode.params mode)
@@ -4335,7 +4355,10 @@ let has_pending_host_models (m : Model.t) =
 ;;
 
 let probe_host_if_needed (m : Model.t) mode =
-  if Engine_mode.equal mode Host && has_pending_host_models m
+  if
+    (not (Model.chatting m))
+    && Engine_mode.equal mode Host
+    && has_pending_host_models m
   then [ rpc "list_models" [ "probe_host", `True ] ~tag:Models ]
   else []
 ;;
@@ -4488,6 +4511,7 @@ let hub_keeps_focus (before : Model.t) ((m : Model.t), cmds) =
 (* ← → and Tab: the neighbouring chip's menu, as in a menu bar. *)
 let step_chip (m : Model.t) delta =
   match m.dialog, m.state with
+  | _, Some s when s.chat_mode -> m, []
   | Some (Popover { chip = Attach; _ }), _ -> m, []
   | Some (Popover { chip; _ }), Some _ ->
     let row = chip_row chip in
@@ -4808,6 +4832,16 @@ let default_set_notice
   let next = " (open sessions keep theirs)" in
   match change with
   | Model None -> "New sessions start with the backend's choice of model" ^ next
+  | Chat_model None ->
+    "New chats start with the backend's choice of model" ^ next
+  | Chat_model (Some key) ->
+    sprintf "New chats start with %s%s" (model_display m key) next
+  | Chat_thinking level ->
+    sprintf
+      "New chats think at %s%s"
+      (Thinking.label
+         (Option.value level ~default:New_default.builtin_thinking))
+      next
   | Model (Some key) ->
     sprintf "New sessions start with %s%s" (model_display m key) next
   | Thinking None ->
@@ -4843,6 +4877,8 @@ let default_set_notice
 let default_set_failed (change : New_default.t) =
   match change with
   | Model _ -> "the default model"
+  | Chat_model _ -> "the Chat model"
+  | Chat_thinking _ -> "the Chat thinking level"
   | Thinking _ -> "the default thinking level"
   | Mode _ -> "the default mode"
   | Host _ -> "the default host"
@@ -4866,7 +4902,14 @@ let set_default (m : Model.t) (change : New_default.t) =
       | Budget now ->
         let usd = Option.value ~default:0. in
         remember_on m Budget ~was:(usd was.max_budget_usd) ~now:(usd now)
-      | Model _ | Thinking _ | Mode _ | Host _ | Dir _ | Fallback _ -> m
+      | Model _
+      | Thinking _
+      | Chat_model _
+      | Chat_thinking _
+      | Mode _
+      | Host _
+      | Dir _
+      | Fallback _ -> m
     in
     let config, fields = New_default.apply change was in
     ( { m with config = Some config }
@@ -4874,22 +4917,19 @@ let set_default (m : Model.t) (change : New_default.t) =
       ] ))
 ;;
 
-let default_models_picker (m : Model.t) (config : Config.t) ~fallback =
-  if fallback
-  then models_picker m ~title:"Add a fallback model" ~current:None
-  else
-    models_picker
-      m
-      ~title:"New sessions' model"
-      ~current:config.default_model
-      ~leading:
-        [ Picker.Item.create
-            ~id:"builtin"
-            ~detail:"From signed-in providers"
-            ~search:"auto builtin default backend"
-            ~marked:(Option.is_none config.default_model)
-            "Auto"
-        ]
+let default_models_picker (m : Model.t) ~title ~current =
+  models_picker
+    m
+    ~title
+    ~current
+    ~leading:
+      [ Picker.Item.create
+          ~id:"builtin"
+          ~detail:"From signed-in providers"
+          ~search:"auto builtin default backend"
+          ~marked:(Option.is_none current)
+          "Auto"
+      ]
 ;;
 
 let default_hosts_picker (m : Model.t) (config : Config.t) =
@@ -4942,8 +4982,14 @@ let default_modes_picker (config : Config.t) =
 
 let default_picker (m : Model.t) (config : Config.t) : New_default.Picker.t -> _
   = function
-  | Model -> default_models_picker m config ~fallback:false
-  | Fallback -> default_models_picker m config ~fallback:true
+  | Model ->
+    default_models_picker
+      m
+      ~title:"New sessions' model"
+      ~current:config.default_model
+  | Chat_model ->
+    default_models_picker m ~title:"New chats' model" ~current:config.chat_model
+  | Fallback -> models_picker m ~title:"Add a fallback model" ~current:None
   | Host -> default_hosts_picker m config
   | Thinking -> default_thinking_picker config
   | Mode -> default_modes_picker config
@@ -4965,6 +5011,7 @@ let default_picked (m : Model.t) (which : New_default.Picker.t) id =
   let builtin = String.equal id "builtin" in
   match which with
   | Model -> set_default m (Model (Option.some_if (not builtin) id))
+  | Chat_model -> set_default m (Chat_model (Option.some_if (not builtin) id))
   | Host -> set_default m (Host (Option.some_if (not builtin) id))
   | Thinking -> set_default m (Thinking (Some id))
   | Mode ->
@@ -6388,7 +6435,7 @@ let open_worktree (m : Model.t) (w : Worktree.t) ~new_session =
         }
       , [ rpc
             "new_session"
-            []
+            [ "chat_mode", Json.bool false ]
             ~tag:
               (Worktree_session
                  { path = w.path; notice = "New session in " ^ where })
@@ -6487,7 +6534,7 @@ let new_session_in (m : Model.t) path =
     }
   , [ rpc
         "new_session"
-        []
+        [ "chat_mode", Json.bool false ]
         ~tag:(Worktree_session { path; notice = "New session in " ^ path })
     ] )
 ;;
@@ -7040,13 +7087,22 @@ let switch_adapter (m : Model.t) (c : Deployed_engines.Choice.t) =
     m, call (Set_adapter { adapter = target }) :: toast
 ;;
 
-let new_session (m : Model.t) =
+let new_session ?chat_mode ?engine ?temporary (m : Model.t) =
+  let params =
+    (match engine with
+     | None -> new_session_params m
+     | Some choice -> Deployed_engines.Choice.params choice)
+    @ Option.to_list
+        (Option.map chat_mode ~f:(fun on -> "chat_mode", Json.bool on))
+    @ Option.to_list
+        (Option.map temporary ~f:(fun on -> "temporary", Json.bool on))
+  in
   ( { (starting m) with
       sidebar_open = m.sidebar_open && not m.narrow
     ; review_drawer = false
+    ; want_temporary = temporary
     }
-  , rpc "new_session" (new_session_params m) ~tag:Reload_state
-    :: session_focus m )
+  , rpc "new_session" params ~tag:Reload_state :: session_focus m )
 ;;
 
 let temporary (m : Model.t) = Option.exists m.state ~f:(fun s -> s.temporary)
@@ -7075,14 +7131,10 @@ let fresh (m : Model.t) =
   | None -> false
 ;;
 
+let replacing_mode m = Option.some_if (fresh m) (Model.chatting m)
+
 let new_temporary_session (m : Model.t) ~temporary =
-  let m, cmds = new_session m in
-  ( { m with want_temporary = Some temporary }
-  , List.map cmds ~f:(function
-      | Command.Rpc ({ method_ = "new_session"; _ } as r) ->
-        Command.Rpc
-          { r with params = r.params @ [ "temporary", Json.bool temporary ] }
-      | cmd -> cmd) )
+  new_session ?chat_mode:(replacing_mode m) ~temporary m
 ;;
 
 (* The Temporary chip of the new-session screen: the empty session shown
@@ -7096,18 +7148,8 @@ let set_temporary (m : Model.t) on =
 (* A new session on [c]. From the new-session screen the empty session shown
    gives way to it, staying temporary if it was (as the Temporary chip). *)
 let new_session_on (m : Model.t) (c : Deployed_engines.Choice.t) =
-  let temporary = fresh m && temporary_shown m in
-  let m, cmds = new_session m in
-  ( (if temporary then { m with want_temporary = Some true } else m)
-  , List.map cmds ~f:(function
-      | Command.Rpc ({ method_ = "new_session"; _ } as r) ->
-        Command.Rpc
-          { r with
-            params =
-              (Deployed_engines.Choice.params c
-               @ if temporary then [ "temporary", Json.bool true ] else [])
-          }
-      | cmd -> cmd) )
+  let temporary = Option.some_if (fresh m && temporary_shown m) true in
+  new_session ?chat_mode:(replacing_mode m) ~engine:c ?temporary m
 ;;
 
 let engine_chosen (m : Model.t) ~switch arg =
@@ -7319,7 +7361,8 @@ let follow_worktrees (before : Model.t) ((m : Model.t), cmds) =
       })
   in
   match m.connection, m.state with
-  | Connected, Some state when Option.is_none m.session_gone ->
+  | Connected, Some state
+    when (not state.chat_mode) && Option.is_none m.session_gone ->
     let m, own =
       match Worktrees.wanted m.worktrees m.state with
       | Some place ->
@@ -8055,6 +8098,8 @@ let run_command_unchecked (m : Model.t) ({ name; rest } : Slash.Parsed.t) =
     String.split rest ~on:' ' |> List.filter ~f:(Fn.non String.is_empty)
   in
   match name, rest with
+  | name, _ when Model.chatting m && Slash.needs_host name ->
+    error m (sprintf "/%s needs Code. Use /chat off first." name)
   | ("model" | "thinking" | "host" | "cd" | "worktree"), _
     when Option.is_some (Model.shown_subagent m) ->
     subagent_fixed
@@ -10902,13 +10947,16 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
       toast { m with config = Some config } (memory_limit_summary config field))
   | Default_saved, Ok json ->
     decode m json Config.of_json ~f:(fun config ->
+      let chat = Option.exists m.state ~f:(fun s -> s.chat_mode) in
       let show = Option.value ~default:"?" in
       toast
         { m with config = Some config }
         (sprintf
-           "New sessions start with %s, thinking %s"
-           (show config.default_model)
-           (show config.default_thinking)))
+           "New %s start with %s, thinking %s"
+           (if chat then "chats" else "sessions")
+           (show (if chat then config.chat_model else config.default_model))
+           (show
+              (if chat then config.chat_thinking else config.default_thinking))))
   | Session_stats, Ok json ->
     decode m json Session_stats.of_json ~f:(fun stats ->
       open_dialog m (Session stats))
@@ -11396,7 +11444,7 @@ let event (m : Model.t) (e : Event.t) =
   in
   let m, cmds = main_event m e in
   let m, review =
-    if touches_files e
+    if touches_files e && not (Model.chatting m)
     then (
       let m, review =
         with_review
@@ -11799,6 +11847,7 @@ let message_chosen (m : Model.t) n (item : Context_menu.Item.t) =
       | Open_window
       | Rename
       | Fork
+      | Switch_mode
       | New_worktree
       | Switch_back
       | Switch_here
@@ -11858,6 +11907,7 @@ let review_files_chosen (m : Model.t) paths (item : Context_menu.Item.t) =
     | Open_window
     | Rename
     | Fork
+    | Switch_mode
     | New_worktree
     | Switch_back
     | Switch_here
@@ -11921,6 +11971,7 @@ let menu_chosen (m : Model.t) (menu : Context_menu.t) id =
      | Open_window -> m, [ Command.Open_window s.id ]
      | Rename -> plan ~run:"/name" ()
      | Fork -> plan ~run:"/fork" ()
+     | Switch_mode -> if is_current_path m s.path then chat_mode m "" else m, []
      | New_worktree -> plan ~run:"/worktree new" ()
      | Switch_back -> plan ~run:"/worktree back" ()
      | Switch_here ->
@@ -12404,6 +12455,7 @@ let control_settings (m : Model.t) =
   List.filter_map Control_setting.all ~f:(fun setting ->
     if
       (Control_setting.superuser_only setting && not (superuser m))
+      || (Model.chatting m && Control_setting.equal setting Host)
       || (Control_setting.composer_only setting && not (composer_engine m))
     then None
     else
@@ -12422,11 +12474,14 @@ let control_settings (m : Model.t) =
 
 let describe_session (m : Model.t) (s : Session_summary.t) =
   let where =
-    Tilde.of_path ?host_home:(Tilde.session_host_home m.state s) s.cwd
+    if Model.chatting m
+    then ""
+    else Tilde.of_path ?host_home:(Tilde.session_host_home m.state s) s.cwd
   in
   match
     m.now, Rel_time.parse (Option.value s.updated_at ~default:s.created_at)
   with
+  | Some now, Some time when Model.chatting m -> Rel_time.ago ~now time
   | Some now, Some time -> sprintf "%s · %s" (Rel_time.ago ~now time) where
   | _ -> where
 ;;
@@ -12441,7 +12496,8 @@ let control_rows (m : Model.t) (root : Control_centre.t) =
          String.equal h.query (String.strip root.query)))
     ~current:(Option.map m.state ~f:(fun s -> s.session_path))
     ~describe:(describe_session m)
-    ~commands:(Slash.all ~superuser:(superuser m))
+    ~commands:
+      (Slash.available ~chat_mode:(Model.chatting m) ~superuser:(superuser m))
     ()
 ;;
 
@@ -12855,6 +12911,30 @@ let sent_to_bottom ((m : Model.t), cmds) =
 
 let update_connected (m : Model.t) (action : Action.t) =
   match action with
+  | Open_chip Attach when Model.chatting m -> m, [ Command.Pick_images ]
+  | Files (Chosen { files; _ }) when Model.chatting m ->
+    let m, cmds = toast m "Only images can be attached in Chat." in
+    m, List.map files ~f:(fun f -> Command.Files (Forget f.file)) @ cmds
+  | Open_chip Host
+  | Toggle_terminal | New_shell
+  | Files (Toggle | Open _ | Pick _ | Attach _)
+  | Code _
+  | Review _
+  | Git _
+  | Review_pick _
+  | Review_direct _
+  | Compose_commit
+  | Review_checkout
+  | Review_worktree _
+  | New_worktree
+  | Open_worktree _
+  | Ask_remove_worktree _
+  | Remove_worktree _
+  | New_session_in _
+  | Pr_open _
+  | Pr_checkout _
+  | New_pr
+    when Model.chatting m -> toast m "Use /chat off to work in Code."
   | Start -> m, start_commands m
   | Hello hello -> { m with hello = Some hello; nix_gc = Nix_gc.empty }, []
   | Saved_login -> { m with saved_login = true }, []
@@ -13059,6 +13139,8 @@ let update_connected (m : Model.t) (action : Action.t) =
        accept_completion { m with completion = Some c } ~run:true)
   | Complete_close -> { m with completion = None }, []
   | New_session -> new_session m
+  | New_chat -> new_session ~chat_mode:true m
+  | New_code -> new_session ~chat_mode:false m
   | Set_temporary on -> set_temporary m on
   | Pick_engine -> open_picker m (engine_picker m ~switch:false)
   | New_temporary when fresh m -> set_temporary m (not (temporary_shown m))
@@ -13551,6 +13633,7 @@ let update_connected (m : Model.t) (action : Action.t) =
               { kind = Menu menu
               ; picker =
                   Context_menu.picker
+                    ~chat_mode:(Model.chatting m)
                     ?host_home:(Tilde.session_host_home m.state s)
                     menu.target
                     (match m.state with

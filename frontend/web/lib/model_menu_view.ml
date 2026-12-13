@@ -338,7 +338,7 @@ let access (m : App.Model.t) ~inject =
    mode switches the session transparently. *)
 let engine (m : App.Model.t) ~inject =
   let modes = Engine_mode.deployed_modes (App.deployed m) in
-  if List.length modes < 2
+  if App.Model.chatting m || List.length modes < 2
   then Node.none
   else (
     let browsed = m.model_menu.mode in
@@ -411,67 +411,71 @@ let engine (m : App.Model.t) ~inject =
    adapter with fix buttons, or for any browsed Bridge/Host tab whose CLI
    reported a problem). *)
 let harness_trouble (m : App.Model.t) ~inject =
-  let browsed_adapter =
-    match m.model_menu.tab with
-    | Provider p when not (Engine_mode.equal (Engine_mode.of_provider p) Native)
-      -> Some p
-    | _ -> None
-  in
-  let session_trouble =
-    match m.state with
-    | Some
-        { engine =
-            { adapter = Some cur
-            ; models = Some (Failed { message; fixes; _ })
-            ; _
-            } as eng
-        ; _
-        }
-      when Option.equal String.equal browsed_adapter (Some cur)
-           || (Model_menu.Tab.equal m.model_menu.tab Favourites
-               && Engine_mode.equal
-                    m.model_menu.mode
-                    (Engine_mode.of_engine eng)) ->
-      Some
-        (Node.div
-           ~attrs:[ Attr.class_ "model-trouble"; Attr.role "alert" ]
-           [ div ~cls:"model-trouble-text" [ Node.text message ]
-           ; div
-               ~cls:"model-trouble-fixes"
-               (List.map fixes ~f:(fun fix ->
-                  Node.button
-                    ~attrs:
-                      [ Attr.class_ "model-trouble-fix"
-                      ; Attr.type_ "button"
-                      ; Attr.title (Harness_models.Fix.command fix)
-                      ; Attr.on_click (fun _ ->
-                          inject (Action.Run (Harness_models.Fix.command fix)))
-                      ]
-                    [ Node.text (Harness_models.Fix.label fix) ]))
-           ])
-    | _ -> None
-  in
-  match session_trouble with
-  | Some node -> node
-  | None ->
-    (match browsed_adapter, m.adapters.statuses with
-     | Some adapter, Some (Ok statuses) ->
-       let want_host =
-         if String.is_prefix adapter ~prefix:"backend:"
-         then Some Host.backend_id
-         else Option.map m.state ~f:(fun s -> s.active_host)
-       in
-       (match
-          List.find statuses ~f:(fun (s : Adapter_status.t) ->
-            String.equal s.adapter adapter
-            && Option.equal String.equal (Some s.host) want_host)
-        with
-        | Some { problem = Some problem; _ } ->
-          Node.div
-            ~attrs:[ Attr.class_ "model-trouble"; Attr.role "alert" ]
-            [ div ~cls:"model-trouble-text" [ Node.text problem ] ]
-        | _ -> Node.none)
-     | _ -> Node.none)
+  if App.Model.chatting m
+  then Node.none
+  else (
+    let browsed_adapter =
+      match m.model_menu.tab with
+      | Provider p
+        when not (Engine_mode.equal (Engine_mode.of_provider p) Native) ->
+        Some p
+      | _ -> None
+    in
+    let session_trouble =
+      match m.state with
+      | Some
+          { engine =
+              { adapter = Some cur
+              ; models = Some (Failed { message; fixes; _ })
+              ; _
+              } as eng
+          ; _
+          }
+        when Option.equal String.equal browsed_adapter (Some cur)
+             || (Model_menu.Tab.equal m.model_menu.tab Favourites
+                 && Engine_mode.equal
+                      m.model_menu.mode
+                      (Engine_mode.of_engine eng)) ->
+        Some
+          (Node.div
+             ~attrs:[ Attr.class_ "model-trouble"; Attr.role "alert" ]
+             [ div ~cls:"model-trouble-text" [ Node.text message ]
+             ; div
+                 ~cls:"model-trouble-fixes"
+                 (List.map fixes ~f:(fun fix ->
+                    Node.button
+                      ~attrs:
+                        [ Attr.class_ "model-trouble-fix"
+                        ; Attr.type_ "button"
+                        ; Attr.title (Harness_models.Fix.command fix)
+                        ; Attr.on_click (fun _ ->
+                            inject (Action.Run (Harness_models.Fix.command fix)))
+                        ]
+                      [ Node.text (Harness_models.Fix.label fix) ]))
+             ])
+      | _ -> None
+    in
+    match session_trouble with
+    | Some node -> node
+    | None ->
+      (match browsed_adapter, m.adapters.statuses with
+       | Some adapter, Some (Ok statuses) ->
+         let want_host =
+           if String.is_prefix adapter ~prefix:"backend:"
+           then Some Host.backend_id
+           else Option.map m.state ~f:(fun s -> s.active_host)
+         in
+         (match
+            List.find statuses ~f:(fun (s : Adapter_status.t) ->
+              String.equal s.adapter adapter
+              && Option.equal String.equal (Some s.host) want_host)
+          with
+          | Some { problem = Some problem; _ } ->
+            Node.div
+              ~attrs:[ Attr.class_ "model-trouble"; Attr.role "alert" ]
+              [ div ~cls:"model-trouble-text" [ Node.text problem ] ]
+          | _ -> Node.none)
+       | _ -> Node.none))
 ;;
 
 let view (m : App.Model.t) (p : Picker.t) ~inject =
