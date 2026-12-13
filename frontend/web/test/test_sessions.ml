@@ -568,7 +568,6 @@ let%expect_test
     (Rpc (method_ get_messages_page)
      (params ((session /sessions/s3.jsonl) (limit 60)))
      (tag (Page (path /sessions/s3.jsonl) (before ()))))
-    (Focus editor)
     false
     |}];
   H.act h (Set_narrow false);

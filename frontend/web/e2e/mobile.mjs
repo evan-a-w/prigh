@@ -233,12 +233,19 @@ const visit = async (w, h, { safe = false } = {}) => {
   await page.addStyleTag({ content: ".toasts, .toast { display: none !important; } *, *::before, *::after { animation: none !important; transition: none !important; }" });
   if (first) {
     first = false;
+    if (await editor.evaluate(e => e === document.activeElement))
+      throw new Error("Mobile session opened with the composer focused");
+    await editor.tap();
+    if (!await editor.evaluate(e => e === document.activeElement))
+      throw new Error("Tapping the composer did not focus it");
     await editor.fill("make the port configurable");
     await editor.press("Enter");
     await page.waitForFunction(() => document.querySelector("#chat")?.innerText.includes("Done."), null, { timeout: 60000 });
     sessionUrl = page.url();
   } else {
     await page.waitForFunction(() => document.querySelector("#chat")?.innerText.includes("Done."));
+    if (await editor.evaluate(e => e === document.activeElement))
+      throw new Error("Reopening the session focused the mobile composer");
   }
   if (part === "fold") {
     await fold(page, editor);
