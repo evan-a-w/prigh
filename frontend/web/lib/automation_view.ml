@@ -4,7 +4,7 @@ open Html
 module Form = Automation_form
 
 let entries (m : App.Model.t) =
-  if Option.is_some m.subagent_chat
+  if App.fresh m || Option.is_some m.subagent_chat
   then None
   else Option.bind m.state ~f:(fun s -> s.automations)
 ;;
