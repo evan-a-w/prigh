@@ -176,8 +176,8 @@ let health_note (m : App.Model.t) (s : Mcp_settings.Server.t) ~inject =
 let pair_rows (d : Mcp_page.Draft.t) ~inject =
   let what, placeholder_key, placeholder_value =
     match d.kind with
-    | Stdio -> "Environment variable", "API_KEY", "value"
-    | Http -> "Header", "Authorization", "Bearer …"
+    | Stdio -> "Environment variable", "Variable name", "value"
+    | Http -> "Header", "Header name", "value"
   in
   let field f = inject (Action.Mcp_field f) in
   List.mapi d.pairs ~f:(fun i (p : Mcp_page.Pair.t) ->
@@ -280,7 +280,7 @@ let draft_form (d : Mcp_page.Draft.t) ~inject =
           (text_input
              ~id:"mcp-command"
              ~value:d.command
-             ~placeholder:"npx"
+             ~placeholder:"Command"
              ~disabled:d.saving
              ~on_input:(fun t -> field (Command t))
              ())
@@ -293,7 +293,7 @@ let draft_form (d : Mcp_page.Draft.t) ~inject =
                [ Attr.id "mcp-args"
                ; Attr.class_ (textarea_cls "mcp-args font-mono text-xs")
                ; Attr.rows 3
-               ; Attr.placeholder "-y\n@modelcontextprotocol/server-filesystem"
+               ; Attr.placeholder "One argument per line"
                ; Attr.value d.args
                ; Attr.create "autocapitalize" "off"
                ; Attr.create "spellcheck" "false"
@@ -341,7 +341,7 @@ let draft_form (d : Mcp_page.Draft.t) ~inject =
          (text_input
             ~id:"mcp-name"
             ~value:d.name
-            ~placeholder:"docs"
+            ~placeholder:"Server name"
             ~disabled:d.saving
             ~on_input:(fun t -> field (Name t))
             ())

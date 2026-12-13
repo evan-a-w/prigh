@@ -51,9 +51,7 @@ let set_default ~inject change = inject (Action.Set_default change)
 
 let model (m : App.Model.t) (config : Config.t option) ~inject =
   let key = Option.bind config ~f:(fun c -> c.default_model) in
-  let current =
-    Option.value_map key ~default:"The backend's choice" ~f:(model_name m)
-  in
+  let current = Option.value_map key ~default:"Auto" ~f:(model_name m) in
   let this =
     Option.map m.state ~f:(fun s ->
       let name = Llm.display_name s.model in
@@ -67,9 +65,7 @@ let model (m : App.Model.t) (config : Config.t option) ~inject =
     ~about:
       (match key with
        | Some _ -> sprintf "New sessions start with %s." current
-       | None ->
-         "New sessions start with the backend's choice: a model of a provider \
-          you are logged in to.")
+       | None -> "The backend picks a model from your signed-in providers.")
     ?note:(Option.value_map config ~default:(Some waiting) ~f:(fun _ -> None))
     [ select
         ~cls:"default-model-choice"
@@ -93,7 +89,7 @@ let model (m : App.Model.t) (config : Config.t option) ~inject =
         [ Node.text "This session’s" ]
     ; reset
         ~name:"Model"
-        ~builtin:"the backend's choice"
+        ~builtin:"Auto"
         ~set:(Option.is_some key)
         ~on_click:(set_default ~inject (Model None))
     ]
@@ -243,7 +239,7 @@ let dir (m : App.Model.t) (config : Config.t option) ~inject =
           ; Attr.class_ (input_cls "default-dir-input w-60 max-w-full")
           ; Attr.type_ "text"
           ; Attr.value value
-          ; Attr.placeholder "The host's working directory"
+          ; Attr.placeholder "Host working directory"
           ; Attr.title "An absolute path, or ~/… under the host's home"
           ; Attr.create "aria-label" "New sessions' starting directory"
           ; Attr.create "aria-invalid" (Bool.to_string (Option.is_some error))

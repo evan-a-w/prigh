@@ -128,8 +128,7 @@ let view m (d : Form.t) ~inject =
             ~attrs:
               [ Attr.class_ "text-input w-full resize-y"
               ; Attr.create "rows" "3"
-              ; Attr.placeholder
-                  "Check the test results and summarise any failures."
+              ; Attr.placeholder "Task instructions"
               ; Attr.string_property "value" d.message
               ; (if d.pending then Attr.disabled else Attr.empty)
               ; Attr.on_input (fun _ s -> act (Message s))

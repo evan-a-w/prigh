@@ -4885,10 +4885,10 @@ let default_models_picker (m : Model.t) (config : Config.t) ~fallback =
       ~leading:
         [ Picker.Item.create
             ~id:"builtin"
-            ~detail:"one you are logged in to"
-            ~search:"builtin default backend"
+            ~detail:"From signed-in providers"
+            ~search:"auto builtin default backend"
             ~marked:(Option.is_none config.default_model)
-            "The backend's choice"
+            "Auto"
         ]
 ;;
 
@@ -9815,8 +9815,8 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
          }
        , cmds ))
   | Reconnect _, Error e
-    when Option.is_some (acting_as m) && String.is_prefix e ~prefix:"no user " ->
-    m, [ Command.Auth_failed (e ^ ": sign in again as yourself.") ]
+    when Option.is_some (acting_as m) && String.is_prefix e ~prefix:"no user "
+    -> m, [ Command.Auth_failed (e ^ ": sign in again as yourself.") ]
   | Reconnect _, Error e when Rejoin.refused e ->
     m, [ Command.Auth_failed (Rejoin.refused_message e) ]
   (* The banner says that we are reconnecting: a toast per attempt would
@@ -12319,7 +12319,7 @@ let config_value (m : Model.t) (config : Config.t) (setting : Control_setting.t)
   =
   let model = Option.value_map ~f:(model_display m) in
   match setting with
-  | Default_model -> Some (model config.default_model ~default:"the backend's")
+  | Default_model -> Some (model config.default_model ~default:"Auto")
   | Default_thinking ->
     Some
       (Thinking.label

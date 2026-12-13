@@ -86,8 +86,8 @@ module Form = struct
   let fields =
     [ "name", "what to call you"
     ; "country", "country or region"
-    ; "time_zone", "IANA time zone, e.g. Australia/Sydney"
-    ; "language", "language and spelling, e.g. English, Australian spelling"
+    ; "time_zone", "IANA time zone (Area/City)"
+    ; "language", "language and spelling"
     ; "units", "metric, imperial or us_customary"
     ; "date_format", "dmy, mdy or iso"
     ; "occupation", "occupation or role"

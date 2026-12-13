@@ -529,7 +529,7 @@ let computer_monitor (m : App.Model.t) (config : Config.t option) ~inject =
                   narrow:min-h-11 narrow:text-base")
           ; Attr.type_ "text"
           ; Attr.value value
-          ; Attr.placeholder "Auto (focused / primary)"
+          ; Attr.placeholder "Auto"
           ; Attr.title
               "Monitor name (e.g. DP-1), 1-based index (e.g. 2), or \"ask\"; \
                leave blank for auto"
@@ -1000,7 +1000,7 @@ let memory_draft (d : Memory_notes.Draft.t) ~max_note_bytes ~inject =
           ; Attr.class_ (input_cls "memory-title-input")
           ; Attr.type_ "text"
           ; Attr.create "aria-label" "Title"
-          ; Attr.placeholder "Title (optional): a few words"
+          ; Attr.placeholder "Title (optional)"
           ; Attr.value d.title
           ; Attr.create "maxlength" "80"
           ; Attr.create "autocomplete" "off"
@@ -1013,7 +1013,7 @@ let memory_draft (d : Memory_notes.Draft.t) ~max_note_bytes ~inject =
           [ Attr.id "memory-text"
           ; Attr.class_ (textarea_cls "memory-text-input min-h-[4.5em]")
           ; Attr.create "aria-label" "Note"
-          ; Attr.placeholder "What the model should remember"
+          ; Attr.placeholder "What to remember"
           ; Attr.value d.text
           ; Attr.rows 3
           ; Attr.create "maxlength" (Int.to_string max_note_bytes)
@@ -1469,7 +1469,7 @@ let instruction_draft
           ; Attr.class_ (input_cls "memory-title-input")
           ; Attr.type_ "text"
           ; Attr.create "aria-label" "Title"
-          ; Attr.placeholder "Title (optional): a few words"
+          ; Attr.placeholder "Title (optional)"
           ; Attr.value d.title
           ; Attr.create "maxlength" (Int.to_string limits.title)
           ; Attr.create "autocomplete" "off"
@@ -1482,8 +1482,7 @@ let instruction_draft
           [ Attr.id "instruction-text"
           ; Attr.class_ (textarea_cls "memory-text-input min-h-[4.5em]")
           ; Attr.create "aria-label" "Instruction"
-          ; Attr.placeholder
-              "What the model should always do, e.g. “Use Australian spelling.”"
+          ; Attr.placeholder "Instruction"
           ; Attr.value d.text
           ; Attr.rows 3
           ; Attr.create "maxlength" (Int.to_string limits.text)
@@ -1667,10 +1666,7 @@ let instruction_rows (m : App.Model.t) ~inject =
     @ [ row
           ~cls:"instructions-empty"
           ~name:"No instructions yet"
-          ~about:
-            "Write what the model should always do (“Use Australian spelling”, \
-             “Prefer OCaml examples”), or tell it a lasting preference and it \
-             adds one here. Every session gets them."
+          ~about:"Add an instruction for every session."
           (if List.is_empty draft then [ add ] else [])
       ]
   | Loaded, _ ->

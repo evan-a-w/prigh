@@ -47,8 +47,8 @@ let%expect_test "the section: the built-ins, every control" =
     What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
     Start with From the next new session
     Model
-    New sessions start with the backend's choice: a model of a provider you are logged in to.
-    (The backend's choice) (This session’s)
+    The backend picks a model from your signed-in providers.
+    (Auto) (This session’s)
     Thinking
     How hard new sessions think, on models that can. A model without the level takes its nearest one.
     (Off answer straight away) (Provider's default the provider picks the effort) (Minimal barely) (Low a little) (Medium some) (High more) (Xhigh a lot, for long agentic work) (Max as much as the model allows)
@@ -68,7 +68,7 @@ let%expect_test "the section: the built-ins, every control" =
     Budget
     Sessions without their own /budget start no turn once they have cost this much, open ones too. Off: no limit.
     (Stop sessions starting turns past a cost (/default-budget))
-    button "New sessions' model: The backend's choice" -- Choose the model new sessions start with
+    button "New sessions' model: Auto" -- Choose the model new sessions start with
     button "This session\226\128\153s" -- Start new sessions with Claude Opus 5.5 · thinking provider's default, its thinking level too (/change_default)
     [radio] button "Off" -- New sessions think at off
     [radio] button "Provider's default" -- New sessions think at provider's default
@@ -101,7 +101,7 @@ let%expect_test "model: picked, shown, reset" =
     New sessions' model
     (Close (Esc))
     []
-    The backend's choice one you are logged in to ✓
+    Auto From signed-in providers ✓
     Claude Opus 5.5 Anthropic, 200k ctx
     Claude Sonnet 5 Anthropic, 200k ctx
     GPT-6 OpenAI API, 200k ctx, not logged in
@@ -127,7 +127,7 @@ let%expect_test "model: picked, shown, reset" =
     (Expire_toast (id 0) (after_ms 4180))
     Model
     New sessions start with Claude Sonnet 5.
-    (Claude Sonnet 5) (This session’s) (Back to the built-in: the backend's choice)
+    (Claude Sonnet 5) (This session’s) (Back to the built-in: Auto)
     New sessions start with Claude Sonnet 5 (open sessions keep theirs)
     |}];
   H.click h ~selector:".setting.default-model .default-reset";
@@ -141,8 +141,8 @@ let%expect_test "model: picked, shown, reset" =
      (tag (Default_set (Model ()))))
     (Expire_toast (id 1) (after_ms 4740))
     Model
-    New sessions start with the backend's choice: a model of a provider you are logged in to.
-    (The backend's choice) (This session’s)
+    The backend picks a model from your signed-in providers.
+    (Auto) (This session’s)
     |}]
 ;;
 

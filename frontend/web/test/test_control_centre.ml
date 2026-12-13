@@ -195,7 +195,7 @@ let%expect_test "typing ranks the settings, their values, sessions and commands"
     Default mode for new sessions
     auto
     Default mode l for new sessions
-    the backend's
+    Auto
     Fallback models
     none
     Commands

@@ -239,7 +239,7 @@ There are 3 files.
 <TIME>
 breadcrumb: cwd / count some lines / Survey the project / Count the files
 card: Parents | 2 | Root | Survey the project
-composer: A subagent's own subagent: write to its parent
+composer: Message the parent agent
 Esc: back to a1
 Esc: back to the session's chat: true
 Alt+1 from the session: a1
@@ -409,7 +409,7 @@ mode: Plan mode
 <HOSTNAME>
 V4.1 Flash
 === firefox: plan mode: the composer's placeholder ===
-Plan mode: discuss the plan, or leave it to implement (/plan off or Alt+M)…
+Plan mode: /plan off or Alt+M to implement
 === firefox: the plan, in plan mode ===
 ◇
 Plan mode on: the model was told to plan, not change files
@@ -3865,8 +3865,8 @@ What a new session starts with. A change applies from the next new session: open
 Start with
 From the next new session
 Model
-New sessions start with the backend's choice: a model of a provider you are logged in to.
-The backend's choice
+The backend picks a model from your signed-in providers.
+Auto
 This session’s
 Thinking
 How hard new sessions think, on models that can. A model without the level takes its nearest one.
@@ -4032,8 +4032,8 @@ What a new session starts with. A change applies from the next new session: open
 Start with
 From the next new session
 Model
-New sessions start with the backend's choice: a model of a provider you are logged in to.
-The backend's choice
+The backend picks a model from your signed-in providers.
+Auto
 This session’s
 Thinking
 How hard new sessions think, on models that can. A model without the level takes its nearest one.
@@ -4947,7 +4947,7 @@ none
 === firefox: chat: a new session with no tool host ===
 mode: Chat: no tool host
 host chip: no host
-placeholder: Chat, without a tool host: no files or commands. Ask anything…
+placeholder: Chat: no files or commands…
 strip: (none)
 === firefox: chat: a reply, with no tool host ===
 you: what is a monad? (time)
@@ -4971,7 +4971,7 @@ messages: 1
 === firefox: chat: chat without a host: sent ===
 mode: Chat: no tool host
 host chip: no host
-placeholder: Chat, without a tool host: no files or commands. Ask anything…
+placeholder: Chat: no files or commands…
 strip: (none)
 draft: ""
 you: what is a monad? (time) | and a functor? (time)

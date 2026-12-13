@@ -1864,7 +1864,7 @@ let rec desktop_form
   <h1>Connect to a backend</h1>
   <p class="signin-sub">prigh runs this computer's tools for a prigh backend (prigh serve). The connection is saved for next time.</p>
   <p class="signin-error" role="alert">%s</p>
-  <label>Backend address <input id="address" name="address" value="%s" placeholder="wss://host/ws, or 127.0.0.1:7790 through an SSH tunnel" autofocus autocomplete="url" autocapitalize="off" spellcheck="false" inputmode="url"></label>
+  <label>Backend address <input id="address" name="address" value="%s" placeholder="wss://host/ws or host:port" autofocus autocomplete="url" autocapitalize="off" spellcheck="false" inputmode="url"></label>
   <label>User name <input id="user" name="user" value="%s" placeholder="optional" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
   <label>Password <input id="password" name="password" type="password" placeholder="the backend's token" autocomplete="current-password"></label>
   <button class="btn %s" type="submit" id="desktop-connect"%s>%s</button>

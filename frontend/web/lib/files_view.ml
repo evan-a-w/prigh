@@ -165,8 +165,7 @@ let path_bar (t : Files.t) ~inject =
             [ Attr.id "files-path"
             ; Attr.class_ "files-path-input min-w-0 flex-1"
             ; Attr.value text
-            ; Attr.placeholder
-                "A path: /abs, ~/in/home or relative, Enter to go"
+            ; Attr.placeholder "Absolute, ~/ or relative path"
             ; Attr.create "autocomplete" "off"
             ; Attr.create "spellcheck" "false"
             ; Attr.create "enterkeyhint" "go"
