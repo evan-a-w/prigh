@@ -83,6 +83,17 @@ button { font: inherit; color: inherit; }
    background or border of its own) shows none of the browser's. */
 :where(button:not(.btn)) { background-color: transparent; border-width: 0; }
 input, textarea { font: inherit; color: inherit; }
+:is(textarea, input:where(:not([type]), [type="text"], [type="search"], [type="password"],
+    [type="email"], [type="url"], [type="tel"], [type="number"])) {
+  color: var(--foreground);
+  caret-color: currentColor;
+}
+input::placeholder, textarea::placeholder {
+  /* Loon's placeholder utility reads this token in the utilities layer. */
+  --muted-foreground: var(--faint);
+  color: var(--muted-foreground);
+  opacity: 1;
+}
 kbd {
   font: 11.5px var(--mono);
   color: var(--foreground);
@@ -169,7 +180,6 @@ kbd {
   transition: border-color 0.12s, box-shadow 0.12s;
 }
 :is([data-theme="original"], [data-theme="dark"], :root:not([data-theme])) :is(.text-input, .search input) { background: color-mix(in oklab, var(--input) 30%, transparent); }
-.text-input::placeholder, .search input::placeholder { color: var(--muted-foreground); }
 .text-input:focus, .search input:focus { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
 
 .search { position: relative; }
@@ -459,7 +469,6 @@ kbd {
   overflow-y: auto;
   caret-color: var(--primary);
 }
-.editor::placeholder { color: var(--faint); }
 /* The placeholder is one line, cut rather than wrapped. */
 .editor:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .editor-wrap { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
@@ -1158,7 +1167,6 @@ kbd {
   color: var(--foreground);
   font-size: 13.5px;
 }
-.popover-search input::placeholder { color: var(--faint); }
 .popover-items {
   flex: 1 1 auto;
   min-height: 0;
