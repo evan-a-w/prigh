@@ -1069,14 +1069,14 @@ let input_focused () =
        || Js.to_bool (Js.Unsafe.get el (Js.string "isContentEditable")))
 ;;
 
-(* A phone: a narrow window, or a phone on its side (short, and touched),
-   unless a wide screen merely shrank under an on-screen keyboard. *)
 let narrow () =
-  Dom_html.window##.innerWidth < 760
-  || (Dom_html.window##.innerHeight < 500
-      && (not (input_focused ()))
-      && Js.to_bool
-           (Dom_html.window##matchMedia (Js.string "(pointer: coarse)"))##.matches)
+  let window = Dom_html.window in
+  Prigh_web.Resize.Viewport.narrow
+    { width = window##.innerWidth; height = window##.innerHeight }
+    ~coarse:
+      (Js.to_bool
+         (window##matchMedia (Js.string "(pointer: coarse)"))##.matches)
+    ~input_focused:(input_focused ())
 ;;
 
 (* The app is as tall as what the user sees: the on-screen keyboard shrinks
