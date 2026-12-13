@@ -98,7 +98,12 @@ let%expect_test "switching in the phone menu keeps this conversation and draft" 
     (String.equal before.session_id current.session_id)
     current.chat_mode
     after.draft;
-  [%expect {| true false unsent |}]
+  [%expect
+    {|
+    Toggle_status_tray
+    (Run /chat)
+    true false unsent
+    |}]
 ;;
 
 let%expect_test "in chat mode: the model chip and the placeholder" =
@@ -176,7 +181,12 @@ let%expect_test "/chat toggles; leaving returns to the mode before; Alt+M" =
      (tag
       (Mode_set
        "Mode: auto-edit (file edits run; bash, job_input and MCP tools ask first)")))
+    (Rpc (method_ list_worktrees) (params ())
+     (tag (Worktrees (place  "s1\
+                            \nbackend\
+                            \n/work") (purpose (Sidebar 2)))))
     Mode Asks: commands
+    (Rpc (method_ get_review) (params ()) (tag (Review Review)))
     (Expire_toast (id 1) (after_ms 4420))
     (Rpc (method_ push_pref)
      (params ((key history) (value "/chat maybe") (max 500))) (tag Ignore))
