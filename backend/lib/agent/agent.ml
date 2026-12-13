@@ -1746,7 +1746,8 @@ let activate_host t (host : Host.t) ~cwd ~pinned =
   let host_changed = not (String.equal t.active_host host.id) in
   if host_changed
   then (
-    if not (is_running t) then Option.iter t.runner ~f:Runner.close;
+    if not (is_running t)
+    then Option.iter t.runner ~f:Runner.close_on_host_change;
     environment_changed t;
     hosts_changed t;
     t.computer_needs_reset <- true;
@@ -1833,9 +1834,9 @@ let set_hosts ?(returning = String.Map.empty) t clients =
       if was_connected
       then (
         (* What is sent to a program there while it is away is lost: an
-           external harness's turn ends now, and the next one starts it
+           external harness running there stops now, and the next turn starts it
            again, continuing its thread. *)
-        Option.iter t.runner ~f:Runner.close;
+        Option.iter t.runner ~f:Runner.close_on_host_change;
         notice (host_unavailable_message t));
       state_changed t)
 ;;

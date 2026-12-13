@@ -3072,8 +3072,27 @@ let%expect_test
               { call; result = { result with text = mask t result.text } }))
     | e -> print_event e);
   prompt agent "first on mac";
-  (* Switch tool host and plan mode: backend process stays alive, no ACP set_mode. *)
+  let linux =
+    { Agent.Host.id = "host-linux"
+    ; name = "linux"
+    ; cwd = "/"
+    ; session_id = None
+    ; session_name = None
+    ; home = None
+    ; exec_input = true
+    ; git_location = false
+    ; computer = None
+    }
+  in
+  Agent.set_hosts agent [ linux ];
+  ignore
+    (Or_error.ok_exn (Agent.set_active_host agent linux.id ~cwd:None)
+     : Dir_change.Outcome.t);
   host := "linux";
+  printf "live after switch=%b\n" (Agent.external_live agent);
+  Agent.set_hosts agent [];
+  printf "live while disconnected=%b\n" (Agent.external_live agent);
+  Agent.set_hosts agent [ linux ];
   Agent.set_mode agent ~plan:true;
   prompt agent "second on linux";
   Composer_runner.close composer;
@@ -3096,6 +3115,11 @@ let%expect_test
     tool_start bash
     tool_end bash -> "ran on mac in $DIR: {\"command\":\"pwd\"}"
     assistant (backend:acp:antigravity/default, End_turn): "reply 1"
+    notice: tools now run on linux in /
+    live after switch=true
+    notice: waiting for tool host "linux" to reconnect; /host picks another
+    live while disconnected=true
+    notice: tools run on linux again in /
     agent got session/prompt "second on linux"
     assistant (backend:acp:antigravity/default, End_turn): "reply 2"
     total spawns=1

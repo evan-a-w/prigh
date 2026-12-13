@@ -1853,7 +1853,9 @@ let compacted t =
 ;;
 
 let runner t =
+  let (module A : Adapter.S) = t.adapter in
   Runner.create
+    ~on_backend:A.on_backend
     ~close:(fun () -> close t)
     ~compacted:(fun () -> compacted t)
     ~rewind:(rewind t)
