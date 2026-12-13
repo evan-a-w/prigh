@@ -1626,6 +1626,9 @@ let reading_changes = "Reading the changes…"
 let reading_review = "Reading the changes to review…"
 let focus_editor = Command.Focus "editor"
 
+(* On phones, leave the transcript visible until the user taps the editor. *)
+let session_focus (m : Model.t) = if m.narrow then [] else [ focus_editor ]
+
 let startup =
   [ rpc "get_state" [] ~tag:State
   ; rpc "list_models" [] ~tag:Models
@@ -3040,13 +3043,13 @@ let switch_session (m : Model.t) path =
   in
   let current = Option.map m.state ~f:(fun s -> s.session_path) in
   if Option.equal String.equal current (Some path)
-  then m, [ focus_editor ]
+  then m, session_focus m
   else (
     let m, fetch = fetch_newest m path in
     ( { m with pending = { m.pending with session = Some (Switching path) } }
     , [ rpc "switch_session" [ "path", str path ] ~tag:Reload_state ]
       @ fetch
-      @ [ focus_editor ] ))
+      @ session_focus m ))
 ;;
 
 (* A session link: the session it names, as a click on it in the sidebar
@@ -3093,10 +3096,10 @@ let moving_for_deletion (m : Model.t) (switch_to : Switch_to.t) =
   | Session path ->
     let m, fetch = fetch_newest m path in
     ( { m with pending = { m.pending with session = Some (Switching path) } }
-    , fetch @ [ focus_editor ] )
+    , fetch @ session_focus m )
   | New_session ->
     ( { m with pending = { m.pending with session = Some Starting } }
-    , [ focus_editor ] )
+    , session_focus m )
 ;;
 
 (* The backend kept us where we were (the session was refused after all). *)
@@ -6040,7 +6043,7 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
        | None, Some own -> sprintf "Back to %s" own
        | None, None -> "Switched user")
   in
-  m, cancel @ cmds @ [ focus_editor ] @ startup @ fetch_prefs m
+  m, cancel @ cmds @ session_focus m @ startup @ fetch_prefs m
 ;;
 
 let account_chosen (m : Model.t) id =
@@ -7042,8 +7045,8 @@ let new_session (m : Model.t) =
       sidebar_open = m.sidebar_open && not m.narrow
     ; review_drawer = false
     }
-  , [ rpc "new_session" (new_session_params m) ~tag:Reload_state; focus_editor ]
-  )
+  , rpc "new_session" (new_session_params m) ~tag:Reload_state
+    :: session_focus m )
 ;;
 
 let temporary (m : Model.t) = Option.exists m.state ~f:(fun s -> s.temporary)
@@ -7086,7 +7089,7 @@ let new_temporary_session (m : Model.t) ~temporary =
    gives way to one of the other kind (an empty session leaves nothing). *)
 let set_temporary (m : Model.t) on =
   if Bool.equal on (temporary_shown m)
-  then m, [ focus_editor ]
+  then m, session_focus m
   else new_temporary_session m ~temporary:on
 ;;
 
@@ -7121,7 +7124,7 @@ let engine_chosen (m : Model.t) ~switch arg =
          && fresh m
          && [%equal: Deployed_engines.Choice.t option]
               (current_choice m)
-              (Some c) -> m, [ focus_editor ]
+              (Some c) -> m, session_focus m
   | Ok c -> if switch then switch_adapter m c else new_session_on m c
 ;;
 
@@ -9100,7 +9103,7 @@ let start_commands (m : Model.t) =
     | Some _ -> [ rpc "list_users" [] ~tag:(Users Probe) ]
     | None -> []
   in
-  (if m.narrow then [] else [ focus_editor ]) @ startup @ fetch_prefs m @ probe
+  session_focus m @ startup @ fetch_prefs m @ probe
 ;;
 
 (* The state of a session clicked before the one being opened (A, then B
@@ -9422,7 +9425,7 @@ let run_plan (m : Model.t) (plan : Context_menu.Plan.t) =
         | Some parsed -> run_command { m with dialog = None } parsed
         | None -> m, [])
      | _, None, Some notice -> toast m notice
-     | _, None, None -> m, [ focus_editor ])
+     | _, None, None -> m, session_focus m)
 ;;
 
 (* ---- drafting fields with the model (Generate) *)
@@ -12181,6 +12184,7 @@ let picker_accepted (m : Model.t) ~kind (item : Picker.Item.t) =
     | Menu { target = Review_files _; _ } -> false
     (* A phone's keyboard would come up over what was long-pressed. *)
     | Menu _ when m.narrow -> false
+    | _ when m.narrow && Option.is_some m.pending.session -> false
     | _ -> Option.is_none m.dialog
   in
   m, (if refocus then [ focus_editor ] else []) @ cmds
@@ -12544,15 +12548,16 @@ let control_target (m : Model.t) ~root (target : Control_centre.Target.t) =
   | Session path ->
     let m, cmds = close_dialog m in
     let m, switch = switch_session m path in
-    m, cmds @ switch
+    m, (if m.narrow then [] else cmds) @ switch
   | Command name ->
     let m, cmds = close_dialog m in
     (match Slash.find ~superuser:(superuser m) name with
-     | Some { args = ""; _ } ->
+     | Some { args; _ }
+       when String.is_empty args || String.is_prefix args ~prefix:"[" ->
        let m, run = run_command m { name; rest = "" } in
-       m, cmds @ run
-     | Some { args; _ } when String.is_prefix args ~prefix:"[" ->
-       let m, run = run_command m { name; rest = "" } in
+       let cmds =
+         if m.narrow && Option.is_some m.pending.session then [] else cmds
+       in
        m, cmds @ run
      | Some _ | None ->
        let m = set_draft m ("/" ^ name ^ " ") in
@@ -13140,7 +13145,7 @@ let update_connected (m : Model.t) (action : Action.t) =
         sidebar_open = m.sidebar_open && not m.narrow
       ; review_drawer = false
       }
-    , [ focus_editor ] )
+    , session_focus m )
   | Set_model key -> set_model m key
   | Set_thinking level -> hub_keeps_focus m (set_thinking m level)
   | Set_mode mode -> hub_keeps_focus m (set_mode m mode)
@@ -13496,7 +13501,7 @@ let update_connected (m : Model.t) (action : Action.t) =
     with_worktree m path ~f:(fun w ->
       let m = { m with dialog = None } in
       let m, cmds = open_worktree m w ~new_session in
-      m, (if Option.is_none m.dialog then [ focus_editor ] else []) @ cmds)
+      m, (if Option.is_none m.dialog then session_focus m else []) @ cmds)
   | Ask_remove_worktree path -> ask_remove_session_worktree m path
   | Remove_worktree { force } -> remove_worktree m ~force
   | Open_menu ({ target = Message n; _ } as menu) ->
