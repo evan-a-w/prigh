@@ -305,6 +305,7 @@ let%expect_test "a phone's chrome: the ⋯ opens the menu" =
     <div class="sheet-grip">
     <div class="border-b border-border flex flex-col gap-1 mb-1.5 pb-2.5 pt-0.5 px-1 session-sections">
     <div class="status-notes">
+    <button class="sheet-row switch-mode">
     <button class="jump-row sheet-row">
     <button class="filter-row sheet-row">
     <button class="files-sheet-row files-toggle sheet-row">

@@ -351,12 +351,12 @@ let%expect_test "a leftover reminders setting says where reminders went" =
     (reminders notify scoped_models approval_mode default_chat_mode default_model
      default_thinking chat_model chat_thinking fallback_models default_cwd
      default_host worktrees_dir max_budget_usd goal_max_continuations
-     resume_on_limit_reset
-     ask_user_timeout_seconds archive_after_days snippets auto_background_seconds
-     generate_model mask_observations computer_screenshots
-     computer_screenshots_max computer_native computer_stop_on_input
-     computer_stop_keybind computer_monitor compact_at_tokens compaction_model
-     naming_model approval_model memory_note_max_bytes memory_max_notes trace)
+     resume_on_limit_reset ask_user_timeout_seconds archive_after_days snippets
+     auto_background_seconds generate_model mask_observations
+     computer_screenshots computer_screenshots_max computer_native
+     computer_stop_on_input computer_stop_keybind computer_monitor
+     compact_at_tokens compaction_model naming_model approval_model
+     memory_note_max_bytes memory_max_notes trace)
     |}]
 ;;
 
@@ -383,12 +383,12 @@ let%expect_test
     (notify scoped_models approval_mode default_chat_mode default_model
      default_thinking chat_model chat_thinking fallback_models default_cwd
      default_host worktrees_dir max_budget_usd goal_max_continuations
-     resume_on_limit_reset
-     ask_user_timeout_seconds archive_after_days snippets auto_background_seconds
-     generate_model mask_observations computer_screenshots
-     computer_screenshots_max computer_native computer_stop_on_input
-     computer_stop_keybind computer_monitor compact_at_tokens compaction_model
-     naming_model approval_model memory_note_max_bytes memory_max_notes trace)
+     resume_on_limit_reset ask_user_timeout_seconds archive_after_days snippets
+     auto_background_seconds generate_model mask_observations
+     computer_screenshots computer_screenshots_max computer_native
+     computer_stop_on_input computer_stop_keybind computer_monitor
+     compact_at_tokens compaction_model naming_model approval_model
+     memory_note_max_bytes memory_max_notes trace)
     |}]
 ;;
 

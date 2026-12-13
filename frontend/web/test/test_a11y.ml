@@ -24,8 +24,8 @@ let%expect_test "the names of the controls" =
     {|
     button "Hide sidebar" -- Hide sidebar (Ctrl+B)
     button "Search" -- Search sessions, settings and commands (Ctrl+K)
-    button "New Chat" -- New Chat
-    button "New Code" -- New Code
+    button "New Chat"
+    button "New Code"
     button "Select" -- Select sessions to archive or delete (or Ctrl/⌘- or Shift-click them)
     button "work 2m Fix the build" -- /sessions/s1.jsonl
     button "More for Fix the build" -- More (right-click, Shift+F10)
@@ -48,9 +48,9 @@ let%expect_test "the names of the controls" =
     button "Branch: main. Change it" -- Work in another worktree (/worktree)
     [switch] button "Temporary" -- Make it temporary: not saved or listed (Ctrl+Shift+O)
     textarea "Message"
+    [group] div "Start a session"
     [separator] div "Resize the sessions sidebar" -- Drag to resize, double-click for the default size
     [link] span "New session"
-    [group] div "Start a session"
     [region] div "Transcript"
     [group] div "Ready Context 0 / 200k 0% used \194\183 compacts at 160k (80%) This session $0.00 Tokens 0 in \194\183 0 out Status Ready Reasoning Medium Mode Auto: never asks Model Claude Opus 5.5 Branch main /compact to free context Details backend Opus 5.5"
     [status] span "Ready"
@@ -64,8 +64,8 @@ let%expect_test "the names of the controls" =
     {|
     button "Hide sidebar" -- Hide sidebar (Ctrl+B)
     button "Search" -- Search sessions, settings and commands (Ctrl+K)
-    button "New Chat" -- New Chat
-    button "New Code" -- New Code
+    button "New Chat"
+    button "New Code"
     button "Cancel" -- Stop selecting (Esc)
     [checkbox] button "work 0 B Fix the build" -- /sessions/s1.jsonl
     button "Archive" -- Archive the selected sessions
@@ -74,8 +74,8 @@ let%expect_test "the names of the controls" =
     button "Settings" -- Settings (Ctrl+, or /settings)
     button "Usage and limits" -- Usage and limits (/usage)
     button "Commands and keys" -- Commands and keys (/help)
-    [checkbox] button "work 0 B Fix the build" -- /sessions/s1.jsonl
     [group] div "Start a session"
+    [checkbox] button "work 0 B Fix the build" -- /sessions/s1.jsonl
     |}]
 ;;
 
