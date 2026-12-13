@@ -24,6 +24,8 @@ type t =
   ; permissions : Permissions.t
   ; default_model : string option
   ; default_thinking : string option
+  ; chat_model : string option [@sexp.option]
+  ; chat_thinking : string option [@sexp.option]
   ; fallback_models : string list
     (** model keys that take over, in order, when a model's usage runs out *)
   ; default_cwd : string option

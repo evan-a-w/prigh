@@ -125,7 +125,9 @@ val create
        (** the engines (and the composer's adapters) this backend deploys
            (default: the harness alone). [hello] lists them when there is
            more than the harness; [new_session] takes [engine] and
-           [adapter]; a session on one not deployed can be read but not run
+           [adapter], and optionally [chat_mode] (true for Chat, false for
+           Code, omitted for the usual configured mode). A session on an
+           engine not deployed can be read but not run
            ([state]'s [unavailable]). *)
   -> ?spawn_external:
        (Agent.t

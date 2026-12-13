@@ -37,6 +37,8 @@ let%expect_test "save then load round trips" =
     ; permissions = Approval.Rules.empty
     ; default_model = Some "anthropic/claude-fable-5"
     ; default_thinking = Some (On (Some High))
+    ; chat_model = None
+    ; chat_thinking = None
     ; fallback_models = []
     ; default_cwd = None
     ; default_host = None
@@ -82,6 +84,8 @@ let%expect_test "save then load round trips" =
       "default_chat_mode": true,
       "default_model": "anthropic/claude-fable-5",
       "default_thinking": "high",
+      "chat_model": null,
+      "chat_thinking": null,
       "fallback_models": [],
       "default_cwd": null,
       "default_host": null,
@@ -237,7 +241,7 @@ let%expect_test
     {|
     config.confirm_tools must be a boolean (in $DIR/.prigh/config.json); prigh ignores the file's settings until it is fixed
     unknown setting "providrs" in $DIR/.prigh/config.json is ignored; did you mean "providers"?
-    unknown setting "colour" in $DIR/.prigh/config.json is ignored (known: providers, forges, adapters, confirm_tools, scoped_models, approval_mode, default_chat_mode, permissions, default_model, default_thinking, fallback_models, default_cwd, default_host, worktrees_dir, max_budget_usd, goal_max_continuations, resume_on_limit_reset, ask_user_timeout_seconds, archive_after_days, notify, snippets, auto_background_seconds, generate_model, mask_observations, computer_screenshots, computer_screenshots_max, computer_native, computer_stop_on_input, computer_stop_keybind, computer_monitor, compact_at_tokens, compaction_model, naming_model, approval_model, memory_note_max_bytes, memory_max_notes, trace)
+    unknown setting "colour" in $DIR/.prigh/config.json is ignored (known: providers, forges, adapters, confirm_tools, scoped_models, approval_mode, default_chat_mode, permissions, default_model, default_thinking, chat_model, chat_thinking, fallback_models, default_cwd, default_host, worktrees_dir, max_budget_usd, goal_max_continuations, resume_on_limit_reset, ask_user_timeout_seconds, archive_after_days, notify, snippets, auto_background_seconds, generate_model, mask_observations, computer_screenshots, computer_screenshots_max, computer_native, computer_stop_on_input, computer_stop_keybind, computer_monitor, compact_at_tokens, compaction_model, naming_model, approval_model, memory_note_max_bytes, memory_max_notes, trace)
     |}];
   show {|{"archive_after_days": "a week"}|};
   show {|{"archive_after_days": -1}|};
@@ -285,6 +289,7 @@ let%expect_test "null defaults are unset" =
      ((scoped_models ()) (approval_mode Auto) (default_chat_mode false)
       (permissions ((allow ()) (ask ()) (deny ())))
       (default_model (deepseek/deepseek-flash)) (default_thinking ((On ())))
+      (chat_model deepseek/deepseek-flash) (chat_thinking (On ()))
       (fallback_models ()) (default_cwd ()) (default_host ())
       (worktrees_dir ~/.prigh/worktrees) (max_budget_usd ())
       (goal_max_continuations 20) (resume_on_limit_reset true)
@@ -344,8 +349,9 @@ let%expect_test "a leftover reminders setting says where reminders went" =
     "reminders" in $DIR/.prigh/config.json is ignored: reminders are per session now; /remind adds one
     Off
     (reminders notify scoped_models approval_mode default_chat_mode default_model
-     default_thinking fallback_models default_cwd default_host worktrees_dir
-     max_budget_usd goal_max_continuations resume_on_limit_reset
+     default_thinking chat_model chat_thinking fallback_models default_cwd
+     default_host worktrees_dir max_budget_usd goal_max_continuations
+     resume_on_limit_reset
      ask_user_timeout_seconds archive_after_days snippets auto_background_seconds
      generate_model mask_observations computer_screenshots
      computer_screenshots_max computer_native computer_stop_on_input
@@ -375,8 +381,9 @@ let%expect_test
     {|
     Off
     (notify scoped_models approval_mode default_chat_mode default_model
-     default_thinking fallback_models default_cwd default_host worktrees_dir
-     max_budget_usd goal_max_continuations resume_on_limit_reset
+     default_thinking chat_model chat_thinking fallback_models default_cwd
+     default_host worktrees_dir max_budget_usd goal_max_continuations
+     resume_on_limit_reset
      ask_user_timeout_seconds archive_after_days snippets auto_background_seconds
      generate_model mask_observations computer_screenshots
      computer_screenshots_max computer_native computer_stop_on_input

@@ -485,12 +485,17 @@ for tool calls Gemini did not write (another model's history).
 
 If `config.json` fails validation, new sessions use built-in settings.
 Fix the reported field in the file before saving settings again.
-Common keys:
+
+In **Settings → New sessions**, choose the model and thinking level
+separately for Chat and Code. Old configurations initialise both from the
+shared defaults. Resetting one leaves the other alone. Switching modes in
+an open session keeps its model and thinking level.
 
 | Key | Meaning | Command |
 |---|---|---|
-| `default_model`, `default_thinking` | what new sessions start with | `/change_default` |
-| `default_cwd` | new session directory unless `-cwd` is given; resumed sessions keep their directory | `/default-dir` |
+| `default_model`, `default_thinking` | new Code sessions | `/change_default` in Code |
+| `chat_model`, `chat_thinking` | new Chat sessions | `/change_default` in Chat |
+| `default_cwd` | new Code directory unless `-cwd` is given; resumed sessions keep their directory | `/default-dir` |
 | `scoped_models` | the models Ctrl+P cycles | `/scoped-models` |
 | `fallback_models` | models that take over when usage runs out | `/fallback` |
 | `approval_mode`, `default_chat_mode` | the mode new sessions start in | `/confirm` |

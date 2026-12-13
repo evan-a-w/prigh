@@ -569,6 +569,8 @@ let%expect_test "save_as_default applies to new agents, not saved sessions" =
       "default_chat_mode": false,
       "default_model": "deepseek/deepseek-flash",
       "default_thinking": "high",
+      "chat_model": null,
+      "chat_thinking": null,
       "fallback_models": [],
       "default_cwd": null,
       "default_host": null,

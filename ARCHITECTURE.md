@@ -737,4 +737,7 @@ builds installers for Linux, macOS and Windows.
 
 `run` and `serve` share `-model`, `-thinking`, `-session`, `-cwd`,
 `-no-tools`, `-faux`. With no model given, a new session uses the config's
-`default_model`, else the first logged-in provider's.
+`default_model` (Code) or `chat_model` (Chat), then the first fallback,
+then a logged-in provider. `new_session` accepts `chat_mode: true` (Chat)
+or `false` (Code); omission keeps `default_chat_mode` and the automatic
+hostless chat fallback. The choice is local to that session.

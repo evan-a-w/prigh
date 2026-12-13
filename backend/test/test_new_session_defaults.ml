@@ -362,6 +362,49 @@ let saved_session ~dir ~approval =
   Session.path session
 ;;
 
+let%expect_test "new_session selects a profile without changing the default" =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let a = server (make_router t ~sw "a=tok-a") "a" in
+  let page, _ = connect a ~token:"tok-a" () in
+  let request params meth = ignore (call a page ~params meth : Json.t) in
+  request
+    {|{"config":{"default_chat_mode":true,"approval_mode":"ask",
+       "default_model":"deepseek/deepseek-flash","default_thinking":"high",
+       "chat_model":"anthropic/claude-sonnet-5","chat_thinking":"low"},
+       "defaults_only":true}|}
+    "set_config";
+  let start params =
+    request params "new_session";
+    show_mode a page;
+    let s = Agent.state (Rpc_server.agent_of_client a page) in
+    printf "%s %s\n" (Model.key s.model) (Thinking.to_string s.thinking)
+  in
+  start {|{"chat_mode":false}|};
+  start "{}";
+  request
+    {|{"config":{"default_chat_mode":false},"defaults_only":true}|}
+    "set_config";
+  start {|{"chat_mode":true,"temporary":true}|};
+  start "{}";
+  print_endline
+    (field (call a page ~params:{|{"chat_mode":"yes"}|} "new_session") "ok");
+  [%expect
+    {|
+    mode ask
+    deepseek/deepseek-flash high
+    mode ask, chat
+    anthropic/claude-sonnet-5 low
+    mode ask, chat
+    anthropic/claude-sonnet-5 low
+    mode ask
+    deepseek/deepseek-flash high
+    false
+    |}]
+;;
+
 let%expect_test "default_chat_mode: new sessions start in chat, over the mode" =
   with_sandbox
   @@ fun t ->

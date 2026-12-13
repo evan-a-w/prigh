@@ -318,6 +318,8 @@ let%expect_test
       "default_chat_mode": false,
       "default_model": null,
       "default_thinking": null,
+      "chat_model": null,
+      "chat_thinking": null,
       "fallback_models": [],
       "default_cwd": null,
       "default_host": null,

@@ -4808,6 +4808,16 @@ let default_set_notice
   let next = " (open sessions keep theirs)" in
   match change with
   | Model None -> "New sessions start with the backend's choice of model" ^ next
+  | Chat_model None ->
+    "New chats start with the backend's choice of model" ^ next
+  | Chat_model (Some key) ->
+    sprintf "New chats start with %s%s" (model_display m key) next
+  | Chat_thinking level ->
+    sprintf
+      "New chats think at %s%s"
+      (Thinking.label
+         (Option.value level ~default:New_default.builtin_thinking))
+      next
   | Model (Some key) ->
     sprintf "New sessions start with %s%s" (model_display m key) next
   | Thinking None ->
@@ -4843,6 +4853,8 @@ let default_set_notice
 let default_set_failed (change : New_default.t) =
   match change with
   | Model _ -> "the default model"
+  | Chat_model _ -> "the Chat model"
+  | Chat_thinking _ -> "the Chat thinking level"
   | Thinking _ -> "the default thinking level"
   | Mode _ -> "the default mode"
   | Host _ -> "the default host"
@@ -4866,7 +4878,14 @@ let set_default (m : Model.t) (change : New_default.t) =
       | Budget now ->
         let usd = Option.value ~default:0. in
         remember_on m Budget ~was:(usd was.max_budget_usd) ~now:(usd now)
-      | Model _ | Thinking _ | Mode _ | Host _ | Dir _ | Fallback _ -> m
+      | Model _
+      | Thinking _
+      | Chat_model _
+      | Chat_thinking _
+      | Mode _
+      | Host _
+      | Dir _
+      | Fallback _ -> m
     in
     let config, fields = New_default.apply change was in
     ( { m with config = Some config }
@@ -4874,22 +4893,19 @@ let set_default (m : Model.t) (change : New_default.t) =
       ] ))
 ;;
 
-let default_models_picker (m : Model.t) (config : Config.t) ~fallback =
-  if fallback
-  then models_picker m ~title:"Add a fallback model" ~current:None
-  else
-    models_picker
-      m
-      ~title:"New sessions' model"
-      ~current:config.default_model
-      ~leading:
-        [ Picker.Item.create
-            ~id:"builtin"
-            ~detail:"From signed-in providers"
-            ~search:"auto builtin default backend"
-            ~marked:(Option.is_none config.default_model)
-            "Auto"
-        ]
+let default_models_picker (m : Model.t) ~title ~current =
+  models_picker
+    m
+    ~title
+    ~current
+    ~leading:
+      [ Picker.Item.create
+          ~id:"builtin"
+          ~detail:"From signed-in providers"
+          ~search:"auto builtin default backend"
+          ~marked:(Option.is_none current)
+          "Auto"
+      ]
 ;;
 
 let default_hosts_picker (m : Model.t) (config : Config.t) =
@@ -4942,8 +4958,14 @@ let default_modes_picker (config : Config.t) =
 
 let default_picker (m : Model.t) (config : Config.t) : New_default.Picker.t -> _
   = function
-  | Model -> default_models_picker m config ~fallback:false
-  | Fallback -> default_models_picker m config ~fallback:true
+  | Model ->
+    default_models_picker
+      m
+      ~title:"New sessions' model"
+      ~current:config.default_model
+  | Chat_model ->
+    default_models_picker m ~title:"New chats' model" ~current:config.chat_model
+  | Fallback -> models_picker m ~title:"Add a fallback model" ~current:None
   | Host -> default_hosts_picker m config
   | Thinking -> default_thinking_picker config
   | Mode -> default_modes_picker config
@@ -4965,6 +4987,7 @@ let default_picked (m : Model.t) (which : New_default.Picker.t) id =
   let builtin = String.equal id "builtin" in
   match which with
   | Model -> set_default m (Model (Option.some_if (not builtin) id))
+  | Chat_model -> set_default m (Chat_model (Option.some_if (not builtin) id))
   | Host -> set_default m (Host (Option.some_if (not builtin) id))
   | Thinking -> set_default m (Thinking (Some id))
   | Mode ->
@@ -10902,13 +10925,16 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
       toast { m with config = Some config } (memory_limit_summary config field))
   | Default_saved, Ok json ->
     decode m json Config.of_json ~f:(fun config ->
+      let chat = Option.exists m.state ~f:(fun s -> s.chat_mode) in
       let show = Option.value ~default:"?" in
       toast
         { m with config = Some config }
         (sprintf
-           "New sessions start with %s, thinking %s"
-           (show config.default_model)
-           (show config.default_thinking)))
+           "New %s start with %s, thinking %s"
+           (if chat then "chats" else "sessions")
+           (show (if chat then config.chat_model else config.default_model))
+           (show
+              (if chat then config.chat_thinking else config.default_thinking))))
   | Session_stats, Ok json ->
     decode m json Session_stats.of_json ~f:(fun stats ->
       open_dialog m (Session stats))
