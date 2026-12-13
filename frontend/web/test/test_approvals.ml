@@ -695,7 +695,7 @@ let%expect_test "plan mode: the composer says how to leave it" =
     {|
     <textarea id="editor"
               data-slot="input-group-control"
-              placeholder="Plan mode: discuss the plan, or leave it to implement (/plan off or Alt+M)…"
+              placeholder="Plan mode: /plan off or Alt+M to implement"
               aria-label="Message"
               dir="auto"
               rows="1"

@@ -443,21 +443,13 @@ let placeholder (m : App.Model.t) =
   if Option.is_some m.session_gone
   then text "Session gone: /new starts one"
   else if Option.is_some (Engine_banner.reason m)
-  then
-    text
-      (if cramped
-       then "Can't run here"
-       else "This session can't run here: see above")
+  then text "Can't run here"
   else if not (connected m)
-  then
-    text
-      (if cramped
-       then "Offline: send once back"
-       else "Offline: write now, send once it is back")
+  then text "Offline: send once back"
   else (
     match subagent m with
     | Some a when Option.is_some (Recipient.refusal m.agents a.id) ->
-      text "A subagent's own subagent: write to its parent"
+      text "Message the parent agent"
     | Some a when subagent_running a && cramped ->
       text (sprintf "Steer %s…" (Agents.Agent.title a))
     | Some a when subagent_running a ->
@@ -469,16 +461,11 @@ let placeholder (m : App.Model.t) =
     | None when App.Model.running m && cramped -> text "Steer the agent…"
     | None when App.Model.running m ->
       text "Steer (Enter) or queue a follow-up (Alt+Enter)…"
-    | None when chatting m && cramped -> text "Chat: no files or commands…"
-    | None when chatting m ->
-      text "Chat, without a tool host: no files or commands. Ask anything…"
+    | None when chatting m -> text "Chat: no files or commands…"
     | None when planning m && cramped ->
       text "Plan mode: /plan off to implement"
     | None when planning m ->
-      text
-        (sprintf
-           "Plan mode: discuss the plan, or leave it to implement (%s)…"
-           Session_mode.leave)
+      text (sprintf "Plan mode: %s to implement" Session_mode.leave)
     | None ->
       if cramped
       then text "Ask prigh…  / commands"

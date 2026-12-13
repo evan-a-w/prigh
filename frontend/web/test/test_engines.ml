@@ -164,7 +164,8 @@ let%expect_test "the new-session screen's tray does not name prigh's own" =
      menu's modes pick one through its models. *)
   H.type_ h "/new codex";
   H.act h Send;
-  [%expect {|
+  [%expect
+    {|
     (/work work) (main) (Temporary)
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new codex") (max 500))) (tag Ignore))
@@ -964,7 +965,7 @@ let%expect_test "Settings -> New sessions default_model shows @ mode tags" =
     {|
     Model
     New sessions start with Gemini 4 Neon @ bridge.
-    (Gemini 4 Neon @ bridge) (This session’s) (Back to the built-in: the backend's choice)
+    (Gemini 4 Neon @ bridge) (This session’s) (Back to the built-in: Auto)
     Fallback models
     When a model's usage runs out, the next in this list takes over the conversation. Every session follows it, open ones too.
     1 GPT 6.2 Sol @ host (Take GPT 6.2 Sol @ host out of the chain)
@@ -974,7 +975,7 @@ let%expect_test "Settings -> New sessions default_model shows @ mode tags" =
     New sessions' model
     (Close (Esc))
     []
-    The backend's choice one you are logged in to
+    Auto From signed-in providers
     Gemini 4 Neon @ native google, 200k ctx
     Gemini 4 Neon @ bridge Antigravity, 200k ctx ✓
     Gemini 4 Neon @ host Antigravity, 200k ctx

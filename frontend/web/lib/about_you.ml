@@ -49,13 +49,13 @@ module Field = struct
 
   let placeholder = function
     | Name -> "What to call you"
-    | Country -> "Australia"
-    | Time_zone -> "Australia/Sydney"
-    | Language -> "English, Australian spelling"
+    | Country -> "Country or region"
+    | Time_zone -> "Area/City"
+    | Language -> "Preferred language"
     | Units | Date_format -> ""
-    | Occupation -> "Backend engineer"
-    | Background -> "Undergrad pure maths and CS; years of OCaml"
-    | Anything_else -> "Keep answers short, and ask before adding a dependency."
+    | Occupation -> "Your role"
+    | Background -> "Skills and experience"
+    | Anything_else -> "Other preferences"
   ;;
 
   let choices = function

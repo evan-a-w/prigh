@@ -481,7 +481,7 @@ let%expect_test "sending while offline keeps the draft" =
     (Reconnect (generation 1) (delay_ms 0) (session (s1)))
     <textarea id="editor"
               data-slot="input-group-control"
-              placeholder="Offline: write now, send once it is back"
+              placeholder="Offline: send once back"
               aria-label="Message"
               dir="auto"
               rows="1"

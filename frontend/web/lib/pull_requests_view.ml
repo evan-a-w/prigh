@@ -173,7 +173,7 @@ let list (l : Pull_requests.t) ~inject =
                      "aria-activedescendant"
                      (sprintf "picker-option-%d" (Picker.selected p))
                  else Attr.empty)
-              ; Attr.placeholder "Filter by title, number, author or branch…"
+              ; Attr.placeholder "Filter pull requests…"
               ; Attr.value (Picker.query p)
               ; Attr.create "autocomplete" "off"
               ; Attr.create "spellcheck" "false"

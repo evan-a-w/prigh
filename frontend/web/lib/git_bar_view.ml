@@ -229,7 +229,7 @@ let commit_box (m : App.Model.t) ~inject =
             ; Attr.placeholder
                 (if t.amend
                  then "Empty: keep the commit's message"
-                 else "What the change does, and why")
+                 else "Commit message")
             ; Attr.rows 4
             ; Attr.string_property "value" t.message
             ; Attr.on_input (fun _ text -> inject (git (Message text)))

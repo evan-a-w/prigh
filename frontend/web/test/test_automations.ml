@@ -5,8 +5,13 @@ module Form = Prigh_web.Automation_form
 let%expect_test
     "automation row opens the session dialog; review alone never schedules"
   =
-  let state = H.state_json ~fields:[ "automations", `Array [] ] () in
-  let h = H.create ~state () in
+  let session count =
+    let fields = [ "automations", `Array []; "message_count", `Number count ] in
+    H.create ~state:(H.state_json ~fields ()) ()
+  in
+  H.text (session "0") ~selector:".session-card-automations";
+  [%expect {| |}];
+  let h = session "1" in
   H.text h ~selector:".session-card-automations";
   H.quiet h (fun () -> H.click h ~selector:".session-card-automations");
   H.text h ~selector:".automation-dialog h2";

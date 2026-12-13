@@ -50,7 +50,7 @@ let%expect_test "in chat mode: the chip, the host chip and the placeholder" =
     (no host)
     <textarea id="editor"
               data-slot="input-group-control"
-              placeholder="Chat, without a tool host: no files or commands. Ask anything…"
+              placeholder="Chat: no files or commands…"
               aria-label="Message"
               dir="auto"
               rows="1"

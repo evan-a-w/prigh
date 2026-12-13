@@ -365,7 +365,7 @@ let%expect_test "the names of the settings' controls" =
     [switch] button "Notifications" -- Turn notifications off (/notify off)
     [switch] button "Stop on mouse or keyboard input" -- Keep computer use running while you use your machine
     -- New sessions
-    button "New sessions' model: The backend's choice" -- Choose the model new sessions start with
+    button "New sessions' model: Auto" -- Choose the model new sessions start with
     button "This session\226\128\153s" -- Start new sessions with Claude Opus 5.5 · thinking provider's default, its thinking level too (/change_default)
     [radio] button "Off" -- New sessions think at off
     [radio] button "Provider's default" -- New sessions think at provider's default
