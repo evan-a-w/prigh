@@ -216,7 +216,7 @@ let argument_items
       ]
   | Chat ->
     simple
-      [ "on", "a chat without the tool host until you turn it off"
+      [ "on", "ask questions and discuss attachments"
       ; "off", "leave chat mode, back to the mode before it"
       ]
   | Notify ->

@@ -397,12 +397,11 @@ let plus (m : App.Model.t) ~inject =
            ~cls:"icon ghost round plus attach"
            ~title:
              (if App.Model.chatting m
-              then "Add images"
+              then
+                "Add, paste or drop images or text files (1 MiB of text per \
+                 message)"
               else "Add files or images (or paste, or drop them here)")
-           ~label:
-             (if App.Model.chatting m
-              then "Add images"
-              else "Add files or images")
+           ~label:"Add files or images"
            ~attrs:
              (if App.Model.chatting m
               then []
@@ -468,7 +467,7 @@ let placeholder (m : App.Model.t) =
     | None when App.Model.running m && cramped -> text "Steer the agent…"
     | None when App.Model.running m ->
       text "Steer (Enter) or queue a follow-up (Alt+Enter)…"
-    | None when chatting m -> text "Chat: no files or commands…"
+    | None when chatting m -> text "Ask anything…"
     | None when planning m && cramped ->
       text "Plan mode: /plan off to implement"
     | None when planning m ->

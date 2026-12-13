@@ -795,8 +795,7 @@ let component client settings ~init ~current (local_ graph) =
    prompt, to view, draw on and downsize (the backend checks and downscales
    them too), whatever their MIME type says: one models accept by its magic
    number, or another the browser can draw (HEIC on Safari, AVIF, BMP),
-   re-encoded as PNG. Other files are uploaded to the tool host and attached
-   by path. *)
+   re-encoded as PNG. Other files go through the attachment uploader. *)
 let read_images ~schedule (files : File.fileList Js.t) =
   let others = ref [] in
   let as_file file = Files_widget.choose Chat [ file ] in

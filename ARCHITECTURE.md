@@ -580,7 +580,8 @@ landmarks), `Session_search` (word index over saved sessions),
 | `Web_server` | the `-web` listener: `{`-first connections are JSON-lines clients; else HTTP: `/ws` (RPC), `/terminal`, `/files/*`, the static site |
 | `Websocket` | minimal RFC 6455 server and client, with keepalive |
 | `Static_site` | serves `frontend/web/bin/site` (`-web-root`, `$PRIGH_WEB_ROOT`): ETags, immutable versioned assets, precompressed files |
-| `File_http`, `File_tickets`, `Files_rpc` | file downloads/uploads authorised by short-lived tickets |
+| `File_http`, `File_tickets`, `Files_rpc` | file downloads/uploads authorised by short-lived tickets; in Chat, `fs_upload` without a directory returns an opaque `attachments` handle, never a host path |
+| `Chat_upload` | stages the most recent 64 files / 8 MiB in memory per live session; snapshots text on enqueue for inline `<file>` blocks. Reattach unsent files after eviction or restart. |
 | `Backend_address`, `Backend_socket` | `-connect` targets (`HOST:PORT` or a prigh-web URL), reconnecting client sockets |
 | `Web_connect`, `Web_proxy`, `Signin_handoff` | `prigh web`: check the backend, serve the site, relay `/ws`, `/terminal` and files, hand the page its credentials |
 | `Local_site` | `Host`/`Origin` checks for the local sites of `prigh web` and `prigh desktop` |

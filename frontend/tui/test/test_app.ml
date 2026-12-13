@@ -7389,7 +7389,7 @@ let%expect_test "Alt+M cycles the mode; the status line shows it at once" =
         (chat_mode     true)))
       (tag (
         Mode_set
-        "mode: chat \226\128\148 a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)")))
+        "mode: chat \226\128\148 ask questions and discuss attachments (/chat off or Alt+M)")))
     (Rpc
       (method_ set_mode)
       (params (

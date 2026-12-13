@@ -135,7 +135,10 @@ prigh-tui -connect server:7790 -token sekrit -cwd ~/proj   # terminals use the s
 Beyond the TUI it has:
 
 - **Chat** and **Code** beside Search start a session directly.
-  Chat hides the tool host, project and coding panels. Use **Switch to
+  Chat hides the tool host, project and coding panels. Attach images or
+  UTF-8 text (e.g. CSV, source or Markdown; up to 64 text files and 1 MiB
+  total per message). Export PDF and Office documents to text first.
+  Text goes into the conversation without a tool host. Use **Switch to
   Code** or **Switch to Chat** in the current session’s ⋯ menu (`/chat`)
   to keep the conversation and draft. `/new` uses your configured default;
 - a sessions sidebar (pinned, recent, archived; right-click or long-press

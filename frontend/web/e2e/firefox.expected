@@ -3865,16 +3865,16 @@ What a new session starts with. A change applies from the next new session: open
 Start with
 From the next new session
 Mode
-What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto); or a chat without the tool host (Chat).
+What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
 Ask
 Auto-edit
 Smart
 Auto
 Chat
 Chat
-Without a tool host
+Conversations and attachments
 Model
-The model for conversations without a tool host.
+The model for new conversations.
 Auto
 Thinking
 How much reasoning to use in a new chat.
@@ -3922,16 +3922,16 @@ What a new session starts with. A change applies from the next new session: open
 Start with
 From the next new session
 Mode
-What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto); or a chat without the tool host (Chat).
+What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
 Ask
 Auto-edit
 Smart
 Auto
 Chat
 Chat
-Without a tool host
+Conversations and attachments
 Model
-The model for conversations without a tool host.
+The model for new conversations.
 Auto
 Thinking
 How much reasoning to use in a new chat.
@@ -3981,16 +3981,16 @@ What a new session starts with. A change applies from the next new session: open
 Start with
 From the next new session
 Mode
-What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto); or a chat without the tool host (Chat).
+What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
 Ask
 Auto-edit
 Smart
 Auto
 Chat
 Chat
-Without a tool host
+Conversations and attachments
 Model
-The model for conversations without a tool host.
+The model for new conversations.
 Auto
 Thinking
 How much reasoning to use in a new chat.
@@ -4052,7 +4052,7 @@ Budget $2.50, $0.00 spent: /budget DOLLARS changes it, /budget off removes it
 Fallback: deepseek/deepseek-flash (now on anthropic/claude-fable-5)
 === firefox: new sessions: chat by default ===
 Mode
-New sessions are chats without the tool host; leaving one gives Ask mode. Choose another mode to start in it.
+New sessions start in Chat. Leaving Chat switches to Ask mode.
 Ask
 Auto-edit
 Smart
@@ -4062,7 +4062,7 @@ default_model="anthropic/claude-fable-5" default_thinking="high" approval_mode="
 === firefox: new sessions: a new session, a chat ===
 model: Claude Fable 5, reasoning High: models, reasoning and access (Ctrl+L)
 thinking: High
-mode: Chat: no tool host
+mode: Chat mode
 host: Chat mode uses no tool host (/chat off or Alt+M to work on one)
 === firefox: new sessions: leaving the chat ===
 model: Claude Fable 5, reasoning High: models, reasoning and access (Ctrl+L)
@@ -4083,16 +4083,16 @@ What a new session starts with. A change applies from the next new session: open
 Start with
 From the next new session
 Mode
-What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto); or a chat without the tool host (Chat).
+What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
 Ask
 Auto-edit
 Smart
 Auto
 Chat
 Chat
-Without a tool host
+Conversations and attachments
 Model
-The model for conversations without a tool host.
+The model for new conversations.
 Auto
 Thinking
 How much reasoning to use in a new chat.
@@ -4867,7 +4867,7 @@ Auto-edit Asks: commands file edits run; bash, job_input and MCP tools ask first
 Smart Smart: a model decides edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
 Full access Auto: never asks tools run without asking
 Plan Plan mode read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first
-Chat Chat: no tool host a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
+Chat Chat mode ask questions and discuss attachments (/chat off or Alt+M)
 === firefox: smart (desktop): the access mode ===
 Smart: Edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model) (Alt+M cycles, /mode picks)
 === firefox: smart (desktop): left to the user ===
@@ -5013,21 +5013,21 @@ page fits: true; overflowing: 0
 === firefox: ui: errors ===
 none
 === firefox: chat: a new session with no tool host ===
-mode: Chat: no tool host
+mode: Chat mode
 host chip: no host
-placeholder: Chat: no files or commands…
+placeholder: Ask anything…
 strip: (none)
 === firefox: chat: a reply, with no tool host ===
 you: what is a monad? (time)
 prigh: faux reply deepseek-flash 10 in 5 out (time)
 === firefox: chat: the model menu's access ===
-A chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M) (Alt+M cycles, /mode picks)
+Ask questions and discuss attachments (/chat off or Alt+M) (Alt+M cycles, /mode picks)
 Ask first Asks: edits & commands: bash, job_input, edits and MCP tools ask first
 Auto-edit Asks: commands: file edits run; bash, job_input and MCP tools ask first
 Smart Smart: a model decides: edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
 Full access Auto: never asks: tools run without asking
 Plan Plan mode: read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first
-✓ Chat Chat: no tool host: a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
+✓ Chat Chat mode: ask questions and discuss attachments (/chat off or Alt+M)
 === firefox: chat: mode ask, no tool host ===
 mode: Asks: edits & commands
 host chip: no host
@@ -5037,17 +5037,17 @@ toast: No tool host connected: your message stays here. Chat without a host (ove
 draft: and a functor?
 messages: 1
 === firefox: chat: chat without a host: sent ===
-mode: Chat: no tool host
+mode: Chat mode
 host chip: no host
-placeholder: Chat: no files or commands…
+placeholder: Ask anything…
 strip: (none)
 draft: ""
 you: what is a monad? (time) | and a functor? (time)
 replies: 2
 === firefox: chat: phone 390x844: chat ===
-mode: Chat: no tool host
+mode: Chat mode
 host chip: no host
-placeholder: Chat: no files or commands…
+placeholder: Ask anything…
 strip: (none)
 audit: ok
 === firefox: chat: phone 390x844: the model sheet's access ===
@@ -5061,9 +5061,9 @@ strip: No tool host connected Chat without a host
 audit: ok
 after Chat without a host: strip (none)
 === firefox: chat: phone 320x640: chat ===
-mode: Chat: no tool host
+mode: Chat mode
 host chip: no host
-placeholder: Chat: no files or commands…
+placeholder: Ask anything…
 strip: (none)
 audit: ok
 === firefox: chat: phone 320x640: the model sheet's access ===

@@ -171,6 +171,21 @@ try {
   await where(page);
   await screenshot(page, "new");
 
+  // A Chat attachment needs neither a connected tool host nor a folder picker.
+  const picker = page.waitForEvent("filechooser");
+  await page.locator(".composer .attach").click();
+  await (await picker).setFiles({
+    name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Session notes"),
+  });
+  const chip = page.locator(".attach-chip.ready");
+  await chip.waitFor();
+  if ((await chip.locator(".attach-chip-name").innerText()) !== "notes.txt" ||
+      (await chip.innerHTML()).includes("chat-upload:"))
+    throw new Error("Expected just the uploaded filename, without an internal handle");
+  await screenshot(page, "attachment");
+  await chip.locator(".attach-chip-remove").click();
+  await chip.waitFor({ state: "detached" });
+
   await composer(page).fill("what is a monad?");
   await composer(page).press("Enter");
   // Streamed: finished once it shows its usage.

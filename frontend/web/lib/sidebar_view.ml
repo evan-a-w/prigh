@@ -380,10 +380,7 @@ let session
          | Some (Switching path) -> String.equal path s.path
          | Some Starting | None -> false)
     ; age = age m s
-    ; project =
-        (if App.Model.chatting m
-         then ""
-         else Session_project.name ?host_home:(session_host_home m s) s ~cwd)
+    ; project = Session_project.name ?host_home:(session_host_home m s) s ~cwd
     ; matched = found.title
     ; snippet = found.snippet
     }

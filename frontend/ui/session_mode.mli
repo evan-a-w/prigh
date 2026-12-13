@@ -37,7 +37,7 @@ val leaving_chat : t -> t
 
 (** What asks first, in a few words for a control: ["Asks: edits &
     commands"], ["Asks: commands"], ["Smart: a model decides"],
-    ["Auto: never asks"], ["Plan mode"], ["Chat: no tool host"]. *)
+    ["Auto: never asks"], ["Plan mode"], ["Chat mode"]. *)
 val title : t -> string
 
 (** How the user leaves plan mode (the model cannot): ["/plan off or

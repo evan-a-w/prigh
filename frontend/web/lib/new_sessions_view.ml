@@ -68,7 +68,7 @@ let model (m : App.Model.t) (config : Config.t option) ~chat ~inject =
     ~name:"Model"
     ~about:
       (if chat
-       then "The model for conversations without a tool host."
+       then "The model for new conversations."
        else (
          match key with
          | Some _ -> sprintf "New sessions start with %s." current
@@ -163,13 +163,12 @@ let mode (config : Config.t option) ~inject =
       (match config with
        | Some ({ default_chat_mode = true; _ } as c) ->
          sprintf
-           "New sessions are chats without the tool host; leaving one gives %s \
-            mode. Choose another mode to start in it."
+           "New sessions start in Chat. Leaving Chat switches to %s mode."
            (String.capitalize (Approval_mode.to_string c.approval_mode))
        | Some _ | None ->
          "What asks before it runs: everything (Ask), all but file edits \
           (Auto-edit), what the approval model leaves to you (Smart) or \
-          nothing (Auto); or a chat without the tool host (Chat).")
+          nothing (Auto). For conversations, choose Chat.")
     ?note:(Option.value_map current ~default:(Some waiting) ~f:(fun _ -> None))
     [ segmented
         ~disabled:(Option.is_none current)
@@ -408,7 +407,7 @@ let groups (m : App.Model.t) ~inject =
       [ mode config ~inject ]
   ; group
       ~title:"Chat"
-      ~note:"Without a tool host"
+      ~note:"Conversations and attachments"
       [ model m config ~chat:true ~inject; thinking config ~chat:true ~inject ]
   ; group
       ~title:"Code"

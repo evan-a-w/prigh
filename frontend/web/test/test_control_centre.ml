@@ -396,7 +396,7 @@ let%expect_test "the session's mode and a default through it" =
     Auto: never asks tools run without asking
     current
     Plan mode read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first
-    Chat: no tool host a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
+    Chat mode ask questions and discuss attachments (/chat off or Alt+M)
     ↑↓ move ↵ set ⌫ back esc close
     |}];
   H.key h "Escape" ~target:Field;
