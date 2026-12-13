@@ -141,8 +141,7 @@ let%expect_test
   (let m = H.model h in
    print_endline
      (Prigh_web.Page_notify.title
-        ~session:
-          (Prigh_web.Session_title.of_state m (Option.value_exn m.state))
+        ~session:(Prigh_web.Session_title.of_state m (Option.value_exn m.state))
         m.notifications));
   [%expect {| fix the parser bug · prigh |}];
   (* The clock moves the ages on, and refreshes the list. *)
@@ -597,7 +596,8 @@ let%expect_test "new session and switching session reload the state" =
     {|
     (Rpc (method_ new_session) (params ()) (tag Reload_state))
     (Focus editor)
-    (Starting a session…)
+    (New Chat)
+    (New Code)
     Starting a session…
     |}];
   Harness.reply h "new_session" "{}";
@@ -628,7 +628,8 @@ let%expect_test "new session and switching session reload the state" =
      (tag (Worktrees (place  "s2\
                             \nbackend\
                             \n/work") (purpose (Sidebar 2)))))
-    (Start a new session (/new))
+    (New Chat)
+    (New Code)
     What are we building?
     / for commands, @ for files
     |}];

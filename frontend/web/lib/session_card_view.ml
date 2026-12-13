@@ -26,6 +26,7 @@ let parents (m : Model.t) =
 let worktrees (m : Model.t) =
   match m.state with
   | None -> []
+  | Some s when s.chat_mode -> []
   | Some state ->
     (match
        List.find m.sessions ~f:(fun s -> String.equal s.id state.session_id)

@@ -309,13 +309,6 @@ let model_chip (m : App.Model.t) (state : State.t) ~fixed ~inject =
 let host_chip (m : App.Model.t) (state : State.t) ~fixed ~inject =
   let cls, title, aria, content =
     match Active_host.of_state state with
-    | _ when state.chat_mode ->
-      ( " chatting"
-      , sprintf
-          "Chat mode uses no tool host (%s to work on one)"
-          Session_mode.leave_chat
-      , Some "No tool host (chat mode)"
-      , [ icon Message; span ~cls:"chip-label" "no host" ] )
     | Connected h ->
       ( ""
       , (if fixed
@@ -369,13 +362,18 @@ let chips (m : App.Model.t) ~inject =
             [ "composer-controls" ]
             [ "menu-open", Session_chips_view.menu_open m [ Model; Host ] ]
         ; Attr.role "group"
-        ; Attr.create "aria-label" "Host and model"
+        ; Attr.create
+            "aria-label"
+            (if App.Model.chatting m then "Model" else "Host and model")
         ]
-      [ Session_chips_view.anchor
-          m
-          Host
-          (host_chip m state ~fixed ~inject)
-          ~inject
+      [ (if App.Model.chatting m
+         then Node.none
+         else
+           Session_chips_view.anchor
+             m
+             Host
+             (host_chip m state ~fixed ~inject)
+             ~inject)
       ; Session_chips_view.anchor
           m
           Model
@@ -397,14 +395,23 @@ let plus (m : App.Model.t) ~inject =
         Attach
         (button
            ~cls:"icon ghost round plus attach"
-           ~title:"Add files or images (or paste, or drop them here)"
-           ~label:"Add files or images"
+           ~title:
+             (if App.Model.chatting m
+              then "Add images"
+              else "Add files or images (or paste, or drop them here)")
+           ~label:
+             (if App.Model.chatting m
+              then "Add images"
+              else "Add files or images")
            ~attrs:
-             [ Attr.create "aria-haspopup" "menu"
-             ; Attr.create
-                 "aria-expanded"
-                 (Bool.to_string (Session_chips_view.menu_open m [ Attach ]))
-             ]
+             (if App.Model.chatting m
+              then []
+              else
+                [ Attr.create "aria-haspopup" "menu"
+                ; Attr.create
+                    "aria-expanded"
+                    (Bool.to_string (Session_chips_view.menu_open m [ Attach ]))
+                ])
            ~on_click:(inject (Action.Open_chip Attach))
            [ icon Paperclip ])
         ~inject

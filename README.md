@@ -134,8 +134,12 @@ prigh-tui -connect server:7790 -token sekrit -cwd ~/proj   # terminals use the s
 
 Beyond the TUI it has:
 
-- a sessions sidebar (pinned, recent, archived; each session's worktrees
-  under it; right-click or long-press for menus) and the control centre
+- **New Chat** and **New Code** below Search start a session directly.
+  Chat hides the tool host, project and coding panels. Use **Switch to
+  Code** or **Switch to Chat** in the current session’s ⋯ menu (`/chat`)
+  to keep the conversation and draft. `/new` uses your configured default;
+- a sessions sidebar (pinned, recent, archived; right-click or long-press
+  for menus) and the control centre
   (Ctrl+K), one fuzzy filter over sessions, settings and commands;
 - panels: a terminal on the tool host (Ctrl+\`), a file browser with
   transfers (Ctrl+Shift+F), a code editor (Alt+E), the review page with

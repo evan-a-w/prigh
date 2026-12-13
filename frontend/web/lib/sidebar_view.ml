@@ -241,7 +241,7 @@ let row ~inject (s : Session_summary.t) (row : Row.t) =
               ; Attr.type_ "button"
               ; Attr.id dom_id
               ; Attr.create "data-session" s.id
-              ; Attr.title s.path
+              ; Attr.title (if String.is_empty project then title else s.path)
               ; (if selecting
                  then
                    Attr.many
@@ -283,7 +283,10 @@ let row ~inject (s : Session_summary.t) (row : Row.t) =
                      ~cls:
                        "session-meta flex min-w-0 items-center gap-2 text-xs \
                         text-muted-foreground"
-                     [ span ~cls:"session-project min-w-0 truncate" project
+                     [ (if String.is_empty project
+                        then Node.none
+                        else
+                          span ~cls:"session-project min-w-0 truncate" project)
                      ; div ~cls:"ml-auto" []
                      ; right
                      ]
@@ -378,7 +381,10 @@ let session
          | Some (Switching path) -> String.equal path s.path
          | Some Starting | None -> false)
     ; age = age m s
-    ; project = Session_project.name ?host_home:(session_host_home m s) s ~cwd
+    ; project =
+        (if App.Model.chatting m
+         then ""
+         else Session_project.name ?host_home:(session_host_home m s) s ~cwd)
     ; matched = found.title
     ; snippet = found.snippet
     }
@@ -656,7 +662,7 @@ let view (m : App.Model.t) ~inject =
     Session_list.sections m.sessions
   in
   let session = session m ~inject ~current in
-  let new_session =
+  let new_session cls label glyph action =
     let starting =
       match m.pending.session with
       | Some Starting -> true
@@ -664,24 +670,19 @@ let view (m : App.Model.t) ~inject =
     in
     Button.view
       ~variant:Ghost
-      ~size:Icon_sm
+      ~size:Sm
       ~class_:
-        (if starting
-         then "new-session opening text-muted-foreground narrow:size-11"
-         else
-           "new-session text-muted-foreground hover:text-foreground \
-            narrow:size-11")
+        ("new-session min-w-0 flex-1 gap-1.5 px-1 narrow:h-11 "
+         ^ cls
+         ^ if starting then " opening" else "")
       ~disabled:starting
       ~attrs:
-        ([ Attr.title
-             (if starting
-              then "Starting a session…"
-              else "Start a new session (/new)")
-         ; Attr.create "aria-label" "New session"
+        ([ Attr.title (if starting then "Starting a session…" else label)
+         ; Attr.create "aria-label" label
          ]
          @ if starting then [ Attr.create "aria-busy" "true" ] else [])
-      ~on_click:(inject Action.New_session)
-      [ icon Square_pen ]
+      ~on_click:(inject action)
+      [ icon glyph; Node.text label ]
   in
   Node.aside
     ~attrs:
@@ -722,7 +723,22 @@ let view (m : App.Model.t) ~inject =
             ; Node.text "Search"
             ; Kbd.view ~class_:"ml-auto narrow:hidden" [ Node.text "Ctrl K" ]
             ]
+        ]
+    ; div
+        ~cls:
+          "session-start mx-2 my-1 flex shrink-0 rounded-lg border \
+           border-border bg-background"
+        ~attrs:[ Attr.role "group"; Attr.create "aria-label" "Start a session" ]
+        [ new_session
+            "new-chat rounded-r-none"
+            "New Chat"
+            Message
+            Action.New_chat
         ; new_session
+            "new-code rounded-l-none border-l border-border"
+            "New Code"
+            Terminal
+            Action.New_code
         ]
     ; (match m.sessions with
        | [] -> Node.none

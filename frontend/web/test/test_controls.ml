@@ -188,6 +188,7 @@ let%expect_test
     {|
     <div class="flex gap-1 h-12 items-center narrow:h-14 px-2 shrink-0 sidebar-head">
     <div class="flex gap-0.5 items-center px-2 shrink-0 sidebar-actions">
+    <div role="group" aria-label="Start a session" class="bg-background border border-border flex mx-2 my-1 rounded-lg session-start shrink-0">
     <Vdom.Node.none-widget class="">
     <div class="flex flex-1 flex-col gap-0.5 min-h-0 overflow-y-auto pb-2 px-2 sessions">
     <Vdom.Node.none-widget class="">

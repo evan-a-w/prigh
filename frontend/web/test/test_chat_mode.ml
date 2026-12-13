@@ -41,13 +41,72 @@ let chrome h =
   placeholder h
 ;;
 
-let%expect_test "in chat mode: the chip, the host chip and the placeholder" =
+let%expect_test "the two starts send explicit modes directly" =
+  let start selector =
+    let h = H.create () in
+    H.click h ~selector
+  in
+  start ".new-chat";
+  start ".new-code";
+  [%expect
+    {|
+    New_chat
+    (Rpc (method_ new_session) (params ((chat_mode true))) (tag Reload_state))
+    (Focus editor)
+    New_code
+    (Rpc (method_ new_session) (params ((chat_mode false))) (tag Reload_state))
+    (Focus editor)
+    |}]
+;;
+
+let%expect_test "Chat omits host controls on desktop and phone" =
+  let sessions = "[" ^ H.session_json ~first_prompt:"hello" "s1" ^ "]" in
+  let h = H.create ~sessions ~state:(state ~chat_mode:true ()) () in
+  let hidden () =
+    List.iter
+      [ ".host-chip"
+      ; ".session-project"
+      ; ".branch-line"
+      ; ".files-toggle"
+      ; ".terminal-toggle"
+      ; ".review-toggle"
+      ; ".tray-where"
+      ]
+      ~f:(fun selector -> H.show h ~selector)
+  in
+  hidden ();
+  H.quiet h (fun () ->
+    H.act h (Set_narrow true);
+    H.act h Toggle_status_tray);
+  hidden ();
+  H.type_ h "@";
+  [%expect {| |}]
+;;
+
+let%expect_test "switching in the phone menu keeps this conversation and draft" =
+  let h = H.create ~state:(state ~chat_mode:true ()) () in
+  let before = Option.value_exn (H.model h).state in
+  H.quiet h (fun () ->
+    H.type_ h "unsent";
+    H.act h (Set_narrow true);
+    H.act h Toggle_status_tray;
+    H.click h ~selector:".switch-mode");
+  let after = H.model h in
+  let current = Option.value_exn after.state in
+  printf
+    "%b %b %s\n"
+    (String.equal before.session_id current.session_id)
+    current.chat_mode
+    after.draft;
+  [%expect {| true false unsent |}]
+;;
+
+let%expect_test "in chat mode: the model chip and the placeholder" =
   let h = H.create ~state:(state ~chat_mode:true ()) () in
   chrome h;
   [%expect
     {|
     Mode Chat: no tool host
-    (no host)
     <textarea id="editor"
               data-slot="input-group-control"
               placeholder="Chat: no files or commands…"

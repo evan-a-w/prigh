@@ -493,6 +493,29 @@ let all ~superuser =
       not (List.mem superuser_only s.name ~equal:String.equal))
 ;;
 
+let needs_host = function
+  | "host"
+  | "cd"
+  | "mkdir"
+  | "worktree"
+  | "review"
+  | "diff"
+  | "pr"
+  | "files"
+  | "edit"
+  | "terminal"
+  | "skills"
+  | "skill:" -> true
+  | _ -> false
+;;
+
+let available ~chat_mode ~superuser =
+  let commands = all ~superuser in
+  if chat_mode
+  then List.filter commands ~f:(fun s -> not (needs_host s.name))
+  else commands
+;;
+
 let find ~superuser name =
   List.find (all ~superuser) ~f:(fun s -> String.equal s.name name)
 ;;

@@ -18,7 +18,11 @@ let hero (m : App.Model.t) =
       ]
     [ Node.h2
         [ Node.text
-            (if temporary then "Temporary session" else "What are we building?")
+            (if temporary
+             then "Temporary session"
+             else if App.Model.chatting m
+             then "What’s on your mind?"
+             else "What are we building?")
         ; Node.span
             ~attrs:
               [ Attr.class_
@@ -38,6 +42,8 @@ let hero (m : App.Model.t) =
                   text-muted-foreground motion-reduce:animate-none"
              ]
            [ Node.text "Not saved and not listed. Deleted when you leave." ]
+       else if App.Model.chatting m
+       then Node.none
        else
          Node.p
            ~attrs:
@@ -138,8 +144,7 @@ let tray (m : App.Model.t) ~inject =
                "tray-chat flex h-[30px] min-w-0 items-center gap-1.5 px-2 \
                 font-mono text-[12.5px] text-primary [&_.icon]:size-[15px] \
                 [&_.icon]:flex-none [&>span]:truncate"
-             ~attrs:[ Attr.title "Chat mode: no tool host, folder or branch" ]
-             [ icon Message; span "Chat: no tool host" ]
+             [ icon Message; span "Chat" ]
          else Node.none)
       ; (if state.chat_mode
          then Node.none
