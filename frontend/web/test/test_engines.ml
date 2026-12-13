@@ -276,7 +276,7 @@ let%expect_test "the modes: no plan mode where the engine has none" =
     Asks: commands file edits run; bash, job_input and MCP tools ask first
     Smart: a model decides edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     Auto: never asks tools run without asking ✓
-    Chat: no tool host a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
+    Chat mode ask questions and discuss attachments (/chat off or Alt+M)
     ↑↓ to move, Enter to choose, Esc to close
     |}]
 ;;

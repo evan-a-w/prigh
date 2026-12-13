@@ -83,8 +83,8 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
      (params ((approval_mode auto) (plan_mode true) (chat_mode true)))
      (tag
       (Mode_set
-       "Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))")))
-    Mode Chat: no tool host
+       "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
+    Mode Chat mode
     Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)
     |}];
   (* Not taken: said, and the backend's state shown again. *)
@@ -111,7 +111,7 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
     {|
     (Open_chip Model)
     Model_menu_access
-    (Ask first Asks: edits & commands) (Auto-edit Asks: commands) (Smart Smart: a model decides) (Full access Auto: never asks) (Plan Plan mode ✓) (Chat Chat: no tool host)
+    (Ask first Asks: edits & commands) (Auto-edit Asks: commands) (Smart Smart: a model decides) (Full access Auto: never asks) (Plan Plan mode ✓) (Chat Chat mode)
     |}];
   H.click h ~selector:".model-access-item" ~nth:1;
   mode_line h;
@@ -225,7 +225,7 @@ let%expect_test "/mode NAME, /plan, /confirm" =
     smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     auto tools run without asking
     plan read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first
-    chat a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
+    chat ask questions and discuss attachments (/chat off or Alt+M)
     Plan mode ↑↓ Tab Enter Esc   Ctrl+Enter as typed
     on read-only planning until you turn it off
     off leave plan mode

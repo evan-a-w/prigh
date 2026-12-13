@@ -47,11 +47,11 @@ let%expect_test "the section: the built-ins, every control" =
     What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
     Start with From the next new session
     Mode
-    What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto); or a chat without the tool host (Chat).
+    What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
     (Ask) (Auto-edit) (Smart) (Auto) (Chat)
-    Chat Without a tool host
+    Chat Conversations and attachments
     Model
-    The model for conversations without a tool host.
+    The model for new conversations.
     (Auto)
     Thinking
     How much reasoning to use in a new chat.
@@ -228,7 +228,7 @@ let%expect_test "thinking and mode: segmented, for new sessions only" =
      (tag (Default_set (Mode (Approval Ask)))))
     (Expire_toast (id 2) (after_ms 3820))
     Mode
-    What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto); or a chat without the tool host (Chat).
+    What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
     (Ask) (Auto-edit) (Smart) (Auto) (Chat)
     (Back to the built-in: Auto)
     New sessions start in Ask mode (open sessions keep theirs)
@@ -269,7 +269,7 @@ let%expect_test "mode: chat, over the approval mode, which another mode leaves" 
      (tag (Default_set (Mode Chat))))
     (Expire_toast (id 1) (after_ms 4740))
     Mode
-    New sessions are chats without the tool host; leaving one gives Smart mode. Choose another mode to start in it.
+    New sessions start in Chat. Leaving Chat switches to Smart mode.
     (Ask) (Auto-edit) (Smart) (Auto) (Chat)
     (Back to the built-in: Auto)
     New sessions start in Chat mode, leaving it for Smart (open sessions keep theirs)
@@ -296,7 +296,7 @@ let%expect_test "mode: chat, over the approval mode, which another mode leaves" 
      (tag (Default_set (Mode (Approval Auto_edit)))))
     (Expire_toast (id 2) (after_ms 4060))
     Mode
-    What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto); or a chat without the tool host (Chat).
+    What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
     (Ask) (Auto-edit) (Smart) (Auto) (Chat)
     (Back to the built-in: Auto)
     (Set_default (Mode Chat))

@@ -112,7 +112,7 @@ let%expect_test "in chat mode: the model chip and the placeholder" =
   chrome h;
   [%expect
     {|
-    Mode Chat: no tool host
+    Mode Chat mode
     <textarea id="editor"
               data-slot="input-group-control"
               placeholder="Ask anything…"
@@ -132,7 +132,7 @@ let%expect_test "in chat mode: the model chip and the placeholder" =
     {|
     (Open_chip Model)
     Model_menu_access
-    (Ask first Asks: edits & commands) (Auto-edit Asks: commands) (Smart Smart: a model decides) (Full access Auto: never asks) (Plan Plan mode) (Chat Chat: no tool host ✓)
+    (Ask first Asks: edits & commands) (Auto-edit Asks: commands) (Smart Smart: a model decides) (Full access Auto: never asks) (Plan Plan mode) (Chat Chat mode ✓)
     |}];
   H.key h "Escape" ~target:Field;
   H.quiet h (fun () -> H.act h (Set_narrow true));
@@ -172,8 +172,8 @@ let%expect_test "/chat toggles; leaving returns to the mode before; Alt+M" =
      (params ((approval_mode auto-edit) (plan_mode false) (chat_mode true)))
      (tag
       (Mode_set
-       "Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))")))
-    Mode Chat: no tool host
+       "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
+    Mode Chat mode
     (Expire_toast (id 0) (after_ms 6000))
     (Rpc (method_ push_pref) (params ((key history) (value /chat) (max 500)))
      (tag Ignore))
@@ -214,8 +214,8 @@ let%expect_test "/chat toggles; leaving returns to the mode before; Alt+M" =
      (params ((approval_mode auto) (plan_mode true) (chat_mode true)))
      (tag
       (Mode_set
-       "Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))")))
-    Mode Chat: no tool host
+       "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
+    Mode Chat mode
     |}]
 ;;
 
@@ -259,7 +259,7 @@ let%expect_test "no tool host: the banner, the message kept, one click to chat" 
      (params ((approval_mode auto) (plan_mode false) (chat_mode true)))
      (tag
       (Chat_then_send
-       "Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))")))
+       "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
     |}];
   H.reply h "set_mode" (state ~chat_mode:true ~no_host ());
   print_s [%sexp ((H.model h).draft : string)];
@@ -308,7 +308,7 @@ let%expect_test "the chat button failing leaves the message and says why" =
      (params ((approval_mode auto) (plan_mode false) (chat_mode true)))
      (tag
       (Chat_then_send
-       "Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))")))
+       "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
     (Rpc (method_ get_state) (params ()) (tag State))
     Couldn't set the mode: no session (Dismiss)
     hi

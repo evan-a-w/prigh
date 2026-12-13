@@ -417,9 +417,9 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     /font [recursive|inter|system] the font of prose and the interface
     /code-font [recursive|system] the font of code, commands and output
     /confirm [on|off|mode] the mode this session and new ones start in: on (ask), off (auto), ask, auto-edit, smart, auto or chat
-    /mode [mode] pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto (what asks first), plan (read-only planning) or chat (without the tool host)
+    /mode [mode] pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto (what asks first), plan (read-only planning) or chat (conversation)
     /plan [on|off] toggle plan mode: the model investigates and plans, changing no files, until you turn it off
-    /chat [on|off] toggle chat mode: talk without the tool host (no files, commands or project; the web and other host-free tools), until you turn it off
+    /chat [on|off] toggle Chat to ask questions and discuss attachments
     /todos show the model's plan (its update_plan steps)
     /permissions show the mode, the allow/ask/deny rules (config and this session) and the calls smart mode remembered, to forget (smart mode judges them again; the hosts they permitted ask again)
     /notify [on|off] tell you when a turn ends or something waits for you while the tab is hidden
@@ -464,7 +464,7 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     auto tools run without asking
     plan read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first
-    chat a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
+    chat ask questions and discuss attachments (/chat off or Alt+M)
     |}];
   H.type_ h "/model gpt";
   H.key h "Enter";

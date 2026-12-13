@@ -154,8 +154,7 @@ let every =
       ~args:"[mode]"
       "mode"
       "pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto \
-       (what asks first), plan (read-only planning) or chat (without the tool \
-       host)"
+       (what asks first), plan (read-only planning) or chat (conversation)"
   ; c
       ~argument:Plan
       ~args:"[on|off]"
@@ -166,8 +165,7 @@ let every =
       ~argument:Chat
       ~args:"[on|off]"
       "chat"
-      "toggle chat mode: talk without the tool host (no files, commands or \
-       project; the web and other host-free tools), until you turn it off"
+      "toggle Chat to ask questions and discuss attachments"
   ; c "todos" "show the model's plan (its update_plan steps)"
   ; c
       "permissions"

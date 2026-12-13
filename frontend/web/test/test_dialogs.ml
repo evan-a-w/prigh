@@ -349,11 +349,11 @@ let%expect_test "help lists every key and command" =
     /confirm [on|off|mode]
     the mode this session and new ones start in: on (ask), off (auto), ask, auto-edit, smart, auto or chat
     /mode [mode]
-    pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto (what asks first), plan (read-only planning) or chat (without the tool host)
+    pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto (what asks first), plan (read-only planning) or chat (conversation)
     /plan [on|off]
     toggle plan mode: the model investigates and plans, changing no files, until you turn it off
     /chat [on|off]
-    toggle chat mode: talk without the tool host (no files, commands or project; the web and other host-free tools), until you turn it off
+    toggle Chat to ask questions and discuss attachments
     /todos
     show the model's plan (its update_plan steps)
     /permissions
