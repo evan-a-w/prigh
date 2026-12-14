@@ -1437,6 +1437,16 @@ kbd {
   cursor: pointer;
 }
 .model-access-button .icon { width: 14px; height: 14px; }
+.model-session-login.model-access-button {
+  flex: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding-inline: 12px;
+  min-height: 34px;
+}
+.model-session-login .model-reasoning-title { flex: none; }
+.model-session-login .model-reasoning-model { margin-left: auto; }
+.model-session-login .icon { flex: none; transform: rotate(-90deg); }
 .model-access-button .chevron { width: 11px; height: 11px; transform: rotate(180deg); }
 .model-access.open .model-access-button .chevron { transform: none; }
 .model-access-button.never-asks { color: var(--primary); }

@@ -134,6 +134,48 @@ let%expect_test "a session the backend cannot run" =
 
 let with_dir f = f (Filename_unix.temp_dir "prigh-engines" "")
 
+let%expect_test "an Antigravity login follows its branch, not other adapters" =
+  with_dir
+  @@ fun dir ->
+  let t = Session.create ~dir ~cwd:"/proj" () in
+  let switch t adapter =
+    ignore
+      (Session.set_engine t { engine = Composer; adapter = Some adapter }
+       : Session.Entry.t)
+  in
+  let show t =
+    print_endline
+      (Option.value (Session.antigravity_login t) ~default:"default")
+  in
+  switch t (Acp "antigravity");
+  Session.set_antigravity_login t (Some "~alice/main");
+  let m = Session.append_message t (Message.user "hi") in
+  let t = Or_error.ok_exn (Session.load (Session.path t)) in
+  show t;
+  switch t Codex;
+  show t;
+  switch t (Backend (Acp "antigravity"));
+  show t;
+  let fork = Or_error.ok_exn (Session.fork t ~dir) in
+  Session.set_antigravity_login t (Some "main");
+  show t;
+  show fork;
+  Session.set_antigravity_login t None;
+  show t;
+  Or_error.ok_exn (Session.rewind t ~to_:m.id);
+  show t;
+  [%expect
+    {|
+    ~alice/main
+    default
+    ~alice/main
+    main
+    ~alice/main
+    default
+    ~alice/main
+    |}]
+;;
+
 let show ?(ids = []) session =
   let mask s =
     List.fold ids ~init:s ~f:(fun s id ->

@@ -22,7 +22,19 @@ module Found = struct
     }
   [@@deriving sexp_of]
 
-  let label t = t.host
+  let label ?store t =
+    match store, t.provider with
+    | Some store, Google_antigravity ->
+      (match Provider_accounts.list store t.provider with
+       | Error _ -> t.host
+       | Ok accounts ->
+         Provider_accounts.antigravity_label
+           accounts
+           ~host:t.host
+           ~refresh:t.credential.refresh)
+    | _ -> t.host
+  ;;
+
   let cli t = cli_name t.adapter
 
   let warning t =
@@ -387,7 +399,8 @@ let take ~exec ~refresh store (found : Found.t) =
   in
   let%map id =
     Provider_accounts.save_login
-      ~label:(Found.label found)
+      ~imported:true
+      ~label:found.host
       store
       found.provider
       (Oauth fresh)

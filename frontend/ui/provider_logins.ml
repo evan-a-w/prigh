@@ -204,9 +204,11 @@ let login_name auth (state : P.State.t) =
 
 let beside_model auth (state : P.State.t) =
   let several =
-    List.count (all auth) ~f:(fun l ->
-      String.equal l.provider.provider state.model.provider)
-    >= 2
+    List.length state.engine.login_choices > 1
+    || Option.is_some state.engine.login_pin
+    || List.count (all auth) ~f:(fun l ->
+         String.equal l.provider.provider state.model.provider)
+       >= 2
   in
   if several then login_name auth state else None
 ;;
@@ -546,12 +548,23 @@ end
 
 let asks id = String.is_suffix id ~suffix:" "
 
+let session_adapter (state : P.State.t) =
+  Option.filter state.engine.adapter ~f:(fun _ ->
+    Option.is_some state.engine.login_pin
+    || not (List.is_empty state.engine.login_choices))
+;;
+
 let in_use (session : P.State.t option) auth (l : Login.t) =
   match session with
   | None -> false
   | Some s ->
-    Option.exists (of_session auth s) ~f:(fun u ->
-      String.equal u.account.ref_ l.account.ref_)
+    (match session_adapter s with
+     | Some _ ->
+       String.equal l.provider.provider "google-antigravity"
+       && Option.exists s.engine.login_pin ~f:(String.equal l.account.id)
+     | None ->
+       Option.exists (of_session auth s) ~f:(fun u ->
+         String.equal u.account.ref_ l.account.ref_))
 ;;
 
 let add_rows (p : P.Auth_status.t) =
@@ -656,11 +669,18 @@ let menu (l : Login.t) ~session =
   let row ?(detail = "") id label = { Row.id; label; detail; marked = false } in
   let same_provider =
     Option.exists session ~f:(fun (s : P.State.t) ->
-      String.equal s.model.provider l.provider.provider)
+      match session_adapter s with
+      | Some _ -> String.equal l.provider.provider "google-antigravity"
+      | None -> String.equal s.model.provider l.provider.provider)
   in
   let used =
     Option.exists session ~f:(fun (s : P.State.t) ->
-      Option.exists s.account ~f:(String.equal l.account.id))
+      let active =
+        match session_adapter s with
+        | Some _ -> s.engine.login_pin
+        | None -> s.account
+      in
+      Option.exists active ~f:(String.equal l.account.id))
   in
   if Option.is_some l.account.shared_by
   then shared_menu l ~used ~same_provider
@@ -734,47 +754,105 @@ let provider_name auth provider =
   |> Option.value ~default:provider
 ;;
 
-let session_request auth (state : P.State.t) arg =
-  let model_key = state.model.key in
+let session_provider_name auth (state : P.State.t) =
+  match session_adapter state with
+  | Some adapter -> P.Session_engine.adapter_label adapter
+  | None -> provider_name auth state.model.provider
+;;
+
+let adapter_request (engine : P.Session_engine.t) ~adapter arg =
+  let request login done_ =
+    let method_ = P.Request.Method.Set_session_login { adapter; login } in
+    Ok
+      { Request.method_ = P.Request.Method.name method_
+      ; params = P.Request.Method.params method_
+      ; done_
+      }
+  in
+  let name = P.Session_engine.adapter_label adapter in
   match String.strip arg with
   | "default" ->
-    Ok
-      { Request.method_ = "set_model"
-      ; params = set_model_params ~model_key None
-      ; done_ =
-          sprintf
-            "this session uses %s's default login"
-            (provider_name auth state.model.provider)
-      }
+    request None (sprintf "this session follows %s's login setting" name)
   | arg ->
-    Result.map (find ~provider:state.model.provider auth arg) ~f:(fun l ->
-      { Request.method_ = "set_model"
-      ; params = set_model_params ~model_key (Some l)
-      ; done_ = sprintf "this session uses %s" (title l)
-      })
+    let find = List.find engine.login_choices in
+    (match
+       Option.first_some
+         (find ~f:(fun c ->
+            String.equal c.ref_ arg
+            || String.equal ("google-antigravity/" ^ c.ref_) arg))
+         (find ~f:(fun c -> String.Caseless.equal c.label arg))
+     with
+     | None -> Error (sprintf "no %s login %S: /account lists them" name arg)
+     | Some c ->
+       request (Some c.ref_) (sprintf "this session uses %s: %s" name c.label))
+;;
+
+let session_request auth (state : P.State.t) arg =
+  match session_adapter state with
+  | Some adapter -> adapter_request state.engine ~adapter arg
+  | None ->
+    let model_key = state.model.key in
+    (match String.strip arg with
+     | "default" ->
+       Ok
+         { Request.method_ = "set_model"
+         ; params = set_model_params ~model_key None
+         ; done_ =
+             sprintf
+               "this session uses %s's default login"
+               (provider_name auth state.model.provider)
+         }
+     | arg ->
+       Result.map (find ~provider:state.model.provider auth arg) ~f:(fun l ->
+         { Request.method_ = "set_model"
+         ; params = set_model_params ~model_key (Some l)
+         ; done_ = sprintf "this session uses %s" (title l)
+         }))
 ;;
 
 let session_rows auth (state : P.State.t) =
-  let logins =
-    List.filter (all auth) ~f:(fun l ->
-      String.equal l.provider.provider state.model.provider)
-  in
-  List.map logins ~f:(fun l ->
-    { Row.id = "/account " ^ l.account.ref_
-    ; label = label l.account
-    ; detail = detail l
-    ; marked = Option.exists state.account ~f:(String.equal l.account.id)
-    })
-  @ [ { Row.id = "/account default"
-      ; label = "The provider's default"
-      ; detail = "follows /accounts default"
-      ; marked = Option.is_none state.account
-      }
-    ]
+  match session_adapter state with
+  | Some adapter ->
+    List.map state.engine.login_choices ~f:(fun c ->
+      { Row.id =
+          ("/account "
+           ^
+           if String.equal c.ref_ "default"
+           then "google-antigravity/default"
+           else c.ref_)
+      ; label = c.label
+      ; detail = c.ref_
+      ; marked = Option.exists state.engine.login_pin ~f:(String.equal c.ref_)
+      })
+    @ [ { Row.id = "/account default"
+        ; label = "Follow Settings"
+        ; detail = P.Session_engine.adapter_label adapter ^ " login in Engines"
+        ; marked = Option.is_none state.engine.login_pin
+        }
+      ]
+  | None ->
+    let logins =
+      List.filter (all auth) ~f:(fun l ->
+        String.equal l.provider.provider state.model.provider)
+    in
+    List.map logins ~f:(fun l ->
+      { Row.id = "/account " ^ l.account.ref_
+      ; label = label l.account
+      ; detail = detail l
+      ; marked = Option.exists state.account ~f:(String.equal l.account.id)
+      })
+    @ [ { Row.id = "/account default"
+        ; label = "The provider's default"
+        ; detail = "follows /accounts default"
+        ; marked = Option.is_none state.account
+        }
+      ]
 ;;
 
 let no_choice auth (state : P.State.t) =
-  if own_login state
+  if Option.is_some (session_adapter state)
+  then None
+  else if own_login state
   then (
     let who = P.Session_engine.who state.engine in
     let adapter = Option.value state.engine.adapter ~default:"" in

@@ -6,13 +6,7 @@ open! Core
     with them), which prigh hands it for the session. Only the adapters that
     can take one of prigh's are listed ([codex]: ChatGPT logins). *)
 
-module Choice : sig
-  type t =
-    { ref_ : string (** ["work"], ["~alice/work"] *)
-    ; label : string
-    }
-  [@@deriving sexp_of, equal]
-end
+module Choice = Session_engine.Login_choice
 
 type t =
   { adapter : string

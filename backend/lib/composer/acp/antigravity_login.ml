@@ -63,13 +63,14 @@ for f in "$g/antigravity-cli"/* "$g/antigravity-cli"/.[!.]*; do
 done
 t=$d/antigravity-cli/antigravity-oauth-token
 if [ -n "${PRIGH_AGY_TOKEN_FD:-}" ]; then
-  cat <&"$PRIGH_AGY_TOKEN_FD" >"$t"
+  cat <&"$PRIGH_AGY_TOKEN_FD" >"$t" || exit 1
   eval "exec $PRIGH_AGY_TOKEN_FD<&-"
   unset PRIGH_AGY_TOKEN_FD
 else
-  printf '%s\n' "${PRIGH_AGY_TOKEN:-}" >"$t"
+  printf '%s\n' "${PRIGH_AGY_TOKEN:?}" >"$t" || exit 1
 fi
-unset PRIGH_AGY_TOKEN
+[ -s "$t" ] || exit 1
+unset PRIGH_AGY_TOKEN PRIGH_AGY_REQUIRE_TOKEN
 umask "$m"
 DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/prigh-agy "$@" --gemini-dir "$d" <&0 &
 c=$!
@@ -277,7 +278,10 @@ mkdir -p "$g/antigravity-cli/conversations" "$g/antigravity-cli/brain" "$g/antig
 %suse_token=0
 if [ -n "${PRIGH_AGY_TOKEN_FD:-}" ] || [ -n "${PRIGH_AGY_TOKEN:-}" ]; then
   use_token=1
+elif [ "${PRIGH_AGY_REQUIRE_TOKEN:-}" = 1 ]; then
+  exit 1
 fi
+unset PRIGH_AGY_REQUIRE_TOKEN
 for f in "$g/antigravity-cli"/* "$g/antigravity-cli"/.[!.]*; do
   { [ -e "$f" ] || [ -L "$f" ]; } || continue
   if [ "$use_token" = 1 ]; then
@@ -290,12 +294,13 @@ done
 if [ "$use_token" = 1 ]; then
   t=$d/antigravity-cli/antigravity-oauth-token
   if [ -n "${PRIGH_AGY_TOKEN_FD:-}" ]; then
-    cat <&"$PRIGH_AGY_TOKEN_FD" >"$t"
+    cat <&"$PRIGH_AGY_TOKEN_FD" >"$t" || exit 1
     eval "exec $PRIGH_AGY_TOKEN_FD<&-"
     unset PRIGH_AGY_TOKEN_FD
   else
-    printf '%%s\n' "${PRIGH_AGY_TOKEN:-}" >"$t"
+    printf '%%s\n' "${PRIGH_AGY_TOKEN:?}" >"$t" || exit 1
   fi
+  [ -s "$t" ] || exit 1
   unset PRIGH_AGY_TOKEN
 fi
 umask "$m"
@@ -346,7 +351,7 @@ let fetch credential ~refused =
 (* [argv] on [resolved]'s token, handed in a secret. *)
 let on_token ~argv (resolved, expires_ms) : Launch.t =
   { argv
-  ; env_set = []
+  ; env_set = [ "PRIGH_AGY_REQUIRE_TOKEN", "1" ]
   ; env_unset = competing
   ; secret =
       Some
@@ -367,55 +372,44 @@ let own_login ~argv : Launch.t =
 
 let in_wrapper wrapper ~command = [ "bash"; "-c"; wrapper; "agy" ] @ command
 
-let launch credential ~refused ~command =
+let authenticated ~argv credential ~refused =
   match fetch credential ~refused with
-  | Error _ -> own_login ~argv:command
-  | Ok token -> on_token ~argv:(in_wrapper wrapper ~command) token
+  | Error why ->
+    raise
+      (Adapter.Launch.Login_failed
+         (Error.createf
+            "prigh's Antigravity login %S has no token for agy: %s"
+            (Cli_credential.label credential)
+            why))
+  | Ok token -> on_token ~argv token
+;;
+
+let launch credential ~refused ~command =
+  authenticated ~argv:(in_wrapper wrapper ~command) credential ~refused
 ;;
 
 let launch_backend ~credential ~refused ~command =
   let argv = in_wrapper backend_wrapper ~command in
-  match Option.bind credential ~f:(fun c -> Result.ok (fetch c ~refused)) with
+  match credential with
   | None -> own_login ~argv
-  | Some token -> on_token ~argv token
+  | Some c -> authenticated ~argv c ~refused
 ;;
 
 let launch_complete ~on_backend ~credential ~refused ~command =
   let argv = in_wrapper complete_wrapper ~command in
-  match Option.bind credential ~f:(fun c -> Result.ok (fetch c ~refused)) with
-  | Some token -> Some (on_token ~argv token)
+  match credential with
+  | Some c -> Some (authenticated ~argv c ~refused)
   | None when on_backend -> Some (own_login ~argv)
   | None -> None
 ;;
 
-let own = "this session runs on agy's own login on its tool host"
-
-let of_process credential ~refused ~token =
+let of_process credential ~token =
   match token with
   | Some token -> Ok { credential; token }
   | None ->
-    let label = Cli_credential.label credential in
-    let why =
-      match Cli_credential.last credential with
-      | None -> None
-      | Some (Error e) -> Some (Error.to_string_hum e)
-      | Some (Ok resolved) ->
-        (match usable ~refused resolved with
-         | Error why -> Some why
-         | Ok _ -> Some "its process was not handed it")
-    in
-    (match why with
-     | None ->
-       Error
-         (sprintf "prigh's Antigravity login %S was not asked: %s" label own)
-     | Some why ->
-       Error
-         (sprintf
-            "prigh's Antigravity login %S has no token for agy (%s): %s (agy \
-             acp --login there)."
-            label
-            why
-            own))
+    Or_error.errorf
+      "agy was not handed prigh's Antigravity login %S"
+      (Cli_credential.label credential)
 ;;
 
 let credential t = t.credential

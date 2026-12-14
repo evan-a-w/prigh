@@ -127,6 +127,7 @@ module State = struct
     ; transcript_filter : string option [@sexp.option]
     ; temporary : bool [@sexp.bool]
     ; engine : Engine_choice.t [@sexp_drop_if Engine_choice.is_harness]
+    ; antigravity_login : Account_ref.t option [@sexp.option]
     ; capabilities : Capabilities.t
           [@sexp_drop_if
             fun c ->
@@ -751,6 +752,19 @@ let engine_choice t =
   |> Option.value ~default:Engine_choice.harness
 ;;
 
+let antigravity_login t =
+  Option.bind (Session.antigravity_login t.session) ~f:(fun login ->
+    Result.ok (Account_ref.of_string login))
+;;
+
+let set_antigravity_login t login =
+  if not (Option.equal Account_ref.equal (antigravity_login t) login)
+  then
+    Session.set_antigravity_login
+      t.session
+      (Option.map login ~f:Account_ref.to_string)
+;;
+
 let default_known_adapter : Adapter_id.t -> bool = function
   | Codex | Claude -> true
   | Acp name -> Option.is_some (Acp_agent.find_known name)
@@ -957,6 +971,7 @@ let state t =
   ; transcript_filter = Session.transcript_filter t.session
   ; temporary = Session.temporary t.session
   ; engine = engine_choice t
+  ; antigravity_login = antigravity_login t
   ; capabilities = runner_capabilities t
   ; unavailable = t.unavailable
   }

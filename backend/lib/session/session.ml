@@ -105,6 +105,7 @@ module Entry = struct
       | Engine of
           { engine : string
           ; adapter : string option [@jsonaf.option] [@sexp.option]
+          ; antigravity_login : string option [@jsonaf.option] [@sexp.option]
           }
       | Thread of
           { adapter : string
@@ -251,6 +252,7 @@ module Path_state = struct
     ; budget : float option option
     ; model : (string * Thinking.t) option
     ; engine : (string * string option) option
+    ; antigravity_login : string option
     ; account : string option
     ; rev_allow_rules : string list
     ; rev_allowed_calls : Allowed_call.t list
@@ -273,6 +275,7 @@ module Path_state = struct
     ; budget = None
     ; model = None
     ; engine = None
+    ; antigravity_login = None
     ; account = None
     ; rev_allow_rules = []
     ; rev_allowed_calls = []
@@ -938,7 +941,8 @@ let step ~find position (s : Path_state.t) (e : Entry.t) : Path_state.t =
   | Budget { usd } -> { s with budget = Some usd }
   | Model { model; thinking; account } ->
     { s with model = Some (model, thinking); account }
-  | Engine { engine; adapter } -> { s with engine = Some (engine, adapter) }
+  | Engine { engine; adapter; antigravity_login } ->
+    { s with engine = Some (engine, adapter); antigravity_login }
   | Allow_rule { rule } ->
     { s with rev_allow_rules = rule :: s.rev_allow_rules }
   | Allowed_call call ->
@@ -1798,13 +1802,37 @@ let engine t =
   | Some (engine, adapter) -> Engine_choice.of_strings ~engine ~adapter
 ;;
 
-let set_engine t (choice : Engine_choice.t) =
+let record_engine t (choice : Engine_choice.t) ~antigravity_login =
   append
     t
     (Engine
        { engine = Engine_id.to_string choice.engine
        ; adapter = Option.map choice.adapter ~f:Adapter_id.to_string
+       ; antigravity_login
        })
+;;
+
+let set_engine t choice =
+  record_engine t choice ~antigravity_login:(derived t).state.antigravity_login
+;;
+
+let antigravity_engine t =
+  match engine t with
+  | Ok
+      ({ engine = Composer
+       ; adapter = Some (Acp "antigravity" | Backend (Acp "antigravity"))
+       } as choice) -> Some choice
+  | _ -> None
+;;
+
+let antigravity_login t =
+  Option.bind (antigravity_engine t) ~f:(fun _ ->
+    (derived t).state.antigravity_login)
+;;
+
+let set_antigravity_login t antigravity_login =
+  Option.iter (antigravity_engine t) ~f:(fun choice ->
+    ignore (record_engine t choice ~antigravity_login : Entry.t))
 ;;
 
 let threads t =

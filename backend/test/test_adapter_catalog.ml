@@ -339,6 +339,7 @@ let with_server
     | _ ->
       Ok
         (Line_transport.Peer.spawn
+           ?login_token:(Adapter.Launch.login_token launch)
            ~sw
            (match program with
             | "codex" -> fake_codex ~logged_in

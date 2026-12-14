@@ -599,8 +599,13 @@ let logins (m : App.Model.t) ~inject =
                  ~cls:"provider-login-add"
                  ~name:"Another login"
                  ~about:
-                   "Another account, under a label: pin a session to it with \
-                    /model MODEL@LABEL."
+                   (if String.equal p.provider "google-antigravity"
+                    then
+                      "Choose a login per Antigravity session from the model \
+                       menu."
+                    else
+                      "Another account, under a label: pin a session to it \
+                       with /model MODEL@LABEL.")
                  [ button
                      ~cls:"small"
                      ~title:(sprintf "/login %s as LABEL" p.provider)

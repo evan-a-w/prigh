@@ -162,6 +162,7 @@ module Entry : sig
           { engine : string (** an [Engine_id] *)
           ; adapter : string option [@jsonaf.option] [@sexp.option]
             (** an [Adapter_id], for the composer *)
+          ; antigravity_login : string option [@jsonaf.option] [@sexp.option]
           }
       (** the engine the session runs on from here on, see {!engine}; absent
           from harness sessions (all of those from before engines) *)
@@ -509,6 +510,12 @@ end
 val engine : t -> Engine_choice.t Or_error.t
 
 val set_engine : t -> Engine_choice.t -> Entry.t
+
+(** Antigravity's pinned account ref on the active path. This follows the
+    session across engine changes, but is only read or set on Antigravity. *)
+val antigravity_login : t -> string option
+
+val set_antigravity_login : t -> string option -> unit
 
 (** The [Thread] entries on the active path, newest first. *)
 val threads : t -> Thread.t list

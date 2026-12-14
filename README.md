@@ -437,6 +437,10 @@ from a tool host (its `~/.gemini/antigravity-cli/antigravity-oauth-token`, or
 the Linux keyring, which it then clears: Google does not retire copies), and
 `/login google-antigravity` signs in with Google's Antigravity client, which
 prigh finds in an installed `agy` (or `PRIGH_ANTIGRAVITY_CLIENT_ID`/`_SECRET`).
+Use `/login google-antigravity as LABEL` to add another account. Importing
+a different login from the same host keeps both. In prigh-web, open the
+model chip in an Antigravity chat and choose a personal or shared login for
+just that chat, or follow Settings → Engines. This also works on the bridge.
 Each agy process gets an access token alone, in a private `--gemini-dir` that
 links the rest of `~/.gemini` and is deleted at exit, with the keyring cut
 off; prigh restarts it on the session before the token expires. Settings →
@@ -449,7 +453,9 @@ providers' logins with other users: `/accounts share LOGIN [with USER]`
 `/accounts unshare LOGIN from USER`. The others see it as "LABEL (from
 OWNER)" to pick or pin (`/account`, the model chip), or hide; they never
 get its key, and what they spend on it is theirs, though its owner sees it
-per user. Revoking moves their sessions back to their default login.
+per user. Revoking moves harness sessions back to their default login.
+An unavailable Antigravity login needs a new choice rather than silently
+switching accounts.
 Host-token connections cannot manage logins, and `-no-sharing` (or
 `PRIGH_SHARING=off`) turns sharing off.
 
