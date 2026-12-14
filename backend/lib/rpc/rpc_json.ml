@@ -723,7 +723,7 @@ let entry (e : Session.Entry.t) =
       [ "kind", str "trim_after"; "after", str after; "through", str through ]
     | Delete { message } -> [ "kind", str "delete"; "message", str message ]
     | Restore { entry } -> [ "kind", str "restore"; "entry", str entry ]
-    | Engine { engine; adapter } ->
+    | Engine { engine; adapter; _ } ->
       [ "kind", str "engine"
       ; "engine", str engine
       ; "adapter", Option.value_map adapter ~default:`Null ~f:str

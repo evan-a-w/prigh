@@ -259,6 +259,27 @@ let logins (m : App.Model.t) ~inject =
   | _ -> Node.none
 ;;
 
+(* The same searchable picker as /account: even on a phone the model list
+   keeps its space however many logins are shared with the user. *)
+let session_login (m : App.Model.t) ~inject =
+  let module Logins = Prigh_ui.Provider_logins in
+  match m.state with
+  | Some state when Option.is_some (Logins.session_adapter state) ->
+    let label = Option.value state.engine.login ~default:"CLI login" in
+    Node.button
+      ~attrs:
+        [ Attr.class_ "model-session-login model-access-button"
+        ; Attr.type_ "button"
+        ; Attr.title "Choose a login for this session (/account)"
+        ; Attr.on_click (fun _ -> inject (Action.Run "/account"))
+        ]
+      [ span ~cls:"model-reasoning-title" "Session login"
+      ; span ~cls:"model-reasoning-model" label
+      ; icon Chevron
+      ]
+  | _ -> Node.none
+;;
+
 let access (m : App.Model.t) ~inject =
   match m.state with
   | None -> Node.none
@@ -586,6 +607,7 @@ let view (m : App.Model.t) (p : Picker.t) ~inject =
         ; reasoning m ~inject
         ; logins m ~inject
         ]
+    ; session_login m ~inject
     ; div
         ~cls:"model-menu-foot"
         [ span

@@ -1576,7 +1576,7 @@ let account_command m (cmd : Commands.Parsed.t) =
         ~title:
           (sprintf
              "%s login for this session"
-             (Provider_logins.provider_name m.auth state.model.provider))
+             (Provider_logins.session_provider_name m.auth state))
         (Provider_logins.session_rows m.auth state)
     , [] )
   | Some state ->

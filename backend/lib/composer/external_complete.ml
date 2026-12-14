@@ -232,7 +232,10 @@ let run
     in
     let spawned =
       with_cancel_timeout ~cancel ~timeout (fun () ->
-        spawn start (A.completion start) |> Adapter.Start_error.to_or_error)
+        try
+          spawn start (A.completion start) |> Adapter.Start_error.to_or_error
+        with
+        | Adapter.Launch.Login_failed e -> Error e)
     in
     match spawned with
     | Error _ as e -> e

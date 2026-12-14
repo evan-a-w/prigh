@@ -8084,7 +8084,7 @@ let account_command (m : Model.t) rest =
           ~title:
             (sprintf
                "%s login for this session"
-               (Logins.provider_name m.auth state.model.provider))
+               (Logins.session_provider_name m.auth state))
           (Logins.session_rows m.auth state)
       else (
         match Logins.session_request m.auth state rest with

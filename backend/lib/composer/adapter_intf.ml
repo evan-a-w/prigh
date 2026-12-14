@@ -90,6 +90,9 @@ end
 
 (** The process to run, on the session's tool host. *)
 module Launch = struct
+  (** [launch] or [completion] could not obtain the requested login. *)
+  exception Login_failed of Error.t
+
   (** A secret for the process, kept out of its environment where its host
       can: there the commands it runs would inherit it. *)
   module Secret : sig

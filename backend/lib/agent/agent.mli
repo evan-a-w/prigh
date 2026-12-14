@@ -108,6 +108,7 @@ module State : sig
     ; engine : Engine_choice.t
       (** the engine the session runs on ({!Session.engine}; the harness for
           one naming an engine this prigh does not know) *)
+    ; antigravity_login : Account_ref.t option
     ; capabilities : Capabilities.t
     ; unavailable : string option
       (** why the session cannot run on this backend (its engine is not
@@ -414,6 +415,12 @@ val require : t -> Capabilities.Feature.t -> unit Or_error.t
 
 (** The engine the session records ({!Session.engine}). *)
 val engine_choice : t -> Engine_choice.t
+
+(** This session's Antigravity pin ([None] follows the adapter's setting).
+    The caller handles stopping the engine and announcing the state change. *)
+val antigravity_login : t -> Account_ref.t option
+
+val set_antigravity_login : t -> Account_ref.t option -> unit
 
 (** Records [choice] as the session's engine (when it changes): for a new
     session, before its first run. *)

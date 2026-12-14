@@ -260,6 +260,9 @@ chatgptAuthTokens}`, answers `account/chatgptAuthTokens/refresh` and pushes
 new tokens before a turn near expiry; a Codex refusing it keeps its own
 login, with a notice. `set_adapter_login` changes the choice (a live
 process on another login restarts on the same thread at the next turn).
+For Antigravity, `set_session_login` records an optional `Account_ref` in
+the session's `Engine` entry. It overrides the adapter choice for both
+the process and its model catalogue; clearing it follows Settings again.
 `Antigravity_login` (`acp/`) runs agy through a bash wrapper writing the
 access token (from the process's secret descriptor) into a private
 `--gemini-dir` linking the rest of `~/.gemini`, D-Bus pointed nowhere. agy
@@ -271,7 +274,7 @@ expired, or a turn lost the token (`Login_token.Loss`: `Refused`, an
 authentication error; `Lost`, a failure once it expired, `token expired`,
 or agy's `unknown model key` for a model it listed: `Acp_agent.Quirks`),
 marking the shared `Login_token` so the pool and every session on the
-process replace it; only refused twice drops prigh's login. agy's in-band
+process replace it. A failed login never substitutes agy's own. agy's in-band
 executor errors ending a turn as `end_turn` are failures. `Composer_runner`
 retries a turn that lost its token once on a new process: the same input
 (or `/compact`) if it did nothing, else a request to carry on (none after

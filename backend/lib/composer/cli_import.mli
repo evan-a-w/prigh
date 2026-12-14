@@ -25,8 +25,9 @@ module Found : sig
     }
   [@@deriving sexp_of]
 
-  (** The login's label in prigh: the host's name, ["laptop"]. *)
-  val label : t -> string
+  (** Preview the login's label: the host's name, ["laptop"], disambiguated
+      against [store] for Antigravity. *)
+  val label : ?store:Auth_store.t -> t -> string
 
   (** What the user consents to. *)
   val warning : t -> string

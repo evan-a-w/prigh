@@ -49,7 +49,7 @@ type t =
   ; mutable before_plan : string option (* the mode plan mode replaced *)
   ; mutable model : string option (* the model last set *)
   ; mutable agent_default : string option (* its model before we set one *)
-  ; mutable login : Antigravity_login.t option
+  ; login : Antigravity_login.t option
     (* prigh's login, when the process runs on it (Antigravity's) *)
   ; mutable plan : bool option
     (* prigh's plan mode as last applied: the agent may leave plan mode
@@ -576,6 +576,17 @@ let create
           transport
           (start : Adapter.Start.t)
       =
+      let open Result.Let_syntax in
+      let%bind login =
+        match start.login with
+        | Some credential when takes_login ->
+          Antigravity_login.of_process
+            credential
+            ~token:(Line_transport.login_token transport)
+          |> Result.map_error ~f:(fun e -> Adapter.Start_error.Not_logged_in e)
+          |> Result.map ~f:Option.some
+        | _ -> Ok None
+      in
       let codec =
         Codec.create
           ~quirks:agent.quirks
@@ -604,7 +615,7 @@ let create
         ; model = None
         ; agent_default = None
         ; plan = None
-        ; login = None
+        ; login
         ; commands = []
         ; compacting = No
         ; held = None
@@ -644,7 +655,6 @@ let create
                ~code:exit.code
                ~stderr_tail:exit.stderr_tail)
             ~f:(dispatch t));
-      let open Result.Let_syntax in
       let starting r =
         Result.map_error r ~f:(fun e ->
           Adapter.Driver.start_failed driver e ~hint:(fun exit ->
@@ -678,17 +688,6 @@ let create
                   agent.display_name))
         | r -> refused "to start" r >>| fun () -> []
       in
-      if takes_login
-      then
-        Option.iter start.login ~f:(fun credential ->
-          match
-            Antigravity_login.of_process
-              credential
-              ~refused:start.login_refused
-              ~token:(Line_transport.login_token transport)
-          with
-          | Ok login -> t.login <- Some login
-          | Error why -> Adapter.Driver.push driver (Notice why));
       let mcp_servers = List.filter_map start.mcp_servers ~f:mcp_server in
       let caps = Codec.agent_capabilities codec in
       let can_load =
