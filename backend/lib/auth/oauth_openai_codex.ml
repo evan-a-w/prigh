@@ -40,8 +40,7 @@ module Config = struct
 
   let redirect_uri ?port t =
     sprintf
-      "http://%s:%d%s"
-      t.callback_host
+      "http://127.0.0.1:%d%s"
       (Option.value port ~default:t.callback_port)
       t.callback_path
   ;;
@@ -76,18 +75,32 @@ module Host_id = struct
       (String.sub hex ~pos:20 ~len:12)
   ;;
 
-  let valid s = String.is_prefix s ~prefix:"urn:uuid:" && String.length s > 9
+  let valid s =
+    let is_hex c =
+      Char.(
+        (c >= '0' && c <= '9')
+        || (c >= 'a' && c <= 'f')
+        || (c >= 'A' && c <= 'F'))
+    in
+    String.is_prefix s ~prefix:"urn:uuid:"
+    && String.length s = 45
+    && String.for_alli (String.drop_prefix s 9) ~f:(fun i c ->
+      match i with
+      | 8 | 13 | 18 | 23 -> Char.equal c '-'
+      | _ -> is_hex c)
+  ;;
+
+  let read_valid path =
+    match Sys_unix.file_exists_exn path with
+    | false -> None
+    | true ->
+      let s = String.strip (In_channel.read_all path) in
+      Option.some_if (valid s) s
+  ;;
 
   let load_or_create ~path () =
     Or_error.try_with (fun () ->
-      let existing =
-        match Sys_unix.file_exists_exn path with
-        | false -> None
-        | true ->
-          let s = String.strip (In_channel.read_all path) in
-          Option.some_if (valid s) s
-      in
-      match existing with
+      match read_valid path with
       | Some id -> id
       | None ->
         let id = generate () in
@@ -96,14 +109,30 @@ module Host_id = struct
         let tmp =
           Filename_unix.temp_file ~perm:0o600 ~in_dir:dir "host-id-" ".tmp"
         in
+        let cleanup () =
+          try Core_unix.unlink tmp with
+          | Core_unix.Unix_error _ -> ()
+        in
         (try
            Out_channel.write_all tmp ~data:(id ^ "\n");
-           Core_unix.rename ~src:tmp ~dst:path;
-           id
+           match Core_unix.link ~target:tmp ~link_name:path () with
+           | () ->
+             cleanup ();
+             id
+           | exception Core_unix.Unix_error (Core_unix.EEXIST, _, _) ->
+             (match read_valid path with
+              | Some winner ->
+                cleanup ();
+                winner
+              | None ->
+                Core_unix.rename ~src:tmp ~dst:path;
+                id)
+           | exception Core_unix.Unix_error _ ->
+             Core_unix.rename ~src:tmp ~dst:path;
+             id
          with
          | exn ->
-           (try Core_unix.unlink tmp with
-            | Core_unix.Unix_error _ -> ());
+           cleanup ();
            raise exn))
   ;;
 end
@@ -137,14 +166,6 @@ let account_id_of_token token =
   let%bind auth = Json.member jwt_claim_path payload in
   match Json.member "chatgpt_account_id" auth with
   | Some (`String id) when not (String.is_empty id) -> Some id
-  | _ -> None
-;;
-
-let sub_of_token token =
-  let open Option.Let_syntax in
-  let%bind payload = decode_jwt_payload token in
-  match Json.member "sub" payload with
-  | Some (`String s) when not (String.is_empty s) -> Some s
   | _ -> None
 ;;
 
@@ -240,20 +261,31 @@ let siwc_refresh_of_body ?now_ms ~client_id ~previous_refresh body =
   let refresh =
     Option.value (string_member "refresh_token" json) ~default:previous_refresh
   in
-  let%map expires_in =
+  let%bind expires_in =
     match Option.bind (Json.member "expires_in" json) ~f:Json.int with
     | Some n -> Ok n
     | None -> Or_error.error_string "token response: missing expires_in"
   in
-  let now_ms = Option.value_or_thunk now_ms ~default:Credential.now_ms in
-  { Credential.Oauth.access
-  ; refresh
-  ; expires_ms = now_ms + (expires_in * 1000)
-  ; account_id = sub_of_token access
-  ; client_id = Some client_id
-  ; id_token = string_member "id_token" json
-  ; scopes = parse_scopes (Json.member "scope" json)
-  }
+  let scopes = parse_scopes (Json.member "scope" json) in
+  if
+    (not (List.is_empty scopes))
+    && not (List.mem scopes direct_use_scope ~equal:String.equal)
+  then
+    Or_error.error_string
+      "ChatGPT plan usage is no longer authorized for this login. Sign in \
+       again with /login openai-codex and enable ChatGPT plan usage, or use an \
+       OpenAI API key (/login openai)."
+  else (
+    let now_ms = Option.value_or_thunk now_ms ~default:Credential.now_ms in
+    Ok
+      { Credential.Oauth.access
+      ; refresh
+      ; expires_ms = now_ms + (expires_in * 1000)
+      ; account_id = None
+      ; client_id = Some client_id
+      ; id_token = string_member "id_token" json
+      ; scopes
+      })
 ;;
 
 let authorize_url

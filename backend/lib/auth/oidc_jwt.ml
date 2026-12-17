@@ -74,12 +74,12 @@ let find_rsa_key ~jwks ~kid =
       List.find keys ~f:(fun k ->
         Option.equal String.equal (string_member "kid" k) (Some kid)
         && Option.equal String.equal (string_member "kty" k) (Some "RSA")
-        && (match string_member "use" k with
-            | None | Some "sig" -> true
+        && (match Json.member "use" k with
+            | None | Some (`String "sig") -> true
             | Some _ -> false)
         &&
-        match string_member "alg" k with
-        | None | Some "RS256" -> true
+        match Json.member "alg" k with
+        | None | Some (`String "RS256") -> true
         | Some _ -> false)
     in
     (match matching with
@@ -89,11 +89,19 @@ let find_rsa_key ~jwks ~kid =
   | _ -> Or_error.error_string "JWKS document missing \"keys\" array"
 ;;
 
+let verify_optional_azp ~audience payload =
+  match Json.member "azp" payload with
+  | None -> Ok ()
+  | Some (`String azp) when String.equal azp audience -> Ok ()
+  | Some _ ->
+    Or_error.errorf "ID token authorized party (azp) does not match %S" audience
+;;
+
 let verify_aud ~audience payload =
   match Json.member "aud" payload with
   | Some (`String aud) ->
     if String.equal aud audience
-    then Ok ()
+    then verify_optional_azp ~audience payload
     else
       Or_error.errorf
         "ID token audience mismatch (expected %S, got %S)"
@@ -121,14 +129,7 @@ let verify_aud ~audience payload =
       | None ->
         Or_error.error_string
           "ID token with multiple audiences is missing \"azp\"")
-    else (
-      match Json.member "azp" payload with
-      | None -> Ok ()
-      | Some (`String azp) when String.equal azp audience -> Ok ()
-      | Some _ ->
-        Or_error.errorf
-          "ID token authorized party (azp) does not match %S"
-          audience)
+    else verify_optional_azp ~audience payload
   | _ -> Or_error.error_string "ID token missing valid \"aud\" claim"
 ;;
 

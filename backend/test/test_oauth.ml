@@ -270,6 +270,9 @@ let%expect_test "openai codex: SIWC authorize urls, legacy jwt, token parsing" =
     List.iter (Uri.query uri) ~f:(fun (k, v) ->
       printf "  %s = %s\n" k (String.concat ~sep:"," v))
   in
+  print_endline
+    (Oauth_openai_codex.Config.redirect_uri
+       { Oauth_openai_codex.Config.default with callback_host = "0.0.0.0" });
   show_url
     (Oauth_openai_codex.For_testing.authorize_url
        Oauth_openai_codex.Config.default
@@ -296,6 +299,7 @@ let%expect_test "openai codex: SIWC authorize urls, legacy jwt, token parsing" =
        ());
   [%expect
     {|
+    http://127.0.0.1:1455/auth/callback
     https://auth.openai.com/api/accounts/authorize
       response_type = code
       client_id = dynamic_agent_client
@@ -853,7 +857,7 @@ let%expect_test
       (refresh siwc-refresh-1)))
     (Error
      "signed-in ChatGPT account does not match the selected account: log out first or add it as a separate account")
-    (siwc_refresh (Ok ((sub-siwc-1) (oaiapp_issued_1) siwc-refresh-2)))
+    (siwc_refresh (Ok (() (oaiapp_issued_1) siwc-refresh-2)))
     (legacy_refresh (Ok ((acct-7) () legacy-refresh-2)))
     (siwc_revoke (Ok ()))
     ((request_line "POST /api/accounts/oauth/token HTTP/1.1")

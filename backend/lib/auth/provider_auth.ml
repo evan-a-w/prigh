@@ -82,9 +82,15 @@ let preserve_oauth_metadata
       ~(previous : Credential.Oauth.t)
       (refreshed : Credential.Oauth.t)
   =
+  let client_id = Option.first_some refreshed.client_id previous.client_id in
+  let account_id =
+    if Option.is_some client_id
+    then Option.first_some previous.account_id refreshed.account_id
+    else Option.first_some refreshed.account_id previous.account_id
+  in
   { refreshed with
-    account_id = Option.first_some refreshed.account_id previous.account_id
-  ; client_id = Option.first_some refreshed.client_id previous.client_id
+    account_id
+  ; client_id
   ; id_token = Option.first_some refreshed.id_token previous.id_token
   ; scopes =
       (if List.is_empty refreshed.scopes

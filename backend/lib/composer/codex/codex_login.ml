@@ -12,6 +12,8 @@ type t =
 
 let sexp_of_t t = [%sexp_of: Cli_credential.t] t.credential
 let margin_ms = 10 * 60 * 1000
+let min_life_ms = 5 * 60 * 1000
+let launch_valid_for_ms = margin_ms + min_life_ms
 let fd_env = "PRIGH_CODEX_TOKEN_FD"
 let token_env = "PRIGH_CHATGPT_ACCESS_TOKEN"
 
@@ -57,7 +59,13 @@ module Launch = struct
 end
 
 let launch credential ~refused =
-  match Cli_credential.fetch credential ?refused ~valid_for_ms:margin_ms () with
+  match
+    Cli_credential.fetch
+      credential
+      ?refused
+      ~valid_for_ms:launch_valid_for_ms
+      ()
+  with
   | Ok ({ client_id = Some _; _ } as resolved) ->
     if Option.exists refused ~f:(String.equal resolved.token)
     then
@@ -81,7 +89,9 @@ let launch credential ~refused =
                  ~encode:Login_token.token
                  token)
         })
-  | Ok { client_id = None; _ } | Error _ -> None
+  | Ok { client_id = None; _ } -> None
+  | Error e when Option.is_some refused -> raise (Adapter.Launch.Login_failed e)
+  | Error _ -> None
 ;;
 
 let create credential = { credential; mode = Stdin_tokens { handed = None } }
