@@ -14,6 +14,9 @@ let oauth ?(expires_ms = 0) ?(account = "acct-alice") n =
     ; refresh = sprintf "alice-refresh-%d" n
     ; expires_ms
     ; account_id = Some account
+    ; client_id = None
+    ; id_token = None
+    ; scopes = []
     }
 ;;
 
@@ -128,6 +131,9 @@ let%expect_test "sharing: grant, list, resolve through the owner, hide, revoke" 
       ; refresh = "alice-refresh-2"
       ; expires_ms = Credential.now_ms () + 3_600_000
       ; account_id = Some "acct-alice"
+      ; client_id = None
+      ; id_token = None
+      ; scopes = []
       }
   in
   let resolve recipient =

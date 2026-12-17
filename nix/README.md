@@ -132,5 +132,6 @@ nixpkgs-agents` updates them without moving the OxCaml toolchain's
 `nixpkgs`.
 
 One exception: on `x86_64-linux` and `aarch64-linux`, `nix/codex.nix`
-pins Docker's `agentClis.codex` to the official Codex CLI 0.177.3 until
-`nixpkgs-agents` catches up. The other CLIs still use `nixpkgs-agents`.
+pins Docker's `agentClis.codex` to the official Codex CLI 0.178.0 (with
+its sibling `codex-code-mode-host` binary) until `nixpkgs-agents` catches
+up. The other CLIs still use `nixpkgs-agents`.

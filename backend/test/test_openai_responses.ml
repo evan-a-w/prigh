@@ -781,3 +781,78 @@ let%expect_test "reasoning is replayed only to the account that wrote it" =
        : bool list)];
   [%expect {| (true true true false false false) |}]
 ;;
+
+let%expect_test
+    "Chatgpt_plan endpoint: url, headers, request body, and SIWC errors"
+  =
+  let endpoint =
+    Openai_responses.Endpoint.Chatgpt_plan { access_token = "tok" }
+  in
+  printf "base_url=%s\n" (Openai_responses.Endpoint.default_base_url endpoint);
+  List.iter (T.headers endpoint) ~f:(fun (k, v) -> printf "  %s: %s\n" k v);
+  let computer_tool =
+    { (List.hd_exn tools) with
+      name = Tool_computer.name
+    ; native = Some (Tool_spec.Native.Computer { width = 1024; height = 768 })
+    }
+  in
+  let body =
+    T.request_body
+      ~endpoint
+      (request
+         ~model:codex_model
+         ~system:"Be concise."
+         ~max_tokens:1024
+         ~cache_key:"ck-1"
+         ~tools:(tools @ [ computer_tool ])
+         [ Message.user "hello" ])
+  in
+  let has field = Option.is_some (Json.member field body) in
+  let str field =
+    Option.value_map (Json.member field body) ~default:"-" ~f:Json.to_string
+  in
+  let tool_types =
+    match Json.member "tools" body with
+    | Some (`Array ts) ->
+      List.filter_map ts ~f:(fun t ->
+        Option.bind (Json.member "type" t) ~f:Json.string)
+    | _ -> []
+  in
+  printf
+    "store=%s stream=%s has_max_output_tokens=%b has_text=%b \
+     prompt_cache_key=%s tool_types=%s\n"
+    (str "store")
+    (str "stream")
+    (has "max_output_tokens")
+    (has "text")
+    (str "prompt_cache_key")
+    (String.concat ~sep:"," tool_types);
+  (* Streaming response.failed with subscription_sharing_usage_limit_exceeded *)
+  let _, stop, _ =
+    T.parse_events
+      [ {|{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded","message":"App weekly limit reached."}}}|}
+      ]
+  in
+  print_s [%sexp "stream_stop", (stop : Stop_reason.t)];
+  (* HTTP 429 structured SIWC usage limit & HTTP 403 {"detail":"..."} admission error *)
+  print_endline
+    (Sse_request.error_message_of_body
+       ~status:429
+       {|{"error":{"code":"subscription_sharing_usage_limit_exceeded","message":"Weekly cap hit"}}|});
+  print_endline
+    (Sse_request.error_message_of_body
+       ~status:403
+       {|{"detail":"Direct routing not permitted in this region"}|});
+  [%expect
+    {|
+    base_url=https://api.openai.com/v1
+      Authorization: Bearer tok
+      User-Agent: prigh/0.1.0
+    store=false stream=true has_max_output_tokens=false has_text=false prompt_cache_key="ck-1" tool_types=function,function
+    (stream_stop
+     (Error
+      "App weekly limit reached. (manage app usage limits at https://chatgpt.com/settings/usage) (usage limit reached)"))
+    HTTP 429: Weekly cap hit (manage app usage limits at https://chatgpt.com/settings/usage) (usage limit reached)
+    HTTP 403: Direct routing not permitted in this region
+    |}]
+;;

@@ -126,7 +126,14 @@ let obj json key =
 
 let oauth ~access ~refresh ~account_id =
   (* Expired, so that taking it refreshes it at once. *)
-  { Credential.Oauth.access; refresh; expires_ms = 0; account_id }
+  { Credential.Oauth.access
+  ; refresh
+  ; expires_ms = 0
+  ; account_id
+  ; client_id = None
+  ; id_token = None
+  ; scopes = []
+  }
 ;;
 
 let parse_antigravity ~host ~where text =

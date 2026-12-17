@@ -22,6 +22,7 @@ module Resolved = struct
     { token : string
     ; method_ : Method.t
     ; account_id : string option
+    ; client_id : string option [@sexp.option]
     ; source : string
     ; account : Account_id.t option
     ; expires_ms : int option
@@ -62,7 +63,7 @@ let env_value ~getenv provider =
     | _ -> None)
 ;;
 
-let refresh_oauth ~env ~cancel ~store provider ~refresh_token =
+let refresh_oauth ~env ~cancel ~store ?client_id provider ~refresh_token =
   match (provider : Provider_id.t) with
   | Google_antigravity ->
     (match Oauth_antigravity.Client.load store with
@@ -70,10 +71,32 @@ let refresh_oauth ~env ~cancel ~store provider ~refresh_token =
      | Some client ->
        Oauth_antigravity.refresh ~env ~cancel ~client ~refresh_token ())
   | Anthropic -> Oauth_anthropic.refresh ~env ~cancel ~refresh_token ()
-  | Openai_codex -> Oauth_openai_codex.refresh ~env ~cancel ~refresh_token ()
+  | Openai_codex ->
+    Oauth_openai_codex.refresh ~env ~cancel ?client_id ~refresh_token ()
   | Openai | Deepseek | Custom _ ->
     Or_error.error_s
       [%message "provider has no OAuth support" (provider : Provider_id.t)]
+;;
+
+let preserve_oauth_metadata
+      ~(previous : Credential.Oauth.t)
+      (refreshed : Credential.Oauth.t)
+  =
+  let client_id = Option.first_some refreshed.client_id previous.client_id in
+  let account_id =
+    if Option.is_some client_id
+    then Option.first_some previous.account_id refreshed.account_id
+    else Option.first_some refreshed.account_id previous.account_id
+  in
+  { refreshed with
+    account_id
+  ; client_id
+  ; id_token = Option.first_some refreshed.id_token previous.id_token
+  ; scopes =
+      (if List.is_empty refreshed.scopes
+       then previous.scopes
+       else refreshed.scopes)
+  }
 ;;
 
 (* Double-checked: the cheap read decides whether to take the lock; the
@@ -92,9 +115,9 @@ let fresh_oauth ?refused ?valid_for_ms ~refresh store provider id stored =
     Or_error.bind
       (Provider_accounts.modify store provider id ~f:(function
          | Some (Oauth current) when needs current ->
-           Or_error.map
-             (refresh provider ~refresh_token:current.refresh)
-             ~f:(fun c -> Some (Credential.Oauth c))
+           Or_error.map (refresh ~current) ~f:(fun c ->
+             Some
+               (Credential.Oauth (preserve_oauth_metadata ~previous:current c)))
          | other -> Ok other))
       ~f:(function
         | Some (Oauth c) -> Ok c
@@ -132,10 +155,17 @@ let resolve
       store
       provider
   =
-  let refresh =
+  let refresh ~current =
     match refresh with
-    | Some f -> f
-    | None -> refresh_oauth ~env ~cancel ~store
+    | Some f -> f provider ~refresh_token:current.Credential.Oauth.refresh
+    | None ->
+      refresh_oauth
+        ~env
+        ~cancel
+        ~store
+        ?client_id:current.Credential.Oauth.client_id
+        provider
+        ~refresh_token:current.refresh
   in
   let open Or_error.Let_syntax in
   let%bind accounts = Provider_accounts.list store provider in
@@ -157,6 +187,7 @@ let resolve
          { Resolved.token
          ; method_ = Api_key
          ; account_id = None
+         ; client_id = None
          ; source = "stored api key"
          ; account = Some id
          ; expires_ms = None
@@ -176,6 +207,7 @@ let resolve
       { Resolved.token = c.access
       ; method_ = Oauth
       ; account_id = c.account_id
+      ; client_id = c.client_id
       ; source = "oauth"
       ; account = Some id
       ; expires_ms = Some c.expires_ms
@@ -186,6 +218,7 @@ let resolve
          { Resolved.token
          ; method_ = Api_key
          ; account_id = None
+         ; client_id = None
          ; source = name
          ; account = None
          ; expires_ms = None
@@ -284,6 +317,34 @@ let login_api_key provider (interaction : Auth_interaction.t) =
         else Ok (Credential.Api_key key)))
 ;;
 
+let codex_reauth ~store ?account ?label () =
+  match Provider_accounts.list store Openai_codex with
+  | Error _ -> None
+  | Ok accounts ->
+    let target =
+      match account, label with
+      | Some id, _ ->
+        List.find accounts ~f:(fun (a : Provider_accounts.Account.t) ->
+          Account_id.equal a.id id)
+      | None, Some label ->
+        let label = String.strip label in
+        List.find accounts ~f:(fun (a : Provider_accounts.Account.t) ->
+          String.Caseless.equal a.label label)
+      | None, None ->
+        List.find accounts ~f:(fun (a : Provider_accounts.Account.t) ->
+          a.default)
+    in
+    Option.bind target ~f:(fun (a : Provider_accounts.Account.t) ->
+      match a.credential with
+      | Oauth { client_id = Some client_id; id_token; account_id; _ } ->
+        Some
+          { Oauth_openai_codex.Reauth.client_id
+          ; id_token
+          ; expected_sub = account_id
+          }
+      | Oauth { client_id = None; _ } | Api_key _ -> None)
+;;
+
 let login ~env ?account ?label store provider (method_ : Method.t) interaction =
   let open Or_error.Let_syntax in
   let%bind credential =
@@ -298,7 +359,9 @@ let login ~env ?account ?label store provider (method_ : Method.t) interaction =
       match method_, provider with
       | Api_key, _ -> login_api_key provider interaction
       | Oauth, Anthropic -> Oauth_anthropic.login ~env interaction
-      | Oauth, Openai_codex -> Oauth_openai_codex.login ~env interaction
+      | Oauth, Openai_codex ->
+        let reauth = codex_reauth ~store ?account ?label () in
+        Oauth_openai_codex.login ~env ~store ?reauth interaction
       | Oauth, Google_antigravity ->
         (match Oauth_antigravity.Client.load store with
          | None -> Or_error.error_string Oauth_antigravity.Client.missing
@@ -308,16 +371,26 @@ let login ~env ?account ?label store provider (method_ : Method.t) interaction =
   Provider_accounts.save_login ?account ?label store provider credential
 ;;
 
-let logout ?account store provider =
+let logout ?env ?account store provider =
   let open Or_error.Let_syntax in
-  let%bind id =
+  let%bind accounts = Provider_accounts.list store provider in
+  let target =
     match account with
-    | Some id -> Ok (Some id)
+    | Some id ->
+      List.find accounts ~f:(fun (a : Provider_accounts.Account.t) ->
+        Account_id.equal a.id id)
     | None ->
-      Provider_accounts.default store provider
-      >>| Option.map ~f:(fun (a : Provider_accounts.Account.t) -> a.id)
+      List.find accounts ~f:(fun (a : Provider_accounts.Account.t) -> a.default)
   in
-  match id with
+  match target with
   | None -> Ok ()
-  | Some id -> Provider_accounts.remove store provider id
+  | Some target ->
+    (match provider, env, target.credential with
+     | Openai_codex, Some env, Oauth { refresh; client_id = Some client_id; _ }
+       ->
+       ignore
+         (Oauth_openai_codex.revoke ~env ~client_id ~refresh_token:refresh ()
+          : unit Or_error.t)
+     | _ -> ());
+    Provider_accounts.remove store provider target.id
 ;;

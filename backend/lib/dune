@@ -23,8 +23,10 @@
   ca-certs
   mirage-crypto
   mirage-crypto-ec
+  mirage-crypto-pk
   mirage-crypto-rng
   mirage-crypto-rng.unix
+  zarith
   digestif
   kdf.hkdf
   patience_diff

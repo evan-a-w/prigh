@@ -13,6 +13,7 @@ module Resolved : sig
     { token : string
     ; method_ : Method.t
     ; account_id : string option
+    ; client_id : string option [@sexp.option]
     ; source : string
     ; account : Account_id.t option (** [None]: from the environment *)
     ; expires_ms : int option (** an OAuth token's expiry, Unix ms *)
@@ -56,6 +57,7 @@ val refresh_oauth
   :  env:Env.t
   -> cancel:Cancellation.t
   -> store:Auth_store.t (** where Antigravity's client is kept *)
+  -> ?client_id:string
   -> Provider_id.t
   -> refresh_token:string
   -> Credential.Oauth.t Or_error.t
@@ -100,9 +102,12 @@ val login
   -> Auth_interaction.t
   -> Account_id.t Or_error.t
 
-(** [account] defaults to the default one; nothing to do without one. *)
+(** [account] defaults to the default one; nothing to do without one.
+    When [env] is given and the removed account is a Sign in with ChatGPT
+    login, revokes its refresh token best-effort before removing it locally. *)
 val logout
-  :  ?account:Account_id.t
+  :  ?env:Env.t
+  -> ?account:Account_id.t
   -> Auth_store.t
   -> Provider_id.t
   -> unit Or_error.t

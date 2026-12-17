@@ -176,8 +176,18 @@ let fake_http answers =
 let anthropic_url = "https://api.anthropic.com/api/oauth/usage"
 let codex_url = "https://chatgpt.com/backend-api/wham/usage"
 
-let oauth ?(expires_ms = Int.max_value / 2) ?account_id access : Credential.t =
-  Oauth { access; refresh = "refresh-" ^ access; expires_ms; account_id }
+let oauth ?(expires_ms = Int.max_value / 2) ?account_id ?client_id access
+  : Credential.t
+  =
+  Oauth
+    { access
+    ; refresh = "refresh-" ^ access
+    ; expires_ms
+    ; account_id
+    ; client_id
+    ; id_token = None
+    ; scopes = []
+    }
 ;;
 
 let fetch
@@ -211,6 +221,9 @@ let fetch
           ; refresh = "refresh-fresh"
           ; expires_ms = Int.max_value / 2
           ; account_id = Some "acc-fresh"
+          ; client_id = None
+          ; id_token = None
+          ; scopes = []
           })
       ~http
       ~now:(fun () -> now)
@@ -618,6 +631,7 @@ let%expect_test "logins shared with the user: asked with the owner's token" =
                  { Provider_auth.Resolved.token = "alice-token"
                  ; method_ = Oauth
                  ; account_id = Some "acct-alice"
+                 ; client_id = None
                  ; source = "oauth"
                  ; account = None
                  ; expires_ms = None
@@ -793,5 +807,23 @@ let%expect_test "Antigravity: plan from loadCodeAssist, limits per model group" 
     Claude: not signed in
     ChatGPT: not signed in
     Antigravity: error: Google does not give this login's quota summary (HTTP 404): agy's /usage, on a tool host, shows it
+    |}]
+;;
+
+let%expect_test
+    "SIWC ChatGPT login directs to ChatGPT Settings without calling wham/usage"
+  =
+  fetch
+    ~store_with:
+      [ ( Openai_codex
+        , oauth ~account_id:"sub-siwc" ~client_id:"oaiapp_1" "siwc-tok" )
+      ]
+    ();
+  [%expect
+    {|
+    fetched at 2026-11-26T05:13:20.000000Z
+    Claude: not signed in
+    ChatGPT: error: ChatGPT plan usage for Sign in with ChatGPT is managed in ChatGPT Settings → Usage (https://chatgpt.com/settings/usage)
+    Antigravity: not signed in
     |}]
 ;;

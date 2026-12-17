@@ -358,6 +358,9 @@ let codex_logins store =
       ; refresh = "r-" ^ access
       ; expires_ms = Int.max_value
       ; account_id = Some access
+      ; client_id = None
+      ; id_token = None
+      ; scopes = []
       }
   in
   let add ?label credential =

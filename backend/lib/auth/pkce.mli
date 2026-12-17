@@ -14,4 +14,5 @@ end
 val generate : unit -> Pair.t
 val challenge_of_verifier : string -> string
 val base64url : string -> string
+val random_bytes : int -> string
 val random_hex : int -> string

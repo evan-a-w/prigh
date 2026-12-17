@@ -255,10 +255,14 @@ prigh-web shows them in Settings → Engines, the TUI with `/adapters`.
 Codex can run on one of prigh's ChatGPT logins (`Cli_login`: the user's
 choice per adapter; `Cli_credential`: an `Account_ref`, own or shared
 through `Account_shares`, refreshed on the owner's store, its usage in that
-login's ledger): `Codex_login` sends `account/login/start {type:
-chatgptAuthTokens}`, answers `account/chatgptAuthTokens/refresh` and pushes
-new tokens before a turn near expiry; a Codex refusing it keeps its own
-login, with a notice. `set_adapter_login` changes the choice (a live
+login's ledger): for Sign in with ChatGPT logins (`client_id = Some _`),
+`Codex_login` launches `codex app-server` with
+`-c model_provider="openai_chatgpt_plan"` and passes the access token via
+a secret descriptor into `env_key`, renewing by restarting the process and
+resuming the thread via `Login_renewal`; for legacy logins (`client_id = None`),
+`Codex_login` sends `account/login/start {type: chatgptAuthTokens}`, answers
+`account/chatgptAuthTokens/refresh` and pushes new tokens before a turn near
+expiry; a Codex refusing it keeps its own login, with a notice. `set_adapter_login` changes the choice (a live
 process on another login restarts on the same thread at the next turn).
 For Antigravity, `set_session_login` records an optional `Account_ref` in
 the session's `Engine` entry. It overrides the adapter choice for both
@@ -471,7 +475,7 @@ The composer (`composer/`), from the bottom up:
 | `Custom_provider`, `Model_registry` | user-defined endpoints from `config.json`'s `providers`, merged with their `GET /models` |
 | `Provider` | the interface: `stream : Request.t -> cancel -> on_event -> Message.Assistant.t`; failures are stop reasons, not exceptions |
 | `Anthropic` | Messages API: server-side web search, cache breakpoints, adaptive thinking, Claude Pro/Max OAuth shaping |
-| `Openai_responses` | Responses API for `api.openai.com` and the ChatGPT Codex backend; encrypted reasoning replay |
+| `Openai_responses` | Responses API for `api.openai.com` (API key and Sign in with ChatGPT plan usage) and the legacy ChatGPT Codex backend; encrypted reasoning replay |
 | `Openai_chat`, `Deepseek` | chat completions with per-server `Quirks`; DeepSeek and `api: chat` custom providers |
 | `Native_computer`, `Computer_native` | models' built-in computer-use tools |
 | `Provider_router` | the provider the agent holds: resolves credentials per request and delegates |
@@ -504,9 +508,11 @@ The composer (`composer/`), from the bottom up:
 - `Login_manager`: runs one login flow at a time and turns its prompts into
   `auth` events (`auth_respond`, `auth_cancel`). Flows talk to the user
   through `Auth_interaction` (`Auth_terminal` for the CLI).
-- OAuth: `Pkce`, `Oauth_callback_server` (loopback redirect),
-  `Oauth_common`, `Oauth_anthropic`, `Oauth_openai_codex`; `Custom_login`
-  for `/login custom`; `Subscription_usage` for `/usage`.
+- OAuth: `Pkce`, `Oidc_jwt` (RS256 JWKS ID-token verification),
+  `Oauth_callback_server` (loopback redirect), `Oauth_common`,
+  `Oauth_anthropic`, `Oauth_openai_codex` (Sign in with ChatGPT dynamic
+  registration + legacy refresh); `Custom_login` for `/login custom`;
+  `Subscription_usage` for `/usage`.
 - `forge/`: GitHub and Forgejo over REST (no `gh`). `Forge_login` (device
   flow, PKCE, or a token), `Forge_credential` (in `auth.json` as
   `forge:HOST`), `Forge_api`, `Forge_pulls`, `Forge_issues`, `Forge_ci`.

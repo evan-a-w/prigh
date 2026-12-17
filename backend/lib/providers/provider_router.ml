@@ -76,17 +76,26 @@ let builtin_provider
          ~endpoint:(Openai { api_key = auth.token })
          ())
   | Openai_codex ->
-    (match auth.account_id with
-     | None ->
-       Or_error.error_string
-         "ChatGPT credential has no account id; log in again"
-     | Some account_id ->
+    (match auth.client_id with
+     | Some _ ->
        Ok
          (Openai_responses.create
             ~env
             ?timeout
-            ~endpoint:(Codex { access_token = auth.token; account_id })
-            ()))
+            ~endpoint:(Chatgpt_plan { access_token = auth.token })
+            ())
+     | None ->
+       (match auth.account_id with
+        | None ->
+          Or_error.error_string
+            "ChatGPT credential has no account id; log in again"
+        | Some account_id ->
+          Ok
+            (Openai_responses.create
+               ~env
+               ?timeout
+               ~endpoint:(Codex { access_token = auth.token; account_id })
+               ())))
   | Google_antigravity ->
     Or_error.error_string
       "an Antigravity (Google) login runs Antigravity sessions \

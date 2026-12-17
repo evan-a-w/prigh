@@ -101,6 +101,9 @@ let%expect_test
       ; refresh = "refresh-new"
       ; expires_ms = Credential.now_ms () + 3_600_000
       ; account_id = Some "acct"
+      ; client_id = None
+      ; id_token = None
+      ; scopes = []
       }
   in
   let resolve =
@@ -111,6 +114,9 @@ let%expect_test
     ; refresh = "refresh-1"
     ; expires_ms = Credential.now_ms () + 3_600_000
     ; account_id = Some "acct"
+    ; client_id = None
+    ; id_token = None
+    ; scopes = []
     }
   in
   Or_error.ok_exn (Auth_store.set store Openai_codex (Oauth fresh));
@@ -316,5 +322,65 @@ let%expect_test "provider router: unauthenticated request fails with a hint" =
     (Error "not logged in to ChatGPT: use /login openai-codex")
     (Error
      "not logged in to DeepSeek: use /login deepseek or set DEEPSEEK_API_KEY")
+    |}]
+;;
+
+let%expect_test
+    "resolve: SIWC client_id exposed and metadata preserved across refresh"
+  =
+  with_sandbox
+  @@ fun t ->
+  let store = store t in
+  let initial =
+    { Credential.Oauth.access = "siwc-old"
+    ; refresh = "siwc-r1"
+    ; expires_ms = 0
+    ; account_id = Some "sub-42"
+    ; client_id = Some "oaiapp_42"
+    ; id_token = Some "id-tok-42"
+    ; scopes = [ "openid"; "chatgpt.tokens.use.direct" ]
+    }
+  in
+  Or_error.ok_exn (Auth_store.set store Openai_codex (Oauth initial));
+  let refresh _ ~refresh_token =
+    printf "refreshed %s\n" refresh_token;
+    Ok
+      { Credential.Oauth.access = "siwc-new"
+      ; refresh = "siwc-r2"
+      ; expires_ms = Credential.now_ms () + 3_600_000
+      ; account_id = None
+      ; client_id = None
+      ; id_token = None
+      ; scopes = []
+      }
+  in
+  let resolved =
+    Provider_auth.resolve ~env:t.env ~getenv:no_env ~refresh store Openai_codex
+    |> Or_error.ok_exn
+    |> Option.value_exn
+  in
+  printf
+    "token=%s account_id=%s client_id=%s\n"
+    resolved.token
+    (Option.value resolved.account_id ~default:"-")
+    (Option.value resolved.client_id ~default:"-");
+  let stored =
+    match Or_error.ok_exn (Auth_store.read store Openai_codex) with
+    | Some (Oauth o) -> o
+    | _ -> assert false
+  in
+  print_s
+    [%sexp
+      { account_id = (stored.account_id : string option)
+      ; client_id = (stored.client_id : string option)
+      ; id_token = (stored.id_token : string option)
+      ; scopes = (stored.scopes : string list)
+      }];
+  [%expect
+    {|
+    refreshed siwc-r1
+    token=siwc-new account_id=sub-42 client_id=oaiapp_42
+    ((account_id (sub-42)) (client_id (oaiapp_42)) (id_token (id-tok-42))
+     (scopes (openid chatgpt.tokens.use.direct)))
     |}]
 ;;

@@ -5621,11 +5621,13 @@ let import_adapter_login t (client : Client.t) agent params =
     let%bind id, note =
       Cli_import.take
         ~exec
-        ~refresh:
-          (Provider_auth.refresh_oauth
-             ~env
-             ~cancel:Cancellation.never
-             ~store:(Login_manager.store t.login))
+        ~refresh:(fun provider ~refresh_token ->
+          Provider_auth.refresh_oauth
+            ~env
+            ~cancel:Cancellation.never
+            ~store:(Login_manager.store t.login)
+            provider
+            ~refresh_token)
         (Login_manager.store t.login)
         found
     in
