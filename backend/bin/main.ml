@@ -2217,7 +2217,7 @@ let logout_command =
                | Provider_removed -> sprintf "Removed %s" name
                | Kept -> sprintf "Kept %s" name)
          | provider ->
-           Or_error.map (Provider_auth.logout store provider) ~f:(fun () ->
+           Or_error.map (Provider_auth.logout ~env store provider) ~f:(fun () ->
              sprintf "Logged out of %s" (Provider_id.display_name provider))
        in
        match result with

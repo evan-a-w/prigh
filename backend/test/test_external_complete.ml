@@ -132,6 +132,7 @@ let%expect_test "Antigravity completions run a lean agent with no tools" =
           { Provider_auth.Resolved.token = "ya29.1"
           ; method_ = Oauth
           ; account_id = None
+          ; client_id = None
           ; source = "oauth"
           ; account = None
           ; expires_ms = Some (Credential.now_ms () + (60 * 60_000))

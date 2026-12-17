@@ -260,8 +260,11 @@ let check_label label =
 
 let same_login (credential : Credential.t) (a : Account.t) =
   match credential, a.credential with
-  | Oauth { account_id = Some x; _ }, Oauth { account_id = Some y; _ } ->
-    String.equal x y
+  | ( Oauth { account_id = Some x; client_id = Some cx; _ }
+    , Oauth { account_id = Some y; client_id = Some cy; _ } ) ->
+    String.equal x y && String.equal cx cy
+  | ( Oauth { account_id = Some x; client_id = None; _ }
+    , Oauth { account_id = Some y; client_id = None; _ } ) -> String.equal x y
   | _ -> false
 ;;
 

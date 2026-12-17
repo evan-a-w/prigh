@@ -144,6 +144,9 @@ let refresh provider ~refresh_token =
          else "prigh-refresh")
     ; expires_ms = 1_000
     ; account_id = None
+    ; client_id = None
+    ; id_token = None
+    ; scopes = []
     }
 ;;
 

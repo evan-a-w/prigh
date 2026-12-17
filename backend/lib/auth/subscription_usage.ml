@@ -634,14 +634,18 @@ let of_resolved ?getenv ~(http : Http.t) ~now provider resolved =
                  ]
                ()))
      | Openai_codex ->
-       (match resolved.method_, resolved.account_id with
-        | Api_key, _ -> Api_key
-        | Oauth, None ->
+       (match resolved.method_, resolved.client_id, resolved.account_id with
+        | Api_key, _, _ -> Api_key
+        | Oauth, Some _, _ ->
+          Failed
+            "ChatGPT plan usage for Sign in with ChatGPT is managed in ChatGPT \
+             Settings → Usage (https://chatgpt.com/settings/usage)"
+        | Oauth, None, None ->
           Failed
             (sprintf
                "The ChatGPT sign-in has no account id: sign in again with %s"
                login)
-        | Oauth, Some account_id ->
+        | Oauth, None, Some account_id ->
           answer
             provider
             ~parse:(parse_codex ~now:(now ()))

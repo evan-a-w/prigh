@@ -7,6 +7,9 @@ module Oauth = struct
     ; refresh : string
     ; expires_ms : int
     ; account_id : string option
+    ; client_id : string option [@sexp.option]
+    ; id_token : string option [@sexp.option]
+    ; scopes : string list [@sexp.list]
     }
   [@@deriving sexp, equal]
 end
@@ -23,7 +26,9 @@ let kind = function
 
 let to_json = function
   | Api_key key -> `Object [ "type", `String "api_key"; "key", `String key ]
-  | Oauth { access; refresh; expires_ms; account_id } ->
+  | Oauth
+      { access; refresh; expires_ms; account_id; client_id; id_token; scopes }
+    ->
     `Object
       (List.concat
          [ [ "type", `String "oauth"
@@ -33,6 +38,14 @@ let to_json = function
            ]
          ; Option.value_map account_id ~default:[] ~f:(fun id ->
              [ "accountId", `String id ])
+         ; Option.value_map client_id ~default:[] ~f:(fun id ->
+             [ "clientId", `String id ])
+         ; Option.value_map id_token ~default:[] ~f:(fun tok ->
+             [ "idToken", `String tok ])
+         ; (match scopes with
+            | [] -> []
+            | scopes ->
+              [ "scopes", `Array (List.map scopes ~f:(fun s -> `String s)) ])
          ])
 ;;
 
@@ -40,6 +53,21 @@ let string_member name json =
   match Json.member name json with
   | Some (`String s) -> Ok s
   | _ -> Or_error.errorf "credential: missing string %S" name
+;;
+
+let nonempty_string_member name json =
+  match Json.member name json with
+  | Some (`String s) when not (String.is_empty s) -> Some s
+  | _ -> None
+;;
+
+let scopes_member json =
+  match Json.member "scopes" json with
+  | Some (`Array items) ->
+    List.filter_map items ~f:(function
+      | `String s when not (String.is_empty s) -> Some s
+      | _ -> None)
+  | _ -> []
 ;;
 
 let of_json (json : Json.t) =
@@ -65,7 +93,26 @@ let of_json (json : Json.t) =
             | _ -> Or_error.error_string "credential: missing expires")
        in
        let account_id = Result.ok (string_member "accountId" json) in
-       Oauth { access; refresh; expires_ms; account_id }
+       let client_id =
+         Option.first_some
+           (nonempty_string_member "clientId" json)
+           (nonempty_string_member "client_id" json)
+       in
+       let id_token =
+         Option.first_some
+           (nonempty_string_member "idToken" json)
+           (nonempty_string_member "id_token" json)
+       in
+       let scopes = scopes_member json in
+       Oauth
+         { access
+         ; refresh
+         ; expires_ms
+         ; account_id
+         ; client_id
+         ; id_token
+         ; scopes
+         }
      | other -> Or_error.errorf "credential: unknown type %S" other)
   | _ -> Or_error.error_string "credential must be an object"
 ;;

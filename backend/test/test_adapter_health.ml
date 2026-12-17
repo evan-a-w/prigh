@@ -845,6 +845,9 @@ let%expect_test "Codex on one of prigh's ChatGPT logins: chosen, listed, shown" 
              ; refresh = "r"
              ; expires_ms = Int.max_value
              ; account_id = Some "acct"
+             ; client_id = None
+             ; id_token = None
+             ; scopes = []
              }))
      : Account_id.t);
   script t "codex" {|echo "codex-cli 0.166.0"|};

@@ -15,17 +15,42 @@ let member_string name json =
   | _ -> None
 ;;
 
-let quota_codes =
-  [ "usage_limit_reached"; "insufficient_quota"; "billing_hard_limit_reached" ]
+let subscription_sharing_usage_code =
+  "subscription_sharing_usage_limit_exceeded"
 ;;
 
-let is_quota_error error =
+let quota_codes =
+  [ "usage_limit_reached"
+  ; "insufficient_quota"
+  ; "billing_hard_limit_reached"
+  ; subscription_sharing_usage_code
+  ]
+;;
+
+let has_code error code =
   List.exists [ "type"; "code" ] ~f:(fun key ->
-    Option.exists (member_string key error) ~f:(fun code ->
-      List.mem quota_codes code ~equal:String.equal))
+    Option.equal String.equal (member_string key error) (Some code))
+;;
+
+let is_quota_error error = List.exists quota_codes ~f:(has_code error)
+
+let usage_settings_hint =
+  " (manage app usage limits at https://chatgpt.com/settings/usage)"
+;;
+
+let with_usage_hint error message =
+  if
+    has_code error subscription_sharing_usage_code
+    && not
+         (String.is_substring
+            message
+            ~substring:"https://chatgpt.com/settings/usage")
+  then message ^ usage_settings_hint
+  else message
 ;;
 
 let stream_error error message =
+  let message = with_usage_hint error message in
   if is_quota_error error then message ^ " " ^ Usage_limit.marker else message
 ;;
 
@@ -56,9 +81,12 @@ let error_message_of_body ?(limit_rejected = false) ?resets_at ~status body =
       in
       (match Json.member "error" json with
        | Some err ->
-         ( Option.value (member_string "message" err) ~default:body
-         , is_quota_error err )
-       | None -> body, false)
+         let msg = Option.value (member_string "message" err) ~default:body in
+         with_usage_hint err msg, is_quota_error err
+       | None ->
+         (match member_string "detail" json with
+          | Some detail -> detail, false
+          | None -> body, false))
     | Error _ -> body, false
   in
   let exhausted = limit_rejected || quota in

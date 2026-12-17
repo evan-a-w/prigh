@@ -1129,6 +1129,7 @@ let antigravity_login ?(fail = false) ~expires_min () =
           { Provider_auth.Resolved.token = sprintf "ya29.%d" !n
           ; method_ = Oauth
           ; account_id = None
+          ; client_id = None
           ; source = "oauth"
           ; account = None
           ; expires_ms =
