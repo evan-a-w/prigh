@@ -61,6 +61,8 @@ module Viewport : sig
     ; height : int
     }
   [@@deriving sexp_of, equal]
+
+  val narrow : t -> coarse:bool -> input_focused:bool -> bool
 end
 
 module Shown : sig

@@ -1,5 +1,5 @@
-/* prigh-web on a phone (.app.narrow: a window under 760px wide, or a phone
-   on its side), most often an installed PWA: no browser chrome, so the page
+/* prigh-web on phones and medium touch screens (.app.narrow, see
+   Resize.Viewport), often an installed PWA: no browser chrome, so the page
    meets the status bar or notch at the top, the home indicator at the
    bottom and, on its side, the notch at a side. The rules:
 
@@ -90,9 +90,9 @@
   right: 0 !important;
   bottom: var(--vvb, 0px) !important;
   width: auto !important;
-  max-width: none !important;
+  max-width: var(--sheet-width, none) !important;
   max-height: min(78dvh, calc(var(--vvh, 100dvh) - var(--safe-t) - 24px)) !important;
-  margin: 0;
+  margin: 0 auto;
   translate: none !important;
   transform: none;
   /* Loon's Drawer from the bottom (Nova). */
@@ -297,7 +297,7 @@
    level and the mode are in the model's sheet; the verbosity in the ⋯
    sheet. */
 .app.narrow .composer-controls { flex: 0 1 auto; }
-/* Dense, so that Stop by the ring (steering) leaves the model's name whole. */
+/* Leave room for Stop beside Steer when a draft is present. */
 .app.narrow :is(.composer-row, .composer-buttons) { gap: 2px; }
 .app.narrow .composer-plus .btn.plus { width: 40px; height: 40px; }
 /* The ring's card is a sheet (Context_ring_view): shown only tapped open. */
@@ -358,6 +358,7 @@
 .app.narrow .model-menu-foot { flex: none; padding: 4px max(8px, var(--safe-r)) 0 max(12px, var(--safe-l)); justify-content: flex-end; }
 .app.narrow .model-menu-foot > .menu-keys { display: none; }
 .app.narrow .model-access-button { min-height: var(--tap); }
+.app.narrow .model-session-login.model-access-button { padding-left: max(12px, var(--safe-l)); padding-right: max(12px, var(--safe-r)); }
 .app.narrow .model-engine .model-access-button { width: auto; min-width: 88px; }
 .app.narrow .model-access-item { min-height: var(--tap); }
 .app.narrow .model-access-menu {
@@ -372,6 +373,35 @@
   overscroll-behavior: contain;
   z-index: calc(var(--z-menu-surface) + 1);
 }
+/* Unfolded: keep the strip and drawers, but use the extra width for choices
+   beside the results, not more rows above the keyboard. */
+@media (pointer: coarse) and (min-width: 640px) and (max-width: 960px) {
+  .app.narrow { --sheet-width: 640px; }
+  .app.narrow .model-access-menu { max-width: calc(var(--sheet-width) - 24px); margin-inline: auto; }
+  .app.narrow .model-menu-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(112px, 1fr);
+  }
+  .app.narrow .model-rail { grid-column: 1 / -1; }
+  .app.narrow .model-reasoning {
+    width: 180px;
+    flex-flow: column nowrap;
+    overflow-y: auto;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+  .app.narrow .reasoning-row { flex: none; }
+  .app.narrow .composer .editor {
+    max-height: calc(var(--vvh, 100dvh) * 0.3);
+    /* The keyboard can shrink this cap without an edit to rerun editor_size. */
+    overflow-y: auto !important;
+  }
+  .app.narrow :is(.composer-row, .composer-buttons) { gap: 8px; }
+  .app.narrow .composer :is(.chip-button, .btn.icon) { min-height: var(--tap); }
+  .app.narrow .composer .btn.icon { min-width: var(--tap); }
+}
+
 /* A tool's line is the toggle for its output: a thumb's height. */
 .app.narrow .tool-head { min-height: var(--tap); }
 /* So is a run's line in quiet. */

@@ -28,6 +28,13 @@ let sheet (m : App.Model.t) ~inject =
      ; Chip_popover_view.session_sections m ~inject:sheet_inject
      ; Status_view.notes m ~inject:sheet_inject
      ; sheet_row
+         ~cls:"switch-mode"
+         ~name:
+           (if App.Model.chatting m then "Switch to Code" else "Switch to Chat")
+         ~glyph:(if App.Model.chatting m then Terminal else Message)
+         ~on_click:(go (Action.Run "/chat"))
+         ()
+     ; sheet_row
          ~cls:"jump-row"
          ~name:"Jump to a message"
          ~glyph:Toc
@@ -45,28 +52,32 @@ let sheet (m : App.Model.t) ~inject =
          ~glyph:Filter
          ~on_click:(go Action.Open_filter)
          ()
-     ; sheet_row
-         ~cls:"files-sheet-row files-toggle"
-         ~name:"Files"
-         ~on:m.files.open_
-         ~glyph:Folder
-         ~on_click:(go (Action.Files Toggle))
-         ()
-     ; sheet_row
-         ~cls:"terminal-row terminal-toggle"
-         ~name:"Terminal"
-         ~on:m.terminal.open_
-         ~glyph:Terminal
-         ~on_click:(go Action.Toggle_terminal)
-         ()
-     ; sheet_row
-         ~cls:"review-row review-toggle"
-         ~name:"Review changes"
-         ~on:m.review.open_
-         ~glyph:Review
-         ~on_click:(go (Action.Review Toggle))
-         ()
      ]
+     @ (if App.Model.chatting m
+        then []
+        else
+          [ sheet_row
+              ~cls:"files-sheet-row files-toggle"
+              ~name:"Files"
+              ~on:m.files.open_
+              ~glyph:Folder
+              ~on_click:(go (Action.Files Toggle))
+              ()
+          ; sheet_row
+              ~cls:"terminal-row terminal-toggle"
+              ~name:"Terminal"
+              ~on:m.terminal.open_
+              ~glyph:Terminal
+              ~on_click:(go Action.Toggle_terminal)
+              ()
+          ; sheet_row
+              ~cls:"review-row review-toggle"
+              ~name:"Review changes"
+              ~on:m.review.open_
+              ~glyph:Review
+              ~on_click:(go (Action.Review Toggle))
+              ()
+          ])
      @ (if Session_card_view.something m
         then
           [ sheet_row
@@ -156,39 +167,43 @@ let toggles (m : App.Model.t) ~inject =
   div
     ~cls:"panel-toggles flex items-center gap-0.5"
     ~attrs:[ Attr.id Filter_menu.anchor ]
-    [ toggle
-        ~cls:"files-toggle"
-        ~title:"Files (Ctrl+Shift+F)"
-        ~label:"Files"
-        ~on:m.files.open_
-        ~on_click:(inject (Action.Files Toggle))
-        Folder
-    ; toggle
-        ~cls:"terminal-toggle"
-        ~title:"Terminal (Ctrl+`)"
-        ~label:"Terminal"
-        ~on:m.terminal.open_
-        ~on_click:(inject Action.Toggle_terminal)
-        Panel_bottom
-    ; toggle
-        ~cls:"review-toggle"
-        ~title:"Review changes (Alt+R)"
-        ~label:"Review changes"
-        ~on:m.review.open_
-        ~on_click:(inject (Action.Review Toggle))
-        Review
-    ; (if Session_card_view.something m
-       then
-         toggle
-           ~cls:"session-card-toggle"
-           ~title:"Subagents, jobs and worktrees"
-           ~label:"Subagents, jobs and worktrees"
-           ~panel:false
-           ~on:(if m.narrow then m.session_card.sheet else m.session_card_open)
-           ~on_click:(inject Action.Toggle_session_card)
-           Panel_right
-       else Node.none)
-    ]
+    (if App.Model.chatting m
+     then []
+     else
+       [ toggle
+           ~cls:"files-toggle"
+           ~title:"Files (Ctrl+Shift+F)"
+           ~label:"Files"
+           ~on:m.files.open_
+           ~on_click:(inject (Action.Files Toggle))
+           Folder
+       ; toggle
+           ~cls:"terminal-toggle"
+           ~title:"Terminal (Ctrl+`)"
+           ~label:"Terminal"
+           ~on:m.terminal.open_
+           ~on_click:(inject Action.Toggle_terminal)
+           Panel_bottom
+       ; toggle
+           ~cls:"review-toggle"
+           ~title:"Review changes (Alt+R)"
+           ~label:"Review changes"
+           ~on:m.review.open_
+           ~on_click:(inject (Action.Review Toggle))
+           Review
+       ; (if Session_card_view.something m
+          then
+            toggle
+              ~cls:"session-card-toggle"
+              ~title:"Subagents, jobs and worktrees"
+              ~label:"Subagents, jobs and worktrees"
+              ~panel:false
+              ~on:
+                (if m.narrow then m.session_card.sheet else m.session_card_open)
+              ~on_click:(inject Action.Toggle_session_card)
+              Panel_right
+          else Node.none)
+       ])
 ;;
 
 (* The subagent whose chat is on show, after its ancestors. *)
@@ -202,16 +217,19 @@ let lineage (m : App.Model.t) =
 let breadcrumb (m : App.Model.t) ~inject (state : State.t) =
   let module B = Loon.Breadcrumb in
   let project =
-    match
-      List.find m.sessions ~f:(fun s -> String.equal s.id state.session_id)
-    with
-    | Some s ->
-      Some
-        (Session_project.name
-           ?host_home:(Tilde.active_host_home state)
-           s
-           ~cwd:state.cwd)
-    | None -> None
+    if state.chat_mode
+    then None
+    else (
+      match
+        List.find m.sessions ~f:(fun s -> String.equal s.id state.session_id)
+      with
+      | Some s ->
+        Some
+          (Session_project.name
+             ?host_home:(Tilde.active_host_home state)
+             s
+             ~cwd:state.cwd)
+      | None -> None)
   in
   let separator =
     B.separator

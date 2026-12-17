@@ -4,7 +4,7 @@ open Html
 module Form = Automation_form
 
 let entries (m : App.Model.t) =
-  if Option.is_some m.subagent_chat
+  if App.fresh m || Option.is_some m.subagent_chat
   then None
   else Option.bind m.state ~f:(fun s -> s.automations)
 ;;
@@ -23,9 +23,12 @@ let row m ~inject ~cls =
         ]
       [ Loon.Icon.view Clock
       ; span ~cls:"min-w-0 flex-1 truncate" "Automations"
-      ; span
-          ~cls:"text-[11px] tabular-nums text-muted-foreground"
-          (Int.to_string count)
+      ; (if count = 0
+         then Node.none
+         else
+           span
+             ~cls:"text-[11px] tabular-nums text-muted-foreground"
+             (Int.to_string count))
       ; Loon.Icon.view Chevron_right
       ]
 ;;
@@ -125,8 +128,7 @@ let view m (d : Form.t) ~inject =
             ~attrs:
               [ Attr.class_ "text-input w-full resize-y"
               ; Attr.create "rows" "3"
-              ; Attr.placeholder
-                  "Check the test results and summarise any failures."
+              ; Attr.placeholder "Task instructions"
               ; Attr.string_property "value" d.message
               ; (if d.pending then Attr.disabled else Attr.empty)
               ; Attr.on_input (fun _ s -> act (Message s))

@@ -344,7 +344,7 @@ let new_worktree (m : App.Model.t) (d : New_worktree.t) ~inject =
              ~inject)
         ~label:"Branch"
         ~value:d.branch
-        ~placeholder:"feature/name, or the task to name it from"
+        ~placeholder:"Branch name or task"
         ~note:
           "A new branch, or an existing one to check out (✦ names one from the \
            task typed here)"
@@ -662,12 +662,14 @@ let session (m : App.Model.t) (s : Session_stats.t) ~inject =
             ~default:
               (Option.value state.session_description ~default:"(unnamed)") )
       ; "Id", state.session_id
-      ; "File", state.session_path
-      ; "Directory", state.cwd
-      ; ( "Model"
-        , sprintf "%s (%s)" (Llm.display_name state.model) state.model.key )
-      ; "Thinking", state.thinking
       ]
+      @ (if state.chat_mode
+         then []
+         else [ "File", state.session_path; "Directory", state.cwd ])
+      @ [ ( "Model"
+          , sprintf "%s (%s)" (Llm.display_name state.model) state.model.key )
+        ; "Thinking", state.thinking
+        ]
   in
   let tools =
     match s.tool_calls with

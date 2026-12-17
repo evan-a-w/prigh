@@ -311,10 +311,10 @@ let%expect_test "dequeue pops the most recently queued message" =
   dump ();
   [%expect
     {|
-    (((text "follow up") (expanded ()) (source ()) (attachments ()) (pasted ())
-      (images ()) (client ()) (ui_action ())))
-    (((text "steer one") (expanded ()) (source ()) (attachments ()) (pasted ())
-      (images ()) (client ()) (ui_action ())))
+    (((text "follow up") (expanded ()) (source ()) (attachments ())
+      (chat_files ()) (pasted ()) (images ()) (client ()) (ui_action ())))
+    (((text "steer one") (expanded ()) (source ()) (attachments ())
+      (chat_files ()) (pasted ()) (images ()) (client ()) (ui_action ())))
     ()
     state: running=true messages=0
     user: [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
@@ -569,6 +569,8 @@ let%expect_test "save_as_default applies to new agents, not saved sessions" =
       "default_chat_mode": false,
       "default_model": "deepseek/deepseek-flash",
       "default_thinking": "high",
+      "chat_model": null,
+      "chat_thinking": null,
       "fallback_models": [],
       "default_cwd": null,
       "default_host": null,

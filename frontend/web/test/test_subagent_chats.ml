@@ -168,8 +168,12 @@ let%expect_test
      (tag (Steered (agent a1) (draft "then summarise"))))
     |}];
   H.names h ~selector:".composer .send";
-  H.names h ~selector:".composer .stop";
-  [%expect {| button "Sending" -- Sending… |}];
+  H.names h ~selector:".composer button.stop";
+  [%expect
+    {|
+    button "Sending" -- Sending…
+    button "Stop" -- Stop the subagent
+    |}];
   H.quiet h (fun () ->
     events
       h
@@ -177,7 +181,7 @@ let%expect_test
       ; end_ ~call:"s1" ~agent:"a1" ~turns:2 "Done."
       ]);
   H.names h ~selector:".composer .send";
-  H.names h ~selector:".composer .stop";
+  H.names h ~selector:".composer button.stop";
   H.type_ h "now the docs";
   H.key h "Enter";
   [%expect
@@ -209,7 +213,7 @@ let%expect_test
   let h = H.create () in
   survey h;
   H.quiet h (fun () -> H.act h (Open_subagent_chat "a1"));
-  H.click h ~selector:".composer .stop";
+  H.click h ~selector:".composer button.stop";
   [%expect
     {|
     (Cancel_subagent a1)

@@ -165,8 +165,7 @@ let path_bar (t : Files.t) ~inject =
             [ Attr.id "files-path"
             ; Attr.class_ "files-path-input min-w-0 flex-1"
             ; Attr.value text
-            ; Attr.placeholder
-                "A path: /abs, ~/in/home or relative, Enter to go"
+            ; Attr.placeholder "Absolute, ~/ or relative path"
             ; Attr.create "autocomplete" "off"
             ; Attr.create "spellcheck" "false"
             ; Attr.create "enterkeyhint" "go"
@@ -1016,6 +1015,10 @@ let chips (m : App.Model.t) ~inject =
              ([ Attr.class_ ("attach-chip " ^ state)
               ; Attr.title
                   (match a.status with
+                   | Ready path
+                     when App.Model.chatting m
+                          || String.is_prefix path ~prefix:"chat-upload:" ->
+                     a.name
                    | Ready path -> path
                    | Uploading _ -> sprintf "Uploading %s…" a.name
                    | Failed e ->

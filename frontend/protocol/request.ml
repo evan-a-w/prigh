@@ -178,6 +178,10 @@ module Method = struct
         { adapter : string
         ; login : string option
         }
+    | Set_session_login of
+        { adapter : string
+        ; login : string option
+        }
     | Import_adapter_login of
         { adapter : string
         ; host : string option
@@ -286,6 +290,7 @@ module Method = struct
     | Retry_models -> "retry_models"
     | Set_adapter _ -> "set_adapter"
     | Set_adapter_login _ -> "set_adapter_login"
+    | Set_session_login _ -> "set_session_login"
     | Import_adapter_login _ -> "import_adapter_login"
     | Nix_store_status -> "nix_store_status"
     | Nix_store_gc _ -> "nix_store_gc"
@@ -345,7 +350,8 @@ module Method = struct
     | List_adapters { refresh = true } -> [ "refresh", Json.bool true ]
     | Retry_models -> []
     | Set_adapter { adapter } -> [ "adapter", Json.str adapter ]
-    | Set_adapter_login { adapter; login } ->
+    | Set_adapter_login { adapter; login }
+    | Set_session_login { adapter; login } ->
       [ "adapter", Json.str adapter
       ; "login", Option.value_map login ~default:`Null ~f:Json.str
       ]

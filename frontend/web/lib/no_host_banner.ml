@@ -37,9 +37,7 @@ let view m ~inject =
           ~cls:"no-host-banner-chat shrink-0 gap-1.5 text-primary narrow:h-11"
           ~variant:Outline
           ~size:Sm
-          ~title:
-            "Switch this session to chat mode (no files or commands) and send \
-             your message"
+          ~title:"Switch to Chat and send your message"
           ~on_click:(inject App.Action.Chat_without_host)
           [ icon Message
           ; span ~cls:"long max-[359px]:hidden" "Chat without a host"

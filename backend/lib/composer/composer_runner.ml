@@ -355,8 +355,13 @@ let note_thread
 
 let start_process t (s : Engine_intf.Services.t) (start : Adapter.Start.t) =
   let (module A) = t.adapter in
-  let launch = Turn_timings.phase "launch" (fun () -> A.launch start) in
-  match Turn_timings.phase "spawn" (fun () -> t.spawn start launch) with
+  let spawned =
+    match Turn_timings.phase "launch" (fun () -> A.launch start) with
+    | exception Adapter.Launch.Login_failed e ->
+      Error (Adapter.Start_error.Not_logged_in e)
+    | launch -> Turn_timings.phase "spawn" (fun () -> t.spawn start launch)
+  in
+  match spawned with
   | Error e -> Error (`Spawn e)
   | Ok transport ->
     Option.iter (Line_transport.notice transport) ~f:(fun notice ->
@@ -483,8 +488,8 @@ let cost_total_of session thread =
 
 (* A harness that takes prigh's login only when it starts gets a new process
    (on the same thread) when its token is about to expire, expired, was
-   lost or refused; refused again after a refresh, the login is not handed
-   again (lost, it is: the login is good). Also for a process that exited:
+   lost or refused. Only Claude drops the login after a second refusal.
+   Also for a process that exited:
    its token was still lost or refused. *)
 let renew_login t (s : Engine_intf.Services.t) ~login =
   match t.live with
@@ -501,7 +506,12 @@ let renew_login t (s : Engine_intf.Services.t) ~login =
           t.login_refused <- None;
           t.login_stale <- None
         | Lost token, _ -> t.login_stale <- Some token
-        | Refused _, Some login when Option.is_some t.login_refused ->
+        | Refused _, Some login
+          when Option.is_some t.login_refused
+               && not
+                    (Provider_id.equal
+                       (Cli_credential.provider login)
+                       Google_antigravity) ->
           t.login_refused <- None;
           t.login_stale <- None;
           t.login_dropped <- Some (Cli_credential.account login);
@@ -1853,7 +1863,9 @@ let compacted t =
 ;;
 
 let runner t =
+  let (module A : Adapter.S) = t.adapter in
   Runner.create
+    ~on_backend:A.on_backend
     ~close:(fun () -> close t)
     ~compacted:(fun () -> compacted t)
     ~rewind:(rewind t)

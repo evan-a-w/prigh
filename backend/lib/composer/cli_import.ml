@@ -22,7 +22,19 @@ module Found = struct
     }
   [@@deriving sexp_of]
 
-  let label t = t.host
+  let label ?store t =
+    match store, t.provider with
+    | Some store, Google_antigravity ->
+      (match Provider_accounts.list store t.provider with
+       | Error _ -> t.host
+       | Ok accounts ->
+         Provider_accounts.antigravity_label
+           accounts
+           ~host:t.host
+           ~refresh:t.credential.refresh)
+    | _ -> t.host
+  ;;
+
   let cli t = cli_name t.adapter
 
   let warning t =
@@ -114,7 +126,14 @@ let obj json key =
 
 let oauth ~access ~refresh ~account_id =
   (* Expired, so that taking it refreshes it at once. *)
-  { Credential.Oauth.access; refresh; expires_ms = 0; account_id }
+  { Credential.Oauth.access
+  ; refresh
+  ; expires_ms = 0
+  ; account_id
+  ; client_id = None
+  ; id_token = None
+  ; scopes = []
+  }
 ;;
 
 let parse_antigravity ~host ~where text =
@@ -387,7 +406,8 @@ let take ~exec ~refresh store (found : Found.t) =
   in
   let%map id =
     Provider_accounts.save_login
-      ~label:(Found.label found)
+      ~imported:true
+      ~label:found.host
       store
       found.provider
       (Oauth fresh)

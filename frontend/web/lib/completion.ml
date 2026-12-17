@@ -30,10 +30,10 @@ let rank ~prefix items =
     i.search)
 ;;
 
-let command_items ~superuser ~prefix =
+let command_items ~chat_mode ~superuser ~prefix =
   Prigh_ui.Fuzzy.rank
     ~query:prefix
-    (Slash.all ~superuser)
+    (Slash.available ~chat_mode ~superuser)
     ~key:(fun (s : Slash.Spec.t) -> s.name)
   |> List.map ~f:(fun (s : Slash.Spec.t) ->
     Picker.Item.create
@@ -216,7 +216,7 @@ let argument_items
       ]
   | Chat ->
     simple
-      [ "on", "a chat without the tool host until you turn it off"
+      [ "on", "ask questions and discuss attachments"
       ; "off", "leave chat mode, back to the mode before it"
       ]
   | Notify ->
@@ -349,6 +349,7 @@ let make source ~prefix ~start items =
 ;;
 
 let compute
+      ?(chat_mode = false)
       ?(sessions = [])
       ?(hosts = [])
       ?(users = [])
@@ -368,6 +369,12 @@ let compute
       ~current_model
       ()
   =
+  let sessions =
+    if chat_mode
+    then
+      List.map sessions ~f:(fun (s : Session_summary.t) -> { s with cwd = "" })
+    else sessions
+  in
   let in_first_line = not (String.mem (String.prefix text cursor) '\n') in
   let skill_start = String.length "/skill:" in
   let slash =
@@ -391,11 +398,12 @@ let compute
     | Some body when in_first_line && not (String.mem body '\n') ->
       (match String.lsplit2 body ~on:' ' with
        | None when cursor >= 1 ->
-         (match command_items ~superuser ~prefix:body with
+         (match command_items ~chat_mode ~superuser ~prefix:body with
           | [] -> None
           | items -> Some (make Command ~prefix:body ~start:1 items))
        | Some (name, rest) when cursor > String.length name ->
          (match Slash.find ~superuser name with
+          | _ when chat_mode && Slash.needs_host name -> None
           | Some { argument = Some kind; _ } ->
             let prefix = String.strip rest in
             let start =
@@ -534,6 +542,7 @@ let compute
   | None ->
     let start, word = word_at text ~cursor in
     (match String.chop_prefix word ~prefix:"@" with
+     | Some _ when chat_mode -> None
      | Some prefix -> Some (make Path ~prefix ~start:(start + 1) [])
      | None ->
        (* [#name] where the name starts with a letter or digit, so that

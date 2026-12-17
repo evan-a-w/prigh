@@ -11,6 +11,9 @@ module Oauth : sig
     ; refresh : string
     ; expires_ms : int
     ; account_id : string option
+    ; client_id : string option [@sexp.option]
+    ; id_token : string option [@sexp.option]
+    ; scopes : string list [@sexp.list]
     }
   [@@deriving sexp, equal]
 end

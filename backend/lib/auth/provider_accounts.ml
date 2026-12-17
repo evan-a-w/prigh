@@ -260,12 +260,42 @@ let check_label label =
 
 let same_login (credential : Credential.t) (a : Account.t) =
   match credential, a.credential with
-  | Oauth { account_id = Some x; _ }, Oauth { account_id = Some y; _ } ->
-    String.equal x y
+  | ( Oauth { account_id = Some x; client_id = Some cx; _ }
+    , Oauth { account_id = Some y; client_id = Some cy; _ } ) ->
+    String.equal x y && String.equal cx cy
+  | ( Oauth { account_id = Some x; client_id = None; _ }
+    , Oauth { account_id = Some y; client_id = None; _ } ) -> String.equal x y
   | _ -> false
 ;;
 
-let save_login ?account ?label store provider credential =
+(* agy has no account id. Its host is a suggested label, not an identity:
+   only the same (non-rotating) refresh token can reuse an existing login
+   and therefore its sharing grants. *)
+let antigravity_label accounts ~host ~refresh =
+  match
+    List.find accounts ~f:(fun (a : Account.t) ->
+      match a.credential with
+      | Oauth token -> String.equal token.refresh refresh
+      | Api_key _ -> false)
+  with
+  | Some a -> a.label
+  | None ->
+    let rec choose n =
+      let suffix = if n = 1 then "" else sprintf " %d" n in
+      let base =
+        String.prefix (String.strip host) (max_label - String.length suffix)
+      in
+      let label =
+        String.rstrip (fst (Utf8.split_incomplete_suffix base)) ^ suffix
+      in
+      if List.exists accounts ~f:(fun a -> String.Caseless.equal a.label label)
+      then choose (n + 1)
+      else label
+    in
+    choose 1
+;;
+
+let save_login ?account ?label ?(imported = false) store provider credential =
   rewrite store provider ~f:(fun ~provider_meta accounts ->
     let open Or_error.Let_syntax in
     let store_as id meta =
@@ -287,6 +317,12 @@ let save_login ?account ?label store provider credential =
           (Account_id.to_string id)
           (describe accounts)
     | None, Some label ->
+      let label =
+        match imported, provider, credential with
+        | true, Google_antigravity, Oauth token ->
+          antigravity_label accounts ~host:label ~refresh:token.refresh
+        | _ -> label
+      in
       let%bind label = check_label label in
       (match
          List.find accounts ~f:(fun a -> String.Caseless.equal a.label label)

@@ -1159,6 +1159,8 @@ let%expect_test "config round trip and config_changed event" =
          ; permissions = Config.Permissions.empty
          ; default_model = Some "deepseek/deepseek-flash"
          ; default_thinking = Some "max"
+         ; chat_model = Some "anthropic/claude-sonnet-5"
+         ; chat_thinking = Some "low"
          ; fallback_models =
              [ "openai-codex/gpt-6-sol"; "deepseek/deepseek-flash" ]
          ; default_cwd = Some "~/proj"
@@ -1500,6 +1502,8 @@ let%expect_test "config round trip and config_changed event" =
        (deny  ())))
      (default_model    deepseek/deepseek-flash)
      (default_thinking max)
+     (chat_model       anthropic/claude-sonnet-5)
+     (chat_thinking    low)
      (fallback_models (openai-codex/gpt-6-sol deepseek/deepseek-flash))
      (default_cwd           ~/proj)
      (default_host          host-laptop)

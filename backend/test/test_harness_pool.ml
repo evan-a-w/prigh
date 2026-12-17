@@ -1172,6 +1172,7 @@ let%expect_test
     { token = name
     ; method_ = Oauth
     ; account_id = None
+    ; client_id = None
     ; source = "test"
     ; account = None
     ; expires_ms = Some expires_ms

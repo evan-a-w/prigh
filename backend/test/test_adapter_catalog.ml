@@ -339,6 +339,7 @@ let with_server
     | _ ->
       Ok
         (Line_transport.Peer.spawn
+           ?login_token:(Adapter.Launch.login_token launch)
            ~sw
            (match program with
             | "codex" -> fake_codex ~logged_in
@@ -531,6 +532,9 @@ let with_server
                ; refresh = "r"
                ; expires_ms = Int.max_value
                ; account_id = Some "acct"
+               ; client_id = None
+               ; id_token = None
+               ; scopes = []
                }))
        : Account_id.t)
   in

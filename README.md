@@ -134,8 +134,15 @@ prigh-tui -connect server:7790 -token sekrit -cwd ~/proj   # terminals use the s
 
 Beyond the TUI it has:
 
-- a sessions sidebar (pinned, recent, archived; each session's worktrees
-  under it; right-click or long-press for menus) and the control centre
+- **Chat** and **Code** beside Search start a session directly.
+  Chat hides the tool host, project and coding panels. Attach images or
+  UTF-8 text (e.g. CSV, source or Markdown; up to 64 text files and 1 MiB
+  total per message). Export PDF and Office documents to text first.
+  Text goes into the conversation without a tool host. Use **Switch to
+  Code** or **Switch to Chat** in the current session’s ⋯ menu (`/chat`)
+  to keep the conversation and draft. `/new` uses your configured default;
+- a sessions sidebar (pinned, recent, archived; right-click or long-press
+  for menus) and the control centre
   (Ctrl+K), one fuzzy filter over sessions, settings and commands;
 - panels: a terminal on the tool host (Ctrl+\`), a file browser with
   transfers (Ctrl+Shift+F), a code editor (Alt+E), the review page with
@@ -430,6 +437,10 @@ from a tool host (its `~/.gemini/antigravity-cli/antigravity-oauth-token`, or
 the Linux keyring, which it then clears: Google does not retire copies), and
 `/login google-antigravity` signs in with Google's Antigravity client, which
 prigh finds in an installed `agy` (or `PRIGH_ANTIGRAVITY_CLIENT_ID`/`_SECRET`).
+Use `/login google-antigravity as LABEL` to add another account. Importing
+a different login from the same host keeps both. In prigh-web, open the
+model chip in an Antigravity chat and choose a personal or shared login for
+just that chat, or follow Settings → Engines. This also works on the bridge.
 Each agy process gets an access token alone, in a private `--gemini-dir` that
 links the rest of `~/.gemini` and is deleted at exit, with the keyring cut
 off; prigh restarts it on the session before the token expires. Settings →
@@ -442,7 +453,9 @@ providers' logins with other users: `/accounts share LOGIN [with USER]`
 `/accounts unshare LOGIN from USER`. The others see it as "LABEL (from
 OWNER)" to pick or pin (`/account`, the model chip), or hide; they never
 get its key, and what they spend on it is theirs, though its owner sees it
-per user. Revoking moves their sessions back to their default login.
+per user. Revoking moves harness sessions back to their default login.
+An unavailable Antigravity login needs a new choice rather than silently
+switching accounts.
 Host-token connections cannot manage logins, and `-no-sharing` (or
 `PRIGH_SHARING=off`) turns sharing off.
 
@@ -485,12 +498,17 @@ for tool calls Gemini did not write (another model's history).
 
 If `config.json` fails validation, new sessions use built-in settings.
 Fix the reported field in the file before saving settings again.
-Common keys:
+
+In **Settings → New sessions**, choose the model and thinking level
+separately for Chat and Code. Old configurations initialise both from the
+shared defaults. Resetting one leaves the other alone. Switching modes in
+an open session keeps its model and thinking level.
 
 | Key | Meaning | Command |
 |---|---|---|
-| `default_model`, `default_thinking` | what new sessions start with | `/change_default` |
-| `default_cwd` | new session directory unless `-cwd` is given; resumed sessions keep their directory | `/default-dir` |
+| `default_model`, `default_thinking` | new Code sessions | `/change_default` in Code |
+| `chat_model`, `chat_thinking` | new Chat sessions | `/change_default` in Chat |
+| `default_cwd` | new Code directory unless `-cwd` is given; resumed sessions keep their directory | `/default-dir` |
 | `scoped_models` | the models Ctrl+P cycles | `/scoped-models` |
 | `fallback_models` | models that take over when usage runs out | `/fallback` |
 | `approval_mode`, `default_chat_mode` | the mode new sessions start in | `/confirm` |

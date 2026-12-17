@@ -219,10 +219,15 @@ let user ?skill ~fold times (u : Message.User.t) =
            div
              "attachments"
              (List.map paths ~f:(fun path ->
+                let label =
+                  if String.is_prefix path ~prefix:"chat-upload:"
+                  then Filename.basename path
+                  else "@" ^ path
+                in
                 Node.span
                   ~attrs:
                     [ Attr.class_ "attachment"; Attr.title "Attached file" ]
-                  [ Node.text ("@" ^ path) ])))
+                  [ Node.text label ])))
       ; Image_view.thumbs u.images
       ; (if String.is_empty (String.strip text)
          then Node.none

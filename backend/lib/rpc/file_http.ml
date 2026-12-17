@@ -122,7 +122,8 @@ let download flow (ticket : File_tickets.Ticket.t) =
     | Download { path } -> path, false, false, content_type path
     | Inline { path; mime } -> path, false, true, mime
     | Archive { path } -> path, true, false, "application/gzip"
-    | Upload { path; _ } -> path, false, false, "application/octet-stream"
+    | Chat_upload { path; _ } | Upload { path; _ } ->
+      path, false, false, "application/octet-stream"
   in
   let length =
     if archive
@@ -212,7 +213,7 @@ let upload flow ~headers ~reader (ticket : File_tickets.Ticket.t) =
   | Download _ | Inline _ | Archive _ ->
     (* [File_tickets.take ~upload:true] returns only upload tickets *)
     error_json flow ~status:400 ~reason:"Bad Request" "this is a download link"
-  | Upload { path; conflict; size; make_dir } ->
+  | Chat_upload { path; size; _ } | Upload { path; size; _ } ->
     (match
        Option.bind (header headers "Content-Length") ~f:Int.of_string_opt
      with
@@ -254,24 +255,60 @@ let upload flow ~headers ~reader (ticket : File_tickets.Ticket.t) =
            left := !left - n;
            data)
        in
-       (match
-          File_ops.upload ticket.agent ~path ~conflict ~size ~make_dir ~read ()
-        with
-        | Ok json ->
-          (* a chat's attachment; a temporary session deletes it *)
-          (match make_dir, json with
-           | true, `Object fields ->
-             (match List.Assoc.find fields ~equal:String.equal "path" with
-              | Some (`String path) -> Agent.note_upload ticket.agent ~path
-              | _ -> ())
-           | _ -> ());
-          respond_json flow ~status:200 ~reason:"OK" json
-        | Error e ->
-          let message = Error.to_string_hum e in
+       (match ticket.kind with
+        | Chat_upload { session_id; _ } ->
+          (match
+             Agent.stage_chat_upload ticket.agent ~session_id ~path (read size)
+           with
+           | Error e ->
+             error_json
+               flow
+               ~status:400
+               ~reason:"Bad Request"
+               (Error.to_string_hum e)
+           | Ok () ->
+             respond_json
+               flow
+               ~status:200
+               ~reason:"OK"
+               (`Object
+                   [ "path", `String path
+                   ; "bytes", `Number (Int.to_string size)
+                   ]))
+        | Download _ | Inline _ | Archive _ -> assert false
+        | Upload _ when (Agent.state ticket.agent).chat_mode ->
           drain reader ~left:!left;
-          if String.is_substring message ~substring:"already exists"
-          then error_json flow ~status:409 ~reason:"Conflict" message
-          else error_json flow ~status:502 ~reason:"Bad Gateway" message))
+          error_json
+            flow
+            ~status:400
+            ~reason:"Bad Request"
+            "Code upload cancelled. Attach the file again in Chat."
+        | Upload { conflict; make_dir; _ } ->
+          (match
+             File_ops.upload
+               ticket.agent
+               ~path
+               ~conflict
+               ~size
+               ~make_dir
+               ~read
+               ()
+           with
+           | Ok json ->
+             (* a chat's attachment; a temporary session deletes it *)
+             (match make_dir, json with
+              | true, `Object fields ->
+                (match List.Assoc.find fields ~equal:String.equal "path" with
+                 | Some (`String path) -> Agent.note_upload ticket.agent ~path
+                 | _ -> ())
+              | _ -> ());
+             respond_json flow ~status:200 ~reason:"OK" json
+           | Error e ->
+             let message = Error.to_string_hum e in
+             drain reader ~left:!left;
+             if String.is_substring message ~substring:"already exists"
+             then error_json flow ~status:409 ~reason:"Conflict" message
+             else error_json flow ~status:502 ~reason:"Bad Gateway" message)))
 ;;
 
 let serve ~meth ~path ~query ~headers ~reader flow =

@@ -547,11 +547,7 @@ let draft_view (m : App.Model.t) (d : Code_review.Draft.t) ~inject =
           [ Attr.id "review-draft"
           ; Attr.class_ (Loon.Textarea.classes ~class_:"review-field" ())
           ; Attr.create "data-slot" "textarea"
-          ; Attr.placeholder
-              (match d.range.columns with
-               | Some _ ->
-                 "What should change here? prigh reads it with the code."
-               | None -> "What should change in these lines?")
+          ; Attr.placeholder "What should change?"
           ; Attr.create "rows" "3"
           ; Attr.create "aria-label" "Comment"
           ; Attr.string_property "value" d.text

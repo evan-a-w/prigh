@@ -41,8 +41,8 @@ end
 
 (** How to run [command] ([agy acp]) on [credential]'s token, valid for
     forty minutes at least ([refused]: the last process was refused with
-    that one, so a newer one). Without a token: [command] as it is, on agy's
-    own login. *)
+    that one, so a newer one). All three launch functions raise
+    [Adapter.Launch.Login_failed] if a requested login is unavailable. *)
 val launch
   :  Cli_credential.t
   -> refused:string option
@@ -56,7 +56,7 @@ val launch
     [tools: [read_file]], [hooks: [../hooks.json]],
     [--include-default-customizations=false], and
     [--dangerously-skip-permissions]), an isolated empty working directory,
-    and either prigh's [credential] token (when [Some] and usable) or the
+    and either prigh's [credential] token (when [Some]) or the
     backend's own agy login. *)
 val launch_backend
   :  credential:Cli_credential.t option
@@ -71,7 +71,7 @@ val launch_backend
     whose system prompt is the same short text on every call (so the prompt
     cache keeps it).
 
-    [None] on a tool host without a usable token of prigh's: a completion
+    [None] on a tool host without a configured login of prigh's: a completion
     there runs where its sessions do, on agy's own login, which the wrapper
     would only add a dependency on bash to (Windows hosts have none). On the
     backend, it runs on the backend's own login. *)
@@ -83,14 +83,8 @@ val launch_complete
   -> Launch.t option
 
 (** The login a process started on [credential] runs on: [token], the one
-    it was handed ({!Line_transport.login_token}); [Error] without one,
-    saying why it runs on agy's own login ([refused]: the token the last
-    process was refused with). *)
-val of_process
-  :  Cli_credential.t
-  -> refused:string option
-  -> token:Login_token.t option
-  -> (t, string) Result.t
+    it was handed ({!Line_transport.login_token}); [Error] without one. *)
+val of_process : Cli_credential.t -> token:Login_token.t option -> t Or_error.t
 
 val credential : t -> Cli_credential.t
 

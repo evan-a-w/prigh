@@ -8,7 +8,14 @@ let path t = Filename.concat t.dir "auth.json"
 
 let oauth ?account_id access =
   Credential.Oauth
-    { access; refresh = "r-" ^ access; expires_ms = Int.max_value; account_id }
+    { access
+    ; refresh = "r-" ^ access
+    ; expires_ms = Int.max_value
+    ; account_id
+    ; client_id = None
+    ; id_token = None
+    ; scopes = []
+    }
 ;;
 
 let id s = Or_error.ok_exn (Account_id.of_string s)
@@ -442,5 +449,49 @@ let%expect_test "resolve, login and logout by account" =
     (Ok ())
     (Ok ())
     *main       "Anthropic (Claude Pro/Max)"   oauth:a-main fallback=true
+    |}]
+;;
+
+let%expect_test
+    "SIWC same_login keys on (account_id, client_id) and never collides with \
+     legacy"
+  =
+  with_sandbox
+  @@ fun t ->
+  let store = store t in
+  let siwc ~sub ~client_id access =
+    Credential.Oauth
+      { access
+      ; refresh = "r-" ^ access
+      ; expires_ms = Int.max_value
+      ; account_id = Some sub
+      ; client_id = Some client_id
+      ; id_token = Some ("id-" ^ access)
+      ; scopes = [ "chatgpt.tokens.use.direct" ]
+      }
+  in
+  let save ~label c =
+    print_s
+      [%sexp
+        (Provider_accounts.save_login ~label store Openai_codex c
+         : Account_id.t Or_error.t)]
+  in
+  (* Same user sub across two different workspaces (distinct client_ids) stay separate. *)
+  save ~label:"Personal" (siwc ~sub:"sub-1" ~client_id:"oaiapp_1" "tok-1");
+  save ~label:"Work" (siwc ~sub:"sub-1" ~client_id:"oaiapp_2" "tok-2");
+  (* Same (sub, client_id) with a different label updates the existing registration. *)
+  save ~label:"Work Renamed" (siwc ~sub:"sub-1" ~client_id:"oaiapp_2" "tok-2b");
+  (* A legacy account with the same account_id does not collide with SIWC. *)
+  save ~label:"Legacy" (oauth ~account_id:"sub-1" "tok-legacy");
+  show_accounts store Openai_codex;
+  [%expect
+    {|
+    (Ok main)
+    (Ok work)
+    (Ok work)
+    (Ok legacy)
+    *main       "Personal"                     oauth:tok-1 fallback=true
+     work       "Work"                         oauth:tok-2b fallback=true
+     legacy     "Legacy"                       oauth:tok-legacy fallback=true
     |}]
 ;;

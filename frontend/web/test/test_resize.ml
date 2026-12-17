@@ -40,6 +40,36 @@ let state =
 
 let viewport h width height = H.act h (Resize (Viewport { width; height }))
 
+let%expect_test
+    "folding, rotating and typing keep touch drawers; a mouse keeps panels"
+  =
+  let show ?(input_focused = false) width height =
+    let layout coarse =
+      if Resize.Viewport.narrow { width; height } ~coarse ~input_focused
+      then "drawers"
+      else "panels"
+    in
+    printf "%dx%d touch:%s mouse:%s\n" width height (layout true) (layout false)
+  in
+  show 390 844;
+  show 760 890;
+  show 890 760;
+  show ~input_focused:true 960 350;
+  show 1024 768;
+  show ~input_focused:true 1024 400;
+  show 1024 400;
+  [%expect
+    {|
+    390x844 touch:drawers mouse:drawers
+    760x890 touch:drawers mouse:panels
+    890x760 touch:drawers mouse:panels
+    960x350 touch:drawers mouse:panels
+    1024x768 touch:panels mouse:panels
+    1024x400 touch:panels mouse:panels
+    1024x400 touch:drawers mouse:panels
+    |}]
+;;
+
 let%expect_test "a handle: a focusable separator with its size and bounds" =
   let h = H.create () in
   viewport h 1440 900;

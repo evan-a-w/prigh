@@ -187,7 +187,7 @@ let%expect_test
   [%expect
     {|
     <div class="flex gap-1 h-12 items-center narrow:h-14 px-2 shrink-0 sidebar-head">
-    <div class="flex gap-0.5 items-center px-2 shrink-0 sidebar-actions">
+    <div class="flex gap-1 items-center px-2 shrink-0 sidebar-actions">
     <Vdom.Node.none-widget class="">
     <div class="flex flex-1 flex-col gap-0.5 min-h-0 overflow-y-auto pb-2 px-2 sessions">
     <Vdom.Node.none-widget class="">
@@ -761,9 +761,9 @@ let%expect_test
   [%expect
     {|
     button "Add files or images" -- Add files or images (or paste, or drop them here)
-    button "Stop" -- Stop (Esc)
     button "backend" -- Tools run on the backend (/host switches)
     button "Model: Claude Opus 5.5, Medium" -- Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
+    button "Stop" -- Stop (Esc)
     button "Steer" -- Steer (Enter)
     |}];
   (* Nothing else is left under the box. *)
@@ -869,7 +869,7 @@ let%expect_test
     (Focus popover-filter)
     Place_popover
     Model_menu_access
-    (Ask first Asks: edits & commands) (Auto-edit Asks: commands) (Smart Smart: a model decides) (Full access Auto: never asks ✓) (Plan Plan mode) (Chat Chat: no tool host)
+    (Ask first Asks: edits & commands) (Auto-edit Asks: commands) (Smart Smart: a model decides) (Full access Auto: never asks ✓) (Plan Plan mode) (Chat Chat mode)
     Close_dialog
     <div class="bg-popover chip-popover loon menu-surface model-menu ring-1 ring-foreground/10 rounded-lg shadow-md text-popover-foreground">
     Close_dialog

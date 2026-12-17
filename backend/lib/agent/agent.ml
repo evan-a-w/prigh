@@ -8,6 +8,7 @@ module Queued = struct
       (** what the model gets instead: a skill's or a command's prompt *)
     ; source : Injected.Source.t option
     ; attachments : string list
+    ; chat_files : (string * string) list
     ; pasted : string list
     ; images : Image.t list
     ; client : Client_kind.t option
@@ -126,6 +127,7 @@ module State = struct
     ; transcript_filter : string option [@sexp.option]
     ; temporary : bool [@sexp.bool]
     ; engine : Engine_choice.t [@sexp_drop_if Engine_choice.is_harness]
+    ; antigravity_login : Account_ref.t option [@sexp.option]
     ; capabilities : Capabilities.t
           [@sexp_drop_if
             fun c ->
@@ -270,6 +272,7 @@ type t =
   ; models : Model_registry.t
   ; backend_host_enabled : bool
   ; mutable session : Session.t
+  ; mutable chat_uploads : Chat_upload.t
   ; mutable cwd : string
   ; mutable git_branch : string option
   ; mutable repo_asked : (string * string) option
@@ -749,6 +752,19 @@ let engine_choice t =
   |> Option.value ~default:Engine_choice.harness
 ;;
 
+let antigravity_login t =
+  Option.bind (Session.antigravity_login t.session) ~f:(fun login ->
+    Result.ok (Account_ref.of_string login))
+;;
+
+let set_antigravity_login t login =
+  if not (Option.equal Account_ref.equal (antigravity_login t) login)
+  then
+    Session.set_antigravity_login
+      t.session
+      (Option.map login ~f:Account_ref.to_string)
+;;
+
 let default_known_adapter : Adapter_id.t -> bool = function
   | Codex | Claude -> true
   | Acp name -> Option.is_some (Acp_agent.find_known name)
@@ -955,6 +971,7 @@ let state t =
   ; transcript_filter = Session.transcript_filter t.session
   ; temporary = Session.temporary t.session
   ; engine = engine_choice t
+  ; antigravity_login = antigravity_login t
   ; capabilities = runner_capabilities t
   ; unavailable = t.unavailable
   }
@@ -1464,12 +1481,13 @@ let set_config ?(session_mode = true) t (config : Config.t) =
 
 let save_as_default t =
   Or_error.bind (Config.load ~home:t.home) ~f:(fun config ->
+    let model = Some (Model.key t.model) in
+    let thinking = Some t.thinking in
     set_config
       t
-      { config with
-        default_model = Some (Model.key t.model)
-      ; default_thinking = Some t.thinking
-      })
+      (if t.chat_mode
+       then { config with chat_model = model; chat_thinking = thinking }
+       else { config with default_model = model; default_thinking = thinking }))
 ;;
 
 (* ---- tool hosts ------------------------------------------------------- *)
@@ -1746,7 +1764,8 @@ let activate_host t (host : Host.t) ~cwd ~pinned =
   let host_changed = not (String.equal t.active_host host.id) in
   if host_changed
   then (
-    if not (is_running t) then Option.iter t.runner ~f:Runner.close;
+    if not (is_running t)
+    then Option.iter t.runner ~f:Runner.close_on_host_change;
     environment_changed t;
     hosts_changed t;
     t.computer_needs_reset <- true;
@@ -1833,9 +1852,9 @@ let set_hosts ?(returning = String.Map.empty) t clients =
       if was_connected
       then (
         (* What is sent to a program there while it is away is lost: an
-           external harness's turn ends now, and the next one starts it
+           external harness running there stops now, and the next turn starts it
            again, continuing its thread. *)
-        Option.iter t.runner ~f:Runner.close;
+        Option.iter t.runner ~f:Runner.close_on_host_change;
         notice (host_unavailable_message t));
       state_changed t)
 ;;
@@ -3645,23 +3664,28 @@ let set_unavailable t why =
 
 (* The text with the attachments' [<file>] blocks, what they are, and their
    images. *)
-let with_attachments t ~cancel text attachments =
+let with_attachments t ~cancel ~chat_files text attachments =
   match attachments with
   | [] -> text, [], []
   | _ ->
     let block path =
-      let result =
-        host_exec
-          t
-          ~cancel
-          ~on_output:ignore
-          ~call_id:"attachment"
-          ~cwd:t.cwd
-          ~name:Host_ops.read_file_op
-          ~arguments:
-            (Seen_files.with_scope
-               (`Object [ "path", `String path ])
-               ~scope:(seen_scope t ~host:t.active_host))
+      let result : Tool.Result.t =
+        match List.Assoc.find chat_files ~equal:String.equal path with
+        | Some text -> Tool.Result.ok text
+        | None when t.chat_mode || Chat_upload.is_handle path ->
+          Tool.Result.error "Not uploaded to this chat"
+        | None ->
+          host_exec
+            t
+            ~cancel
+            ~on_output:ignore
+            ~call_id:"attachment"
+            ~cwd:t.cwd
+            ~name:Host_ops.read_file_op
+            ~arguments:
+              (Seen_files.with_scope
+                 (`Object [ "path", `String path ])
+                 ~scope:(seen_scope t ~host:t.active_host))
       in
       match result with
       | { is_error = true; text; images = _ } ->
@@ -3719,7 +3743,7 @@ let user_message ~cancel t (q : Queued.t) =
     let text = Option.value q.expanded ~default:q.text in
     let text, pasted = with_pasted text q.pasted in
     let text, attachments, attached =
-      with_attachments t ~cancel text q.attachments
+      with_attachments t ~cancel ~chat_files:q.chat_files text q.attachments
     in
     let notes = take_notes t in
     let origin = { Injected.notes; pasted; attachments; source = q.source } in
@@ -5413,15 +5437,24 @@ let create_internal
        | Ok config -> config
        | Error _ -> Config.default)
   in
+  let chat =
+    match Option.bind session ~f:Session.approval with
+    | Some mode -> mode.chat
+    | None -> config.default_chat_mode
+  in
   let model =
     match model with
     | Some model -> model
     | None ->
-      Option.bind (Config.start_model config) ~f:(Model_registry.find models)
+      Option.bind
+        (Config.start_model ~chat config)
+        ~f:(Model_registry.find models)
       |> Option.value ~default:fallback_model
   in
   let thinking =
-    Option.first_some thinking config.default_thinking
+    Option.first_some
+      thinking
+      (if chat then config.chat_thinking else config.default_thinking)
     |> Option.value ~default:Thinking.default
     |> settle_thinking model
   in
@@ -5433,6 +5466,7 @@ let create_internal
         match Option.map config.default_cwd ~f:Tool.expand_home with
         | Some dir
           when use_default_cwd
+               && (not chat)
                && ((not backend_host) || Sys_unix.is_directory_exn dir) -> dir
         | Some _ | None -> cwd
       in
@@ -5500,6 +5534,7 @@ let create_internal
     ; approval_mode = config.approval_mode
     ; plan_mode = false
     ; chat_mode = false
+    ; chat_uploads = Chat_upload.create ()
     ; session_rules = []
     ; plan = None
     ; shell_seq = 0
@@ -5604,15 +5639,16 @@ let check_pasted pasted =
       (megabytes Injected.Pasted.max_bytes)
 ;;
 
+let stage_chat_upload t ~session_id ~path data =
+  if t.chat_mode && String.equal session_id (Session.id t.session)
+  then Chat_upload.add t.chat_uploads ~path data
+  else Or_error.error_string "Chat session changed. Attach the file again."
+;;
+
 (* What [prompt], [steer] and [follow_up] queue: the text with its skill
    expanded, or the answer through a component. *)
 let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
   match ui_action with
-  | None when t.chat_mode && not (List.is_empty attachments) ->
-    Or_error.error_string
-      "attached files are read on the tool host, and chat mode has none: paste \
-       what matters into the message, or leave chat mode (/mode) to attach \
-       them"
   | None when t.chat_mode && Option.is_some (Skill.invocation text) ->
     Or_error.error_string
       "skills are read on the tool host, and chat mode has none: leave chat \
@@ -5633,6 +5669,7 @@ let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
         ; expanded = None
         ; source = None
         ; attachments = []
+        ; chat_files = []
         ; pasted = []
         ; images = []
         ; client
@@ -5640,11 +5677,15 @@ let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
         })
   | None ->
     let%bind.Or_error () = check_pasted pasted in
+    let%bind.Or_error chat_files =
+      Chat_upload.resolve t.chat_uploads ~chat:t.chat_mode attachments
+    in
     Or_error.map (expand_skill t text) ~f:(fun expanded ->
       { Queued.text
       ; expanded
       ; source = None
       ; attachments
+      ; chat_files
       ; pasted
       ; images
       ; client
@@ -6300,6 +6341,7 @@ let command_prompt ?client t ~text ~expanded ~source =
       ; expanded = Some expanded
       ; source = Some source
       ; attachments = []
+      ; chat_files = []
       ; pasted = []
       ; images = []
       ; client
@@ -6371,6 +6413,7 @@ let submit_review ?client ?root t =
           ; expanded = Some text
           ; source = Some (Review_comments { count })
           ; attachments = []
+          ; chat_files = []
           ; pasted = []
           ; images = []
           ; client
@@ -6719,6 +6762,7 @@ let replace_session t session ~keep_host =
   t.unavailable <- None;
   t.aux_noted <- false;
   t.session <- session;
+  t.chat_uploads <- Chat_upload.create ();
   Hashtbl.clear t.judgements;
   t.tracer <- tracer_for ~clock:t.trace_clock ~config:t.config session;
   Reminder.Tracker.reset t.reminder_tracker;

@@ -795,8 +795,7 @@ let component client settings ~init ~current (local_ graph) =
    prompt, to view, draw on and downsize (the backend checks and downscales
    them too), whatever their MIME type says: one models accept by its magic
    number, or another the browser can draw (HEIC on Safari, AVIF, BMP),
-   re-encoded as PNG. Other files are uploaded to the tool host and attached
-   by path. *)
+   re-encoded as PNG. Other files go through the attachment uploader. *)
 let read_images ~schedule (files : File.fileList Js.t) =
   let others = ref [] in
   let as_file file = Files_widget.choose Chat [ file ] in
@@ -1069,14 +1068,14 @@ let input_focused () =
        || Js.to_bool (Js.Unsafe.get el (Js.string "isContentEditable")))
 ;;
 
-(* A phone: a narrow window, or a phone on its side (short, and touched),
-   unless a wide screen merely shrank under an on-screen keyboard. *)
 let narrow () =
-  Dom_html.window##.innerWidth < 760
-  || (Dom_html.window##.innerHeight < 500
-      && (not (input_focused ()))
-      && Js.to_bool
-           (Dom_html.window##matchMedia (Js.string "(pointer: coarse)"))##.matches)
+  let window = Dom_html.window in
+  Prigh_web.Resize.Viewport.narrow
+    { width = window##.innerWidth; height = window##.innerHeight }
+    ~coarse:
+      (Js.to_bool
+         (window##matchMedia (Js.string "(pointer: coarse)"))##.matches)
+    ~input_focused:(input_focused ())
 ;;
 
 (* The app is as tall as what the user sees: the on-screen keyboard shrinks
@@ -1864,7 +1863,7 @@ let rec desktop_form
   <h1>Connect to a backend</h1>
   <p class="signin-sub">prigh runs this computer's tools for a prigh backend (prigh serve). The connection is saved for next time.</p>
   <p class="signin-error" role="alert">%s</p>
-  <label>Backend address <input id="address" name="address" value="%s" placeholder="wss://host/ws, or 127.0.0.1:7790 through an SSH tunnel" autofocus autocomplete="url" autocapitalize="off" spellcheck="false" inputmode="url"></label>
+  <label>Backend address <input id="address" name="address" value="%s" placeholder="wss://host/ws or host:port" autofocus autocomplete="url" autocapitalize="off" spellcheck="false" inputmode="url"></label>
   <label>User name <input id="user" name="user" value="%s" placeholder="optional" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
   <label>Password <input id="password" name="password" type="password" placeholder="the backend's token" autocomplete="current-password"></label>
   <button class="btn %s" type="submit" id="desktop-connect"%s>%s</button>

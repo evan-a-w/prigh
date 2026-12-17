@@ -1576,7 +1576,7 @@ let account_command m (cmd : Commands.Parsed.t) =
         ~title:
           (sprintf
              "%s login for this session"
-             (Provider_logins.provider_name m.auth state.model.provider))
+             (Provider_logins.session_provider_name m.auth state))
         (Provider_logins.session_rows m.auth state)
     , [] )
   | Some state ->
@@ -8609,13 +8609,18 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
          , [] ))
      | Default_saved ->
        decode json ~f:P.Config.of_json (fun config ->
+         let chat = Option.exists m.state ~f:(fun s -> s.chat_mode) in
          let model =
            Option.value_map
-             config.default_model
+             (if chat then config.chat_model else config.default_model)
              ~default:"?"
              ~f:(format_model_key m)
          in
-         let thinking = Option.value config.default_thinking ~default:"?" in
+         let thinking =
+           Option.value
+             (if chat then config.chat_thinking else config.default_thinking)
+             ~default:"?"
+         in
          ( notice
              { m with config = Some config }
              (sprintf "default: %s, thinking %s" model thinking)

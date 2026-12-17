@@ -191,7 +191,7 @@ let show_entries session =
   let session = Or_error.ok_exn (Session.load (Session.path session)) in
   List.iter (Session.active_path session) ~f:(fun (e : Session.Entry.t) ->
     match e.payload with
-    | Engine { engine; adapter } ->
+    | Engine { engine; adapter; _ } ->
       printf
         "engine %s%s\n"
         engine

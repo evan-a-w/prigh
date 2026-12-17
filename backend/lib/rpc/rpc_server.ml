@@ -1118,9 +1118,10 @@ let send_to_clients t agent ~now (event : Agent.Event.t) json =
 
 (* The login of prigh's the user runs [adapter]'s CLI on (Settings →
    Engines), if one. *)
-let adapter_login t ~adapter =
-  match t.home, Cli_login.provider ~adapter with
-  | Some home, Some provider ->
+let adapter_login ?pin t ~adapter =
+  match pin, t.home, Cli_login.provider ~adapter with
+  | Some ref_, _, Some (Google_antigravity as provider) -> Some (provider, ref_)
+  | _, Some home, Some provider ->
     (match Cli_login.find ~home ~adapter with
      | Own -> None
      | Prigh ref_ -> Some (provider, ref_))
@@ -1129,8 +1130,8 @@ let adapter_login t ~adapter =
 
 (* What {!Adapter_catalog} keeps [adapter]'s catalog under for the login it
    runs on: [None] for its own. *)
-let catalog_login t ~adapter =
-  Option.map (adapter_login t ~adapter) ~f:(fun (provider, ref_) ->
+let catalog_login ?pin t ~adapter =
+  Option.map (adapter_login ?pin t ~adapter) ~f:(fun (provider, ref_) ->
     Provider_id.to_string provider ^ "/" ^ Account_ref.to_string ref_)
 ;;
 
@@ -1149,24 +1150,26 @@ let login_label t provider ref_ =
 (* What a composer session's CLI is handed: one of prigh's logins, whose
    problems (gone, unshared) the CLI's start reports. *)
 let cli_credential t agent ~adapter =
-  Option.map (adapter_login t ~adapter) ~f:(fun (provider, ref_) ->
-    match
-      Cli_credential.of_store
-        ~env:(Agent.env agent)
-        ?member:t.member
-        ?ledger:t.ledger
-        (Login_manager.store t.login)
-        provider
-        ref_
-    with
-    | Ok credential -> credential
-    | Error e ->
-      Cli_credential.create
-        ~provider
-        ~account:ref_
-        ~label:(Account_ref.to_string ref_)
-        ~fetch:(fun ?refused:_ ?valid_for_ms:_ () -> Error e)
-        ())
+  Option.map
+    (adapter_login ?pin:(Agent.antigravity_login agent) t ~adapter)
+    ~f:(fun (provider, ref_) ->
+      match
+        Cli_credential.of_store
+          ~env:(Agent.env agent)
+          ?member:t.member
+          ?ledger:t.ledger
+          (Login_manager.store t.login)
+          provider
+          ref_
+      with
+      | Ok credential -> credential
+      | Error e ->
+        Cli_credential.create
+          ~provider
+          ~account:ref_
+          ~label:(Account_ref.to_string ref_)
+          ~fetch:(fun ?refused:_ ?valid_for_ms:_ () -> Error e)
+          ())
 ;;
 
 let process_host_of ~session_host (a : Adapter_id.t) =
@@ -1214,7 +1217,7 @@ let harness_models t (s : Agent.State.t) =
     when External_model.is_placeholder s.model ->
     let adapter = Adapter_id.to_string a in
     let host = process_host_of ~session_host:s.active_host a in
-    let login = catalog_login t ~adapter in
+    let login = catalog_login ?pin:s.antigravity_login t ~adapter in
     (match
        ( Adapter_catalog.asking t.catalogs ~host ~login adapter
        , Adapter_catalog.failure t.catalogs ~host ~login adapter
@@ -1241,8 +1244,9 @@ let harness_models t (s : Agent.State.t) =
             ~label:(Adapter_id.label a)
             ~host_name
             ~prigh_login:
-              (Option.map (adapter_login t ~adapter) ~f:(fun (provider, _) ->
-                 Provider_id.to_string provider))
+              (Option.map
+                 (adapter_login ?pin:s.antigravity_login t ~adapter)
+                 ~f:(fun (provider, _) -> Provider_id.to_string provider))
             ~install:
               (Option.map
                  (Adapter_health.Cache.find t.adapter_health ~host a)
@@ -1253,6 +1257,45 @@ let harness_models t (s : Agent.State.t) =
      | false, None, (Some { models = _ :: _; _ } | None) ->
        Some Harness_models.Loading)
   | _ -> None
+;;
+
+let login_choices t provider =
+  Login_choice.list ?member:t.member (Login_manager.store t.login) provider
+  |> Result.ok
+  |> Option.value ~default:[]
+;;
+
+let choices_json choices =
+  `Array
+    (List.map choices ~f:(fun (c : Login_choice.t) ->
+       `Object
+         [ "ref", `String (Account_ref.to_string c.ref_)
+         ; "label", `String c.label
+         ]))
+;;
+
+let session_login_fields t ~adapter ~pin =
+  match Cli_login.provider ~adapter with
+  | Some Google_antigravity ->
+    let choices = login_choices t Google_antigravity in
+    let label ref_ =
+      List.find_map choices ~f:(fun (c : Login_choice.t) ->
+        Option.some_if (Account_ref.equal ref_ c.ref_) c.label)
+      |> Option.value ~default:(Account_ref.to_string ref_)
+    in
+    [ "adapter_login_choices", choices_json choices ]
+    @ Option.value_map pin ~default:[] ~f:(fun r ->
+      [ "adapter_login_pin", `String (Account_ref.to_string r) ])
+    @ Option.value_map
+        (adapter_login ?pin t ~adapter)
+        ~default:[]
+        ~f:(fun (_, r) -> [ "adapter_login", `String (label r) ])
+  | _ ->
+    Option.value_map
+      (adapter_login t ~adapter)
+      ~default:[]
+      ~f:(fun (provider, r) ->
+        [ "adapter_login", `String (login_label t provider r) ])
 ;;
 
 (* A session's state, with the label of prigh's login its CLI runs on and
@@ -1270,10 +1313,10 @@ let state_json t (s : Agent.State.t) =
   | { engine = Composer; adapter = Some a }, `Object fields ->
     `Object
       (fields
-       @ (match adapter_login t ~adapter:(Adapter_id.to_string a) with
-          | Some (provider, ref_) ->
-            [ "adapter_login", `String (login_label t provider ref_) ]
-          | None -> [])
+       @ session_login_fields
+           t
+           ~adapter:(Adapter_id.to_string a)
+           ~pin:s.antigravity_login
        @
        match harness_models t s with
        | Some status -> [ "harness_models", Harness_models.to_json status ]
@@ -1310,6 +1353,10 @@ let models_changed t agent =
   send_harness_models t agent
 ;;
 
+let session_catalog_login t agent ~adapter =
+  catalog_login ?pin:(Agent.antigravity_login agent) t ~adapter
+;;
+
 (* A composer session's harness lists its models on its tool host, on the
    login it runs on: when the session moves to another host (as a new chat
    does when the host the user picked connects) or the harness to another
@@ -1321,7 +1368,7 @@ let note_catalog_key t agent =
     } ->
     let key =
       ( process_host_of ~session_host:(Agent.active_host agent) a
-      , catalog_login t ~adapter:(Adapter_id.to_string a) )
+      , session_catalog_login t agent ~adapter:(Adapter_id.to_string a) )
     in
     let id = session_id agent in
     (match Hashtbl.find t.catalog_keys id with
@@ -1712,6 +1759,13 @@ let reachable t ~host =
   || Option.is_some (host_client t host)
 ;;
 
+let credential_key credential =
+  Option.map credential ~f:(fun cred ->
+    Provider_id.to_string (Cli_credential.provider cred)
+    ^ "/"
+    ^ Account_ref.to_string (Cli_credential.account cred))
+;;
+
 let acquire_external
       t
       agent
@@ -1751,12 +1805,7 @@ let acquire_external
         (Option.map t.member ~f:(fun (m : Account_shares.Member.t) -> m.user))
         t.namespace
     in
-    let login_key =
-      Option.map start.login ~f:(fun cred ->
-        Provider_id.to_string (Cli_credential.provider cred)
-        ^ "/"
-        ^ Account_ref.to_string (Cli_credential.account cred))
-    in
+    let login_key = credential_key start.login in
     let key : Harness_pool.Key.t =
       { host
       ; adapter = Adapter_id.to_string adapter_id
@@ -1854,25 +1903,31 @@ let recheck_adapter t agent adapter =
    the sessions it runs there, on that login, show its models. Backend-hosted
    adapters' models also appear in harness sessions' [/model] picker. *)
 let catalog_changed t ~host ~login adapter =
-  if [%equal: string option] login (catalog_login t ~adapter)
-  then (
-    let is_backend = String.is_prefix adapter ~prefix:"backend:" in
-    List.iter (Hashtbl.data t.agents) ~f:(fun agent ->
+  let default = lazy (catalog_login t ~adapter) in
+  let is_backend =
+    String.is_prefix adapter ~prefix:"backend:"
+    && String.equal host Agent.Host.backend_id
+  in
+  List.iter (Hashtbl.data t.agents) ~f:(fun agent ->
+    let relevant =
       match Agent.engine_choice agent with
-      | { engine = Composer; adapter = Some a }
-        when String.equal (Adapter_id.to_string a) adapter
-             && String.equal
-                  (process_host_of ~session_host:(Agent.active_host agent) a)
-                  host -> models_changed t agent
-      | ({ engine = Harness; _ } | { engine = Composer; adapter = Some Prigh })
-        when is_backend && String.equal host Agent.Host.backend_id ->
-        models_changed t agent
-      | { engine = Composer; adapter = Some a }
-        when is_backend
-             && Adapter_id.on_backend a
-             && String.equal host Agent.Host.backend_id ->
-        models_changed t agent
-      | _ -> ()))
+      | { engine = Composer; adapter = Some a } ->
+        (String.equal (Adapter_id.to_string a) adapter
+         && String.equal
+              (process_host_of ~session_host:(Agent.active_host agent) a)
+              host)
+        || (is_backend && (Adapter_id.on_backend a || Adapter_id.equal a Prigh))
+      | { engine = Harness; _ } -> is_backend
+      | _ -> false
+    in
+    if relevant
+    then (
+      let current =
+        match Agent.antigravity_login agent with
+        | None -> force default
+        | Some pin -> catalog_login ~pin t ~adapter
+      in
+      if [%equal: string option] login current then models_changed t agent))
 ;;
 
 (* Why [adapter_id]'s harness, handed prigh's login [credential], did not
@@ -1965,8 +2020,13 @@ let fetch_catalog
     ; no_sandbox = no_sandbox t agent ~host ~host_name ~cwd adapter_id
     }
   in
-  let launch = A.launch start in
   let result =
+    let%bind.Result launch =
+      match A.launch start with
+      | exception Adapter.Launch.Login_failed e ->
+        Error (Adapter.Start_error.Not_logged_in e)
+      | launch -> Ok launch
+    in
     let%bind.Result transport =
       acquire_external
         t
@@ -2021,7 +2081,7 @@ let ensure_catalog_for
       else Session.cwd (Agent.session agent)
     in
     let name = Adapter_id.to_string adapter_id in
-    let login = catalog_login t ~adapter:name in
+    let login = session_catalog_login t agent ~adapter:name in
     let was_asking = Adapter_catalog.asking t.catalogs ~host ~login name in
     Adapter_catalog.refresh
       ?force
@@ -2061,20 +2121,20 @@ let ensure_catalog ?force ?(max_age = 1800.) t agent =
   | _ -> ()
 ;;
 
-let catalog_on t ~host (a : Adapter_id.t) =
+let catalog_on t agent ~host (a : Adapter_id.t) =
   let host = process_host_of ~session_host:host a in
   let adapter = Adapter_id.to_string a in
   Adapter_catalog.find
     t.catalogs
     ~host
-    ~login:(catalog_login t ~adapter)
+    ~login:(session_catalog_login t agent ~adapter)
     adapter
 ;;
 
 (* The session's harness's catalog, as asked on its execution host on its
    login. *)
 let find_catalog t agent (a : Adapter_id.t) =
-  catalog_on t ~host:(Agent.active_host agent) a
+  catalog_on t agent ~host:(Agent.active_host agent) a
 ;;
 
 (* The session's harness listed no models when asked last (Goose): it
@@ -2155,7 +2215,7 @@ let adapter_models_for
   | Some (_ :: _ as models)
     when not (List.for_all models ~f:External_model.is_placeholder) -> models
   | _ ->
-    (match catalog_on t ~host:(Agent.active_host agent) a with
+    (match find_catalog t agent a with
      | Some { models = _ :: _ as models; _ } -> models
      | Some { models = []; _ } -> [ External_model.unlisted ~adapter ]
      | None ->
@@ -2179,10 +2239,10 @@ let harness_deployed t =
   List.mem t.engines.engines Engine_id.Harness ~equal:Engine_id.equal
 ;;
 
-let default_engine_and_model t (config : Config.t)
+let default_engine_and_model ~chat t (config : Config.t)
   : Engine_choice.t * string option
   =
-  match Config.start_model config with
+  match Config.start_model ~chat config with
   | Some spec ->
     (match External_model.parse_spec spec with
      | Some (Ok (adapter_id, _))
@@ -2231,7 +2291,7 @@ let harness_usage t agent : Subscription_usage.Harness_usage.t list =
       Adapter_catalog.await
         t.catalogs
         ~host
-        ~login:(catalog_login t ~adapter:name)
+        ~login:(session_catalog_login t agent ~adapter:name)
         name;
     let label = Adapter_id.label adapter_id in
     let status : Subscription_usage.Status.t =
@@ -2239,7 +2299,9 @@ let harness_usage t agent : Subscription_usage.Harness_usage.t list =
       | Some status -> status
       | None ->
         Failed
-          (match adapter_login t ~adapter:name with
+          (match
+             adapter_login ?pin:(Agent.antigravity_login agent) t ~adapter:name
+           with
            | None ->
              sprintf
                "%s on %s did not say: check that it is installed and logged in \
@@ -2414,7 +2476,7 @@ let composer_runner ?handoff_from t agent (adapter_id : Adapter_id.t) =
            let host =
              process_host_of ~session_host:(Agent.active_host agent) adapter_id
            in
-           let login = catalog_login t ~adapter:adapter_name in
+           let login = credential_key start.login in
            let result =
              match start.login with
              | None -> result
@@ -2466,7 +2528,7 @@ let subagent_engines t agent =
       with
       | Some (_ :: _ as models) -> Some models
       | Some [] | None ->
-        Option.map (catalog_on t ~host adapter) ~f:(fun c -> c.models))
+        Option.map (catalog_on t agent ~host adapter) ~f:(fun c -> c.models))
     ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
     ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
     ~add_spend:(Agent.add_spend agent)
@@ -2515,7 +2577,7 @@ let subagent_engines t agent =
     ~login:(fun ~adapter -> cli_credential t agent ~adapter)
     ~no_sandbox:(fun ~host ~host_name ~cwd adapter ->
       no_sandbox t agent ~host ~host_name ~cwd adapter)
-    ~catalog:(fun ~host adapter -> catalog_on t ~host adapter)
+    ~catalog:(fun ~host adapter -> catalog_on t agent ~host adapter)
     ()
 ;;
 
@@ -2775,7 +2837,20 @@ let mcp_auth_changed (t : t) =
   List.iter (Hashtbl.data t.agents) ~f:Agent.mcp_settings_changed
 ;;
 
+let refresh_login_choices t =
+  List.iter (Hashtbl.data t.agents) ~f:(fun agent ->
+    match Agent.engine_choice agent with
+    | { engine = Composer; adapter = Some a }
+      when Option.equal
+             Provider_id.equal
+             (Cli_login.provider ~adapter:(Adapter_id.to_string a))
+             (Some Google_antigravity) ->
+      route t agent (State_changed (Agent.state agent))
+    | _ -> ())
+;;
+
 let send_accounts_changed t =
+  refresh_login_choices t;
   broadcast t (Rpc_json.login_event Accounts_changed)
 ;;
 
@@ -2787,6 +2862,25 @@ let shares_changed t =
   Option.iter t.member ~f:(fun { shares; user } ->
     List.iter (Hashtbl.data t.agents) ~f:(fun agent ->
       let state = Agent.state agent in
+      (match state.engine with
+       | { engine = Composer; adapter = Some a } ->
+         (match
+            adapter_login
+              ?pin:state.antigravity_login
+              t
+              ~adapter:(Adapter_id.to_string a)
+          with
+          | Some (provider, Shared { owner; id })
+            when not
+                   (Account_shares.granted
+                      shares
+                      ~recipient:user
+                      provider
+                      ~owner
+                      id) ->
+            if not (Agent.is_running agent) then Agent.stop_engine agent
+          | _ -> ())
+       | _ -> ());
       match state.account with
       | Some (Shared { owner; id } as ref_)
         when not
@@ -2975,6 +3069,7 @@ let create
   (* Recipients see a login's new label, or that it is gone. *)
   Login_manager.subscribe login ~f:(function
     | Done _ | Logged_out _ | Accounts_changed ->
+      refresh_login_choices t;
       List.iter (Hashtbl.data t.agents) ~f:Agent.auth_changed;
       Option.iter t.member ~f:(fun { shares; user } ->
         Account_shares.changed shares ~owner:user)
@@ -3900,7 +3995,12 @@ let hello t (client : Client.t) params =
             && Engine_choice.is_harness (Agent.engine_choice agent)
           then (
             let config = current_config t agent in
-            match default_engine_and_model t config with
+            match
+              default_engine_and_model
+                ~chat:(Agent.state agent).chat_mode
+                t
+                config
+            with
             | engine, (Some _ as initial_model) ->
               Agent.set_engine agent engine;
               Agent.set_unavailable agent (engine_unavailable t agent);
@@ -4022,9 +4122,9 @@ let set_adapter t (client : Client.t) params =
    it, where it is; another client's on the config's [default_host] while
    that is connected, else as [start_location] says. On the default host
    (the backend's without one), in [default_cwd] when there is one. *)
-let new_session_start t (client : Client.t) =
+let new_session_start t (client : Client.t) ~chat =
   let start = start_location t client ~cwd:(own_cwd client) in
-  if client.tools
+  if client.tools || chat
   then start
   else (
     let config = current_config t client.agent in
@@ -4063,17 +4163,30 @@ let new_session_start t (client : Client.t) =
 let new_session
       ?(engine = Engine_choice.harness)
       ?initial_model
+      ?chat_mode
       t
       (client : Client.t)
       ~temporary
   =
-  let start = new_session_start t client in
+  let config = current_config t client.agent in
+  let chat = Option.value chat_mode ~default:config.default_chat_mode in
+  let start = new_session_start t client ~chat in
   let cwd =
     match start with
     | Some (_, cwd) -> cwd
     | None -> (Agent.state client.agent).cwd
   in
   let session = Session.create ~dir:t.sessions_dir ~cwd ~temporary () in
+  (* Record an explicit choice before model selection. Even Code needs
+     an entry, so neither the configured mode nor a missing host overrides it. *)
+  Option.iter chat_mode ~f:(fun chat ->
+    ignore
+      (Session.set_approval
+         session
+         ~mode:(Approval_mode.to_string config.approval_mode)
+         ~plan:false
+         ~chat
+       : Session.Entry.t));
   let key = Option.some_if temporary (Pkce.random_hex 16) in
   Option.iter key ~f:(fun key ->
     Hashtbl.set
@@ -5097,14 +5210,7 @@ let adapter_logins_json t =
   `Array
     (List.filter_map Cli_login.adapters ~f:(fun adapter ->
        Option.map (Cli_login.provider ~adapter) ~f:(fun provider ->
-         let choices =
-           Login_choice.list
-             ?member:t.member
-             (Login_manager.store t.login)
-             provider
-           |> Result.ok
-           |> Option.value ~default:[]
-         in
+         let choices = login_choices t provider in
          let login = adapter_login t ~adapter in
          `Object
            [ "adapter", `String adapter
@@ -5115,13 +5221,7 @@ let adapter_logins_json t =
            ; ( "label"
              , Option.value_map login ~default:`Null ~f:(fun (p, r) ->
                  `String (login_label t p r)) )
-           ; ( "choices"
-             , `Array
-                 (List.map choices ~f:(fun (c : Login_choice.t) ->
-                    `Object
-                      [ "ref", `String (Account_ref.to_string c.ref_)
-                      ; "label", `String c.label
-                      ])) )
+           ; "choices", choices_json choices
            ])))
 ;;
 
@@ -5139,6 +5239,67 @@ let check_manages_logins (client : Client.t) =
       "this connection signed in with a host token, which cannot change model \
        logins: sign in as the user (prigh-web, or the user's own token)"
   else Ok ()
+;;
+
+let set_session_login t client agent params =
+  let open Or_error.Let_syntax in
+  let%bind () = check_manages_logins client in
+  let%bind adapter = string_param params "adapter" in
+  let%bind login = string_param_opt params "login" in
+  let%bind () =
+    match Agent.engine_choice agent, Cli_login.provider ~adapter with
+    | { engine = Composer; adapter = Some a }, Some Google_antigravity
+      when String.equal (Adapter_id.to_string a) adapter -> Ok ()
+    | _ -> Or_error.error_string "Select Antigravity before choosing its login"
+  in
+  let%bind pin =
+    match login with
+    | None -> Ok None
+    | Some login ->
+      let%bind choices =
+        Login_choice.list
+          ?member:t.member
+          (Login_manager.store t.login)
+          Google_antigravity
+      in
+      (match
+         List.find choices ~f:(fun c ->
+           String.equal (Account_ref.to_string c.ref_) login)
+       with
+       | Some choice -> Ok (Some choice.ref_)
+       | None ->
+         Or_error.errorf
+           "Antigravity login %S is unavailable: choose another login"
+           login)
+  in
+  if Agent.is_running agent
+  then
+    Or_error.error_string "Wait for this turn to finish before switching logins"
+  else (
+    if not (Option.equal Account_ref.equal pin (Agent.antigravity_login agent))
+    then (
+      Agent.stop_engine agent;
+      Agent.set_antigravity_login agent pin;
+      route t agent (State_changed (Agent.state agent)));
+    Ok (`Object []))
+;;
+
+let adapter_login_changed t ~adapter =
+  List.iter (Hashtbl.data t.agents) ~f:(fun agent ->
+    match Agent.engine_choice agent with
+    | { engine = Composer; adapter = Some a }
+      when String.equal (Adapter_id.to_string a) adapter
+           || String.equal (Adapter_id.to_string (Adapter_id.inner a)) adapter
+      ->
+      let pinned =
+        match Cli_login.provider ~adapter with
+        | Some Google_antigravity ->
+          Option.is_some (Agent.antigravity_login agent)
+        | _ -> false
+      in
+      if not (pinned || Agent.is_running agent) then Agent.stop_engine agent;
+      route t agent (State_changed (Agent.state agent))
+    | _ -> ())
 ;;
 
 (* [login]: a login of prigh's (ref, id or label), or ["own"] / null for the
@@ -5177,16 +5338,7 @@ let set_adapter_login t (client : Client.t) params =
       Cli_login.Prigh found.ref_
   in
   let%map () = Cli_login.save ~home ~adapter choice in
-  let same_adapter (a : Adapter_id.t) =
-    String.equal (Adapter_id.to_string a) adapter
-    || String.equal (Adapter_id.to_string (Adapter_id.inner a)) adapter
-  in
-  List.iter (Hashtbl.data t.agents) ~f:(fun agent ->
-    match Agent.engine_choice agent with
-    | { engine = Composer; adapter = Some a } when same_adapter a ->
-      if not (Agent.is_running agent) then Agent.stop_engine agent;
-      route t agent (State_changed (Agent.state agent))
-    | _ -> ());
+  adapter_login_changed t ~adapter;
   `Object [ "adapter_logins", adapter_logins_json t ]
 ;;
 
@@ -5450,7 +5602,9 @@ let import_adapter_login t (client : Client.t) agent params =
     ; "provider", `String (Provider_id.to_string found.provider)
     ; "host", `String host_name
     ; "path", `String found.path
-    ; "label", `String (Cli_import.Found.label found)
+    ; ( "label"
+      , `String
+          (Cli_import.Found.label ~store:(Login_manager.store t.login) found) )
     ; "warning", `String (Cli_import.Found.warning found)
     ]
   in
@@ -5467,22 +5621,19 @@ let import_adapter_login t (client : Client.t) agent params =
     let%bind id, note =
       Cli_import.take
         ~exec
-        ~refresh:
-          (Provider_auth.refresh_oauth
-             ~env
-             ~cancel:Cancellation.never
-             ~store:(Login_manager.store t.login))
+        ~refresh:(fun provider ~refresh_token ->
+          Provider_auth.refresh_oauth
+            ~env
+            ~cancel:Cancellation.never
+            ~store:(Login_manager.store t.login)
+            provider
+            ~refresh_token)
         (Login_manager.store t.login)
         found
     in
     let%map () = Cli_login.save ~home ~adapter (Prigh (Account_ref.Own id)) in
-    send_accounts_changed t;
-    List.iter (Hashtbl.data t.agents) ~f:(fun agent ->
-      match Agent.engine_choice agent with
-      | { engine = Composer; adapter = Some a }
-        when String.equal (Adapter_id.to_string a) adapter ->
-        route t agent (State_changed (Agent.state agent))
-      | _ -> ());
+    broadcast t (Rpc_json.login_event Accounts_changed);
+    adapter_login_changed t ~adapter;
     `Object
       ((("confirmed", `True) :: found_json)
        @ [ "account", `String (Account_id.to_string id)
@@ -5755,6 +5906,7 @@ let dispatch_server t (client : Client.t) ~meth ~params
          `Object [ "user", `String user ]))
   | "list_adapters" -> Some (list_adapters t client params)
   | "set_adapter_login" -> Some (set_adapter_login t client params)
+  | "set_session_login" -> Some (set_session_login t client agent params)
   | "import_adapter_login" -> Some (import_adapter_login t client agent params)
   | "set_active_host" ->
     Some
@@ -5842,16 +5994,25 @@ let dispatch_server t (client : Client.t) ~meth ~params
        in
        let%bind.Or_error engine = string_param_opt params "engine" in
        let%bind.Or_error adapter = string_param_opt params "adapter" in
+       let%bind.Or_error chat_mode =
+         match param params "chat_mode" with
+         | None -> Ok None
+         | Some _ ->
+           Or_error.map (required_bool_param params "chat_mode") ~f:Option.some
+       in
        let%map.Or_error engine, initial_model =
          match engine, adapter with
          | None, None ->
            let config = current_config t client.agent in
-           Ok (default_engine_and_model t config)
+           let chat =
+             Option.value chat_mode ~default:config.default_chat_mode
+           in
+           Ok (default_engine_and_model ~chat t config)
          | _ ->
            Or_error.map (Engines.choose t.engines ~engine ~adapter) ~f:(fun e ->
              e, None)
        in
-       new_session ~engine ?initial_model t client ~temporary)
+       new_session ~engine ?initial_model ?chat_mode t client ~temporary)
   | "keep_session" -> Some (keep_session t client)
   | "switch_session" ->
     Some

@@ -57,6 +57,16 @@ module Capabilities : sig
   val harness : t
 end
 
+module Login_choice : sig
+  type t =
+    { ref_ : string (** ["work"], ["~alice/work"] *)
+    ; label : string
+    }
+  [@@deriving sexp_of, equal]
+
+  val of_json : Json.t -> t Or_error.t
+end
+
 type t =
   { engine : string (** [harness] or [composer] *)
   ; adapter : string option
@@ -68,6 +78,8 @@ type t =
   ; login : string option
     (** the label of prigh's login its agent CLI runs on ([adapter_login]);
         [None]: the CLI's own *)
+  ; login_pin : string option (** [None] follows Settings → Engines. *)
+  ; login_choices : Login_choice.t list (** Logins this session can pin. *)
   ; models : Harness_models.t option
     (** where its agent CLI is with listing its models, while the model is
         still its placeholder ([harness_models]); [None] once it is a real

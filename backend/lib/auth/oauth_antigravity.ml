@@ -158,6 +158,9 @@ let credential_of_body ~now_ms ~refresh_token body =
       ; refresh
       ; expires_ms = now_ms + (expires_in * 1000)
       ; account_id = None
+      ; client_id = None
+      ; id_token = None
+      ; scopes = []
       }
 ;;
 

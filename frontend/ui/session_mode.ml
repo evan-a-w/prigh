@@ -61,7 +61,7 @@ let leave_chat = "/chat off or Alt+M"
 
 let title t =
   if t.chat
-  then "Chat: no tool host"
+  then "Chat mode"
   else if t.plan
   then "Plan mode"
   else (
@@ -74,11 +74,7 @@ let title t =
 
 let describe t =
   if t.chat
-  then
-    "a chat without the tool host: no files, commands or project, only the web \
-     and other host-free tools, until you leave it ("
-    ^ leave_chat
-    ^ ")"
+  then "ask questions and discuss attachments (" ^ leave_chat ^ ")"
   else if t.plan
   then
     "read-only planning, until you leave it ("

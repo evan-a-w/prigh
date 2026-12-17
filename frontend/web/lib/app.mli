@@ -573,6 +573,8 @@ module Action : sig
     | Complete_choose of int (** clicked *)
     | Complete_close
     | New_session
+    | New_chat
+    | New_code
     | Set_temporary of bool
     (** the new-session screen's Temporary chip: a new session of that
         kind, unless the empty one shown is already *)
@@ -1197,6 +1199,8 @@ module Model : sig
   (** The review is open on a wide page: focused on it and the chat beside
       it, without the sessions sidebar (Ctrl+B shows it as a drawer). *)
   val focused : t -> bool
+
+  val chatting : t -> bool
 
   (** The sidebar is open beside the chat (not a drawer): it shows the
       session's status, which the header over the chat shows otherwise. *)
