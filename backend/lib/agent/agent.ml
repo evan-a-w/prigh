@@ -2605,7 +2605,10 @@ let wants_external_engine t args =
   match Tool_subagent.wanted_engine args, t.subagent_engines with
   | Some raw, Some ext ->
     (match Engines.resolve ext.deployed raw with
-     | Ok { engine = Composer; adapter = Some (Codex | Claude | Acp _) } -> true
+     | Ok
+         { engine = Composer
+         ; adapter = Some (Codex | Claude | Acp _ | Backend _)
+         } -> true
      | Ok _ | Error _ -> false)
   | _ -> false
 ;;
@@ -4845,60 +4848,64 @@ and run_now ~kind ~tried ~then_ t prompts =
                  match handover with
                  | Some prompts -> Some (`Handover prompts)
                  | None ->
-                   (match Steer_queue.take_follow_up t.queue with
-                    | Some queued ->
-                      queue_update t;
-                      Some (`Prompts [ user_message t queued ])
-                    | None ->
-                      if t.external_wakeup_pending && not cancelled
-                      then (
-                        t.external_wakeup_pending <- false;
-                        Some `Autonomous)
-                      else if
-                        (not cancelled)
-                        && (Background_tasks.has_undelivered t.background
-                            || has_mail t)
-                      then Some (`Prompts [])
-                      else if goal_continues
-                      then (
-                        match t.goal with
-                        | Some goal ->
-                          let goal =
-                            { goal with continuations = goal.continuations + 1 }
-                          in
-                          set_goal_state t (Some goal);
-                          Some
-                            (`Prompts
-                                [ goal_message
-                                    t
-                                    ~source:
-                                      (Goal_continuation
-                                         { continuation = goal.continuations
-                                         ; max = t.config.goal_max_continuations
-                                         })
-                                    (Goal.continuation_message
-                                       goal
-                                       ~max_continuations:
-                                         t.config.goal_max_continuations)
-                                ])
-                        | None -> None)
-                      else if
-                        current
-                        && (not cancelled)
-                        && Option.is_none handover
-                        && (not resuming)
-                        && (not t.plan_mode)
-                        && Option.is_none (budget_exhausted t)
-                        && (not (Background_tasks.has_running t.background))
-                        &&
-                        match last_stop added with
-                        | Some (End_turn | Tool_use | Length) -> true
-                        | Some (Error _ | Aborted) | None -> false
-                      then (
-                        match stop_reminders t with
-                        | [] -> None
-                        | prompts -> Some (`Prompts prompts))
-                      else None))
+                   if t.external_wakeup_pending && not cancelled
+                   then (
+                     t.external_wakeup_pending <- false;
+                     Some `Autonomous)
+                   else (
+                     match Steer_queue.take_follow_up t.queue with
+                     | Some queued ->
+                       queue_update t;
+                       Some (`Prompts [ user_message t queued ])
+                     | None ->
+                       if
+                         (not cancelled)
+                         && (Background_tasks.has_undelivered t.background
+                             || has_mail t)
+                       then Some (`Prompts [])
+                       else if goal_continues
+                       then (
+                         match t.goal with
+                         | Some goal ->
+                           let goal =
+                             { goal with
+                               continuations = goal.continuations + 1
+                             }
+                           in
+                           set_goal_state t (Some goal);
+                           Some
+                             (`Prompts
+                                 [ goal_message
+                                     t
+                                     ~source:
+                                       (Goal_continuation
+                                          { continuation = goal.continuations
+                                          ; max =
+                                              t.config.goal_max_continuations
+                                          })
+                                     (Goal.continuation_message
+                                        goal
+                                        ~max_continuations:
+                                          t.config.goal_max_continuations)
+                                 ])
+                         | None -> None)
+                       else if
+                         current
+                         && (not cancelled)
+                         && Option.is_none handover
+                         && (not resuming)
+                         && (not t.plan_mode)
+                         && Option.is_none (budget_exhausted t)
+                         && (not (Background_tasks.has_running t.background))
+                         &&
+                         match last_stop added with
+                         | Some (End_turn | Tool_use | Length) -> true
+                         | Some (Error _ | Aborted) | None -> false
+                       then (
+                         match stop_reminders t with
+                         | [] -> None
+                         | prompts -> Some (`Prompts prompts))
+                       else None))
              in
              (* A hand-over, a queued message, a goal's continuation or a reminder
        carries on: the run's next state says [running] again, with no idle

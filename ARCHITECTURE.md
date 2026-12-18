@@ -293,8 +293,12 @@ does not apply; Antigravity, which reads its tools at `session/new`,
 restarts and reloads its thread only when a tool is added, not when one is
 redefined (another host's MCP server). `bridge:claude` passes `--tools ""`
 in `Default` permission mode, prigh enforcing plan mode at the in-band MCP
-boundary; `bridge:codex` forces a read-only sandbox and declines built-in
-tool approvals while accepting `prigh` MCP calls; `bridge:antigravity` runs
+boundary; `bridge:codex` disables Codex's built-in tools in thread config,
+forces a read-only sandbox, declines built-in tool approvals while accepting
+`prigh` MCP calls, and reloads its thread when tools are added (Codex also
+disables its built-in multi-agent tools in host mode so subagents go through
+prigh's `subagent` MCP tool, and omits `collaborationMode` outside plan mode
+so `developerInstructions` are preserved); `bridge:antigravity` runs
 `agy acp` with a minimal agent (`tools: []`, `excludeDefaultComponents`,
 `--include-default-customizations=false`, `--disable-telemetry`), reloads
 fresh sessions with `session/load` so the agent applies the `mcpServers`

@@ -318,9 +318,17 @@ let text_delta t ~thinking ~item s =
    prefix of it. *)
 let text_done t ~thinking ~item whole =
   let so_far = Buffer.contents (streamed t item) in
-  match String.chop_prefix whole ~prefix:so_far with
-  | Some rest -> text_delta t ~thinking ~item rest
-  | None -> ()
+  (match String.chop_prefix whole ~prefix:so_far with
+   | Some rest -> text_delta t ~thinking ~item rest
+   | None -> ());
+  (* An unnamed item cannot be distinguished from a later unnamed item in
+     the same turn: clear its buffer once completed and mark it finished so
+     a following unnamed item separates with a blank line. *)
+  if String.is_empty item
+  then (
+    Hashtbl.remove t.streamed item;
+    Option.iter t.open_ ~f:(fun o ->
+      o.last <- Some (if thinking then `Thinking "\x00" else `Text "\x00")))
 ;;
 
 (* Leaves the open message if [c] is one of its calls, so it starts. *)

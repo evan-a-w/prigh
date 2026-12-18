@@ -3091,9 +3091,9 @@ let%expect_test
     agent got session/load session=ses_be mcp=[prigh]
     session/load systemPrompt.append=SYSTEM PROMPT FOR MAC
     agent got session/prompt "first on mac"
-    mcp bash -> {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"ran on mac in $DIR: {\"command\":\"pwd\"}"}],"isError":false}}
     assistant (backend:acp:antigravity/default, Tool_use): ""
     tool_start bash
+    mcp bash -> {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"ran on mac in $DIR: {\"command\":\"pwd\"}"}],"isError":false}}
     tool_end bash -> "ran on mac in $DIR: {\"command\":\"pwd\"}"
     assistant (backend:acp:antigravity/default, End_turn): "reply 1"
     agent got session/prompt "second on linux"

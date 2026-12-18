@@ -1425,9 +1425,9 @@ let%expect_test "what a thread and a turn are started with" =
     (response
      (response (Thread (kind Thread_start) (thread_id th-1) (model (gpt-5.5)))))
     -> {"id":2,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"look"},{"type":"image","url":"data:image/png;base64,iVBO"},{"type":"localImage","path":"/tmp/a.png"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"readOnly"},"effort":"none","summary":"auto","collaborationMode":{"mode":"plan","settings":{"model":"gpt-5.5","reasoning_effort":"none","developer_instructions":null}}}}
-    -> {"id":2,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"look"},{"type":"image","url":"data:image/png;base64,iVBO"},{"type":"localImage","path":"/tmp/a.png"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"workspaceWrite"},"effort":"low","summary":"auto","collaborationMode":{"mode":"default","settings":{"model":"gpt-5.5","reasoning_effort":"low","developer_instructions":null}}}}
-    -> {"id":2,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"look"},{"type":"image","url":"data:image/png;base64,iVBO"},{"type":"localImage","path":"/tmp/a.png"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"workspaceWrite"},"summary":"auto","collaborationMode":{"mode":"default","settings":{"model":"gpt-5.5","reasoning_effort":null,"developer_instructions":null}}}}
-    -> {"id":2,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"look"},{"type":"image","url":"data:image/png;base64,iVBO"},{"type":"localImage","path":"/tmp/a.png"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"dangerFullAccess"},"effort":"xhigh","summary":"auto","collaborationMode":{"mode":"default","settings":{"model":"gpt-5.5","reasoning_effort":"xhigh","developer_instructions":null}}}}
+    -> {"id":2,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"look"},{"type":"image","url":"data:image/png;base64,iVBO"},{"type":"localImage","path":"/tmp/a.png"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"workspaceWrite"},"effort":"low","summary":"auto"}}
+    -> {"id":2,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"look"},{"type":"image","url":"data:image/png;base64,iVBO"},{"type":"localImage","path":"/tmp/a.png"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"workspaceWrite"},"summary":"auto"}}
+    -> {"id":2,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"look"},{"type":"image","url":"data:image/png;base64,iVBO"},{"type":"localImage","path":"/tmp/a.png"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"dangerFullAccess"},"effort":"xhigh","summary":"auto"}}
     |}]
 ;;
 
@@ -1448,11 +1448,11 @@ let%expect_test "writable_roots apply to workspaceWrite sandbox only" =
   [%expect
     {|
     -> {"id":0,"method":"thread/start","params":{"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"read-only","config":{"tools.update_plan.enabled":true}}}
-    -> {"id":1,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"go"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"readOnly"},"summary":"auto","collaborationMode":{"mode":"default","settings":{"model":"gpt-5.5","reasoning_effort":null,"developer_instructions":null}}}}
+    -> {"id":1,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"go"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"readOnly"},"summary":"auto"}}
     -> {"id":0,"method":"thread/start","params":{"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"workspace-write","config":{"tools.update_plan.enabled":true,"sandbox_workspace_write.writable_roots":["/home/u/.prigh/worktrees","/home/u/.prigh/worktrees/app/feat"]}}}
-    -> {"id":1,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"go"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"workspaceWrite","writableRoots":["/home/u/.prigh/worktrees","/home/u/.prigh/worktrees/app/feat"]},"summary":"auto","collaborationMode":{"mode":"default","settings":{"model":"gpt-5.5","reasoning_effort":null,"developer_instructions":null}}}}
+    -> {"id":1,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"go"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"workspaceWrite","writableRoots":["/home/u/.prigh/worktrees","/home/u/.prigh/worktrees/app/feat"]},"summary":"auto"}}
     -> {"id":0,"method":"thread/start","params":{"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"danger-full-access","config":{"tools.update_plan.enabled":true}}}
-    -> {"id":1,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"go"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"dangerFullAccess"},"summary":"auto","collaborationMode":{"mode":"default","settings":{"model":"gpt-5.5","reasoning_effort":null,"developer_instructions":null}}}}
+    -> {"id":1,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"go"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"dangerFullAccess"},"summary":"auto"}}
     |}]
 ;;
 
@@ -1497,7 +1497,7 @@ let%expect_test "notifications before turn/start's response; one turn at a time"
   print_s [%sexp (C.turn_id codec : string option)];
   [%expect
     {|
-    -> {"id":2,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"go"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"dangerFullAccess"},"summary":"auto","collaborationMode":{"mode":"default","settings":{"model":"gpt-5.5","reasoning_effort":null,"developer_instructions":null}}}}
+    -> {"id":2,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"go"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"dangerFullAccess"},"summary":"auto"}}
     (Error "a Codex turn is already running")
     (Error "the Codex turn has not started yet")
     (Turn_started (turn_id tu-1))
@@ -2046,11 +2046,160 @@ let%expect_test "thread/name/updated emits Session_title for main thread only" =
     [ "threadId", `String "other-thread"; "threadName", `String "Ignored" ];
   [%expect
     {|
-    threadName:
-    (Session_title "Fix parser bug")
-    name:
-    (Session_title "Refine tests")
-    blank:
-    other thread:
+      threadName:
+      (Session_title "Fix parser bug")
+      name:
+      (Session_title "Refine tests")
+      blank:
+      other thread:
+      |}]
+;;
+
+let%expect_test
+    "collaborationMode preserves developerInstructions across plan mode"
+  =
+  let codec = C.create () in
+  let thread_line =
+    C.start_thread
+      codec
+      (settings ~approval:Ask ~model:"gpt-5.5" ())
+      { Codex_codec.Thread_options.empty with
+        developer_instructions = Some "Use prigh MCP tools only."
+      ; config =
+          [ "tools.update_plan.enabled", `False
+          ; "features.shell_tool", `False
+          ; "features.multi_agent", `False
+          ]
+      }
+  in
+  print_line thread_line;
+  ignore
+    (C.handle_line
+       codec
+       {|{"id":0,"result":{"thread":{"id":"th-1"},"model":"gpt-5.5"}}|}
+     : C.Output.t list);
+  let run_turn ~plan id =
+    let line =
+      Or_error.ok_exn
+        (C.start_turn codec { (settings ()) with plan } [ Text "go" ])
+    in
+    let collab =
+      Json.of_string line
+      |> Json.member "params"
+      |> Option.bind ~f:(Json.member "collaborationMode")
+    in
+    printf
+      "turn %s plan=%b -> %s\n"
+      id
+      plan
+      (Option.value_map collab ~default:"<omitted>" ~f:Json.to_string);
+    ignore
+      (C.handle_line codec (turn_event "turn/started" id) : C.Output.t list);
+    ignore
+      (C.handle_line codec (turn_event "turn/completed" ~status:"completed" id)
+       : C.Output.t list)
+  in
+  run_turn ~plan:false "tu-1";
+  run_turn ~plan:true "tu-2";
+  run_turn ~plan:false "tu-3";
+  run_turn ~plan:false "tu-4";
+  [%expect
+    {|
+    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","model":"gpt-5.5","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"read-only","developerInstructions":"Use prigh MCP tools only.","config":{"tools.update_plan.enabled":false,"features.shell_tool":false,"features.multi_agent":false}}}
+    turn tu-1 plan=false -> <omitted>
+    turn tu-2 plan=true -> {"mode":"plan","settings":{"model":"gpt-5.5","reasoning_effort":null,"developer_instructions":null}}
+    turn tu-3 plan=false -> {"mode":"default","settings":{"model":"gpt-5.5","reasoning_effort":null,"developer_instructions":"Use prigh MCP tools only."}}
+    turn tu-4 plan=false -> <omitted>
+    |}]
+;;
+
+let%expect_test
+    "turn/completed recovers uncompleted items, stray errors, mcp failure and \
+     thread/closed"
+  =
+  let codec = started () in
+  let thread = Option.value_exn (C.thread_id codec) in
+  (* 1. turn/completed recovers an agentMessage that had no item/completed,
+        without duplicating one that did, and reports a stray error. *)
+  ignore (C.start_turn codec (settings ()) [ Text "go" ] : string Or_error.t);
+  feed
+    codec
+    [ turn_event "turn/started" "tu-1"
+    ; notify
+        "item/completed"
+        (`Object
+            [ "threadId", `String thread
+            ; "turnId", `String "tu-1"
+            ; ( "item"
+              , `Object
+                  [ "id", `String "m1"
+                  ; "type", `String "agentMessage"
+                  ; "text", `String "already seen"
+                  ] )
+            ])
+    ; notify
+        "error"
+        (`Object
+            [ "threadId", `String thread
+            ; "turnId", `String "tu-1"
+            ; "willRetry", `False
+            ; "error", `Object [ "message", `String "partial warning" ]
+            ])
+    ; notify
+        "turn/completed"
+        (`Object
+            [ "threadId", `String thread
+            ; ( "turn"
+              , `Object
+                  [ "id", `String "tu-1"
+                  ; "status", `String "completed"
+                  ; ( "items"
+                    , `Array
+                        [ `Object
+                            [ "id", `String "m1"
+                            ; "type", `String "agentMessage"
+                            ; "text", `String "already seen"
+                            ]
+                        ; `Object
+                            [ "id", `String "m2"
+                            ; "type", `String "agentMessage"
+                            ; "text", `String "recovered from turn.items"
+                            ]
+                        ] )
+                  ] )
+            ])
+    ];
+  (* 2. mcpServer/startupStatus/updated failed notice *)
+  feed
+    codec
+    [ notify
+        "mcpServer/startupStatus/updated"
+        (`Object
+            [ "threadId", `String thread
+            ; "name", `String "prigh"
+            ; "status", `String "failed"
+            ; "error", `String "connection refused"
+            ])
+    ];
+  (* 3. thread/closed ends an active turn *)
+  ignore (C.start_turn codec (settings ()) [ Text "next" ] : string Or_error.t);
+  feed
+    codec
+    [ turn_event "turn/started" "tu-2"
+    ; notify "thread/closed" (`Object [ "threadId", `String thread ])
+    ];
+  [%expect
+    {|
+    (Turn_started (turn_id tu-1))
+    (Text_done (item m1) (text "already seen"))
+    (Text_done (item m2) (text "recovered from turn.items"))
+    (Notice "Codex: partial warning")
+    (Turn_end (turn_id (tu-1)) (stop Done))
+    (Notice "Codex MCP server prigh failed to start: connection refused")
+    (Turn_started (turn_id tu-2))
+    (Turn_end (turn_id (tu-2))
+     (stop
+      (Failed (kind Other)
+       (message "Codex closed the thread before the turn ended"))))
     |}]
 ;;

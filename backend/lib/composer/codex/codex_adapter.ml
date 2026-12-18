@@ -49,7 +49,33 @@ module Make (Config : sig
   let starts_early = false
   let all_tools = backend_hosted
   let on_backend = backend_hosted
-  let tools_fixed_at_open = false
+  let tools_fixed_at_open = backend_hosted
+
+  (* In bridge mode, Codex runs on the backend and must only use prigh's MCP
+     tools: disable its built-in shell, plan, web search and agent tools.
+     In host mode, disable Codex's built-in multi-agent tools so it delegates
+     through prigh's own [subagent] MCP tool. *)
+  let thread_config =
+    if backend_hosted
+    then
+      [ "tools.update_plan.enabled", `False
+      ; "web_search", `String "disabled"
+      ; "features.shell_tool", `False
+      ; "features.unified_exec", `False
+      ; "features.multi_agent", `False
+      ; "features.multi_agent_v2", `False
+      ; "features.view_image", `False
+      ; "features.sleep_tool", `False
+      ; "features.hooks", `False
+      ; "features.plugins", `False
+      ; "features.apps", `False
+      ; "features.browser_use", `False
+      ; "features.computer_use", `False
+      ; "features.image_generation", `False
+      ; "features.goals", `False
+      ]
+    else [ "features.multi_agent", `False; "features.multi_agent_v2", `False ]
+  ;;
 
   let launch (start : Adapter.Start.t) : Adapter.Launch.t =
     { argv = [ "codex"; "app-server" ]
@@ -562,6 +588,7 @@ module Make (Config : sig
       { Codex_codec.Thread_options.empty with
         developer_instructions = start.developer_instructions
       ; mcp_servers = start.mcp_servers
+      ; config = thread_config
       }
     in
     let line =

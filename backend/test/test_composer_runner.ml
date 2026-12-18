@@ -1677,13 +1677,14 @@ let%expect_test
   let (module A : Adapter.S) = adapter in
   printf
     "id=%s display=%s all_tools=%b on_backend=%b native_questions=%b \
-     plan_mode=%b\n"
+     plan_mode=%b tools_fixed_at_open=%b\n"
     A.id
     A.display_name
     A.all_tools
     A.on_backend
     A.native_questions
-    A.capabilities.plan_mode;
+    A.capabilities.plan_mode
+    A.tools_fixed_at_open;
   let peer p =
     let read () =
       Option.map (Line_transport.Peer.read_line p) ~f:(fun l ->
@@ -1706,12 +1707,21 @@ let%expect_test
     in
     let j = next_req () in
     let params = Json.member "params" j |> Option.value_exn in
+    let cfg = Json.member "config" params |> Option.value ~default:`Null in
+    let cfg_s k =
+      Option.value_map (Json.member k cfg) ~default:"-" ~f:Json.to_string
+    in
     printf
-      "thread/start sandbox=%s approvalPolicy=%s\n"
+      "thread/start sandbox=%s approvalPolicy=%s update_plan=%s shell=%s \
+       multi_agent=%s web_search=%s\n"
       (Option.bind (Json.member "sandbox" params) ~f:Json.string
        |> Option.value ~default:"-")
       (Option.bind (Json.member "approvalPolicy" params) ~f:Json.string
-       |> Option.value ~default:"-");
+       |> Option.value ~default:"-")
+      (cfg_s "tools.update_plan.enabled")
+      (cfg_s "features.shell_tool")
+      (cfg_s "features.multi_agent")
+      (cfg_s "web_search");
     Line_transport.Peer.write_line
       p
       (sprintf
@@ -1842,16 +1852,449 @@ let%expect_test
   printf "user confirms=%d\n" !confirms;
   [%expect
     {|
-    id=backend:codex display=Codex all_tools=true on_backend=true native_questions=false plan_mode=true
+    id=backend:codex display=Codex all_tools=true on_backend=true native_questions=false plan_mode=true tools_fixed_at_open=true
     waiting agent=Codex starting=true
-    thread/start sandbox=read-only approvalPolicy=untrusted
+    thread/start sandbox=read-only approvalPolicy=untrusted update_plan=false shell=false multi_agent=false web_search="disabled"
     waiting agent=Codex starting=false
-    turn/start sandboxPolicy=readOnly collaborationMode=default
+    turn/start sandboxPolicy=readOnly collaborationMode=-
     cmd approval -> {"id":100,"result":{"decision":"decline"}}
     file approval -> {"id":101,"result":{"decision":"decline"}}
     prigh mcp elicitation -> {"id":102,"result":{"action":"accept"}}
     waiting agent=Codex starting=false
     (((Custom backend:codex) gpt-5.4))
     user confirms=0
+    |}]
+;;
+
+let%expect_test "codex: steer in flight when turn/completed arrives is not lost"
+  =
+  let in_turn, mark_in_turn = Eio.Promise.create () in
+  let steer_received, mark_steer_received = Eio.Promise.create () in
+  let turns = ref 0 in
+  with_composer
+    ~adapter:(Codex_adapter.create ~backend_hosted:true ())
+    ~peer:(fun _ p ->
+      let read () =
+        Option.map (Line_transport.Peer.read_line p) ~f:(fun l ->
+          Json.parse l |> Or_error.ok_exn)
+      in
+      let write j = Line_transport.Peer.write_line p (Json.to_string j) in
+      let reply j result =
+        write
+          (`Object
+              [ "id", Option.value_exn (Json.member "id" j); "result", result ])
+      in
+      let rec loop () =
+        match read () with
+        | None -> ()
+        | Some j ->
+          (match Option.bind (Json.member "method" j) ~f:Json.string with
+           | Some "initialize" ->
+             reply j (`Object [ "userAgent", `String "codex/0.171.0" ])
+           | Some "thread/start" ->
+             reply
+               j
+               (`Object
+                   [ "thread", `Object [ "id", `String "th-1" ]
+                   ; "model", `String "gpt-5.4"
+                   ])
+           | Some "model/list" -> reply j (`Object [ "data", `Array [] ])
+           | Some "turn/start" ->
+             incr turns;
+             let tid = sprintf "tu-%d" !turns in
+             let text =
+               Option.bind (Json.member "params" j) ~f:(Json.member "input")
+               |> Option.bind ~f:Json.list
+               |> Option.value ~default:[]
+               |> List.filter_map ~f:(fun i ->
+                 Option.bind (Json.member "text" i) ~f:Json.string)
+               |> String.concat ~sep:" "
+             in
+             printf "codex turn %s got: %s\n" tid text;
+             reply
+               j
+               (`Object
+                   [ ( "turn"
+                     , `Object
+                         [ "id", `String tid; "status", `String "inProgress" ] )
+                   ]);
+             write
+               (`Object
+                   [ "method", `String "turn/started"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-1"
+                         ; "turn", `Object [ "id", `String tid ]
+                         ] )
+                   ]);
+             if !turns = 1
+             then Eio.Promise.resolve mark_in_turn ()
+             else (
+               write
+                 (`Object
+                     [ "method", `String "item/completed"
+                     ; ( "params"
+                       , `Object
+                           [ "threadId", `String "th-1"
+                           ; ( "item"
+                             , `Object
+                                 [ "type", `String "agentMessage"
+                                 ; "id", `String "m2"
+                                 ; "text", `String "got the steer on turn 2"
+                                 ] )
+                           ] )
+                     ]);
+               write
+                 (`Object
+                     [ "method", `String "turn/completed"
+                     ; ( "params"
+                       , `Object
+                           [ "threadId", `String "th-1"
+                           ; ( "turn"
+                             , `Object
+                                 [ "id", `String tid
+                                 ; "status", `String "completed"
+                                 ] )
+                           ] )
+                     ]))
+           | Some "turn/steer" ->
+             (* Complete turn 1 BEFORE answering turn/steer so Fiber.any cancels
+                the steer fiber while L.steer is still waiting for its reply. *)
+             write
+               (`Object
+                   [ "method", `String "item/completed"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-1"
+                         ; ( "item"
+                           , `Object
+                               [ "type", `String "agentMessage"
+                               ; "id", `String "m1"
+                               ; "text", `String "turn 1 done"
+                               ] )
+                         ] )
+                   ]);
+             write
+               (`Object
+                   [ "method", `String "turn/completed"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-1"
+                         ; ( "turn"
+                           , `Object
+                               [ "id", `String "tu-1"
+                               ; "status", `String "completed"
+                               ] )
+                         ] )
+                   ]);
+             Eio.Promise.resolve mark_steer_received ()
+           | _ -> ());
+          loop ()
+      in
+      loop ())
+  @@ fun _t agent _composer ->
+  Or_error.ok_exn (Agent.prompt agent "first");
+  Eio.Promise.await in_turn;
+  Or_error.ok_exn (Agent.steer agent "do not drop me");
+  Eio.Promise.await steer_received;
+  Agent.wait_idle agent;
+  [%expect
+    {|
+    user: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nfirst"
+    spawn #1: codex app-server
+    codex turn tu-1 got: [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
+
+    first
+    assistant (backend:codex/gpt-5.4, End_turn): "turn 1 done"
+    user: "do not drop me"
+    codex turn tu-2 got: do not drop me
+    assistant (backend:codex/gpt-5.4, End_turn): "got the steer on turn 2"
+    |}]
+;;
+
+let%expect_test
+    "bridge:codex: prigh subagent MCP call attaches to real call_id and starts \
+     in order"
+  =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let adapter = Codex_adapter.create ~backend_hosted:true () in
+  let mcp_handler : Injected_tools.t option ref = ref None in
+  let provider =
+    Faux_provider.create [ Faux_provider.Reply.text "subagent report" ]
+  in
+  let agent_ref : Agent.t option ref = ref None in
+  let peer p =
+    let read () =
+      Option.map (Line_transport.Peer.read_line p) ~f:(fun l ->
+        Json.parse l |> Or_error.ok_exn)
+    in
+    let write j = Line_transport.Peer.write_line p (Json.to_string j) in
+    let reply j result =
+      write
+        (`Object
+            [ "id", Option.value_exn (Json.member "id" j); "result", result ])
+    in
+    let turns = ref 0 in
+    let rec loop () =
+      match read () with
+      | None -> ()
+      | Some j ->
+        (match Option.bind (Json.member "method" j) ~f:Json.string with
+         | Some "initialize" ->
+           reply j (`Object [ "userAgent", `String "codex/0.171.0" ])
+         | Some "thread/start" ->
+           reply
+             j
+             (`Object
+                 [ "thread", `Object [ "id", `String "th-sub" ]
+                 ; "model", `String "gpt-5.4"
+                 ])
+         | Some "model/list" -> reply j (`Object [ "data", `Array [] ])
+         | Some "turn/start" ->
+           incr turns;
+           let tid = sprintf "tu-%d" !turns in
+           reply
+             j
+             (`Object
+                 [ ( "turn"
+                   , `Object
+                       [ "id", `String tid; "status", `String "inProgress" ] )
+                 ]);
+           write
+             (`Object
+                 [ "method", `String "turn/started"
+                 ; ( "params"
+                   , `Object
+                       [ "threadId", `String "th-sub"
+                       ; "turn", `Object [ "id", `String tid ]
+                       ] )
+                 ]);
+           if !turns = 1
+           then (
+             let args =
+               `Object
+                 [ "task", `String "inspect repo"; "engine", `String "harness" ]
+             in
+             write
+               (`Object
+                   [ "method", `String "item/started"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-sub"
+                         ; "turnId", `String tid
+                         ; ( "item"
+                           , `Object
+                               [ "id", `String "call_sub_1"
+                               ; "type", `String "mcpToolCall"
+                               ; "server", `String "prigh"
+                               ; "tool", `String "subagent"
+                               ; "arguments", args
+                               ] )
+                         ] )
+                   ]);
+             let injected = Option.value_exn !mcp_handler in
+             let mcp_reply =
+               Injected_tools.handle
+                 injected
+                 (`Object
+                     [ "jsonrpc", `String "2.0"
+                     ; "id", `Number "1"
+                     ; "method", `String "tools/call"
+                     ; ( "params"
+                       , `Object
+                           [ "name", `String "subagent"; "arguments", args ] )
+                     ])
+               |> Option.value_exn
+             in
+             let result =
+               Json.member "result" mcp_reply |> Option.value ~default:`Null
+             in
+             write
+               (`Object
+                   [ "method", `String "item/completed"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-sub"
+                         ; "turnId", `String tid
+                         ; ( "item"
+                           , `Object
+                               [ "id", `String "call_sub_1"
+                               ; "type", `String "mcpToolCall"
+                               ; "server", `String "prigh"
+                               ; "tool", `String "subagent"
+                               ; "status", `String "completed"
+                               ; "arguments", args
+                               ; "result", result
+                               ] )
+                         ] )
+                   ]);
+             write
+               (`Object
+                   [ "method", `String "item/completed"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-sub"
+                         ; ( "item"
+                           , `Object
+                               [ "id", `String "m1"
+                               ; "type", `String "agentMessage"
+                               ; "text", `String "waiting for a1"
+                               ] )
+                         ] )
+                   ]);
+             write
+               (`Object
+                   [ "method", `String "turn/completed"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-sub"
+                         ; ( "turn"
+                           , `Object
+                               [ "id", `String tid
+                               ; "status", `String "completed"
+                               ] )
+                         ] )
+                   ]))
+           else (
+             let delivered =
+               Option.bind (Json.member "params" j) ~f:(Json.member "input")
+               |> Option.bind ~f:Json.list
+               |> Option.value ~default:[]
+               |> List.filter_map ~f:(fun i ->
+                 Option.bind (Json.member "text" i) ~f:Json.string)
+               |> String.concat ~sep:" "
+               |> String.split_lines
+               |> List.hd_exn
+             in
+             printf "turn 2 received: %s\n" delivered;
+             write
+               (`Object
+                   [ "method", `String "item/completed"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-sub"
+                         ; ( "item"
+                           , `Object
+                               [ "id", `String "m2"
+                               ; "type", `String "agentMessage"
+                               ; "text", `String "all done"
+                               ] )
+                         ] )
+                   ]);
+             write
+               (`Object
+                   [ "method", `String "turn/completed"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-sub"
+                         ; ( "turn"
+                           , `Object
+                               [ "id", `String tid
+                               ; "status", `String "completed"
+                               ] )
+                         ] )
+                   ]))
+         | _ -> ());
+        loop ()
+    in
+    loop ()
+  in
+  let spawn _launch =
+    let base = Line_transport.Peer.spawn ~sw peer in
+    let bridge =
+      Injected_tools.Bridge.create ~prigh:"prigh" ~socket:"/tmp/s" ~token:"tok"
+    in
+    Ok
+      (Line_transport.create
+         ~read_line:(fun () -> Line_transport.read_line base)
+         ~write_line:(Line_transport.write_line base)
+         ~stop:(fun () -> Line_transport.stop base)
+         ~ended:(fun () -> Line_transport.ended base)
+         ~is_ended:(fun () -> Line_transport.is_ended base)
+         ~mcp:{ bridge; serve = (fun h -> mcp_handler := Some h); route = None }
+         ())
+  in
+  let composer = Composer_runner.create ~sw ~adapter ~spawn () in
+  let agent =
+    Agent.create
+      ~env:t.env
+      ~sw
+      ~provider
+      ~tools:
+        (Tools.all
+         @ (Tool_subagent.create
+              ~engines:(fun () ->
+                Option.bind !agent_ref ~f:Agent.subagent_engines)
+              ~provider
+              ~current_model:(fun () -> Model.default)
+              ~current_thinking:(fun () -> Off)
+              ~home:t.dir
+              ()
+            :: Tool_subagent.control_tools))
+      ~sessions_dir:(Filename.concat t.dir "sessions")
+      ~home:t.dir
+      ~runner:(Composer_runner.runner composer)
+      ~cwd:t.dir
+      ()
+  in
+  agent_ref := Some agent;
+  Agent.set_engine agent { engine = Composer; adapter = Some (Backend Codex) };
+  Agent.set_mode agent ~approval:Auto;
+  let ext =
+    Composer_subagent.create
+      ~engines:
+        (Engines.create
+           ~engines:[ Harness; Composer ]
+           ~adapters:[ Backend Codex ]
+           ()
+         |> Or_error.ok_exn)
+      ~current:(fun () -> Agent.engine_choice agent)
+      ~harness_model:(fun () -> Agent.harness_model agent)
+      ~external_models:(fun ~host:_ _ -> None)
+      ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
+      ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
+      ~add_spend:(Agent.add_spend agent)
+      ~notice:(Agent.notice agent)
+      ~spawn:(fun ~sw:_ ~host:_ ~host_name:_ ~adapter:_ _ ->
+        Error (Adapter.Start_error.Failed (Error.of_string "unused")))
+      ()
+  in
+  Agent.set_subagent_engines agent (Some ext);
+  Agent.subscribe agent ~f:(function
+    | Loop (Tool_start call) ->
+      printf "event Tool_start id=%s name=%s\n" call.id call.name
+    | Loop (Subagent_start { call_id; agent_id; engine; _ }) ->
+      printf
+        "event Subagent_start call_id=%s agent_id=%s engine=%s\n"
+        call_id
+        agent_id
+        (Option.value engine ~default:"<same>")
+    | Loop (Subagent_end { call_id; agent_id; result; _ }) ->
+      printf
+        "event Subagent_end call_id=%s agent_id=%s ok=%b\n"
+        call_id
+        agent_id
+        (not result.is_error)
+    | _ -> ());
+  prompt agent "use harness to inspect repo";
+  (* Wait for background subagent + wakeup turn to settle *)
+  while Agent.has_running_background agent || Agent.is_running agent do
+    Eio.Fiber.yield ();
+    Agent.wait_idle agent
+  done;
+  printf
+    "subagent_log lookup by call_sub_1: found=%b\n"
+    (Option.is_some (Agent.subagent agent "call_sub_1"));
+  Composer_runner.close composer;
+  [%expect
+    {|
+    event Tool_start id=call_sub_1 name=subagent
+    event Subagent_start call_id=call_sub_1 agent_id=a1 engine=harness
+    event Subagent_end call_id=call_sub_1 agent_id=a1 ok=true
+    turn 2 received: [subagent a1 finished] inspect repo
+    subagent_log lookup by call_sub_1: found=true
     |}]
 ;;
