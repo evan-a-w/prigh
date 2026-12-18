@@ -1598,3 +1598,106 @@ let%expect_test
     stopped_after_shutdown=true
     |}]
 ;;
+
+let%expect_test
+    "codex Harness_mux forwards threadless mcpServer/startupStatus/updated and \
+     warning notifications"
+  =
+  Eio_main.run
+  @@ fun _ ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let sent_notices, mark_sent_notices = Eio.Promise.create () in
+  let phys =
+    Line_transport.Peer.spawn ~sw (fun p ->
+      let rec loop () =
+        match Line_transport.Peer.read_line p with
+        | None -> ()
+        | Some line ->
+          let j = Json.parse line |> Or_error.ok_exn in
+          (match str "method" j with
+           | Some "initialize" ->
+             Line_transport.Peer.write_line
+               p
+               (Json.to_string
+                  (`Object
+                      [ "id", id_of j
+                      ; ( "result"
+                        , `Object [ "userAgent", `String "codex/0.171.0" ] )
+                      ]))
+           | Some "thread/start" ->
+             Line_transport.Peer.write_line
+               p
+               (Json.to_string
+                  (`Object
+                      [ "id", id_of j
+                      ; ( "result"
+                        , `Object [ "thread", `Object [ "id", `String "th-1" ] ]
+                        )
+                      ]));
+             Line_transport.Peer.write_line
+               p
+               (Json.to_string
+                  (`Object
+                      [ "method", `String "mcpServer/startupStatus/updated"
+                      ; ( "params"
+                        , `Object
+                            [ "threadId", `Null
+                            ; "name", `String "prigh"
+                            ; "status", `String "failed"
+                            ; "error", `String "boom"
+                            ] )
+                      ]));
+             Line_transport.Peer.write_line
+               p
+               (Json.to_string
+                  (`Object
+                      [ "method", `String "warning"
+                      ; ( "params"
+                        , `Object
+                            [ "threadId", `Null
+                            ; "message", `String "global warning"
+                            ] )
+                      ]));
+             Eio.Promise.resolve mark_sent_notices ()
+           | _ -> ());
+          loop ()
+      in
+      loop ())
+  in
+  let mux, _ = Harness_mux.create ~sw ~protocol:Codex phys |> Or_error.ok_exn in
+  let t = Harness_mux.lease mux in
+  Line_transport.write_line
+    t
+    (Json.to_string
+       (`Object
+           [ "id", `Number "1"
+           ; "method", `String "initialize"
+           ; "params", `Object []
+           ]));
+  ignore (Line_transport.read_line t : string option);
+  Line_transport.write_line
+    t
+    (Json.to_string
+       (`Object
+           [ "id", `Number "2"
+           ; "method", `String "thread/start"
+           ; "params", `Object []
+           ]));
+  ignore (Line_transport.read_line t : string option);
+  Eio.Promise.await sent_notices;
+  for _ = 1 to 2 do
+    match Line_transport.read_line t with
+    | None -> print_endline "<eof>"
+    | Some line ->
+      let j = Json.parse line |> Or_error.ok_exn in
+      printf "%s\n" (Option.value (str "method" j) ~default:"?")
+  done;
+  Line_transport.stop t;
+  Harness_mux.stop mux;
+  [%expect
+    {|
+    mcpServer/startupStatus/updated
+    warning
+    |}]
+;;

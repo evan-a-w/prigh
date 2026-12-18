@@ -2203,3 +2203,54 @@ let%expect_test
        (message "Codex closed the thread before the turn ended"))))
     |}]
 ;;
+
+let%expect_test
+    "is_turn_started lifecycle and HTTP 401 codexErrorInfo classifies as \
+     Auth_required"
+  =
+  let codec = started () in
+  let thread = Option.value_exn (C.thread_id codec) in
+  printf "before_start=%b\n" (C.is_turn_started codec);
+  ignore (C.start_turn codec (settings ()) [ Text "go" ] : string Or_error.t);
+  printf "after_start_turn=%b\n" (C.is_turn_started codec);
+  feed codec [ turn_event "turn/started" "tu-1" ];
+  printf "after_turn_started=%b\n" (C.is_turn_started codec);
+  feed
+    codec
+    [ notify
+        "turn/completed"
+        (`Object
+            [ "threadId", `String thread
+            ; ( "turn"
+              , `Object
+                  [ "id", `String "tu-1"
+                  ; "status", `String "failed"
+                  ; ( "error"
+                    , `Object
+                        [ "message", `String "token expired"
+                        ; ( "codexErrorInfo"
+                          , `Object
+                              [ ( "httpConnectionFailed"
+                                , `Object [ "httpStatusCode", `Number "401" ] )
+                              ] )
+                        ] )
+                  ] )
+            ])
+    ];
+  printf "after_turn_completed=%b\n" (C.is_turn_started codec);
+  [%expect
+    {|
+    before_start=false
+    after_start_turn=false
+    (Turn_started (turn_id tu-1))
+    after_turn_started=true
+    (Turn_end (turn_id (tu-1))
+     (stop
+      (Failed
+       (kind
+        (Auth_required
+         (hint "Codex is not logged in: run `codex login` where it runs")))
+       (message "token expired"))))
+    after_turn_completed=false
+    |}]
+;;

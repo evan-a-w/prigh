@@ -932,3 +932,63 @@ let%expect_test "unnamed Text_done items in the same turn are not dropped" =
      (last_input ()) (compacted false))
     |}]
 ;;
+
+let%expect_test
+    "steered user message flushes when an overlapping step finishes instead of \
+     staying trapped until turn_end"
+  =
+  let recorder =
+    Composer_recorder.create
+      ~adapter:"codex"
+      ~model:None
+      ~cwd:"/work"
+      ~emit:(fun e ->
+        match e with
+        | Message_start (User u) -> printf "emit user: %s\n" u.text
+        | Message_end (Assistant a) ->
+          printf "emit assistant: %s\n" (Message.Assistant.text a)
+        | Tool_end { call; _ } -> printf "emit tool_end: %s\n" call.id
+        | _ -> ())
+      ~notice:(fun n -> printf "notice: %s\n" n)
+      ~prompts:[ Message.user "start" ]
+  in
+  let feed = Composer_recorder.feed recorder in
+  Composer_recorder.waiting recorder;
+  feed (Turn_started { turn_id = "t1" });
+  feed
+    (tool
+       ~native_name:"commandExecution"
+       "c1"
+       (`Object [ "command", `String "ls" ]));
+  (* Tool c1 starts, then the model streams text while c1 is still running,
+     and a steer arrives before c1 ends. *)
+  feed (Text_delta { item = "m1"; text = "working" });
+  Composer_recorder.user_message recorder (Message.user "pivot now");
+  feed
+    (Tool_end { id = "c1"; ok = true; output = "ok"; changes = []; images = [] });
+  (* Next tool starts and finishes: the steer must flush before the final reply,
+     not wait for turn_end. *)
+  feed
+    (tool
+       ~native_name:"commandExecution"
+       "c2"
+       (`Object [ "command", `String "pwd" ]));
+  feed
+    (Tool_end
+       { id = "c2"; ok = true; output = "/work"; changes = []; images = [] });
+  feed (Text_delta { item = "m2"; text = "pivoted!" });
+  print_endline "-- before turn_end";
+  feed done_;
+  ignore (Composer_recorder.finish recorder : Message.t list);
+  [%expect
+    {|
+    emit user: start
+    emit assistant: 
+    emit tool_end: c1
+    emit assistant: working
+    emit tool_end: c2
+    emit user: pivot now
+    -- before turn_end
+    emit assistant: pivoted!
+    |}]
+;;

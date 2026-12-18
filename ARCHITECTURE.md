@@ -298,9 +298,11 @@ to the session's active tool host. A process's tools only grow: one that
 comes and goes stays listed and refuses (approval requests too) when it
 does not apply; Antigravity, which reads its tools at `session/new`,
 restarts and reloads its thread only when a tool is added, not when one is
-redefined (another host's MCP server). `bridge:claude` passes `--tools ""`
+redefined (another host's MCP server). `bridge:claude` passes `--tools ""` and `--setting-sources=`
 in `Default` permission mode, prigh enforcing plan mode at the in-band MCP
-boundary; `bridge:codex` disables Codex's built-in tools in thread config,
+boundary, declining any built-in tool approval, and reloading its session
+when tools are added (in host mode Claude passes `--disallowed-tools
+Agent,Task` so subagents go through prigh's `subagent` MCP tool); `bridge:codex` disables Codex's built-in tools in thread config,
 forces a read-only sandbox, declines built-in tool approvals while accepting
 `prigh` MCP calls, and reloads its thread when tools are added (Codex also
 disables its built-in multi-agent tools in host mode so subagents go through

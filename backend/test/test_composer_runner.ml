@@ -2444,3 +2444,350 @@ let%expect_test
     subagent_log lookup by call_sub_1: found=true
     |}]
 ;;
+
+let%expect_test
+    "codex: steer sent before turn/started waits for turn/started instead of \
+     sitting in leftover"
+  =
+  let turn_start_seen, mark_turn_start_seen = Eio.Promise.create () in
+  let release_turn_started, do_release_turn_started = Eio.Promise.create () in
+  let steer_recorded, mark_steer_recorded = Eio.Promise.create () in
+  with_composer
+    ~adapter:(module Codex_adapter)
+    ~peer:(fun _ p ->
+      let read () =
+        Option.map (Line_transport.Peer.read_line p) ~f:(fun l ->
+          Json.parse l |> Or_error.ok_exn)
+      in
+      let write j = Line_transport.Peer.write_line p (Json.to_string j) in
+      let reply j result =
+        write
+          (`Object
+              [ "id", Option.value_exn (Json.member "id" j); "result", result ])
+      in
+      let rec loop () =
+        match read () with
+        | None -> ()
+        | Some j ->
+          (match Option.bind (Json.member "method" j) ~f:Json.string with
+           | Some "initialize" ->
+             reply j (`Object [ "userAgent", `String "codex/0.171.0" ])
+           | Some "thread/start" ->
+             reply
+               j
+               (`Object
+                   [ "thread", `Object [ "id", `String "th-1" ]
+                   ; "model", `String "gpt-5"
+                   ])
+           | Some "turn/start" ->
+             reply
+               j
+               (`Object
+                   [ ( "turn"
+                     , `Object
+                         [ "id", `String "tu-1"
+                         ; "status", `String "inProgress"
+                         ] )
+                   ]);
+             Eio.Promise.resolve mark_turn_start_seen ();
+             (* Hold turn/started until AFTER the user has called Agent.steer. *)
+             Eio.Promise.await release_turn_started;
+             write
+               (`Object
+                   [ "method", `String "turn/started"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-1"
+                         ; "turn", `Object [ "id", `String "tu-1" ]
+                         ] )
+                   ])
+           | Some "turn/steer" ->
+             let expected =
+               Option.bind (Json.member "params" j) ~f:(fun pr ->
+                 Option.bind (Json.member "expectedTurnId" pr) ~f:Json.string)
+               |> Option.value ~default:"?"
+             in
+             printf "codex got turn/steer expectedTurnId=%s\n" expected;
+             reply j (`Object [ "turnId", `String "tu-1" ]);
+             Eio.Promise.await steer_recorded;
+             write
+               (`Object
+                   [ "method", `String "item/completed"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-1"
+                         ; ( "item"
+                           , `Object
+                               [ "type", `String "agentMessage"
+                               ; "id", `String "m1"
+                               ; "text", `String "steered mid-turn"
+                               ] )
+                         ] )
+                   ]);
+             write
+               (`Object
+                   [ "method", `String "turn/completed"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-1"
+                         ; ( "turn"
+                           , `Object
+                               [ "id", `String "tu-1"
+                               ; "status", `String "completed"
+                               ] )
+                         ] )
+                   ])
+           | _ -> ());
+          loop ()
+      in
+      loop ())
+  @@ fun _ agent _ ->
+  Agent.subscribe agent ~f:(function
+    | Loop (Message_end (User u)) when String.equal u.text "early steer" ->
+      ignore (Eio.Promise.try_resolve mark_steer_recorded () : bool)
+    | _ -> ());
+  Or_error.ok_exn (Agent.prompt agent "start");
+  Eio.Promise.await turn_start_seen;
+  (* Steer BEFORE turn/started arrives. *)
+  Or_error.ok_exn (Agent.steer agent "early steer");
+  Eio.Fiber.yield ();
+  Eio.Promise.resolve do_release_turn_started ();
+  Agent.wait_idle agent;
+  [%expect
+    {|
+    user: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nstart"
+    spawn #1: codex app-server
+    codex got turn/steer expectedTurnId=tu-1
+    user: "early steer"
+    assistant (codex/gpt-5, End_turn): "steered mid-turn"
+    |}]
+;;
+
+let%expect_test
+    "codex: rejected turn/steer notifies the user and runs on the next turn"
+  =
+  let in_turn, mark_in_turn = Eio.Promise.create () in
+  let notice_seen, mark_notice_seen = Eio.Promise.create () in
+  let turns = ref 0 in
+  with_composer
+    ~adapter:(module Codex_adapter)
+    ~peer:(fun _ p ->
+      let read () =
+        Option.map (Line_transport.Peer.read_line p) ~f:(fun l ->
+          Json.parse l |> Or_error.ok_exn)
+      in
+      let write j = Line_transport.Peer.write_line p (Json.to_string j) in
+      let reply j result =
+        write
+          (`Object
+              [ "id", Option.value_exn (Json.member "id" j); "result", result ])
+      in
+      let rec loop () =
+        match read () with
+        | None -> ()
+        | Some j ->
+          (match Option.bind (Json.member "method" j) ~f:Json.string with
+           | Some "initialize" ->
+             reply j (`Object [ "userAgent", `String "codex/0.171.0" ])
+           | Some "thread/start" ->
+             reply
+               j
+               (`Object
+                   [ "thread", `Object [ "id", `String "th-1" ]
+                   ; "model", `String "gpt-5"
+                   ])
+           | Some "turn/start" ->
+             incr turns;
+             let tid = sprintf "tu-%d" !turns in
+             reply
+               j
+               (`Object
+                   [ ( "turn"
+                     , `Object
+                         [ "id", `String tid; "status", `String "inProgress" ] )
+                   ]);
+             write
+               (`Object
+                   [ "method", `String "turn/started"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-1"
+                         ; "turn", `Object [ "id", `String tid ]
+                         ] )
+                   ]);
+             if !turns = 1
+             then Eio.Promise.resolve mark_in_turn ()
+             else (
+               write
+                 (`Object
+                     [ "method", `String "item/completed"
+                     ; ( "params"
+                       , `Object
+                           [ "threadId", `String "th-1"
+                           ; ( "item"
+                             , `Object
+                                 [ "type", `String "agentMessage"
+                                 ; "id", `String "m2"
+                                 ; "text", `String "handled on turn 2"
+                                 ] )
+                           ] )
+                     ]);
+               write
+                 (`Object
+                     [ "method", `String "turn/completed"
+                     ; ( "params"
+                       , `Object
+                           [ "threadId", `String "th-1"
+                           ; ( "turn"
+                             , `Object
+                                 [ "id", `String tid
+                                 ; "status", `String "completed"
+                                 ] )
+                           ] )
+                     ]))
+           | Some "turn/steer" ->
+             write
+               (`Object
+                   [ "id", Option.value_exn (Json.member "id" j)
+                   ; ( "error"
+                     , `Object
+                         [ "code", `Number "-32000"
+                         ; "message", `String "active turn not steerable"
+                         ] )
+                   ]);
+             (* Keep turn 1 active until the notice is observed, as in a real
+                mid-turn rejection. *)
+             Eio.Promise.await notice_seen;
+             write
+               (`Object
+                   [ "method", `String "turn/completed"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-1"
+                         ; ( "turn"
+                           , `Object
+                               [ "id", `String "tu-1"
+                               ; "status", `String "completed"
+                               ] )
+                         ] )
+                   ])
+           | _ -> ());
+          loop ()
+      in
+      loop ())
+  @@ fun _ agent _ ->
+  Agent.subscribe agent ~f:(function
+    | Notice n when String.is_substring n ~substring:"could not steer mid-turn"
+      -> ignore (Eio.Promise.try_resolve mark_notice_seen () : bool)
+    | _ -> ());
+  Or_error.ok_exn (Agent.prompt agent "start");
+  Eio.Promise.await in_turn;
+  Or_error.ok_exn (Agent.steer agent "try mid-turn");
+  Agent.wait_idle agent;
+  [%expect
+    {|
+    user: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nstart"
+    spawn #1: codex app-server
+    notice: Codex could not steer mid-turn (Codex did not take it: active turn not steerable); queued for after this turn
+    user: "try mid-turn"
+    assistant (codex/gpt-5, End_turn): "handled on turn 2"
+    |}]
+;;
+
+let%expect_test
+    "claude (Between_turns): steer stays queued during the turn and runs on \
+     the next turn"
+  =
+  let in_turn1, mark_in_turn1 = Eio.Promise.create () in
+  let release_turn1, do_release_turn1 = Eio.Promise.create () in
+  let turns = ref 0 in
+  with_composer
+    ~adapter:(module Claude_adapter)
+    ~peer:(fun _ p ->
+      let read () =
+        Option.map (Line_transport.Peer.read_line p) ~f:(fun l ->
+          Json.parse l |> Or_error.ok_exn)
+      in
+      let write j = Line_transport.Peer.write_line p (Json.to_string j) in
+      let rec loop () =
+        match read () with
+        | None -> ()
+        | Some j ->
+          (match Option.bind (Json.member "type" j) ~f:Json.string with
+           | Some "control_request" ->
+             let rid =
+               Option.bind (Json.member "request_id" j) ~f:Json.string
+               |> Option.value_exn
+             in
+             write
+               (`Object
+                   [ "type", `String "control_response"
+                   ; ( "response"
+                     , `Object
+                         [ "subtype", `String "success"
+                         ; "request_id", `String rid
+                         ; "response", `Object [ "models", `Array [] ]
+                         ] )
+                   ])
+           | Some "user" ->
+             incr turns;
+             let n = !turns in
+             if n = 1
+             then (
+               write
+                 (`Object
+                     [ "type", `String "system"
+                     ; "subtype", `String "init"
+                     ; "session_id", `String "s-1"
+                     ; "model", `String "claude-sonnet-4-6"
+                     ]);
+               Eio.Promise.resolve mark_in_turn1 ();
+               Eio.Promise.await release_turn1);
+             write
+               (`Object
+                   [ "type", `String "assistant"
+                   ; "parent_tool_use_id", `Null
+                   ; "session_id", `String "s-1"
+                   ; ( "message"
+                     , `Object
+                         [ "id", `String (sprintf "m-%d" n)
+                         ; "role", `String "assistant"
+                         ; ( "content"
+                           , `Array
+                               [ `Object
+                                   [ "type", `String "text"
+                                   ; "text", `String (sprintf "reply %d" n)
+                                   ]
+                               ] )
+                         ] )
+                   ]);
+             write
+               (`Object
+                   [ "type", `String "result"
+                   ; "subtype", `String "success"
+                   ; "is_error", `False
+                   ; "session_id", `String "s-1"
+                   ])
+           | _ -> ());
+          loop ()
+      in
+      loop ())
+  @@ fun _ agent _ ->
+  Or_error.ok_exn (Agent.prompt agent "first");
+  Eio.Promise.await in_turn1;
+  Or_error.ok_exn (Agent.steer agent "queued for next turn");
+  Eio.Fiber.yield ();
+  let steers, _ = Agent.queued_texts agent in
+  printf "queued_during_turn=%s\n" (String.concat ~sep:"," steers);
+  Eio.Promise.resolve do_release_turn1 ();
+  Agent.wait_idle agent;
+  [%expect
+    {|
+    user: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nfirst"
+    spawn #1: claude --output-format
+    queued_during_turn=queued for next turn
+    assistant (claude/claude-sonnet-4-6, End_turn): "reply 1"
+    user: "queued for next turn"
+    assistant (claude/claude-sonnet-4-6, End_turn): "reply 2"
+    |}]
+;;

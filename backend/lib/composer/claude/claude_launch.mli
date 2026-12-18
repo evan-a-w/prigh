@@ -37,6 +37,8 @@ type t =
     (** [--no-session-persistence] for ephemeral one-shot completions *)
   ; tools : string option
     (** [--tools]: [Some ""] disables all built-in tools *)
+  ; disallowed_tools : string list
+    (** [--disallowed-tools]: built-in tools to disable (e.g. [["Agent"; "Task"]]) *)
   ; max_turns : int option (** [--max-turns] *)
   ; add_dirs : string list
     (** additional directories Claude Code may access alongside its [cwd]
