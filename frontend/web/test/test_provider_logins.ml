@@ -199,6 +199,74 @@ let%expect_test "the chip's @LABEL only when the provider has several logins" =
     |}]
 ;;
 
+let%expect_test "Antigravity: session pins distinguish shared and own main" =
+  let make adapter pin =
+    let fields =
+      [ "engine", `String "composer"
+      ; "adapter", `String adapter
+      ; "adapter_login", `String "Team (from Ana)"
+      ; "adapter_login_pin", pin
+      ; ( "adapter_login_choices"
+        , Jsonaf.of_string
+            {|[{"ref":"main","label":"Personal"},{"ref":"~ana/main","label":"Team (from Ana)"}]|}
+        )
+      ]
+    in
+    H.create ~state:(H.state_json ~fields ()) ()
+  in
+  let h = make "backend:acp:antigravity" `Null in
+  H.act h (Open_chip Model);
+  H.text h ~selector:".model-session-login";
+  H.click h ~selector:".model-session-login";
+  H.text h ~selector:".modal";
+  H.act h (Picker_query "team");
+  H.key h "Enter" ~target:Field;
+  let h = make "acp:antigravity" (`String "~ana/main") in
+  H.act h (Run "/account");
+  H.text h ~selector:".picker-items";
+  H.act h (Picker_query "follow");
+  H.key h "Enter" ~target:Field;
+  H.act h (Run "/account Personal");
+  [%expect
+    {|
+    (Focus popover-filter)
+    Place_popover
+    (Session login Team (from Ana))
+    (Run /account)
+    (Focus picker-input)
+    Antigravity login for this session
+    (Close (Esc))
+    []
+    Personal main
+    Team (from Ana) ~ana/main
+    Follow Settings Antigravity login in Engines ✓
+    ↑↓ to move, Enter to choose, Esc to close
+    Dialog_accept
+    (Focus editor)
+    (Rpc (method_ set_session_login)
+     (params ((adapter backend:acp:antigravity) (login ~ana/main)))
+     (tag
+      (Logins_changed (command "/account ~ana/main")
+       (notice "this session uses Antigravity: Team (from Ana)"))))
+    (Focus picker-input)
+    Personal main
+    Team (from Ana) ~ana/main ✓
+    Follow Settings Antigravity login in Engines
+    Dialog_accept
+    (Focus editor)
+    (Rpc (method_ set_session_login)
+     (params ((adapter acp:antigravity) (login null)))
+     (tag
+      (Logins_changed (command "/account default")
+       (notice "this session follows Antigravity's login setting"))))
+    (Rpc (method_ set_session_login)
+     (params ((adapter acp:antigravity) (login main)))
+     (tag
+      (Logins_changed (command "/account Personal")
+       (notice "this session uses Antigravity: Personal"))))
+    |}]
+;;
+
 (* Alice may share Work (bob has it); dave shares his "Team" with her. *)
 let sharing_json =
   {|[{"provider":"openai","name":"ChatGPT","methods":[{"method":"oauth","label":"ChatGPT Plus/Pro"}],"configured":{"method":"oauth","source":"oauth"},"expires_ms":null,"accounts":[{"ref":"openai/main","id":"main","label":"Personal","method":"oauth","source":"oauth","default":true,"fallback":true,"shareable":true},{"ref":"openai/work","id":"work","label":"Work","method":"oauth","source":"oauth","default":false,"fallback":false,"shareable":true,"shared_with":[{"user":"bob","since_ms":1700000000000}]},{"ref":"~dave/openai/team","id":"~dave/team","label":"Team","method":"oauth","source":"shared by dave","default":false,"fallback":false,"shared_by":"dave"}]}]|}

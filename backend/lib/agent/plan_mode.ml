@@ -18,8 +18,8 @@ let rec changes_work ~tool args =
   then Option.value_map action ~default:true ~f:Tool_issue.changes
   else if String.equal tool Tool_repo.name
   then Option.value_map action ~default:true ~f:Tool_repo.changes
-  else if String.equal tool Tool_subagent.name
-  then Tool_subagent.wants_worktree args
+  else if String.equal tool Subagent_spec.name
+  then Subagent_spec.wants_worktree args
   else
     (* The asked session works with its own tools, in its own mode. *)
     String.equal tool Tool_ask_session.name

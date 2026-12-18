@@ -31,9 +31,17 @@ let print_hidden names session =
     List.iter hidden ~f:(fun h -> print_endline ("  " ^ describe names h))
 ;;
 
-let print_result names = function
+let print_result ?id names = function
   | Ok h -> print_endline ("ok: " ^ describe names h)
-  | Error e -> print_endline ("error: " ^ Error.to_string_hum e)
+  | Error e ->
+    let message = Error.to_string_hum e in
+    let message =
+      match id with
+      | None -> message
+      | Some (pattern, with_) ->
+        String.substr_replace_all message ~pattern ~with_
+    in
+    print_endline ("error: " ^ message)
 ;;
 
 let with_session = Test_trim.with_session
@@ -90,16 +98,20 @@ let%expect_test "a reply goes with its tool results; a result not alone" =
   print_result names (Session.append_delete session ~message:(names.id "a2"));
   print_context session;
   (* Already out of the context. *)
-  print_result names (Session.append_delete session ~message:(names.id "a2"));
-  print_result names (Session.append_delete session ~message:(names.id "t1"));
+  List.iter [ "a2"; "t1" ] ~f:(fun name ->
+    let message = names.id name in
+    print_result
+      ~id:(message, name)
+      names
+      (Session.append_delete session ~message));
   [%expect
     {|
     error: a tool result goes with its call: delete the assistant message that made the call (/delete lists it)
     error: message nope is not in the model's context: delete one of the messages that /delete lists
     ok: deleted a2: 2 messages, ~3 tokens
     U(aaaaaaaaaaaa) A(one) U(second) A(two) U(third) A(three)
-    error: message db21c5355ce98e02 is not in the model's context: delete one of the messages that /delete lists
-    error: message 31caf10f4f5e05ff is not in the model's context: delete one of the messages that /delete lists
+    error: message a2 is not in the model's context: delete one of the messages that /delete lists
+    error: message t1 is not in the model's context: delete one of the messages that /delete lists
     |}]
 ;;
 
@@ -113,18 +125,14 @@ let%expect_test "deletions stack; undo restores the latest, or the one named" =
   print_context session;
   print_result names (Session.append_undelete session);
   print_context session;
-  print_result
-    names
-    (Session.append_undelete
-       session
-       ~entry:(Or_error.ok_exn first).Session.Hidden.entry);
+  let entry = (Or_error.ok_exn first).Session.Hidden.entry in
+  print_result names (Session.append_undelete session ~entry);
   print_context session;
   print_hidden names session;
   print_result
+    ~id:(entry, "first")
     names
-    (Session.append_undelete
-       session
-       ~entry:(Or_error.ok_exn first).Session.Hidden.entry);
+    (Session.append_undelete session ~entry);
   [%expect
     {|
     ok: deleted a1: 1 messages, ~0 tokens
@@ -136,7 +144,7 @@ let%expect_test "deletions stack; undo restores the latest, or the one named" =
     ok: deleted a1: 1 messages, ~0 tokens
     U(aaaaaaaaaaaa) A(one) U(second) A[c1] T(c1) A(two) A(three)
       deleted u3: 1 messages, ~1 tokens
-    error: the deletion abcda1da20ee532e is not in effect: it was undone, or rewound past
+    error: the deletion first is not in effect: it was undone, or rewound past
     |}]
 ;;
 

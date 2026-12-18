@@ -107,18 +107,27 @@ mode_of() {
 	stat -c %a -- "$1"
 }
 
-# set_owner [-R] UID PATH (the group is the uid too)
+group_of() {
+	if [ -n "$dry_run" ]; then
+		awk -v p="${1#"$root"}" '$1 == p { g = ($3 == "" ? $2 : $3) } END { print g }' "$root/owners"
+	else
+		stat -c %g -- "$1"
+	fi
+}
+
+# set_owner [-R] UID PATH [GID]
 set_owner() {
 	local opts=()
 	if [ "$1" = -R ]; then
 		opts=(-R)
 		shift
 	fi
+	local gid="${3:-$1}"
 	if [ -n "$dry_run" ]; then
-		show + chown "${opts[@]}" "$1:$1" "$2"
-		echo "${2#"$root"} $1" >>"$root/owners"
+		show + chown "${opts[@]}" "$1:$gid" "$2"
+		echo "${2#"$root"} $1 $gid" >>"$root/owners"
 	else
-		chown "${opts[@]}" "$1:$1" -- "$2"
+		chown "${opts[@]}" "$1:$gid" -- "$2"
 	fi
 }
 
@@ -315,7 +324,7 @@ require_accounts() {
 		die "no users are set up ($users_file is missing): is the container running (through its entrypoint, in a network mode)?"
 }
 
-# lookup_user NAME: u_uid, u_home of a container user or prigh.
+# lookup_user NAME: u_uid, u_gid, u_home of a container user or prigh.
 lookup_user() {
 	local line file="$root$extrausers/passwd"
 	if [ "$1" = "$service_user" ]; then
@@ -325,7 +334,7 @@ lookup_user() {
 	fi
 	line=$(awk -F: -v n="$1" '$1 == n' "$file")
 	[ -n "$line" ] || die "no user '$1' (see prigh-docker users)"
-	IFS=: read -r _ _ u_uid _ _ u_home _ <<<"$line"
+	IFS=: read -r _ _ u_uid u_gid _ u_home _ <<<"$line"
 }
 
 # --- Environments and privilege dropping --------------------------------------
@@ -361,7 +370,7 @@ as_user() {
 	if [ "$my_uid" = "$u_uid" ]; then
 		as_prefix=()
 	elif [ "$my_uid" = 0 ]; then
-		as_prefix=(setpriv --reuid="$u_uid" --regid="$u_uid" --init-groups)
+		as_prefix=(setpriv --reuid="$u_uid" --regid="$u_gid" --init-groups)
 	else
 		die "must run as root (or as $1) to run commands as $1"
 	fi
@@ -411,18 +420,21 @@ migrate_home() {
 	mv -- "$tmp" "$h/prigh"
 }
 
-# ensure_home NAME UID: /home/NAME owned by UID:UID with mode 700; an existing
+# ensure_home NAME UID [GID]: /home/NAME owned by UID:GID with mode 700; an existing
 # one owned by someone else is chowned recursively.
 ensure_home() {
-	local dir="$root/home/$1" uid="$2"
+	local dir="$root/home/$1" uid="$2" gid="${3:-$2}"
 	[ ! -L "$dir" ] || die "${dir#"$root"} is a symlink"
 	if [ ! -e "$dir" ]; then
 		mkdir -p "$dir"
 		cp -a "$root/etc/skel/." "$dir/"
-		set_owner -R "$uid" "$dir"
+		set_owner -R "$uid" "$dir" "$gid"
 	elif [ "$(owner_of "$dir")" != "$uid" ]; then
 		log "${dir#"$root"} is owned by uid $(owner_of "$dir"), not $uid: chowning it recursively"
-		set_owner -R "$uid" "$dir"
+		set_owner -R "$uid" "$dir" "$gid"
+	elif [ "$1" = "$service_user" ] && [ "$(group_of "$dir")" != "$gid" ]; then
+		# A group-only change must not rewrite projects or nested mounts.
+		set_owner "$uid" "$dir" "$gid"
 	fi
 	set_mode 700 "$dir"
 }
@@ -434,7 +446,7 @@ setup_service_home() {
 	if [ "$(owner_of "$h")" != 0 ]; then set_owner 0 "$h"; fi
 	set_mode 755 "$h"
 	lookup_user "$service_user"
-	ensure_home "$service_user" "$u_uid"
+	ensure_home "$service_user" "$u_uid" "$u_gid"
 }
 
 # Older images kept the projects in /workspace/<name>, now the users work in
@@ -536,9 +548,16 @@ nix_root_env() {
 store_invalid() {
 	if [ -n "$dry_run" ]; then
 		echo "+ nix-store --check-validity --print-invalid <the $# paths in $nix_seed/store>" >&2
-		local p
+		local p db="$root/nix/var/nix/db/valid"
 		for p in "$@"; do
-			grep -qxF -- "$p" "$root/nix/var/nix/db/valid" 2>/dev/null || echo "$p"
+			if [ ! -e "$db" ]; then
+				echo "$p"
+			elif grep -qxF -- "$p" "$db" 2>/dev/null; then
+				continue
+			else
+				[ "$?" = 1 ] || return 2
+				echo "$p"
+			fi
 		done
 	else
 		nix_root_env
@@ -566,16 +585,17 @@ copy_store_path() {
 	local tmp="$root/nix/store/.prigh-seed-$1"
 	rm -rf "$tmp"
 	cp -a "$root$nix_seed/store/$1" "$tmp"
-	mv "$tmp" "$root/nix/store/$1"
+	mv -T "$tmp" "$root/nix/store/$1"
 }
 
 # The image's store paths (prigh's runtime, nix and ImageMagick) go into the /nix volume,
 # which hides the image's /nix: those missing are copied and registered, and
 # GC roots keep them. Roots of an older image are dropped, so that the garbage
 # collector can reclaim what only it used.
-seed_nix() {
+seed_nix() (
 	local seed="$root$nix_seed" store="$root/nix/store" p base
-	local paths=() copied=() invalid=()
+	local paths=() invalid
+	local -A copied=()
 	[ -d "$seed/store" ] || die "the image has no Nix seed ($nix_seed): prigh cannot run"
 	mkdir -p "$store"
 	rm -rf "$store"/.prigh-seed-*
@@ -584,30 +604,51 @@ seed_nix() {
 		paths+=("/nix/store/$base")
 		if [ ! -e "$store/$base" ]; then
 			copy_store_path "$base"
-			copied+=("$base")
+			copied[$base]=1
 		fi
 	done
-	mapfile -t invalid < <(store_invalid "${paths[@]}")
-	for p in "${invalid[@]}"; do
+	# Process substitution would hide a failed check, possibly after partial output.
+	invalid=$(store_invalid "${paths[@]}") || die "cannot check the Nix store; check the /nix volume and database"
+	local missing=0
+	while IFS= read -r p; do
+		[ -n "$p" ] || continue
+		missing=$((missing + 1))
 		base="${p##*/}"
-		if [[ " ${copied[*]} " != *" $base "* ]]; then
+		if [ -z "${copied[$base]:-}" ]; then
 			log "$p is in the store but not registered: replacing it with the image's copy"
 			rm -rf "${store:?}/$base"
 			copy_store_path "$base"
 		fi
-	done
-	if [ ${#invalid[@]} -gt 0 ]; then
-		log "adding the image's store paths to /nix (${#invalid[@]} missing or unregistered)"
+	done <<<"$invalid"
+	if [ "$missing" -gt 0 ]; then
+		log "adding the image's store paths to /nix ($missing missing or unregistered)"
 		load_seed_db
 	fi
-	rm -rf "$root$nix_roots"
-	mkdir -p "$root$nix_roots"
-	while read -r p; do
-		ln -s "$p" "$root$nix_roots/${p##*/}"
-	done <"$seed/roots"
-	mkdir -p "$root${nix_seed_stamp%/*}" "$root/nix/var/cache/root"
-	cp "$seed/id" "$root$nix_seed_stamp"
-}
+	# Stage the new links beside the live ones. Both count as roots, even
+	# if interrupted between renames. Publish the stamp only after the swap.
+	local roots="$root$nix_roots" stamp="$root$nix_seed_stamp" manifest
+	trap 'rm -rf "$root$nix_roots.new"; rm -f "$root$nix_seed_stamp.new"' EXIT
+	manifest=$(cat "$seed/roots")
+	mkdir -p "${stamp%/*}" "$root/nix/var/cache/root"
+	rm -rf "$roots.new"
+	mkdir -p "$roots.new"
+	while IFS= read -r p; do
+		base="${p##*/}"
+		[[ $p == "/nix/store/$base" && -n $base && ( -e "$seed/store/$base" || -L "$seed/store/$base" ) ]] ||
+			die "invalid Nix seed root: $p"
+		ln -sfT "$p" "$roots.new/$base"
+	done <<<"$manifest"
+	cp "$seed/id" "$stamp.new"
+	rm -f "$stamp"
+	if [ -d "$roots" ]; then
+		rm -rf "$roots.old"
+		mv -T "$roots" "$roots.old"
+	fi
+	mv -T "$roots.new" "$roots"
+	mv -T "$stamp.new" "$stamp"
+	rm -rf "$roots.old"
+	trap - EXIT
+)
 
 # For commands other than start: a new container (docker compose run) may be
 # the first to use the volume.
@@ -978,10 +1019,9 @@ start_tui_mode() {
 	start_nix_daemon
 	start_nix_gc_helper
 	lookup_user "$service_user"
-	local prigh_uid="$u_uid"
 	if [ ! -e "$root$cwd" ]; then
 		mkdir -p "$root$cwd"
-		set_owner "$prigh_uid" "$root$cwd"
+		set_owner "$u_uid" "$root$cwd" "$u_gid"
 	fi
 	git_defaults "$service_user"
 	[ -n "$dry_run" ] || [ -t 0 ] ||

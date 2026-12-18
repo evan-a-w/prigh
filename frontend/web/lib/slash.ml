@@ -154,8 +154,7 @@ let every =
       ~args:"[mode]"
       "mode"
       "pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto \
-       (what asks first), plan (read-only planning) or chat (without the tool \
-       host)"
+       (what asks first), plan (read-only planning) or chat (conversation)"
   ; c
       ~argument:Plan
       ~args:"[on|off]"
@@ -166,8 +165,7 @@ let every =
       ~argument:Chat
       ~args:"[on|off]"
       "chat"
-      "toggle chat mode: talk without the tool host (no files, commands or \
-       project; the web and other host-free tools), until you turn it off"
+      "toggle Chat to ask questions and discuss attachments"
   ; c "todos" "show the model's plan (its update_plan steps)"
   ; c
       "permissions"
@@ -491,6 +489,29 @@ let all ~superuser =
   else
     List.filter every ~f:(fun s ->
       not (List.mem superuser_only s.name ~equal:String.equal))
+;;
+
+let needs_host = function
+  | "host"
+  | "cd"
+  | "mkdir"
+  | "worktree"
+  | "review"
+  | "diff"
+  | "pr"
+  | "files"
+  | "edit"
+  | "terminal"
+  | "skills"
+  | "skill:" -> true
+  | _ -> false
+;;
+
+let available ~chat_mode ~superuser =
+  let commands = all ~superuser in
+  if chat_mode
+  then List.filter commands ~f:(fun s -> not (needs_host s.name))
+  else commands
 ;;
 
 let find ~superuser name =

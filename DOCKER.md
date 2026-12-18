@@ -221,9 +221,12 @@ by `prigh`) and survive rebuilds.
 
 The image has the coding-agent CLIs on every user's `PATH`: Codex
 (`codex`), Claude Code (`claude`), Antigravity (`agy`) and OpenCode
-(`opencode`), from the flake's `nixpkgs-agents` (nixos-unstable, so newer
-than `nixpkgs`; Claude Code and Antigravity are unfree). To run sessions on
-them as well as on the harness:
+(`opencode`). They come from the flake's `nixpkgs-agents` (nixos-unstable;
+Claude Code and Antigravity are unfree) with one exception: on Linux
+`x86_64` and `aarch64`, `nix/codex.nix` pins `agentClis.codex` to the
+official Codex CLI 0.177.3 until `nixpkgs-agents` catches up.
+
+To run sessions on them as well as on the harness:
 
 ```
 PRIGH_ENGINES=harness,composer
@@ -240,8 +243,8 @@ only the agents). Users and settings are the same on either engine.
   import antigravity`). Logins (`~/.codex`, `~/.claude`, …) stay in the
   user's home. Settings → Engines (`/adapters` in the TUI) shows each CLI's
   state per host and what to run next.
-- The CLIs are part of the image's Nix seed (a layer of their own, which
-  changes only when `nixpkgs-agents` does): about 2 GB unpacked (a
+- The CLIs are part of the image's Nix seed (a layer of their own):
+  about 2 GB unpacked (a
   770 MB download), copied into `/nix` at the first start of an image that
   has new ones. Building from source, `PRIGH_AGENT_CLIS` picks them (`none`
   for none). A user's `nix profile install nixpkgs#codex` (or any other
@@ -300,8 +303,10 @@ nix profile install nixpkgs#gh                                    # keep it on P
   substituters or keys); what `cache.nixos.org` lacks is built locally as
   `nixbld1`…`nixbld8`, without a sandbox (see [Isolation](#isolation)).
 - The entrypoint seeds prigh's own store paths from `/opt/nix-seed` at
-  every start. If a new image's older Nix refuses the volume's database,
-  `docker volume rm <project>_prigh-nix`.
+  every start. If the store check fails, startup stops before replacing
+  the GC roots. Check the Nix error and volume first. If an older Nix
+  refuses the database, return to the previous image or back up and
+  recreate just `prigh-nix` with the stack down.
 - `PRIGH_EXTRA_APT_PACKAGES` bakes Debian packages in at build time.
 
 ### Garbage collection

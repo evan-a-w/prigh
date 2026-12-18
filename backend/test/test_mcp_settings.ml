@@ -141,6 +141,28 @@ let%expect_test "add, list, edit, rename, disable, remove; the file" =
     |}]
 ;;
 
+let%expect_test "bad settings neither enable servers nor get overwritten" =
+  with_sandbox
+  @@ fun t ->
+  let s = Mcp_settings.create ~home:t.dir in
+  List.iter
+    [ {|{"mcpServers":{"x":{"command":"x"}},"disabled":"x"}|}; "[]" ]
+    ~f:(fun data ->
+      write t ".prigh/mcp-servers.json" data;
+      print_endline (Json.to_string (Mcp_settings.enabled s));
+      print_entries ~t (Mcp_settings.add s [ "y", fs ]);
+      print_endline (In_channel.read_all (Mcp_settings.path ~home:t.dir)));
+  [%expect
+    {|
+    {}
+    $DIR/.prigh/mcp-servers.json: disabled must be an array of server names; fix or delete the file
+    {"mcpServers":{"x":{"command":"x"}},"disabled":"x"}
+    {}
+    $DIR/.prigh/mcp-servers.json: expected a JSON object; fix or delete the file
+    []
+    |}]
+;;
+
 let%expect_test "refused changes say what to fix and change nothing" =
   with_sandbox
   @@ fun t ->

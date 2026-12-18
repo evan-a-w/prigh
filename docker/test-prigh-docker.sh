@@ -152,6 +152,15 @@ run_tests() {
 	section "Nix: restart with the same image, then an upgrade"
 	pd PRIGH_TOKEN=tok
 	nix_seed 2 dddd-glibc-2.41 bbbb-nix-2.35 eeee-openssl-3
+	# An unreadable database must not commit the upgrade or drop old roots.
+	mv "$r/nix/var/nix/db/valid" "$r/valid"
+	mkdir "$r/nix/var/nix/db/valid"
+	pd prigh sessions list | grep -Fxq '[exit 2]'
+	grep -Fxq seed-1 "$r/nix/var/prigh/seed"
+	test -L "$r/nix/var/nix/gcroots/prigh/aaaa-glibc-2.40"
+	rmdir "$r/nix/var/nix/db/valid"
+	mv "$r/valid" "$r/nix/var/nix/db/valid"
+	rm -rf "$r/nix/store/dddd-glibc-2.41" "$r/nix/store/eeee-openssl-3"
 	pd PRIGH_TOKEN=tok
 	nix_volume
 
@@ -163,6 +172,15 @@ run_tests() {
 	pd PRIGH_TOKEN=tok
 	cat "$r/nix/store/eeee-openssl-3/bin/tool"
 	nix_volume
+
+	# A failure after validation, partway through creating the new links.
+	nix_seed 3 bbbb-nix-2.35 eeee-openssl-3
+	echo /nix/store/not-in-seed >>"$r/opt/nix-seed/roots"
+	pd prigh sessions list | grep -Fxq '[exit 2]'
+	grep -Fxq seed-2 "$r/nix/var/prigh/seed"
+	test -L "$r/nix/var/nix/gcroots/prigh/dddd-glibc-2.41"
+	test ! -e "$r/nix/var/nix/gcroots/prigh.new"
+	test ! -e "$r/nix/var/prigh/seed.new"
 
 	section "Nix: other commands seed a fresh volume first (docker compose run)"
 	fake_root
@@ -342,6 +360,16 @@ EOF
 	pd PRIGH_MODE=tui login default anthropic
 	pd PRIGH_MODE=tui login alice anthropic
 	dirs
+
+	# An image rebuilt with a different PRIGH_GID but the same PRIGH_UID.
+	sed -i 's/^prigh:x:1000:1000:/prigh:x:1000:2000:/' "$r/etc/passwd"
+	sed -i 's/^prigh:x:1000:/prigh:x:2000:/' "$r/etc/group"
+	local launch
+	launch=$(pd PRIGH_MODE=tui PRIGH_CWD=/home/prigh/new)
+	grep -Fxq '+ chown 1000:2000 /home/prigh' <<<"$launch"
+	if grep -Fq 'chown -R' <<<"$launch"; then return 1; fi
+	grep -Fxq '+ chown 1000:2000 /home/prigh/new' <<<"$launch"
+	grep -Fq 'exec setpriv --reuid=1000 --regid=2000 ' <<<"$launch"
 
 	section "errors"
 	fake_root

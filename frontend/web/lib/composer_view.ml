@@ -309,13 +309,6 @@ let model_chip (m : App.Model.t) (state : State.t) ~fixed ~inject =
 let host_chip (m : App.Model.t) (state : State.t) ~fixed ~inject =
   let cls, title, aria, content =
     match Active_host.of_state state with
-    | _ when state.chat_mode ->
-      ( " chatting"
-      , sprintf
-          "Chat mode uses no tool host (%s to work on one)"
-          Session_mode.leave_chat
-      , Some "No tool host (chat mode)"
-      , [ icon Message; span ~cls:"chip-label" "no host" ] )
     | Connected h ->
       ( ""
       , (if fixed
@@ -369,13 +362,18 @@ let chips (m : App.Model.t) ~inject =
             [ "composer-controls" ]
             [ "menu-open", Session_chips_view.menu_open m [ Model; Host ] ]
         ; Attr.role "group"
-        ; Attr.create "aria-label" "Host and model"
+        ; Attr.create
+            "aria-label"
+            (if App.Model.chatting m then "Model" else "Host and model")
         ]
-      [ Session_chips_view.anchor
-          m
-          Host
-          (host_chip m state ~fixed ~inject)
-          ~inject
+      [ (if App.Model.chatting m
+         then Node.none
+         else
+           Session_chips_view.anchor
+             m
+             Host
+             (host_chip m state ~fixed ~inject)
+             ~inject)
       ; Session_chips_view.anchor
           m
           Model
@@ -397,14 +395,22 @@ let plus (m : App.Model.t) ~inject =
         Attach
         (button
            ~cls:"icon ghost round plus attach"
-           ~title:"Add files or images (or paste, or drop them here)"
+           ~title:
+             (if App.Model.chatting m
+              then
+                "Add, paste or drop images or text files (1 MiB of text per \
+                 message)"
+              else "Add files or images (or paste, or drop them here)")
            ~label:"Add files or images"
            ~attrs:
-             [ Attr.create "aria-haspopup" "menu"
-             ; Attr.create
-                 "aria-expanded"
-                 (Bool.to_string (Session_chips_view.menu_open m [ Attach ]))
-             ]
+             (if App.Model.chatting m
+              then []
+              else
+                [ Attr.create "aria-haspopup" "menu"
+                ; Attr.create
+                    "aria-expanded"
+                    (Bool.to_string (Session_chips_view.menu_open m [ Attach ]))
+                ])
            ~on_click:(inject (Action.Open_chip Attach))
            [ icon Paperclip ])
         ~inject
@@ -443,21 +449,13 @@ let placeholder (m : App.Model.t) =
   if Option.is_some m.session_gone
   then text "Session gone: /new starts one"
   else if Option.is_some (Engine_banner.reason m)
-  then
-    text
-      (if cramped
-       then "Can't run here"
-       else "This session can't run here: see above")
+  then text "Can't run here"
   else if not (connected m)
-  then
-    text
-      (if cramped
-       then "Offline: send once back"
-       else "Offline: write now, send once it is back")
+  then text "Offline: send once back"
   else (
     match subagent m with
     | Some a when Option.is_some (Recipient.refusal m.agents a.id) ->
-      text "A subagent's own subagent: write to its parent"
+      text "Message the parent agent"
     | Some a when subagent_running a && cramped ->
       text (sprintf "Steer %s…" (Agents.Agent.title a))
     | Some a when subagent_running a ->
@@ -469,16 +467,11 @@ let placeholder (m : App.Model.t) =
     | None when App.Model.running m && cramped -> text "Steer the agent…"
     | None when App.Model.running m ->
       text "Steer (Enter) or queue a follow-up (Alt+Enter)…"
-    | None when chatting m && cramped -> text "Chat: no files or commands…"
-    | None when chatting m ->
-      text "Chat, without a tool host: no files or commands. Ask anything…"
+    | None when chatting m -> text "Ask anything…"
     | None when planning m && cramped ->
       text "Plan mode: /plan off to implement"
     | None when planning m ->
-      text
-        (sprintf
-           "Plan mode: discuss the plan, or leave it to implement (%s)…"
-           Session_mode.leave)
+      text (sprintf "Plan mode: %s to implement" Session_mode.leave)
     | None ->
       if cramped
       then text "Ask prigh…  / commands"
@@ -508,9 +501,17 @@ let view (m : App.Model.t) ~inject =
        && List.is_empty m.files.attachments)
   in
   let sending = m.pending.sending > 0 in
-  (* Running with nothing to steer with, the disc stops the agent (or the
-     subagent whose chat this is). *)
-  let stops = running && not has_input in
+  let stop_button =
+    if running
+    then
+      button
+        ~cls:"primary round stop"
+        ~title:stop_title
+        ~label:"Stop"
+        ~on_click:(inject stop)
+        [ icon Stop ]
+    else Node.none
+  in
   let connected = connected m in
   let placeholder = placeholder m in
   (* A chip's menu leaves only the chips live. *)
@@ -597,24 +598,12 @@ let view (m : App.Model.t) ~inject =
                   ]
                 [ plus m ~inject
                 ; rest (Context_ring_view.view m ~inject)
-                ; (* Stop while there is something to steer with: at the
-                     left, so that nothing at the right moves as a turn
-                     starts and ends. *)
-                  (if running && not stops
-                   then
-                     rest
-                       (button
-                          ~cls:"icon ghost round stop"
-                          ~title:stop_title
-                          ~label:"Stop"
-                          ~on_click:(inject stop)
-                          [ icon Stop ])
-                   else Node.none)
                 ; chips m ~inject
                 ; rest
                   @@ div
                        ~cls:"composer-buttons"
-                       [ (if sending
+                       [ stop_button
+                       ; (if sending
                           then
                             button
                               ~cls:"primary round send busy"
@@ -624,15 +613,8 @@ let view (m : App.Model.t) ~inject =
                               ~attrs:[ Attr.create "aria-busy" "true" ]
                               ~on_click:Effect.Ignore
                               [ Html.lamp () ]
-                          else if stops
-                          then
-                            (* Nothing to steer with: the one button stops. *)
-                            button
-                              ~cls:"primary round stop"
-                              ~title:stop_title
-                              ~label:"Stop"
-                              ~on_click:(inject stop)
-                              [ icon Stop ]
+                          else if running && not has_input
+                          then Node.none
                           else (
                             let slash_command =
                               String.is_prefix

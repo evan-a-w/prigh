@@ -42,6 +42,40 @@ let with_driver ?interrupt_grace ?request_timeout f =
 let text s : Adapter_event.t = Text_done { item = "m"; text = s }
 let ended : Adapter_event.t = Turn_end { turn_id = None; stop = Done }
 
+let%expect_test "stop withdraws a request before the host confirms exit" =
+  Eio_main.run
+  @@ fun _ ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let sent, send = Eio.Promise.create () in
+  let transport =
+    Line_transport.create
+      ~read_line:(fun () -> None)
+      ~write_line:(fun _ -> Eio.Promise.resolve send ())
+      ~stop:ignore
+      ~ended:(fun () -> assert false)
+      ~is_ended:(fun () -> false)
+      ()
+  in
+  let d =
+    Adapter.Driver.create
+      ~sw
+      ~name:"test"
+      ~logged_out:Login_phrases.none
+      transport
+  in
+  Eio.Fiber.both
+    (fun () ->
+       match Adapter.Driver.request d "request" ~matches:(fun () -> true) with
+       | Ok () -> print_endline "late reply"
+       | Error e -> print_endline (Error.to_string_hum e))
+    (fun () ->
+       Eio.Promise.await sent;
+       Adapter.Driver.stop d;
+       Adapter.Driver.answer d ());
+  [%expect {| the process was stopped |}]
+;;
+
 let%expect_test "a turn the harness runs of its own never reaches ours" =
   with_driver
   @@ fun d ->

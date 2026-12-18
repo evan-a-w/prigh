@@ -11,8 +11,8 @@ val create : ?capacity:int -> unit -> t
 val add : t -> string -> unit
 val total_bytes : t -> int
 
-(** The retained lines, oldest first, without a partial first line when older
-    output was dropped; a trailing unterminated line is included. *)
+(** The retained lines, oldest first, dropping a partial first line unless
+    it is the only line. A trailing unterminated line is included. *)
 val lines : t -> string list
 
 (** The retained output after the first [offset] bytes ever added (all that

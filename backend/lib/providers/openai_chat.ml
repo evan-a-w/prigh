@@ -296,7 +296,9 @@ module Tool_calls = struct
   type t =
     { mutable started : Int.Set.t
     ; mutable ids : (string * int) list
+    ; mutable pending : Buffer.t Int.Map.t
     ; mutable last : int
+    ; mutable next : int
     ; mutable started_ids : (string * int) list
     ; mutable extras : Json.t Int.Map.t
       (** each call's latest [extra_content] (Gemini's thought signature),
@@ -306,7 +308,9 @@ module Tool_calls = struct
   let create () =
     { started = Int.Set.empty
     ; ids = []
+    ; pending = Int.Map.empty
     ; last = 0
+    ; next = 0
     ; started_ids = []
     ; extras = Int.Map.empty
     }
@@ -375,11 +379,16 @@ let parse_tool_call_delta (state : Tool_calls.t) json : Assistant_event.t list =
          Option.bind id ~f:(List.Assoc.find state.ids ~equal:String.equal), name
        with
        | Some index, _ -> index
-       | None, Some _ when not (Set.is_empty state.started) ->
-         1 + Option.value_exn (Set.max_elt state.started)
+       | None, _
+         when Option.is_some id
+              && List.exists state.ids ~f:(fun (_, i) -> i = state.last) ->
+         (* A pending call owns its slot even before its name arrives. *)
+         state.next
+       | None, Some _ when Set.mem state.started state.last -> state.next
        | None, _ -> state.last)
   in
   state.last <- index;
+  state.next <- Int.max state.next (index + 1);
   (match Json.member "extra_content" json with
    | Some (`Object _ as extra) ->
      state.extras <- Map.set state.extras ~key:index ~data:extra
@@ -391,15 +400,39 @@ let parse_tool_call_delta (state : Tool_calls.t) json : Assistant_event.t list =
     match name with
     | Some name when not (Set.mem state.started index) ->
       state.started <- Set.add state.started index;
-      let id = Option.value id ~default:(sprintf "call_%d" index) in
+      let id =
+        Option.first_some
+          id
+          (List.find_map state.ids ~f:(fun (id, i) ->
+             Option.some_if (i = index) id))
+        |> Option.value ~default:(sprintf "call_%d" index)
+      in
       state.started_ids <- (id, index) :: state.started_ids;
-      [ Assistant_event.Tool_call_start { index; id; name } ]
+      let start = Assistant_event.Tool_call_start { index; id; name } in
+      (match Map.find state.pending index with
+       | None -> [ start ]
+       | Some buf ->
+         state.pending <- Map.remove state.pending index;
+         [ start; Tool_call_delta { index; arguments = Buffer.contents buf } ])
     | _ -> []
   in
   let delta =
     match arguments with
     | Some arguments when not (String.is_empty arguments) ->
-      [ Assistant_event.Tool_call_delta { index; arguments } ]
+      if Set.mem state.started index
+      then [ Assistant_event.Tool_call_delta { index; arguments } ]
+      else (
+        (* Builders cannot attach arguments until the name opens a block. *)
+        state.pending
+        <- Map.update state.pending index ~f:(fun buf ->
+             let buf =
+               match buf with
+               | Some b -> b
+               | None -> Buffer.create 64
+             in
+             Buffer.add_string buf arguments;
+             buf);
+        [])
     | _ -> []
   in
   start @ delta
@@ -413,7 +446,7 @@ let parse_chunk ?(tool_calls = Tool_calls.create ()) (json : Json.t)
     let message =
       Option.value (member_string "message" err) ~default:(Json.to_string err)
     in
-    Or_error.error_string message
+    Or_error.error_string (Sse_request.stream_error err message)
   | None ->
     let choice =
       match Json.member "choices" json with

@@ -663,6 +663,35 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test "reused call ids never share a live approval slot" =
+  with_sandbox
+  @@ fun t ->
+  let provider =
+    Faux_provider.create
+      [ Reply.tool_calls
+          [ "same", "read", {|{"path":"a"}|}; "same", "read", {|{"path":"b"}|} ]
+      ; Reply.text "done"
+      ]
+  in
+  let added, events = run_silent ~tools:[ Tool_read.tool ] t provider "go" in
+  printf
+    "started=%d\n"
+    (List.count events ~f:(function
+       | Agent_event.Tool_start _ -> true
+       | _ -> false));
+  List.iter added ~f:(function
+    | Message.Assistant { stop_reason = Error e; _ } -> print_endline e
+    | Tool_result r -> print_endline r.text
+    | _ -> ());
+  [%expect
+    {|
+    started=0
+    duplicate tool call ids; no tools ran, try again
+    [cancelled]
+    [cancelled]
+    |}]
+;;
+
 let%expect_test "mixed turn with a non-parallel-safe tool runs sequentially" =
   with_sandbox
   @@ fun t ->

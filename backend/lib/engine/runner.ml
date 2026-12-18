@@ -8,6 +8,7 @@ type t =
       { runner : (module S with type t = 'a)
       ; value : 'a
       ; close : unit -> unit
+      ; on_backend : bool
       ; rewind : Session.t -> to_:string -> unit Or_error.t
       ; limits : unit -> Subscription_usage.Status.t option
       ; live : unit -> bool
@@ -18,6 +19,7 @@ type t =
 
 let create
       ?(close = ignore)
+      ?(on_backend = false)
       ?(rewind = fun _ ~to_:_ -> Ok ())
       ?(limits = fun () -> None)
       ?(live = fun () -> false)
@@ -26,10 +28,25 @@ let create
       runner
       value
   =
-  T { runner; value; close; rewind; limits; live; prewarm; compacted }
+  T
+    { runner
+    ; value
+    ; close
+    ; on_backend
+    ; rewind
+    ; limits
+    ; live
+    ; prewarm
+    ; compacted
+    }
 ;;
 
 let close (T { close; _ }) = close ()
+
+let close_on_host_change (T { on_backend; close; _ }) =
+  if not on_backend then close ()
+;;
+
 let rewind (T { rewind; _ }) session ~to_ = rewind session ~to_
 let engine (T { runner = (module R); _ }) = R.engine
 let capabilities (T { runner = (module R); value; _ }) = R.capabilities value

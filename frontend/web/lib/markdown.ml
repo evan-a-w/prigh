@@ -970,7 +970,14 @@ let preview text =
 
 (* A list item (perhaps still being typed: a lone [-] or [1]) or a quote. *)
 let item_or_quote line =
+  (* Match Marker.of_line's optional indentation and parse's expanded tabs
+     without changing the byte offsets of streamed parts. *)
+  let ind = indent line in
+  let line =
+    if ind > 0 && ind <= 3 then String.drop_prefix line ind else line
+  in
   let n = String.length line in
+  let separator i = i = n || Char.is_whitespace line.[i] in
   let digits =
     Option.value
       (String.lfindi line ~f:(fun _ c -> not (Char.is_digit c)))
@@ -979,11 +986,11 @@ let item_or_quote line =
   (digits > 0
    && (digits = n
        || ((Char.equal line.[digits] '.' || Char.equal line.[digits] ')')
-           && (digits + 1 = n || Char.equal line.[digits + 1] ' '))))
+           && separator (digits + 1))))
   || (n > 0
       &&
       match line.[0] with
-      | '-' | '*' | '+' -> n = 1 || Char.equal line.[1] ' '
+      | '-' | '*' | '+' -> separator 1
       | '>' -> true
       | _ -> false)
 ;;

@@ -5,6 +5,7 @@ module Authorization_input = struct
   type t =
     { code : string option
     ; state : string option
+    ; client_id : string option [@sexp.option]
     }
   [@@deriving sexp_of]
 
@@ -16,6 +17,8 @@ module Authorization_input = struct
   let of_query query =
     { code = nonempty (List.Assoc.find query ~equal:String.equal "code")
     ; state = nonempty (List.Assoc.find query ~equal:String.equal "state")
+    ; client_id =
+        nonempty (List.Assoc.find query ~equal:String.equal "client_id")
     }
   ;;
 
@@ -26,7 +29,7 @@ module Authorization_input = struct
   let parse input =
     let value = String.strip input in
     if String.is_empty value
-    then { code = None; state = None }
+    then { code = None; state = None; client_id = None }
     else if
       String.is_prefix value ~prefix:"http://"
       || String.is_prefix value ~prefix:"https://"
@@ -34,14 +37,17 @@ module Authorization_input = struct
     else (
       match String.lsplit2 value ~on:'#' with
       | Some (code, state) ->
-        { code = nonempty (Some code); state = nonempty (Some state) }
+        { code = nonempty (Some code)
+        ; state = nonempty (Some state)
+        ; client_id = None
+        }
       | None ->
         if String.is_substring value ~substring:"code="
         then
           of_query
             (Uri.query_of_encoded value
              |> List.map ~f:(fun (k, vs) -> k, String.concat ~sep:"," vs))
-        else { code = Some value; state = None })
+        else { code = Some value; state = None; client_id = None })
   ;;
 end
 
@@ -79,11 +85,21 @@ module Token_response = struct
     | Ok json -> of_json json
   ;;
 
-  let to_credential ?account_id ?(now_ms = Credential.now_ms ()) t =
+  let to_credential
+        ?account_id
+        ?client_id
+        ?id_token
+        ?(scopes = [])
+        ?(now_ms = Credential.now_ms ())
+        t
+    =
     { Credential.Oauth.access = t.access_token
     ; refresh = t.refresh_token
     ; expires_ms = now_ms + (t.expires_in * 1000)
     ; account_id
+    ; client_id
+    ; id_token
+    ; scopes
     }
   ;;
 end
@@ -144,9 +160,17 @@ let query_string params =
   Uri.encoded_of_query (List.map params ~f:(fun (k, v) -> k, [ v ]))
 ;;
 
-(* Waits for either the loopback redirect or a pasted code; whichever comes
-   first wins and the other is cancelled. *)
-let wait_for_code
+module Callback = struct
+  type t =
+    { code : string
+    ; client_id : string option [@sexp.option]
+    }
+  [@@deriving sexp_of]
+end
+
+(* Waits for either the loopback redirect or a pasted code/URL; whichever
+   comes first wins and the other is cancelled. *)
+let wait_for_callback
       ~(interaction : Auth_interaction.t)
       ~(server : Oauth_callback_server.t option)
       ~expected_state
@@ -169,10 +193,20 @@ let wait_for_code
         | _ ->
           (match parsed.code with
            | None -> Or_error.error_string "missing authorization code"
-           | Some code -> Ok code))
+           | Some code -> Ok { Callback.code; client_id = parsed.client_id }))
   in
   match server with
   | None -> manual ()
   | Some server ->
-    Fiber.first (fun () -> Ok (Oauth_callback_server.wait server).code) manual
+    Fiber.first
+      (fun () ->
+         let r = Oauth_callback_server.wait server in
+         Ok { Callback.code = r.code; client_id = r.client_id })
+      manual
+;;
+
+let wait_for_code ~interaction ~server ~expected_state ~placeholder =
+  Or_error.map
+    (wait_for_callback ~interaction ~server ~expected_state ~placeholder)
+    ~f:(fun c -> c.code)
 ;;

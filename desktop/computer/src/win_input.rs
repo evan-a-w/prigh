@@ -84,6 +84,23 @@ pub fn scan_modifiers(state: u8) -> Vec<u16> {
     [(1, VK_SHIFT), (2, VK_CONTROL), (4, VK_MENU)].iter().filter(|(bit, _)| state & bit != 0).map(|&(_, v)| v).collect()
 }
 
+/// GetAsyncKeyState reports both sided and aggregate modifiers. Generic
+/// modifiers from VkKeyScanW are injected as left-hand keys.
+pub fn ignore_held(ignored: &mut [bool; 256], vk: u16) {
+    if let Some(slot) = ignored.get_mut(vk as usize) {
+        *slot = true;
+    }
+    match vk {
+        VK_SHIFT => ignored[0xa0] = true,
+        VK_CONTROL => ignored[0xa2] = true,
+        VK_MENU => ignored[0xa4] = true,
+        0xa0 | 0xa1 => ignored[VK_SHIFT as usize] = true,
+        0xa2 | 0xa3 => ignored[VK_CONTROL as usize] = true,
+        0xa4 | 0xa5 => ignored[VK_MENU as usize] = true,
+        _ => {}
+    }
+}
+
 /// One keyboard event of typed text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextEvent {
@@ -189,12 +206,22 @@ pub fn button_flags(button: Button, down: bool) -> (u32, u32) {
     (if down { d } else { u }, data)
 }
 
+/// Size through the last pixel, without assuming padding after the last row.
+pub fn capture_len(width: u32, height: u32, stride: usize) -> Option<usize> {
+    let row = (width as usize).checked_mul(4)?;
+    if row == 0 || stride < row {
+        return None;
+    }
+    let len = stride.checked_mul(height.checked_sub(1)? as usize)?.checked_add(row)?;
+    (len <= isize::MAX as usize).then_some(len)
+}
+
 /// GDI's and DXGI's B8G8R8A8 rows (`stride` bytes apart) as RGBA, opaque.
 pub fn bgra_to_rgba(src: &[u8], width: u32, height: u32, stride: usize) -> Result<image::RgbaImage, String> {
-    let row = width as usize * 4;
-    if stride < row || src.len() < stride * (height as usize).saturating_sub(1) + row {
+    if capture_len(width, height, stride).is_none_or(|len| len > src.len()) {
         return Err(format!("a {width}×{height} capture came with {} bytes ({stride} a row)", src.len()));
     }
+    let row = width as usize * 4;
     let mut out = Vec::with_capacity(row * height as usize);
     for y in 0..height as usize {
         for px in src[y * stride..y * stride + row].chunks_exact(4) {
@@ -256,6 +283,18 @@ mod tests {
     }
 
     #[test]
+    fn shifted_punctuation_does_not_mask_the_opposite_shift() {
+        let mut ignored = [false; 256];
+        for vk in scan_modifiers(1).into_iter().chain([0xbb]) {
+            ignore_held(&mut ignored, vk);
+        }
+        assert!(ignored[0xbb] && ignored[VK_SHIFT as usize] && ignored[0xa0]);
+        assert!(!ignored[0xa1]);
+        ignore_held(&mut ignored, 0xa3);
+        assert!(ignored[VK_CONTROL as usize] && !ignored[0xa2]);
+    }
+
+    #[test]
     fn text() {
         let show = |s: &str| {
             text_events(s)
@@ -305,6 +344,9 @@ mod tests {
 
     #[test]
     fn pixels() {
+        assert_eq!(capture_len(2, 2, 12), Some(20));
+        assert_eq!(capture_len(1, 2, usize::MAX), None);
+        assert_eq!(capture_len(1, 0, 4), None);
         // 2×2 with 4 bytes of row padding
         let src = [1, 2, 3, 0, 4, 5, 6, 0, 9, 9, 9, 9, 7, 8, 9, 0, 10, 11, 12, 0];
         let img = bgra_to_rgba(&src, 2, 2, 12).unwrap();

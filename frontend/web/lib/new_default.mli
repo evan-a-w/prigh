@@ -8,6 +8,8 @@ open! Import
 type t =
   | Model of string option (** a model key; [None]: the backend picks *)
   | Thinking of string option (** a level; [None]: the built-in, [on] *)
+  | Chat_model of string option
+  | Chat_thinking of string option
   | Mode of Default_mode.t (** an approval mode, or chat over the set one *)
   | Host of string option (** a host's id; [None]: where you are *)
   | Dir of string option (** [None]: where the host's sessions start *)
@@ -31,6 +33,7 @@ val apply : t -> Config.t -> Config.t * string list
 module Picker : sig
   type t =
     | Model (** the default model *)
+    | Chat_model
     | Fallback (** a model to add to the fallback chain *)
     | Host (** the default tool host *)
     | Thinking (** the default thinking level (the control centre) *)

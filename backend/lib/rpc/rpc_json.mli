@@ -52,6 +52,12 @@ val model : Model.t -> Json.t
     seconds, bytes and last output line. *)
 val job : now:float -> Background_tasks.Task.t -> Json.t
 
+val job_detail
+  :  now:float
+  -> agent_id:string option
+  -> Background_tasks.Task.t
+  -> Json.t
+
 (** With [repo] when it is known ([null]: not in a repository) and the
     worktrees made for its subagents. *)
 val session_summary : Session.Summary.t -> Json.t

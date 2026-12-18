@@ -10,6 +10,7 @@ module Result_ : sig
   type t =
     { code : string
     ; state : string
+    ; client_id : string option [@sexp.option]
     }
   [@@deriving sexp_of]
 end

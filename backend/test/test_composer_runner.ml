@@ -176,7 +176,12 @@ let with_composer
           !launches
           (String.concat ~sep:" " (List.take launch.argv 2));
         on_launch launch;
-        let p = Line_transport.Peer.spawn ~sw (peer !launches) in
+        let p =
+          Line_transport.Peer.spawn
+            ?login_token:(Adapter.Launch.login_token launch)
+            ~sw
+            (peer !launches)
+        in
         match transport_notice with
         | None -> Ok p
         | Some notice ->
@@ -187,6 +192,7 @@ let with_composer
                ~stop:(fun () -> Line_transport.stop p)
                ~ended:(fun () -> Line_transport.ended p)
                ~is_ended:(fun () -> Line_transport.is_ended p)
+               ?login_token:(Line_transport.login_token p)
                ~notice
                ()))
       ?start
@@ -831,6 +837,7 @@ let prigh_login ?(fail = false) () =
           { Provider_auth.Resolved.token = sprintf "tok-%d" !n
           ; method_ = Oauth
           ; account_id = Some "acct-1"
+          ; client_id = None
           ; source = "oauth"
           ; account = None
           ; expires_ms =
@@ -858,8 +865,8 @@ let%expect_test "codex on prigh's login: over stdin, refreshed, recorded" =
   [%expect
     {|
     user: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nhi"
-    spawn #1: codex app-server
     prigh fetches a token
+    spawn #1: codex app-server
     codex login: tok-1 acct-1 null
     prigh fetches a token
     codex login: tok-2 acct-1 null
@@ -880,8 +887,8 @@ let%expect_test "codex without the mode, or no token: its own login, saying so" 
   [%expect
     {|
     user: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nhi"
-    spawn #1: codex app-server
     prigh fetches a token
+    spawn #1: codex app-server
     codex login: tok-1 acct-1 null
     notice: Codex 0.120.0 did not take prigh's ChatGPT login "work" (unknown variant `chatgptAuthTokens`): this session runs on Codex's own login on its tool host (codex login there). Update Codex there (npm install -g @openai/codex) to run on prigh's, or choose Codex's own login in Settings → Engines.
     codex refreshed: {"id":0,"error":{"code":-32603,"message":"prigh handed this Codex no login: it runs on its own"}}
@@ -896,11 +903,149 @@ let%expect_test "codex without the mode, or no token: its own login, saying so" 
   [%expect
     {|
     user: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nhi"
-    spawn #1: codex app-server
     prigh fetches a token
+    spawn #1: codex app-server
     notice: prigh's ChatGPT login "work" has no token for Codex (refreshing failed: /login openai-codex): this session runs on Codex's own login on its tool host (codex login there).
     codex refreshed: {"id":0,"error":{"code":-32603,"message":"prigh handed this Codex no login: it runs on its own"}}
     assistant (codex/gpt-5, End_turn): "ok"
+    |}]
+;;
+
+let%expect_test
+    "codex on SIWC login: launches with openai_chatgpt_plan and restarts on \
+     expiry"
+  =
+  let n = ref 0 in
+  let cred =
+    Cli_credential.create
+      ~provider:Openai_codex
+      ~account:(Own (Account_id.of_string "siwc" |> Or_error.ok_exn))
+      ~label:"siwc"
+      ~fetch:(fun ?refused ?valid_for_ms:_ () ->
+        incr n;
+        printf
+          "prigh fetches SIWC token #%d%s\n"
+          !n
+          (Option.value_map refused ~default:"" ~f:(sprintf ", refused %s"));
+        Ok
+          { Provider_auth.Resolved.token = sprintf "siwc-tok-%d" !n
+          ; method_ = Oauth
+          ; account_id = Some "sub-1"
+          ; client_id = Some "oaiapp_1"
+          ; source = "oauth"
+          ; account = None
+          ; expires_ms =
+              Some (Credential.now_ms () + if !n = 1 then 60_000 else 3_600_000)
+          })
+      ()
+  in
+  let on_launch (launch : Adapter.Launch.t) =
+    let has_provider =
+      List.exists
+        launch.argv
+        ~f:(String.equal {|model_provider="openai_chatgpt_plan"|})
+    in
+    let secret =
+      Option.map launch.secret ~f:(fun s -> s.fd_env, s.env, s.value)
+    in
+    print_s
+      [%sexp
+        "launch"
+      , { has_provider : bool; secret : (string * string * string) option }]
+  in
+  let refuse_turn = ref false in
+  let peer _ (p : Line_transport.Peer.t) =
+    let read () =
+      Option.map (Line_transport.Peer.read_line p) ~f:(fun l ->
+        Json.parse l |> Or_error.ok_exn)
+    in
+    let write = Line_transport.Peer.write_line p in
+    let reply j result =
+      write
+        (sprintf
+           {|{"id":%s,"result":%s}|}
+           (Json.to_string (Option.value_exn (Json.member "id" j)))
+           result)
+    in
+    let rec loop () =
+      match read () with
+      | None -> ()
+      | Some j ->
+        (match Option.bind (Json.member "method" j) ~f:Json.string with
+         | Some "initialize" -> reply j {|{"userAgent":"codex/0.178.0"}|}
+         | Some "account/login/start" ->
+           printf "UNEXPECTED account/login/start!\n";
+           reply j {|{}|}
+         | Some "thread/start" ->
+           printf "codex thread/start\n";
+           reply j {|{"thread":{"id":"th-siwc"},"model":"gpt-6.1-sol"}|}
+         | Some "thread/resume" ->
+           let tid =
+             Option.bind (Json.member "params" j) ~f:(Json.member "threadId")
+             |> Option.bind ~f:Json.string
+             |> Option.value ~default:"?"
+           in
+           printf "codex thread/resume %s\n" tid;
+           reply j {|{"thread":{"id":"th-siwc"},"model":"gpt-6.1-sol"}|}
+         | Some "turn/start" ->
+           reply j {|{"turn":{"id":"u1","status":"inProgress"}}|};
+           if !refuse_turn
+           then (
+             refuse_turn := false;
+             write
+               {|{"method":"turn/completed","params":{"threadId":"th-siwc","turn":{"id":"u1","status":"failed","error":{"message":"401 Unauthorized","codexErrorInfo":"unauthorized"}}}}|})
+           else (
+             write
+               {|{"method":"item/completed","params":{"item":{"type":"agentMessage","id":"m1","text":"ok"},"threadId":"th-siwc","turnId":"u1"}}|};
+             write
+               {|{"method":"turn/completed","params":{"threadId":"th-siwc","turn":{"id":"u1","status":"completed"}}}|})
+         | _ -> ());
+        loop ()
+    in
+    loop ()
+  in
+  with_composer
+    ~adapter:(module Codex_adapter)
+    ~start:(fun ~cwd -> { (Adapter.Start.default ~cwd) with login = Some cred })
+    ~on_launch
+    ~peer
+  @@ fun _ agent _ ->
+  (* Turn 1: token #1 expires within 10 min, so Turn 2 restarts the process and resumes th-siwc. *)
+  prompt agent "first";
+  prompt agent "second";
+  (* Turn 3: OpenAI refuses token #2, so Turn 4 refreshes with refused=siwc-tok-2 and restarts. *)
+  refuse_turn := true;
+  prompt agent "third";
+  prompt agent "fourth";
+  [%expect
+    {|
+    user: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nfirst"
+    prigh fetches SIWC token #1
+    spawn #1: sh -c
+    (launch
+     ((has_provider true)
+      (secret ((PRIGH_CODEX_TOKEN_FD PRIGH_CHATGPT_ACCESS_TOKEN siwc-tok-1)))))
+    codex thread/start
+    assistant (codex/gpt-6.1-sol, End_turn): "ok"
+    user: "second"
+    prigh fetches SIWC token #2
+    spawn #2: sh -c
+    (launch
+     ((has_provider true)
+      (secret ((PRIGH_CODEX_TOKEN_FD PRIGH_CHATGPT_ACCESS_TOKEN siwc-tok-2)))))
+    codex thread/resume th-siwc
+    assistant (codex/gpt-6.1-sol, End_turn): "ok"
+    user: "third"
+    notice: Codex was refused prigh's login (401 Unauthorized): restarting it on a newer token, and sending the turn again.
+    prigh fetches SIWC token #3, refused siwc-tok-2
+    spawn #3: sh -c
+    (launch
+     ((has_provider true)
+      (secret ((PRIGH_CODEX_TOKEN_FD PRIGH_CHATGPT_ACCESS_TOKEN siwc-tok-3)))))
+    codex thread/resume th-siwc
+    assistant (codex/gpt-6.1-sol, End_turn): "ok"
+    user: "fourth"
+    assistant (codex/gpt-6.1-sol, End_turn): "ok"
     |}]
 ;;
 
@@ -970,6 +1115,7 @@ let claude_login ?(fail = false) ~expires_min () =
           { Provider_auth.Resolved.token = sprintf "tok-%d" !n
           ; method_ = Oauth
           ; account_id = None
+          ; client_id = None
           ; source = "oauth"
           ; account = None
           ; expires_ms =

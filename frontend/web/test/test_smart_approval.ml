@@ -40,7 +40,7 @@ let%expect_test "the mode chip in smart mode, and Alt+M on from it" =
     (Open_chip Model)
     (Smart)
     Model_menu_access
-    (Ask first Asks: edits & commands) (Auto-edit Asks: commands) (Smart Smart: a model decides ✓) (Full access Auto: never asks) (Plan Plan mode) (Chat Chat: no tool host)
+    (Ask first Asks: edits & commands) (Auto-edit Asks: commands) (Smart Smart: a model decides ✓) (Full access Auto: never asks) (Plan Plan mode) (Chat Chat mode)
     |}];
   H.quiet h (fun () -> H.key h "Escape" ~target:Field);
   H.quiet h (fun () -> H.key h "Escape" ~target:Field);

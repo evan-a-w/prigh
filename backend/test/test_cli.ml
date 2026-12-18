@@ -55,6 +55,7 @@ let%expect_test "flags: bad values name the flag and the fix" =
   @@ fun t ->
   prigh t [ "run"; "-model"; "anthropic/nope"; "hi" ];
   prigh t [ "run"; "-thinking"; "lots"; "hi" ];
+  prigh t [ "run"; "-max-budget-usd"; "1e999"; "-faux"; "hi" ];
   prigh t [ "run"; "-cwd"; "/nonexistent"; "-faux"; "hi" ];
   prigh t [ "models"; "-provider"; "anthropc" ];
   prigh t [ "serve"; "-listen"; "7777" ];
@@ -69,6 +70,9 @@ let%expect_test "flags: bad values name the flag and the fix" =
     [exit 2]
     $ prigh run -thinking lots hi
     -thinking lots: thinking must be one of: off, default, minimal, low, medium, high, xhigh, max
+    [exit 2]
+    $ prigh run -max-budget-usd 1e999 -faux hi
+    -max-budget-usd inf: must be a finite positive number of dollars
     [exit 2]
     $ prigh run -cwd /nonexistent -faux hi
     -cwd /nonexistent: no such directory (mkdir -p it first)

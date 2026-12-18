@@ -16,8 +16,8 @@ let names =
     ; Tool_ask_session.name
     ; Tool_answer_session.name
     ; Goal.tool_name
-    ; Tool_subagent.name
-    ; Tool_subagent.continue_name
+    ; Subagent_spec.name
+    ; Subagent_spec.continue_name
     ; "subagent_status"
     ; "subagent_cancel"
     ; "subagent_message"

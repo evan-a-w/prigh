@@ -249,7 +249,10 @@ module Stdio = struct
         Eio.Resource.close stdin_w;
         Eio.Resource.close stdout_r;
         Eio.Resource.close stderr_r;
-        Error (sprintf "could not start %s: %s" command (Exn.to_string exn))
+        (match exn with
+         | Eio.Cancel.Cancelled _ -> raise exn
+         | _ ->
+           Error (sprintf "could not start %s: %s" command (Exn.to_string exn)))
     in
     let pid = Pid.of_int (Eio.Process.pid child) in
     let killed = ref false in
@@ -680,6 +683,7 @@ let tools t =
   | Some tools -> Ok tools
   | None ->
     let generation = t.state.tools_generation in
+    let seen = String.Hash_set.create () in
     let rec pages ~cursor acc =
       let params =
         match cursor with
@@ -689,16 +693,25 @@ let tools t =
       match request t ~method_:"tools/list" ~params with
       | Error e -> Error e
       | Ok result ->
-        let page =
-          Option.bind (Json.member "tools" result) ~f:Json.list
-          |> Option.value ~default:[]
-          |> List.filter_map ~f:Tool.of_json
+        let open Result.Let_syntax in
+        let%bind page =
+          match Option.bind (Json.member "tools" result) ~f:Json.list with
+          | None -> Error "tools/list: expected a tools array"
+          | Some tools ->
+            (match Option.all (List.map tools ~f:Tool.of_json) with
+             | None -> Error "tools/list: malformed tool"
+             | Some page -> Ok page)
         in
         let acc = List.rev_append page acc in
         (match Json.member "nextCursor" result with
          | Some (`String cursor) when not (String.is_empty cursor) ->
-           pages ~cursor:(Some cursor) acc
-         | _ -> Ok (List.rev acc))
+           if Hash_set.mem seen cursor
+           then Error "tools/list: repeated cursor"
+           else (
+             Hash_set.add seen cursor;
+             pages ~cursor:(Some cursor) acc)
+         | None | Some (`Null | `String _) -> Ok (List.rev acc)
+         | Some _ -> Error "tools/list: invalid nextCursor")
     in
     (match pages ~cursor:None [] with
      | Error e -> Or_error.error_string e

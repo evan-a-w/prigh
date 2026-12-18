@@ -409,6 +409,7 @@ let%expect_test
     h
     User_switched
     {|{"client_id":"c2","namespace":"alice","user":"me"}|};
+  H.event h (State (state_for "abc123"));
   fetch ();
   [%expect
     {|

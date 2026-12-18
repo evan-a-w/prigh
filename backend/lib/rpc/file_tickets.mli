@@ -16,6 +16,11 @@ module Kind : sig
         ; mime : string
         } (** an image preview: may be fetched again until it expires *)
     | Archive of { path : string } (** the directory as .tar.gz *)
+    | Chat_upload of
+        { path : string
+        ; size : int
+        ; session_id : string
+        }
     | Upload of
         { path : string
         ; conflict : File_ops.Conflict.t

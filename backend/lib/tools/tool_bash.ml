@@ -223,14 +223,16 @@ let run_foreground (context : Tool.Context.t) args =
       ?input:context.stdin
       ~timeout
       ~cancel:context.cancel
+      ~merge_stderr:true
       ~on_stdout:on_data
-      ~on_stderr:on_data
       ~prog:"bash"
       ~args:[ "-c"; command ]
       ()
   in
   if not (String.is_empty !pending)
-  then context.on_output (Utf8.sanitize !pending);
+  then (
+    context.on_output (Utf8.sanitize !pending);
+    pending := "");
   (* A killed command's tree may still be dying: only one that finished
      by itself is looked at. *)
   let strays =
@@ -239,9 +241,9 @@ let run_foreground (context : Tool.Context.t) args =
     | Timed_out | Cancelled -> []
   in
   Option.iter (Stray_processes.note strays) ~f:(fun note ->
-    let so_far = Buffer.contents output in
+    let len = Buffer.length output in
     on_data
-      (if String.is_empty so_far || String.is_suffix so_far ~suffix:"\n"
+      (if len = 0 || Char.equal (Buffer.nth output (len - 1)) '\n'
        then note ^ "\n"
        else "\n" ^ note ^ "\n"));
   let full = Buffer.contents output in

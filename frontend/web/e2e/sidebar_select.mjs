@@ -102,7 +102,7 @@ const sidebar = async (p, sort = false) => {
 };
 const bar = async p => console.log(`bar: ${(await p.locator(".selection-bar").innerText()).replace(/\s+/g, " ")}`);
 const newSession = async (p, text) => {
-  await p.locator(".new-session").click();
+  await p.locator(".new-code").click();
   await p.waitForFunction(() =>
     !document.querySelector(".new-session.opening, .session-item.selected") && document.querySelector(".hero"));
   await send(p, text);

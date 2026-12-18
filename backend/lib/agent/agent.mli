@@ -108,6 +108,7 @@ module State : sig
     ; engine : Engine_choice.t
       (** the engine the session runs on ({!Session.engine}; the harness for
           one naming an engine this prigh does not know) *)
+    ; antigravity_login : Account_ref.t option
     ; capabilities : Capabilities.t
     ; unavailable : string option
       (** why the session cannot run on this backend (its engine is not
@@ -183,6 +184,7 @@ module Queued : sig
         command's prompt *)
     ; source : Injected.Source.t option
     ; attachments : string list
+    ; chat_files : (string * string) list
     ; pasted : string list
     ; images : Image.t list
     ; client : Client_kind.t option
@@ -282,9 +284,9 @@ val create
   -> home:string
   -> ?session:Session.t
   -> ?model:Model.t
-       (** default: the config's [default_model], else [fallback_model] *)
+       (** default: the configured model for Chat or Code, else [fallback_model] *)
   -> ?thinking:Thinking.t
-       (** default: the config's [default_thinking], else [Off] *)
+       (** default: the configured thinking for Chat or Code, else [Thinking.default] *)
   -> ?fallback_model:Model.t (** default: [Model.default] *)
   -> ?models:Model_registry.t
        (** resolves the session's and the config's model keys *)
@@ -414,6 +416,12 @@ val require : t -> Capabilities.Feature.t -> unit Or_error.t
 (** The engine the session records ({!Session.engine}). *)
 val engine_choice : t -> Engine_choice.t
 
+(** This session's Antigravity pin ([None] follows the adapter's setting).
+    The caller handles stopping the engine and announcing the state change. *)
+val antigravity_login : t -> Account_ref.t option
+
+val set_antigravity_login : t -> Account_ref.t option -> unit
+
 (** Records [choice] as the session's engine (when it changes): for a new
     session, before its first run. *)
 val set_engine : t -> Engine_choice.t -> unit
@@ -427,8 +435,9 @@ val session : t -> Session.t
 val env : t -> Env.t
 val messages : t -> Message.t list
 
-(** Attachments are paths (relative to the agent cwd or absolute) whose
-    contents are appended to the user message as [<file>] blocks, read with
+(** Attachments append [<file>] blocks. Chat accepts only handles issued by
+    [fs_upload] for this session and snapshots their text on enqueue. Code
+    also accepts paths relative to the agent cwd or absolute, read with
     [Tool_read] limits (image files are attached as images, like [images]).
 
     [pasted] are texts the user pasted, sent in full as [<pasted_text>]
@@ -650,6 +659,26 @@ val shutdown : t -> unit
 
 (** Every job of this agent, oldest first. *)
 val jobs : t -> Background_tasks.Task.t list
+
+val background_tasks : t -> Background_tasks.t
+val bind_session : Background_tasks.t -> (unit -> Session.t) -> unit
+
+(** Run a dependent session to quiescence, retaining the caller's authority. *)
+val run_child
+  :  sw:Switch.t
+  -> caller:Tool.Context.t
+  -> session:Session.t
+  -> agent_id:string
+  -> provider:Provider.t
+  -> runner:Runner.t
+  -> model:Model.t
+  -> thinking:Thinking.t
+  -> tools:Tool.t list
+  -> inbox:Subagent_inbox.t option
+  -> emit:(Agent_event.t -> unit)
+  -> stop:(unit -> bool)
+  -> prompts:Message.t list
+  -> Message.t list * Background_tasks.Task.t list
 
 (** Kills a running job (on its host); its report is still delivered. *)
 val kill_job : t -> job_id:string -> unit Or_error.t
@@ -1221,9 +1250,9 @@ val tool_hosts : t -> Tool_on_host.Host.t list
 
 (** How [subagent] runs on the backend's deployed engines (set by
     [Rpc_server] when the session is registered). *)
-val set_subagent_engines : t -> Tool_subagent.External.t option -> unit
+val set_subagent_engines : t -> Subagent_spec.External.t option -> unit
 
-val subagent_engines : t -> Tool_subagent.External.t option
+val subagent_engines : t -> Subagent_spec.External.t option
 
 (** Sets the one-shot completion hook for external harnesses (set by
     [Rpc_server] when the session is registered). *)
@@ -1300,6 +1329,14 @@ val keep : t -> unit
 (** Records a file uploaded to [path] on the active host (a temporary
     session's only). *)
 val note_upload : t -> path:string -> unit
+
+(** Stage text from a Chat upload ticket, checking the session again at PUT. *)
+val stage_chat_upload
+  :  t
+  -> session_id:string
+  -> path:string
+  -> string
+  -> unit Or_error.t
 
 (** Records what an earlier run of the session left (a temporary
     session's only). *)

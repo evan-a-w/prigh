@@ -51,6 +51,26 @@ let open_session h s =
       (Harness.state_json ~fields:[ "session_id", `String s ] ()))
 ;;
 
+let%expect_test "only a known newest page with matching paging is unchanged" =
+  let open Chat_cache in
+  let init =
+    set empty "s" { chat = Chat.empty; paging = Paging.all; newest = None }
+  in
+  let statuses =
+    List.folding_map
+      [ 0, None; 0, None; 1, Some "a"; 2, Some "a"; 2, Some "b" ]
+      ~init
+      ~f:(fun cache (older, before) ->
+        let page : Prigh_protocol.Message_page.t =
+          { messages = []; older; before }
+        in
+        let cache, _, status = add_page cache "s" page ~running:false in
+        cache, status)
+  in
+  print_s [%sexp (statuses : [ `New | `Changed | `Unchanged ] list)];
+  [%expect {| (Changed Unchanged Changed Changed Changed) |}]
+;;
+
 let%expect_test "the newest page first, older pages on scrolling up" =
   let h = Harness.create () in
   open_session h "s2";
@@ -537,6 +557,20 @@ let%expect_test "reconnecting with older pages loaded" =
       "get_messages_page"
       (Harness.page ~older:2 ~before:"e3" (exchanges [ 2 ])));
   let entries = Chat.entries (Harness.model h).chat in
+  (* A refresh started before Load_older must now include e3 too. *)
+  Harness.act
+    h
+    (Reply
+       ( Resync { session = "s2"; from = Some "e5"; events = 0 }
+       , Ok
+           (Jsonaf.of_string
+              (Harness.page ~older:4 ~before:"e5" (exchanges [ 3; 4 ]))) ));
+  [%expect
+    {|
+    (Rpc (method_ get_messages_page)
+     (params ((session /sessions/s2.jsonl) (from e3) (limit 60)))
+     (tag (Resync (session s2) (from (e3)) (events 0))))
+    |}];
   Harness.act h Backend_closed;
   Harness.act h (Reply (Reconnect 1, Ok (Jsonaf.of_string "{}")));
   Harness.quiet h (fun () ->

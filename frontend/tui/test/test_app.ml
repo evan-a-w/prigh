@@ -3128,6 +3128,46 @@ let%expect_test "/auth, /help, /state, /clear, unknown method errors" =
     |}]
 ;;
 
+let%expect_test "anchored arrivals count the live tool only when it finishes" =
+  let call = tool_call "c1" in
+  let step before event =
+    let t = Transcript.apply before event in
+    let added =
+      Transcript.arrivals
+        ~before
+        t
+        ~filter:Transcript_filter.all
+        ~width:60
+        ~verbosity:Normal
+    in
+    print_s [%sexp (added.items : int)];
+    t
+  in
+  let t = step (Transcript.notice Transcript.empty "older") (Tool_start call) in
+  let t = step t (Tool_output { call_id = "c1"; chunk = "abc" }) in
+  let _ = step t (Tool_end { call; result = tool_result ~id:"c1" "abc" }) in
+  [%expect
+    {|
+    0
+    0
+    1
+    |}]
+;;
+
+let%expect_test "live tool preview bounds a single line at a character boundary"
+  =
+  let t = Transcript.apply Transcript.empty (Tool_start (tool_call "c1")) in
+  let append t chunk =
+    Transcript.apply t (Tool_output { call_id = "c1"; chunk })
+  in
+  let t = append (append t "é") (String.make 32_767 'x') in
+  (match Transcript.items t with
+   | [ Tool { live_tail = Some text; _ } ] ->
+     print_s [%sexp (String.length text : int)]
+   | _ -> assert false);
+  [%expect {| 32767 |}]
+;;
+
 let%expect_test "verbosity cycles Normal / Verbose / Quiet; /verbosity sets it" =
   let h = connected ~height:14 () in
   H.keys h "run it";
@@ -7349,7 +7389,7 @@ let%expect_test "Alt+M cycles the mode; the status line shows it at once" =
         (chat_mode     true)))
       (tag (
         Mode_set
-        "mode: chat \226\128\148 a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)")))
+        "mode: chat \226\128\148 ask questions and discuss attachments (/chat off or Alt+M)")))
     (Rpc
       (method_ set_mode)
       (params (
@@ -9562,6 +9602,7 @@ let%expect_test "/setusr: lists users, acts as one, reconnects as them" =
     (Rpc (method_ forge_status) (params ()) (tag Forge_refresh))
     (Rpc (method_ get_config) (params ()) (tag Config))
     (Rpc (method_ list_sessions) (params ()) (tag Sessions_cache))
+    (Rpc (method_ list_models) (params ()) (tag Models_catalog))
 
 
 
@@ -9578,6 +9619,12 @@ let%expect_test "/setusr: lists users, acts as one, reconnects as them" =
     |}];
   (* A reconnect asks to act as a again. *)
   H.step h Backend_closed;
+  let missing, commands =
+    App.update h.model (Reply (Reconnect 1, Error {|no user "a"|}))
+  in
+  (match missing.connection, commands with
+   | Disconnected { reason }, [] -> print_endline reason
+   | _ -> print_endline "unexpected retry");
   [%expect
     {|
     (Reconnect
@@ -9585,6 +9632,7 @@ let%expect_test "/setusr: lists users, acts as one, reconnects as them" =
       (delay_ms   0)
       (session (/home/u/.prigh/sessions/1.jsonl))
       (as_user (a)))
+    no user "a": /signin again as yourself
     |}];
   H.reply
     ~quiet:true
@@ -9617,7 +9665,7 @@ let%expect_test "/setusr: lists users, acts as one, reconnects as them" =
 
     ────────────────────────────────────────────────────── usage: /setusr [user] ───
     > ▏
-    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  user:s
+    connecting…
     |}]
 ;;
 
@@ -9921,8 +9969,7 @@ let%expect_test
       String.is_prefix plain ~prefix:"prigh in"
       || String.is_prefix plain ~prefix:"~/proj"
     then print_endline (Content.to_styled [ line ]));
-  [%expect
-    {| |}]
+  [%expect {| |}]
 ;;
 
 let%expect_test

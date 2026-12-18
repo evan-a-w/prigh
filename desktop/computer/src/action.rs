@@ -183,7 +183,7 @@ impl Action {
                         None => Ok(0),
                         Some(v) => {
                             let n = int(v, k)?;
-                            if n.abs() > 100 {
+                            if !(-100..=100).contains(&n) {
                                 return Err(format!("{k} is in wheel notches: at most 100 at a time, got {n}"));
                             }
                             Ok(n as i32)
@@ -283,6 +283,7 @@ mod tests {
             "Scroll { at: Some((5, 6)), dx: 0, dy: 3, keys: None }"
         );
         assert!(p(json!({"action":"scroll"})).contains("needs dx or dy"));
+        assert!(p(json!({"action":"scroll","dy":i64::MIN})).contains("at most 100"));
         assert_eq!(p(json!({"action":"type","text":"hi"})), "Type { text: \"hi\" }");
         assert!(p(json!({"action":"key","combo":"ctrl+x Return"})).starts_with("Key { combos: [Combo"));
         assert!(p(json!({"action":"hold_key","combo":"shift","duration":11})).contains("between 0 and 10"));

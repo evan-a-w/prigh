@@ -129,7 +129,7 @@ let rec run t ~write =
   match t.state, Queue.dequeue t.queue with
   | Failed, _ -> ()
   | (Open | Finishing), Some entry ->
-    let line =
+    let render () =
       match entry with
       | Line line ->
         t.bytes <- t.bytes - String.length line;
@@ -139,7 +139,7 @@ let rec run t ~write =
         t.bytes <- t.bytes - late.bytes;
         late.render ()
     in
-    (match write line with
+    (match write (render ()) with
      | () -> run t ~write
      | exception (Eio.Cancel.Cancelled _ as exn) -> raise exn
      | exception exn -> fail t ("cannot write: " ^ Exn.to_string exn))

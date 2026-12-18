@@ -75,6 +75,22 @@ struct Frame {
     failed: bool,
 }
 
+impl Frame {
+    fn waiting_for_buffer(&self, v3: bool) -> bool {
+        !self.failed && if v3 { !self.buffer_done } else { self.buffer.is_none() }
+    }
+}
+
+#[test]
+fn screencopy_negotiation_ends_even_without_a_shm_offer() {
+    let mut frame = Frame::default();
+    assert!(frame.waiting_for_buffer(true));
+    frame.buffer_done = true;
+    assert!(!frame.waiting_for_buffer(true));
+    frame.failed = true;
+    assert!(!frame.waiting_for_buffer(false));
+}
+
 #[derive(Default)]
 struct State {
     outputs: Vec<(wl_output::WlOutput, OutputInfo)>,
@@ -131,6 +147,7 @@ impl Dispatch<zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1, ()> for State {
             Event::Buffer { format: WEnum::Value(format), width, height, stride } => {
                 state.frame.buffer = Some((format, width, height, stride))
             }
+            Event::Buffer { .. } => state.frame.failed = true,
             Event::BufferDone => state.frame.buffer_done = true,
             Event::Flags { flags } => state.frame.flags = u32::from(flags),
             Event::Ready { .. } => state.frame.ready = true,
@@ -290,9 +307,8 @@ impl Wlroots {
         } else {
             (std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "wlroots".into()), None)
         };
-        let focused_idx = focused
-            .as_deref()
-            .and_then(|name| state.outputs.iter().position(|(_, i)| i.name.as_deref() == Some(name)));
+        let focused_idx =
+            focused.as_deref().and_then(|name| state.outputs.iter().position(|(_, i)| i.name.as_deref() == Some(name)));
         let primary_idx = focused_idx.unwrap_or(0);
         let hypr_scale_for = |name: Option<&str>| -> Option<f64> {
             let name = name?;
@@ -397,26 +413,22 @@ impl Wlroots {
     }
 }
 
-impl Backend for Wlroots {
-    fn screen(&self) -> Screen {
-        self.screen.clone()
-    }
-
-    fn capture(&mut self) -> Result<RgbaImage, String> {
-        self.state.frame = Frame::default();
-        let frame = self.screencopy.capture_output(1, &self.output, &self.qh, ());
+impl Wlroots {
+    fn copy_frame(&mut self, frame: &zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1) -> Result<RgbaImage, String> {
         let v3 = frame.version() >= 3;
-        while self.state.frame.buffer.is_none() || (v3 && !self.state.frame.buffer_done) {
-            if self.state.frame.failed {
-                frame.destroy();
-                return Err("the compositor refused the screenshot (screencopy failed)".into());
-            }
+        while self.state.frame.waiting_for_buffer(v3) {
             self.queue.blocking_dispatch(&mut self.state).map_err(|e| format!("Wayland: {e}"))?;
         }
-        let (format, w, h, stride) = self.state.frame.buffer.unwrap();
-        let size = (stride * h) as usize;
-        let fd = memfd(size)?;
-        let pool = self.shm.create_pool(fd.as_fd(), size as i32, &self.qh, ());
+        if self.state.frame.failed {
+            return Err("the compositor refused the screenshot (screencopy failed)".into());
+        }
+        let (format, w, h, stride) = self.state.frame.buffer.ok_or("no shared-memory screencopy buffer")?;
+        if w == 0 || h == 0 || w > stride / 4 {
+            return Err(format!("invalid screencopy buffer {w}x{h} with stride {stride}"));
+        }
+        let size = stride.checked_mul(h).and_then(|n| i32::try_from(n).ok()).ok_or("screencopy buffer too large")?;
+        let fd = memfd(size as usize)?;
+        let pool = self.shm.create_pool(fd.as_fd(), size, &self.qh, ());
         let buffer = pool.create_buffer(0, w as i32, h as i32, stride as i32, format, &self.qh, ());
         frame.copy(&buffer);
         let result = (|| {
@@ -443,6 +455,19 @@ impl Backend for Wlroots {
         })();
         buffer.destroy();
         pool.destroy();
+        result
+    }
+}
+
+impl Backend for Wlroots {
+    fn screen(&self) -> Screen {
+        self.screen.clone()
+    }
+
+    fn capture(&mut self) -> Result<RgbaImage, String> {
+        self.state.frame = Frame::default();
+        let frame = self.screencopy.capture_output(1, &self.output, &self.qh, ());
+        let result = self.copy_frame(&frame);
         frame.destroy();
         self.flush()?;
         result

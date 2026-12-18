@@ -29,7 +29,8 @@ val logged_in : Auth_status.t list -> string -> bool
 (** What the editor's [text] with the caret at byte [cursor] completes, if
     anything. Paths and directories start without items: see [request]. *)
 val compute
-  :  ?sessions:Session_summary.t list
+  :  ?chat_mode:bool
+  -> ?sessions:Session_summary.t list
   -> ?hosts:Host.t list
   -> ?users:string list
   -> ?skills:Skill.t list

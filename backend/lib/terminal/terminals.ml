@@ -161,15 +161,13 @@ let serve_terminal t (entry : Entry.t) ~cols ~rows channel =
         Eio.Stream.add outgoing Outgoing.Overflow)
       else Eio.Stream.add outgoing item
   in
-  entry.idle_since <- None;
   let viewer =
     Terminal.attach terminal ~cols ~rows ~on_output:(fun data ->
       push (Outgoing.Data data))
   in
+  entry.idle_since <- None;
   Exn.protect
-    ~finally:(fun () ->
-      Terminal.detach terminal viewer;
-      start_idle_timer t entry)
+    ~finally:(fun () -> Terminal.detach terminal viewer)
     ~f:(fun () ->
       Fiber.fork_daemon ~sw (fun () ->
         Promise.await (Terminal.exited terminal);
@@ -201,7 +199,11 @@ let serve_terminal t (entry : Entry.t) ~cols ~rows channel =
 
 let serve t ~key ~cwd ~cols ~rows channel =
   match get_or_create t ~key ~cwd ~cols ~rows with
-  | Ok entry -> serve_terminal t entry ~cols ~rows channel
+  | Ok entry ->
+    (* Attach can itself be cancelled after adding (then removing) its viewer. *)
+    Exn.protect
+      ~finally:(fun () -> start_idle_timer t entry)
+      ~f:(fun () -> serve_terminal t entry ~cols ~rows channel)
   | Error e ->
     Terminal_channel.send_text
       channel
@@ -220,12 +222,17 @@ let live t =
 ;;
 
 let close_all t =
+  let entries =
+    Eio.Mutex.use_ro t.create_mutex (fun () -> Hashtbl.data t.entries)
+  in
   Fiber.List.iter
     (fun (entry : Entry.t) -> Terminal.kill entry.terminal)
-    (Hashtbl.data t.entries)
+    entries
 ;;
 
 let kill t ~key =
-  Option.iter (Hashtbl.find t.entries key) ~f:(fun (entry : Entry.t) ->
-    Terminal.kill entry.terminal)
+  let entry =
+    Eio.Mutex.use_ro t.create_mutex (fun () -> Hashtbl.find t.entries key)
+  in
+  Option.iter entry ~f:(fun (entry : Entry.t) -> Terminal.kill entry.terminal)
 ;;

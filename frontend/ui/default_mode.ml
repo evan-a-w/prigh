@@ -59,9 +59,7 @@ let summary (c : P.Config.t) =
 let describe = function
   | Approval approval ->
     Session_mode.describe { approval; plan = false; chat = false }
-  | Chat ->
-    "a chat without the tool host; leaving it returns to the approval mode \
-     underneath"
+  | Chat -> "start a conversation; leave Chat to return to the previous mode"
 ;;
 
 let arguments =

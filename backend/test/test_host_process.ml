@@ -3,6 +3,20 @@ open! Prigh
 open Tool_test_helpers
 module Json = Jsonaf
 
+let%expect_test "exec frames spanning chunks in both directions" =
+  let partial = Buffer.create 1 in
+  List.iter [ "a"; ""; "b"; "c\n\ndef\ng"; "\nhi" ] ~f:(fun chunk ->
+    Host_process.feed_frames partial chunk ~f:print_endline);
+  printf "partial: %s\n" (Buffer.contents partial);
+  [%expect
+    {|
+    abc
+    def
+    g
+    partial: hi
+    |}]
+;;
+
 (* A test that waits for what never comes fails rather than hangs. *)
 let with_sandbox f =
   with_sandbox (fun t ->

@@ -199,6 +199,7 @@ let start_session ~env ~tmux ~socket ~name ~cwd ~cols ~rows ~command =
     @ command
   in
   match Process.run_collect ~env ~prog:tmux ~args () with
+  | exception (Eio.Cancel.Cancelled _ as exn) -> raise exn
   | exception Eio.Io (Eio.Process.E (Executable_not_found _), _) ->
     Or_error.errorf "%s not found: install tmux or set PRIGH_TMUX" tmux
   | exception exn ->
@@ -289,7 +290,9 @@ let create ~env ~sw ~tmux ~socket ~name ~cwd ~cols ~rows ?(command = []) () =
             finish t)
           else (
             Promise.resolve set_started (Ok t);
-            read_loop t stdout_r);
+            Exn.protect
+              ~finally:(fun () -> finish t)
+              ~f:(fun () -> read_loop t stdout_r));
           ignore (Eio.Process.await child : Eio.Process.exit_status)
         in
         match setup () with

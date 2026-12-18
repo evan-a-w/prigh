@@ -4,6 +4,7 @@ open! Import
 module Endpoint = struct
   type t =
     | Openai of { api_key : string }
+    | Chatgpt_plan of { access_token : string }
     | Codex of
         { access_token : string
         ; account_id : string
@@ -15,20 +16,24 @@ module Endpoint = struct
         }
 
   let default_base_url = function
-    | Openai _ -> "https://api.openai.com/v1"
+    | Openai _ | Chatgpt_plan _ -> "https://api.openai.com/v1"
     | Codex _ -> "https://chatgpt.com/backend-api"
     | Custom _ -> "http://localhost/v1"
   ;;
 
   let url t ~base_url =
     match t with
-    | Openai _ | Custom _ -> base_url ^ "/responses"
+    | Openai _ | Chatgpt_plan _ | Custom _ -> base_url ^ "/responses"
     | Codex _ -> base_url ^ "/codex/responses"
   ;;
 
   let headers t =
     match t with
     | Openai { api_key } -> [ "Authorization", "Bearer " ^ api_key ]
+    | Chatgpt_plan { access_token } ->
+      [ "Authorization", "Bearer " ^ access_token
+      ; "User-Agent", "prigh/" ^ Version.to_string
+      ]
     | Codex { access_token; account_id } ->
       [ "Authorization", "Bearer " ^ access_token
       ; "chatgpt-account-id", account_id
@@ -44,7 +49,7 @@ module Endpoint = struct
 
   let provider_id : t -> Provider_id.t = function
     | Openai _ -> Openai
-    | Codex _ -> Openai_codex
+    | Chatgpt_plan _ | Codex _ -> Openai_codex
     | Custom { provider; _ } -> provider
   ;;
 end
@@ -364,7 +369,7 @@ let native_computer ~(endpoint : Endpoint.t) (r : Provider.Request.t) =
   match endpoint, r.model.native_computer with
   | Openai _, Some Openai ->
     List.exists r.tools ~f:(fun t -> Option.is_some t.native)
-  | (Openai _ | Codex _ | Custom _), _ -> false
+  | (Openai _ | Chatgpt_plan _ | Codex _ | Custom _), _ -> false
 ;;
 
 let request_body ~(endpoint : Endpoint.t) (r : Provider.Request.t) : Json.t =
@@ -412,11 +417,12 @@ let request_body ~(endpoint : Endpoint.t) (r : Provider.Request.t) : Json.t =
        ; reasoning
        ; (* Custom servers may reject fields they do not know. *)
          (match endpoint, r.cache_key with
-          | (Openai _ | Codex _), Some key ->
+          | (Openai _ | Chatgpt_plan _ | Codex _), Some key ->
             [ "prompt_cache_key", `String key ]
-          | (Openai _ | Codex _ | Custom _), _ -> [])
+          | (Openai _ | Chatgpt_plan _ | Codex _ | Custom _), _ -> [])
        ; (match endpoint with
           | Codex _ -> [ "text", `Object [ "verbosity", `String "low" ] ]
+          | Chatgpt_plan _ -> []
           | Openai _ | Custom _ ->
             Option.value_map r.max_tokens ~default:[] ~f:(fun n ->
               [ "max_output_tokens", `Number (Int.to_string n) ]))
@@ -695,12 +701,18 @@ let parse_event (state : Stream_state.t) (event : Sse.Event.t)
        []
      | "response.failed" ->
        state.finished <- true;
-       let message =
-         Option.bind (Json.member "response" json) ~f:(Json.member "error")
-         |> Option.bind ~f:(member "message")
-         |> Option.value ~default:event.data
+       let response = Json.member "response" json in
+       Option.iter
+         (Option.bind response ~f:(Json.member "usage"))
+         ~f:(fun u -> state.usage <- parse_usage u);
+       let error =
+         Option.bind response ~f:(Json.member "error")
+         |> Option.value ~default:json
        in
-       state.error <- Some message;
+       let message =
+         member "message" error |> Option.value ~default:event.data
+       in
+       state.error <- Some (Sse_request.stream_error error message);
        []
      | "error" ->
        state.finished <- true;
@@ -710,7 +722,8 @@ let parse_event (state : Stream_state.t) (event : Sse.Event.t)
            (Option.bind (Json.member "error" json) ~f:(member "message"))
          |> Option.value ~default:event.data
        in
-       state.error <- Some message;
+       let error = Option.value (Json.member "error" json) ~default:json in
+       state.error <- Some (Sse_request.stream_error error message);
        []
      | _ -> [])
 ;;

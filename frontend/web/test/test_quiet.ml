@@ -546,6 +546,21 @@ let%expect_test "an agent CLI waits: in its run when it has one, else a row" =
     fix the bug 15:00 Waiting for Antigravity
     fix the bug 15:00 Thought Let me look Let me look ✓ bash make Waiting for Antigravity… Esc to stop
     |}];
+  (* Only the activity changes, not the entries. *)
+  let starting =
+    Chat_harness.apply
+      chat
+      (ev {|"event":"agent_waiting","agent":"Antigravity","starting":true|})
+  in
+  Chat_harness.text ~fold:Fold.default ~selector:".pending" starting;
+  text ~selector:".entries" chat;
+  text ~selector:".entries" starting;
+  [%expect
+    {|
+    Starting Antigravity… Esc to stop
+    fix the bug 15:00 Waiting for Antigravity
+    fix the bug 15:00 Starting Antigravity
+    |}];
   (* It thinks on: the run says so. *)
   let chat = Chat_harness.apply chat (thought "Now b") in
   both chat;

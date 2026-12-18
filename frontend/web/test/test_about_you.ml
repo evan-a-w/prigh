@@ -5,6 +5,23 @@ module H = Harness
 
 let section h = H.text h ~selector:".settings-panel"
 
+let%expect_test "About you hints describe fields, not a sample profile" =
+  let module Field = Prigh_web.About_you.Field in
+  List.iter Field.all ~f:(fun field ->
+    if Option.is_none (Field.choices field)
+    then print_endline (Field.placeholder field));
+  [%expect
+    {|
+    What to call you
+    Country or region
+    Area/City
+    Preferred language
+    Your role
+    Skills and experience
+    Other preferences
+    |}]
+;;
+
 let limits ?(short = 100) ?(total = 5000) () =
   sprintf
     {|"limits":{"name":%d,"background":1000,"anything_else":4000,"total":%d}|}
@@ -123,7 +140,7 @@ let%expect_test "opening reads it; the form's fields; what it is for" =
         <input id="about-you-country"
                maxlength="100"
                type="text"
-               placeholder="Australia"
+               placeholder="Country or region"
                autocomplete="off"
                class="about-you-line aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm flex-1 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 h-8 md:text-sm min-w-0 narrow:h-11 narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-1 rounded-lg text-base transition-colors w-full"
                #value=""
@@ -136,7 +153,7 @@ let%expect_test "opening reads it; the form's fields; what it is for" =
         <input id="about-you-time-zone"
                maxlength="100"
                type="text"
-               placeholder="Australia/Sydney"
+               placeholder="Area/City"
                autocomplete="off"
                class="about-you-line aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm flex-1 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 h-8 md:text-sm min-w-0 narrow:h-11 narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-1 rounded-lg text-base transition-colors w-full"
                #value=""
@@ -149,7 +166,7 @@ let%expect_test "opening reads it; the form's fields; what it is for" =
         <input id="about-you-language"
                maxlength="100"
                type="text"
-               placeholder="English, Australian spelling"
+               placeholder="Preferred language"
                autocomplete="off"
                class="about-you-line aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm flex-1 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 h-8 md:text-sm min-w-0 narrow:h-11 narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-1 rounded-lg text-base transition-colors w-full"
                #value=""
@@ -326,7 +343,7 @@ let%expect_test "opening reads it; the form's fields; what it is for" =
         <input id="about-you-occupation"
                maxlength="100"
                type="text"
-               placeholder="Backend engineer"
+               placeholder="Your role"
                autocomplete="off"
                class="about-you-line aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm flex-1 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 h-8 md:text-sm min-w-0 narrow:h-11 narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-1 rounded-lg text-base transition-colors w-full"
                #value=""
@@ -338,7 +355,7 @@ let%expect_test "opening reads it; the form's fields; what it is for" =
                class="about-you-label font-medium text-[13px] text-muted-foreground"> Background and expertise </label>
         <textarea id="about-you-background"
                   maxlength="1000"
-                  placeholder="Undergrad pure maths and CS; years of OCaml"
+                  placeholder="Skills and experience"
                   rows="3"
                   class="about-you-input aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 field-sizing-content flex focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm min-h-[4.5em] narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-2 resize-y rounded-lg text-base transition-colors w-full"
                   #value=""
@@ -350,7 +367,7 @@ let%expect_test "opening reads it; the form's fields; what it is for" =
                class="about-you-label font-medium text-[13px] text-muted-foreground"> Anything else </label>
         <textarea id="about-you-anything-else"
                   maxlength="4000"
-                  placeholder="Keep answers short, and ask before adding a dependency."
+                  placeholder="Other preferences"
                   rows="5"
                   class="about-you-input aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 field-sizing-content flex focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm min-h-[4.5em] narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-2 resize-y rounded-lg text-base transition-colors w-full"
                   #value=""
@@ -384,7 +401,7 @@ let%expect_test "the browser's time zone is a tap away" =
     <input id="about-you-time-zone"
            maxlength="100"
            type="text"
-           placeholder="Australia/Sydney"
+           placeholder="Area/City"
            autocomplete="off"
            class="about-you-line aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm flex-1 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 h-8 md:text-sm min-w-0 narrow:h-11 narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-1 rounded-lg text-base transition-colors w-full"
            #value="Australia/Sydney"

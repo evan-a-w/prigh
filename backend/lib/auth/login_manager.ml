@@ -245,8 +245,9 @@ let logout t ?account (provider : Provider_id.t) =
                { provider = name; error = "logout: " ^ Error.to_string_hum e }))
   | Anthropic | Openai | Openai_codex | Deepseek | Google_antigravity | Custom _
     ->
-    Or_error.map (Provider_auth.logout ?account t.store provider) ~f:(fun () ->
-      emit t (Logged_out { provider; account }))
+    Or_error.map
+      (Provider_auth.logout ~env:t.env ?account t.store provider)
+      ~f:(fun () -> emit t (Logged_out { provider; account }))
 ;;
 
 let update_account t provider account update =

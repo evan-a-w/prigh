@@ -3,6 +3,10 @@ open! Import
 
 type t =
   { provider : Provider.t
+  ; depth : int
+  ; host : string option
+  ; agent_id : string option
+  ; inbox : Subagent_inbox.t option
   ; config : cancel:Cancellation.t -> Agent_loop.Config.t
   ; complete_external : unit -> Compaction.Summariser.Complete.t option
   }
@@ -30,6 +34,9 @@ let run_turn
   let config = t.config ~cancel in
   let session = services.session in
   Agent_loop.run
+    ~depth:t.depth
+    ?host:t.host
+    ?agent_id:t.agent_id
     ~env:services.env
     ~provider:t.provider
     ~config
@@ -43,6 +50,17 @@ let run_turn
     ~background:services.background
     ~transcript:(Session.transcript services.session)
     ~steer:services.steer
+    ~wake:(fun () ->
+      match t.inbox with
+      | None -> []
+      | Some inbox ->
+        (* Drain late steers before Agent_end. Only a job wake can keep
+           the child open beyond this loop. *)
+        if Background_tasks.has_undelivered services.background
+           || Background_tasks.has_running services.background
+           || not (Subagent_inbox.close_if_empty inbox)
+        then Subagent_inbox.take_all inbox
+        else [])
     ~compact:
       (fun
         ~summariser ~keep_recent_tokens ~overflowed ~cancel _messages ->
@@ -68,7 +86,16 @@ let run_turn
     ()
 ;;
 
-let create ?(complete_external = fun () -> None) ~provider ~config () =
+let create
+      ?(depth = 0)
+      ?agent_id
+      ?inbox
+      ?host
+      ?(complete_external = fun () -> None)
+      ~provider
+      ~config
+      ()
+  =
   Runner.create
     (module struct
       type nonrec t = t
@@ -79,5 +106,5 @@ let create ?(complete_external = fun () -> None) ~provider ~config () =
       let context = context
       let run_turn = run_turn
     end)
-    { provider; config; complete_external }
+    { provider; config; complete_external; depth; host; agent_id; inbox }
 ;;

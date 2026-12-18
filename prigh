@@ -9,7 +9,9 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export PATH="$HOME/.local/bin:$PATH"
 
 if [ -z "${IN_NIX_SHELL:-}" ] && command -v opam >/dev/null; then
-	eval "$(opam env --switch=prigh-ox --set-switch)"
+	# eval of empty output succeeds even when opam failed.
+	switch_env=$(opam env --shell=bash --switch=prigh-ox --set-switch)
+	eval "$switch_env"
 fi
 (cd "$root/backend" && dune build 2>&1)
 
