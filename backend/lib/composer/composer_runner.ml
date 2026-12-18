@@ -82,6 +82,10 @@ type t =
   ; preapproved : unit Injected_calls.t
     (* calls approved already: the harness asked prigh, which need not ask
        again when the call arrives *)
+  ; active_mcp_calls : string Injected_calls.t
+    (* the harness's [Tool_start] ids for in-flight prigh MCP calls, so
+       [Subagent_start], approvals and logs attach to the real tool call *)
+  ; mutable recorder : Composer_recorder.t option
   ; mutable warming : Warming.t option (* a [prewarm] starting *)
   ; mutable epoch : int (* [close]s: a start that outlived one stops *)
   ; mutable started : int (* processes started *)
@@ -167,6 +171,8 @@ let create
   ; injected = None
   ; extra_dirs
   ; preapproved = Injected_calls.create ()
+  ; active_mcp_calls = Injected_calls.create ()
+  ; recorder = None
   ; warming = None
   ; epoch = 0
   ; started = 0
@@ -254,6 +260,20 @@ let selected_injected_tools t (s : Engine_intf.Services.t) =
   else Injected_tools.select ~native_questions s.tools
 ;;
 
+let take_mcp_call_id t ~tool ~args =
+  let rec try_take yields =
+    match Injected_calls.take ~oldest:true t.active_mcp_calls ~tool ~args with
+    | Some id -> Some id
+    | None when yields > 0 ->
+      (* The MCP fiber can wake before the driver's event loop dequeues the
+         [Tool_start] that precedes [tools/call]. *)
+      Eio.Fiber.yield ();
+      try_take (yields - 1)
+    | None -> None
+  in
+  try_take 4
+;;
+
 (* prigh's tools called over MCP: approved and run as the harness engine's
    calls are. *)
 let injected t (s : Engine_intf.Services.t) =
@@ -273,12 +293,25 @@ let injected t (s : Engine_intf.Services.t) =
         incr mcp_calls;
         let run_cancel = t.run_cancel in
         Cancellation.either t.cancel call_cancel ~f:(fun cancel ->
+          let call_id =
+            match take_mcp_call_id t ~tool:(Tool.name tool) ~args with
+            | Some id ->
+              (* Emit [Tool_start] before [s.approve] / [s.execute] so
+                 confirmations, Smart badges and [Subagent_start] attach to
+                 the tool call card in order. *)
+              Option.iter t.recorder ~f:(fun r ->
+                ignore
+                  (Composer_recorder.call_started r ~tool_id:id
+                   : (Canonical_tool.t * string option) option));
+              id
+            | None -> sprintf "mcp-%d" !mcp_calls
+          in
           let ctx =
             context
               t
               s
               ~cancel
-              ~call_id:(sprintf "mcp-%d" !mcp_calls)
+              ~call_id
               ~wait_limit:Injected_tools.wait_limit
               ()
           in
@@ -1104,6 +1137,7 @@ let rec run_turn
   t.run_cancel <- cancel;
   Injected_calls.clear t.injected_results;
   Injected_calls.clear t.preapproved;
+  Injected_calls.clear t.active_mcp_calls;
   (match Turn_timings.current () with
    | Some _ -> fun f -> f ()
    | None -> Turn_timings.with_ (Turn_timings.create ()))
@@ -1112,6 +1146,8 @@ let rec run_turn
     ~finally:(fun () ->
       Injected_calls.clear t.injected_results;
       Injected_calls.clear t.preapproved;
+      Injected_calls.clear t.active_mcp_calls;
+      t.recorder <- None;
       Cancellation.cancel turn_cancel)
     ~f:(fun () ->
       match run_turn' t s ~cancel input with
@@ -1147,6 +1183,7 @@ and run_turn'
       ~notice:s.notice
       ~prompts:input.prompts
   in
+  t.recorder <- Some recorder;
   let fail message =
     Composer_recorder.feed
       recorder
@@ -1558,6 +1595,34 @@ and run_turn'
                         ~cost_usd:(Option.value cost_usd ~default:0.))
                   | _ -> ());
                  Composer_recorder.feed recorder e;
+                 (match e with
+                  | Tool_start
+                      { id
+                      ; kind = Mcp { server; tool } as kind
+                      ; native_name
+                      ; input
+                      ; _
+                      }
+                    when Option.is_some
+                           ((if A.all_tools
+                             then Injected_tools.canonical_of_mcp_all
+                             else Injected_tools.canonical_of_mcp)
+                              ~server
+                              ~tool) ->
+                    let canonical =
+                      (if A.all_tools
+                       then Canonical_tool.of_start_all
+                       else Canonical_tool.of_start)
+                        ~kind
+                        ~native_name
+                        ~input
+                    in
+                    Injected_calls.add
+                      t.active_mcp_calls
+                      ~tool:canonical.name
+                      ~args:canonical.arguments
+                      id
+                  | _ -> ());
                  events ~sw
              in
              let interrupt_on_cancel () =
@@ -1565,6 +1630,7 @@ and run_turn'
                L.interrupt a;
                Fiber.await_cancel ()
              in
+             let in_flight_steer = ref [] in
              let steer () =
                let rec loop () =
                  match s.steer () with
@@ -1572,7 +1638,13 @@ and run_turn'
                    s.await_steer ();
                    loop ()
                  | messages ->
-                   (match L.steer a (input_of messages) with
+                   (* Keep [messages] if [Fiber.any] cancels us while [L.steer]
+                      waits for the harness's answer (e.g. [Turn_end] arrived
+                      first), so steers and subagent reports are never lost. *)
+                   in_flight_steer := messages;
+                   let steered = L.steer a (input_of messages) in
+                   in_flight_steer := [];
+                   (match steered with
                     | Ok () ->
                       List.iter
                         messages
@@ -1585,6 +1657,10 @@ and run_turn'
              Switch.run (fun sw ->
                Fiber.any [ (fun () -> events ~sw); interrupt_on_cancel; steer ];
                Hashtbl.iter requests ~f:Cancellation.cancel);
+             if not (List.is_empty !in_flight_steer)
+             then (
+               Queue.enqueue_all leftover !in_flight_steer;
+               in_flight_steer := []);
              note_thread t s (module L) a;
              mark := L.mark a;
              (match !stop, !retry with

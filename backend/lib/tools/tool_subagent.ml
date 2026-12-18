@@ -333,33 +333,42 @@ let prepare
         | None -> current_model ()
       in
       let model =
-        match Tool_args.string_opt args "model", fork_source with
-        | None, Some (Conversation conv)
-          when not (External_model.is_external (Model.key conv.model)) ->
-          conv.model
-        | None, _ ->
-          let cur = current_model () in
-          if same_engine && not (External_model.is_external (Model.key cur))
-          then cur
-          else fallback_model ()
-        | Some name, _ ->
-          (match Model_registry.resolve models name with
-           | Ok model -> model
-           | Error e ->
-             let hint =
-               match engines_opt, String.lsplit2 name ~on:'/' with
-               | Some ext, Some (prefix, rest) ->
-                 (match Engines.resolve ext.deployed prefix with
-                  | Ok c when not (is_harness_choice c) ->
-                    sprintf
-                      " (to run on %s, pass engine: %S and model: %S)"
-                      (Engine_choice.display_name c)
-                      (Engine_choice.key c)
-                      rest
-                  | Ok _ | Error _ -> "")
-               | _ -> ""
-             in
-             raise (Tool_args.Invalid (Error.to_string_hum e ^ hint)))
+        let resolved =
+          match Tool_args.string_opt args "model", fork_source with
+          | None, Some (Conversation conv)
+            when not (External_model.is_external (Model.key conv.model)) ->
+            conv.model
+          | None, _ ->
+            let cur = current_model () in
+            if same_engine && not (External_model.is_external (Model.key cur))
+            then cur
+            else fallback_model ()
+          | Some name, _ ->
+            (match Model_registry.resolve models name with
+             | Ok model -> model
+             | Error e ->
+               let hint =
+                 match engines_opt, String.lsplit2 name ~on:'/' with
+                 | Some ext, Some (prefix, rest) ->
+                   (match Engines.resolve ext.deployed prefix with
+                    | Ok c when not (is_harness_choice c) ->
+                      sprintf
+                        " (to run on %s, pass engine: %S and model: %S)"
+                        (Engine_choice.display_name c)
+                        (Engine_choice.key c)
+                        rest
+                    | Ok _ | Error _ -> "")
+                 | _ -> ""
+               in
+               raise (Tool_args.Invalid (Error.to_string_hum e ^ hint)))
+        in
+        if External_model.is_external (Model.key resolved)
+        then
+          raise
+            (Tool_args.Invalid
+               "no direct provider login is configured for harness subagents: \
+                log in to a direct provider or omit engine")
+        else resolved
       in
       let thinking =
         match Tool_args.string_opt args "thinking", fork_source with
@@ -1054,7 +1063,7 @@ let execute
               } )
       in
       Some config, None, messages, prompt
-    | External _ ->
+    | External { adapter; _ } ->
       let (external_ : External.t) = Option.value_exn engines_opt in
       let fork, prompt =
         match p.fork with
@@ -1081,23 +1090,65 @@ let execute
               } )
       in
       let developer_instructions =
-        let parts =
-          [ Some instructions
-          ; (match p.extra_context with
-             | Some extra when Option.is_none p.fork -> Some extra
-             | Some _ | None -> None)
-          ; Option.map worktree ~f:(fun w ->
-              sprintf
-                "You work in a git worktree made for you at %s on branch %s."
-                w.path
-                w.branch)
-          ; System_prompt.user_sections
+        let worktree_note =
+          Option.map worktree ~f:(fun w ->
+            sprintf
+              "You work in a git worktree made for you at %s on branch %s."
+              w.path
+              w.branch)
+        in
+        let extra =
+          match p.extra_context with
+          | Some extra when Option.is_none p.fork -> Some extra
+          | Some _ | None -> None
+        in
+        if Adapter_id.on_backend adapter
+        then (
+          let { Host_ops.Instructions.files; nix; skills } =
+            if context.chat
+            then { Host_ops.Instructions.files = []; nix = false; skills = [] }
+            else
+              Host_ops.instructions_of_result
+                (Tool.execute_via
+                   { context with cwd = p.cwd; on_output = ignore }
+                   Host_ops.instructions_tool
+                   (Host_ops.instructions_args ~home))
+          in
+          let system =
+            System_prompt.build
+              ~chat:context.chat
+              ~instructions:files
+              ~nix
+              ~skills
+              ~role:External_backend
+              ?auto_background:
+                (Option.map
+                   context.background
+                   ~f:Background_tasks.auto_background)
               ?user_info:(user_info ())
               ~custom_instructions:(custom_instructions ())
+              ?host:(Option.map p.host ~f:(fun h -> h.name))
+              ~cwd:p.cwd
+              ~home
+              ~tools:(Tools.specs p.tools)
               ()
-          ]
-        in
-        Some (String.concat ~sep:"\n\n" (List.filter_opt parts))
+          in
+          let parts =
+            [ Some instructions; extra; worktree_note; Some system ]
+          in
+          Some (String.concat ~sep:"\n\n" (List.filter_opt parts)))
+        else (
+          let parts =
+            [ Some instructions
+            ; extra
+            ; worktree_note
+            ; System_prompt.user_sections
+                ?user_info:(user_info ())
+                ~custom_instructions:(custom_instructions ())
+                ()
+            ]
+          in
+          Some (String.concat ~sep:"\n\n" (List.filter_opt parts)))
       in
       ( None
       , Some

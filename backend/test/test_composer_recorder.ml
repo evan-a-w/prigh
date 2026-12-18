@@ -898,3 +898,37 @@ let%expect_test "context size: Claude Code's /compact, then its turn's total" =
      (compacted true))
     |}]
 ;;
+
+let%expect_test "unnamed Text_done items in the same turn are not dropped" =
+  run
+    [ E.Turn_started { turn_id = "t1" }
+    ; Text_delta { item = ""; text = "first" }
+    ; Text_done { item = ""; text = "first" }
+    ; Text_done { item = ""; text = "second" }
+    ; Turn_end { turn_id = Some "t1"; stop = Done }
+    ];
+  [%expect
+    {|
+    agent_start
+    message_start user "do it"
+    message_end
+    turn_start
+    agent_waiting Codex
+    message_start assistant
+      update (Text_delta first)
+      update (Text_delta"\n\nsecond")
+    message_end assistant "first\n\nsecond"
+    turn_end stop=End_turn tool_results=0
+    agent_end (2 new messages)
+    --- messages
+    (User ((text "do it")))
+    (Assistant
+     ((content ((Text  "first\
+                      \n\
+                      \nsecond")))
+      (stop_reason End_turn) (usage ((input 0) (output 0) (cache_read 0)))
+      (model codex/default)))
+    ((stop (Done)) (thread ()) (cost_usd 0) (context ((tokens ()) (window ())))
+     (last_input ()) (compacted false))
+    |}]
+;;

@@ -32,6 +32,7 @@ let create
       ~notice
       ~spawn
       ?spawn_start
+      ?(process_cwd = fun _ ~cwd -> cwd)
       ?(on_start = fun ~host:_ ~adapter:_ _ _ -> ())
       ?(login = fun ~adapter:_ -> None)
       ?(no_sandbox = fun ~host:_ ~host_name:_ ~cwd:_ _ -> None)
@@ -120,11 +121,13 @@ let create
       let autonomous_pending = ref false in
       let wake_cond = Eio.Condition.create () in
       let start ~cwd =
-        { (Adapter.Start.default ~cwd) with
+        let process_cwd = process_cwd adapter_id ~cwd in
+        { (Adapter.Start.default ~cwd:process_cwd) with
           resume
         ; developer_instructions
         ; login = login ~adapter:adapter_name
-        ; no_sandbox = no_sandbox ~host:host_id ~host_name ~cwd adapter_id
+        ; no_sandbox =
+            no_sandbox ~host:host_id ~host_name ~cwd:process_cwd adapter_id
         }
       in
       let runner =
