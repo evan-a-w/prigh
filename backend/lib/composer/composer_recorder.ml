@@ -203,7 +203,14 @@ let waiting_again t =
   then emit_waiting t
 ;;
 
+let flush_steered t =
+  let steered = List.rev t.steered in
+  t.steered <- [];
+  List.iter steered ~f:(append_message t)
+;;
+
 let open_new t =
+  if List.is_empty t.steps then flush_steered t;
   t.emit Turn_start;
   emit_waiting t;
   let o =
@@ -267,7 +274,9 @@ let close t ~stop_reason =
     t.added <- Assistant assistant :: t.added;
     t.emit (Message_end (Assistant assistant));
     (match List.rev o.calls with
-     | [] -> t.emit (Turn_end { assistant; tool_results = [] })
+     | [] ->
+       t.emit (Turn_end { assistant; tool_results = [] });
+       if List.is_empty t.steps then flush_steered t
      | calls ->
        t.steps <- t.steps @ [ { Step.assistant; calls; results = [] } ];
        List.iter calls ~f:(start_call t))
@@ -380,12 +389,6 @@ let tool_start t ~id ~kind ~native_name ~input ~parent =
     o.last <- Some `Call;
     delta t o (Tool_call_start { index; id; name = call.name });
     delta t o (Tool_call_delta { index; arguments = call.arguments })
-;;
-
-let flush_steered t =
-  let steered = List.rev t.steered in
-  t.steered <- [];
-  List.iter steered ~f:(append_message t)
 ;;
 
 let rec end_call t (c : Call.t) ~ok ~output ~changes ~images =

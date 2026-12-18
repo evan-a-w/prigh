@@ -1632,27 +1632,39 @@ and run_turn'
              in
              let in_flight_steer = ref [] in
              let steer () =
-               let rec loop () =
-                 match s.steer () with
-                 | [] ->
-                   s.await_steer ();
-                   loop ()
-                 | messages ->
-                   (* Keep [messages] if [Fiber.any] cancels us while [L.steer]
-                      waits for the harness's answer (e.g. [Turn_end] arrived
-                      first), so steers and subagent reports are never lost. *)
-                   in_flight_steer := messages;
-                   let steered = L.steer a (input_of messages) in
-                   in_flight_steer := [];
-                   (match steered with
-                    | Ok () ->
-                      List.iter
-                        messages
-                        ~f:(Composer_recorder.user_message recorder)
-                    | Error _ -> Queue.enqueue_all leftover messages);
-                   loop ()
-               in
-               loop ()
+               match (L.current_capabilities a).steer with
+               | Between_turns -> Fiber.await_cancel ()
+               | In_run ->
+                 let rec loop () =
+                   match s.steer () with
+                   | [] ->
+                     s.await_steer ();
+                     loop ()
+                   | messages ->
+                     (* Keep [messages] if [Fiber.any] cancels us while [L.steer]
+                        waits for the harness's answer (e.g. [Turn_end] arrived
+                        first), so steers and subagent reports are never lost. *)
+                     in_flight_steer := messages;
+                     let steered = L.steer a (input_of messages) in
+                     in_flight_steer := [];
+                     (match steered with
+                      | Ok () ->
+                        List.iter
+                          messages
+                          ~f:(Composer_recorder.user_message recorder)
+                      | Error err ->
+                        Queue.enqueue_all leftover messages;
+                        if L.in_turn a
+                        then
+                          s.notice
+                            (sprintf
+                               "%s could not steer mid-turn (%s); queued for \
+                                after this turn"
+                               A.display_name
+                               (Error.to_string_hum err)));
+                     loop ()
+                 in
+                 loop ()
              in
              Switch.run (fun sw ->
                Fiber.any [ (fun () -> events ~sw); interrupt_on_cancel; steer ];

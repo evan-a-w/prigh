@@ -295,3 +295,7 @@ val thread_id : t -> string option
 
 (** The running turn's id, once Codex has said it. *)
 val turn_id : t -> string option
+
+(** Whether [turn/started] has arrived for the running turn (so [turn/steer]
+    can be sent with its [expectedTurnId]). *)
+val is_turn_started : t -> bool

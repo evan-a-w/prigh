@@ -260,6 +260,12 @@ let create () =
 let thread_id t = t.thread
 let turn_id t = Option.bind t.turn ~f:(fun turn -> turn.id)
 
+let is_turn_started t =
+  match t.turn with
+  | Some { id = Some _; started = true; _ } -> true
+  | Some _ | None -> false
+;;
+
 (* JSON access *)
 
 let field name json = Json.member name json
@@ -901,14 +907,19 @@ let error_kind t info : Adapter_event.Error_kind.t =
   let usage_limit =
     Adapter_event.Error_kind.Usage_limit { resets_at = t.resets_at }
   in
+  let auth_required =
+    Adapter_event.Error_kind.Auth_required
+      { hint = "Codex is not logged in: run `codex login` where it runs" }
+  in
   match info with
   | Some (`String ("usageLimitExceeded" | "rateLimitExceeded")) -> usage_limit
-  | Some (`String "unauthorized") ->
-    Auth_required
-      { hint = "Codex is not logged in: run `codex login` where it runs" }
+  | Some (`String "unauthorized") -> auth_required
   | Some (`Object [ (_, details) ])
     when Option.equal Int.equal (int "httpStatusCode" details) (Some 429) ->
     usage_limit
+  | Some (`Object [ (_, details) ])
+    when Option.equal Int.equal (int "httpStatusCode" details) (Some 401) ->
+    auth_required
   | _ -> Other
 ;;
 

@@ -1,6 +1,13 @@
 open! Core
 open! Import
 
+module Mcp_call = struct
+  type t =
+    { abandon : unit Promise.u
+    ; json_id : Json.t option
+    }
+end
+
 type state =
   { codec : Claude_codec.t
   ; driver : Claude_codec.Response.t Adapter.Driver.t
@@ -8,7 +15,8 @@ type state =
   ; injected : Injected_tools.t option
   ; mutable settings : Adapter.Settings.t (* what the process runs with *)
   ; mutable models : Model.t list
-  ; mcp_calls : unit Promise.u String.Table.t (* by request id: abandons it *)
+  ; mcp_calls :
+      Mcp_call.t String.Table.t (* by request id: cancels/abandons it *)
   ; mutable on_change : unit -> unit
   ; mutable login : Claude_login.t option
     (** prigh's login, when the process runs on it *)
@@ -52,7 +60,7 @@ module Make (Config : sig
   let starts_early = false
   let all_tools = backend_hosted
   let on_backend = backend_hosted
-  let tools_fixed_at_open = false
+  let tools_fixed_at_open = backend_hosted
 
   (* Claude Code asks ([can_use_tool]) before every tool that is not
      read-only, in every prigh mode: prigh's approval (the session's mode, its
@@ -210,7 +218,9 @@ module Make (Config : sig
     ; mcp_config = mcp_config ~injected start
     ; max_thinking_tokens = thinking_tokens start.thinking
     ; effort = effort start.thinking
+    ; setting_sources = (if backend_hosted then [] else [ "user" ])
     ; tools = Option.some_if backend_hosted ""
+    ; disallowed_tools = (if backend_hosted then [] else [ "Agent"; "Task" ])
     ; add_dirs = (if backend_hosted then [] else start.extra_dirs)
     }
   ;;
@@ -244,6 +254,7 @@ module Make (Config : sig
       ; mcp_config = None
       ; max_thinking_tokens = Some 0
       ; effort = None
+      ; setting_sources = (if backend_hosted then [] else [ "user" ])
       ; no_session_persistence = true
       ; tools = Some ""
       ; max_turns = Some 1
@@ -261,6 +272,23 @@ module Make (Config : sig
 
   let dispatch t (output : Claude_codec.Output.t) =
     match output with
+    | Event (Approval_request { request_id; kind; _ })
+      when backend_hosted
+           &&
+           match kind with
+           | Mcp _ -> false
+           | _ -> true ->
+      (* Built-in local tools must never run on the backend: immediately
+         decline so the model uses prigh's MCP tools. *)
+      Result.iter
+        (Claude_codec.respond_approval
+           t.codec
+           ~request_id
+           (Deny
+              (Some
+                 "Built-in local tools are disabled when Claude Code runs on \
+                  the prigh backend; use prigh's MCP tools instead.")))
+        ~f:(Adapter.Driver.write t.driver)
     | Event e -> Adapter.Driver.push t.driver e
     | Send line -> Adapter.Driver.write t.driver line
     | Response r -> Adapter.Driver.answer t.driver r
@@ -269,7 +297,11 @@ module Make (Config : sig
        | Some injected ->
          (* A tool may wait for the user: the other lines go on meanwhile. *)
          let abandoned, abandon = Promise.create () in
-         Hashtbl.set t.mcp_calls ~key:request.request_id ~data:abandon;
+         let json_id = Json.member "id" request.message in
+         Hashtbl.set
+           t.mcp_calls
+           ~key:request.request_id
+           ~data:{ Mcp_call.abandon; json_id };
          Guarded.fork ~sw:t.sw ~what:"Claude Code MCP request" (fun () ->
            Exn.protect
              ~finally:(fun () -> Hashtbl.remove t.mcp_calls request.request_id)
@@ -301,7 +333,20 @@ module Make (Config : sig
     | Mcp_cancelled request_id ->
       Option.iter
         (Hashtbl.find_and_remove t.mcp_calls request_id)
-        ~f:(fun abandon -> Promise.resolve abandon ())
+        ~f:(fun { Mcp_call.abandon; json_id } ->
+          (match t.injected, json_id with
+           | Some injected, Some id ->
+             ignore
+               (Injected_tools.handle
+                  injected
+                  (`Object
+                      [ "jsonrpc", `String "2.0"
+                      ; "method", `String "notifications/cancelled"
+                      ; "params", `Object [ "requestId", id ]
+                      ])
+                : Json.t option)
+           | _ -> ());
+          Promise.resolve abandon ())
   ;;
 
   (* Claude Code asks in a turn of its own (after a background task), which
@@ -460,6 +505,19 @@ module Make (Config : sig
         ; stop =
             Failed
               { kind = Auth_required { hint = Claude_login.refused_hint login }
+              ; message
+              }
+        }
+    | ( Turn_end { turn_id; stop = Failed { kind = Auth_required _; message } }
+      , None )
+      when backend_hosted ->
+      Turn_end
+        { turn_id
+        ; stop =
+            Failed
+              { kind =
+                  Auth_required
+                    { hint = "run `claude auth login` on the backend" }
               ; message
               }
         }
