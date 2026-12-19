@@ -117,6 +117,10 @@ module Mcp_server = struct
         }
   [@@deriving sexp_of]
 
+  let name = function
+    | Stdio { name; _ } | Http { name; _ } -> name
+  ;;
+
   let to_json = function
     | Stdio { name; command; args; env } ->
       `Object
@@ -417,15 +421,31 @@ let initialize t ~client_name ~client_version =
 
 let mcp_json servers = `Array (List.map servers ~f:Mcp_server.to_json)
 
-let system_prompt_meta = function
-  | Some text when not (String.is_empty (String.strip text)) ->
-    [ ( "_meta"
-      , `Object
-          [ ( "antigravity"
-            , `Object [ "systemPrompt", `Object [ "append", `String text ] ] )
-          ] )
-    ]
-  | Some _ | None -> []
+(* Antigravity's extensions to opening a session. Since agy 1.5.26 a
+   client's MCP servers are lazy (their tools reached through agy's
+   [call_mcp_tool]) unless named in [eagerMcpServers], and prigh's minimal
+   agent's calls to them fail with "tool ... is not enabled for server".
+   Other agents ignore the [_meta]. *)
+let session_meta ~system_prompt_append ~mcp_servers =
+  let append =
+    match system_prompt_append with
+    | Some text when not (String.is_empty (String.strip text)) ->
+      [ "systemPrompt", `Object [ "append", `String text ] ]
+    | Some _ | None -> []
+  in
+  let eager =
+    match mcp_servers with
+    | [] -> []
+    | servers ->
+      [ ( "eagerMcpServers"
+        , `Array
+            (List.map servers ~f:(fun server ->
+               `String (Mcp_server.name server))) )
+      ]
+  in
+  match append @ eager with
+  | [] -> []
+  | fields -> [ "_meta", `Object [ "antigravity", `Object fields ] ]
 ;;
 
 let new_session ?system_prompt_append t ~cwd ~mcp_servers =
@@ -435,7 +455,7 @@ let new_session ?system_prompt_append t ~cwd ~mcp_servers =
     "session/new"
     (`Object
         ([ "cwd", `String cwd; "mcpServers", mcp_json mcp_servers ]
-         @ system_prompt_meta system_prompt_append))
+         @ session_meta ~system_prompt_append ~mcp_servers))
 ;;
 
 let open_session
@@ -456,7 +476,7 @@ let open_session
          ; "cwd", `String cwd
          ; "mcpServers", mcp_json mcp_servers
          ]
-         @ system_prompt_meta system_prompt_append))
+         @ session_meta ~system_prompt_append ~mcp_servers))
 ;;
 
 let load_session ?system_prompt_append t ~session_id ~cwd ~mcp_servers =
