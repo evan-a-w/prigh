@@ -154,6 +154,7 @@ let print_event t (e : Agent.Event.t) =
 let with_composer
       ?(approval : Approval_mode.t option)
       ?(on_launch = ignore)
+      ?on_autonomous
       ?start
       ?transport_notice
       ~adapter
@@ -167,6 +168,7 @@ let with_composer
   let launches = ref 0 in
   let composer =
     Composer_runner.create
+      ?on_autonomous
       ~sw
       ~adapter
       ~spawn:(fun (launch : Adapter.Launch.t) ->
@@ -2789,5 +2791,144 @@ let%expect_test
     assistant (claude/claude-sonnet-4-6, End_turn): "reply 1"
     user: "queued for next turn"
     assistant (claude/claude-sonnet-4-6, End_turn): "reply 2"
+    |}]
+;;
+
+let%expect_test
+    "codex: stray late event after turn/completed does not block background \
+     job wakeup"
+  =
+  let turn1_done, mark_turn1_done = Eio.Promise.create () in
+  let release_job, do_release_job = Eio.Promise.create () in
+  let turns = ref 0 in
+  let agent_ref = ref None in
+  with_composer
+    ~adapter:(module Codex_adapter)
+    ~on_autonomous:(fun () -> Option.iter !agent_ref ~f:Agent.external_woke)
+    ~peer:(fun _ p ->
+      let read () =
+        Option.map (Line_transport.Peer.read_line p) ~f:(fun l ->
+          Json.parse l |> Or_error.ok_exn)
+      in
+      let write j = Line_transport.Peer.write_line p (Json.to_string j) in
+      let reply j result =
+        write
+          (`Object
+              [ "id", Option.value_exn (Json.member "id" j); "result", result ])
+      in
+      let rec loop () =
+        match read () with
+        | None -> ()
+        | Some j ->
+          (match Option.bind (Json.member "method" j) ~f:Json.string with
+           | Some "initialize" ->
+             reply j (`Object [ "userAgent", `String "codex/0.171.0" ])
+           | Some "thread/start" ->
+             reply
+               j
+               (`Object
+                   [ "thread", `Object [ "id", `String "th-1" ]
+                   ; "model", `String "gpt-5"
+                   ])
+           | Some "turn/start" ->
+             incr turns;
+             let tid = sprintf "tu-%d" !turns in
+             reply
+               j
+               (`Object
+                   [ ( "turn"
+                     , `Object
+                         [ "id", `String tid; "status", `String "inProgress" ] )
+                   ]);
+             write
+               (`Object
+                   [ "method", `String "turn/started"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-1"
+                         ; "turn", `Object [ "id", `String tid ]
+                         ] )
+                   ]);
+             write
+               (`Object
+                   [ "method", `String "item/completed"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-1"
+                         ; ( "item"
+                           , `Object
+                               [ "type", `String "agentMessage"
+                               ; "id", `String (sprintf "m-%d" !turns)
+                               ; ( "text"
+                                 , `String
+                                     (if !turns = 1
+                                      then "waiting for job"
+                                      else "saw job report") )
+                               ] )
+                         ] )
+                   ]);
+             write
+               (`Object
+                   [ "method", `String "turn/completed"
+                   ; ( "params"
+                     , `Object
+                         [ "threadId", `String "th-1"
+                         ; ( "turn"
+                           , `Object
+                               [ "id", `String tid
+                               ; "status", `String "completed"
+                               ] )
+                         ] )
+                   ]);
+             if !turns = 1
+             then (
+               (* Emit a stray late outputDelta after turn/completed: must not
+                  open a phantom autonomous turn that blocks j1's wakeup. *)
+               write
+                 (`Object
+                     [ "method", `String "item/commandExecution/outputDelta"
+                     ; ( "params"
+                       , `Object
+                           [ "threadId", `String "th-1"
+                           ; "itemId", `String "late-1"
+                           ; "delta", `String "stray"
+                           ] )
+                     ]);
+               Eio.Promise.resolve mark_turn1_done ())
+           | _ -> ());
+          loop ()
+      in
+      loop ())
+  @@ fun _ agent _ ->
+  agent_ref := Some agent;
+  let _id =
+    Background_tasks.spawn
+      (Agent.background_tasks agent)
+      ~kind:Job
+      ~label:"build"
+      ~run:(fun ~id:_ ~cancel:_ ~emit:_ ~on_output:_ ->
+        Eio.Promise.await release_job;
+        { Background_tasks.Outcome.status = "exited 0"
+        ; body = "build ok"
+        ; is_error = false
+        })
+  in
+  Or_error.ok_exn (Agent.prompt agent "kick off build");
+  Eio.Promise.await turn1_done;
+  (* Wait for turn 1 to finish while the job is still running. *)
+  while Agent.is_running agent do
+    Eio.Fiber.yield ()
+  done;
+  (* Finish the background job: it must wake Codex for turn 2 without any user
+     interrupt. *)
+  Eio.Promise.resolve do_release_job ();
+  Agent.wait_idle agent;
+  [%expect
+    {|
+    user: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nkick off build"
+    spawn #1: codex app-server
+    assistant (codex/gpt-5, End_turn): "waiting for job"
+    user: "[job j1 exited 0] build\nbuild ok"
+    assistant (codex/gpt-5, End_turn): "saw job report"
     |}]
 ;;

@@ -299,3 +299,7 @@ val turn_id : t -> string option
 (** Whether [turn/started] has arrived for the running turn (so [turn/steer]
     can be sent with its [expectedTurnId]). *)
 val is_turn_started : t -> bool
+
+(** Whether a turn has been sent ([start_turn] / [compact]) and is still
+    waiting for [turn/started]. *)
+val has_pending_turn : t -> bool

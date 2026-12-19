@@ -5842,6 +5842,7 @@ let has_running_subagents t =
 ;;
 
 let has_running_background t = Background_tasks.has_running t.background
+let has_undelivered_background t = Background_tasks.has_undelivered t.background
 let running_background t = Background_tasks.running_count t.background
 
 let has_managed_subagent t ~agent_id =

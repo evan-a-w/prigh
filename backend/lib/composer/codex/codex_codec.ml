@@ -266,6 +266,12 @@ let is_turn_started t =
   | Some _ | None -> false
 ;;
 
+let has_pending_turn t =
+  match t.turn with
+  | Some { started = false; _ } -> true
+  | Some { started = true; _ } | None -> false
+;;
+
 (* JSON access *)
 
 let field name json = Json.member name json
@@ -1508,8 +1514,8 @@ let turn_completed t params =
           Some (event (Text_done { item = item_id; text })))
       | _ -> None)
   in
-  let finish_turn ~interrupted id =
-    Hash_set.add t.finished_turns id;
+  let finish_turn ~interrupted turn_id =
+    Option.iter turn_id ~f:(Hash_set.add t.finished_turns);
     let recovered = uncompleted_messages () in
     Hash_set.clear t.completed_items;
     t.turn <- None;
@@ -1535,7 +1541,7 @@ let turn_completed t params =
         (Option.map !stray_error ~f:(fun msg ->
            event (Notice ("Codex: " ^ msg))))
     in
-    recovered @ notice @ [ event (Turn_end { turn_id = Some id; stop }) ]
+    recovered @ notice @ [ event (Turn_end { turn_id; stop }) ]
   in
   match owner t params with
   | `Subagent sub ->
@@ -1552,7 +1558,14 @@ let turn_completed t params =
          | Not_asked -> false
          | Wanted | Sent -> true
        in
-       finish_turn ~interrupted id
+       finish_turn ~interrupted (Some id)
+     | Some current, None ->
+       let interrupted =
+         match current.interrupt with
+         | Not_asked -> false
+         | Wanted | Sent -> true
+       in
+       finish_turn ~interrupted current.id
      | _ -> [])
 ;;
 

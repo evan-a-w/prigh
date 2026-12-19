@@ -732,7 +732,7 @@ module Make (Config : sig
       if
         Adapter.Driver.alive t.driver
         && Adapter.Driver.in_turn t.driver
-        && not (Codex_codec.is_turn_started t.codec)
+        && Codex_codec.has_pending_turn t.codec
       then (
         Eio.Condition.await_no_mutex t.turn_started;
         await_started ())
