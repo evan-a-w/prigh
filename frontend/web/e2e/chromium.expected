@@ -4205,15 +4205,15 @@ host: Tools run on laptop, in <dir>/laptop-home/proj (/host switches)
 === chromium: new sessions: phone 390x844 ===
 fits: yes; targets: all ok
 after the picker: back on the settings
-back: New sessions | What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
+back: New sessions | Model, mode and folder
 === chromium: new sessions: phone 320x640 ===
 fits: yes; targets: all ok
 after the picker: back on the settings
-back: New sessions | What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
+back: New sessions | Model, mode and folder
 === chromium: new sessions: phone 390x844-pwa ===
 fits: yes; targets: all ok
 after the picker: back on the settings
-back: New sessions | What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
+back: New sessions | Model, mode and folder
 === chromium: new sessions: reset ===
 New sessions
 What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
