@@ -47,8 +47,8 @@ let%expect_test "the section: the built-ins, every control" =
     What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
     Start with From the next new session
     Mode
-    What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
-    (Ask) (Auto-edit) (Smart) (Auto) (Chat)
+    Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
+    (Smart) (Full access) (Chat)
     Chat Conversations and attachments
     Model
     The model for new conversations.
@@ -76,10 +76,8 @@ let%expect_test "the section: the built-ins, every control" =
     Budget
     Sessions without their own /budget start no turn once they have cost this much, open ones too. Off: no limit.
     (Stop sessions starting turns past a cost (/default-budget))
-    [radio] button "Ask" -- New sessions start in Ask mode
-    [radio] button "Auto-edit" -- New sessions start in Auto-edit mode
     [radio] button "Smart" -- New sessions start in Smart mode
-    [radio] button "Auto" -- New sessions start in Auto mode
+    [radio] button "Full access" -- New sessions start in Full access mode
     [radio] button "Chat" -- New sessions start in Chat mode
     button "New chats' model: Auto" -- Choose the model new chats start with
     [radio] button "Off" -- New chats think at off
@@ -211,7 +209,7 @@ let%expect_test "thinking and mode: segmented, for new sessions only" =
     (Expire_toast (id 1) (after_ms 5020))
     |}];
   H.click h ~selector:".setting.default-mode .segment:nth-child(1)";
-  H.reply h "set_config" (config [ "approval_mode", `String "ask" ]);
+  H.reply h "set_config" (config [ "approval_mode", `String "smart" ]);
   H.text h ~selector:".setting.default-mode";
   H.text h ~selector:".toast:last-child";
   (* This session keeps its mode. *)
@@ -220,27 +218,27 @@ let%expect_test "thinking and mode: segmented, for new sessions only" =
        Prigh_protocol.Approval_mode.to_string s.approval_mode));
   [%expect
     {|
-    (Set_default (Mode (Approval Ask)))
+    (Set_default (Mode (Approval Smart)))
     (Rpc (method_ set_config)
      (params
-      ((config ((approval_mode ask) (default_chat_mode false)))
+      ((config ((approval_mode smart) (default_chat_mode false)))
        (defaults_only true)))
-     (tag (Default_set (Mode (Approval Ask)))))
-    (Expire_toast (id 2) (after_ms 3820))
+     (tag (Default_set (Mode (Approval Smart)))))
+    (Expire_toast (id 2) (after_ms 3900))
     Mode
-    What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
-    (Ask) (Auto-edit) (Smart) (Auto) (Chat)
-    (Back to the built-in: Auto)
-    New sessions start in Ask mode (open sessions keep theirs)
+    Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
+    (Smart) (Full access) (Chat)
+    (Back to the built-in: Full access)
+    New sessions start in Smart mode (open sessions keep theirs)
     auto
     |}]
 ;;
 
 let%expect_test "mode: chat, over the approval mode, which another mode leaves" =
   let h = section () in
-  H.click h ~selector:".setting.default-mode .segment:nth-child(3)";
+  H.click h ~selector:".setting.default-mode .segment:nth-child(1)";
   H.reply h "set_config" (config [ "approval_mode", `String "smart" ]);
-  H.click h ~selector:".setting.default-mode .segment:nth-child(5)";
+  H.click h ~selector:".setting.default-mode .segment:nth-child(3)";
   H.reply
     h
     "set_config"
@@ -270,40 +268,39 @@ let%expect_test "mode: chat, over the approval mode, which another mode leaves" 
     (Expire_toast (id 1) (after_ms 4740))
     Mode
     New sessions start in Chat. Leaving Chat switches to Smart mode.
-    (Ask) (Auto-edit) (Smart) (Auto) (Chat)
-    (Back to the built-in: Auto)
+    (Smart) (Full access) (Chat)
+    (Back to the built-in: Full access)
     New sessions start in Chat mode, leaving it for Smart (open sessions keep theirs)
     auto chat=false
     |}];
   (* Another mode leaves chat; Reset goes back to the built-in, Auto. *)
   H.click h ~selector:".setting.default-mode .segment:nth-child(2)";
-  H.reply h "set_config" (config [ "approval_mode", `String "auto-edit" ]);
+  H.reply h "set_config" (config [ "approval_mode", `String "auto" ]);
   H.text h ~selector:".setting.default-mode";
-  H.click h ~selector:".setting.default-mode .segment:nth-child(5)";
+  H.click h ~selector:".setting.default-mode .segment:nth-child(3)";
   H.reply
     h
     "set_config"
     (config
-       [ "approval_mode", `String "auto-edit"; "default_chat_mode", `True ]);
+       [ "approval_mode", `String "auto"; "default_chat_mode", `True ]);
   H.click h ~selector:".setting.default-mode .default-reset";
   [%expect
     {|
-    (Set_default (Mode (Approval Auto_edit)))
+    (Set_default (Mode (Approval Auto)))
     (Rpc (method_ set_config)
      (params
-      ((config ((approval_mode auto-edit) (default_chat_mode false)))
+      ((config ((approval_mode auto) (default_chat_mode false)))
        (defaults_only true)))
-     (tag (Default_set (Mode (Approval Auto_edit)))))
-    (Expire_toast (id 2) (after_ms 4060))
+     (tag (Default_set (Mode (Approval Auto)))))
+    (Expire_toast (id 2) (after_ms 3860))
     Mode
-    What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
-    (Ask) (Auto-edit) (Smart) (Auto) (Chat)
-    (Back to the built-in: Auto)
+    Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
+    (Smart) (Full access) (Chat)
     (Set_default (Mode Chat))
     (Rpc (method_ set_config)
      (params ((config ((default_chat_mode true))) (defaults_only true)))
      (tag (Default_set (Mode Chat))))
-    (Expire_toast (id 3) (after_ms 4900))
+    (Expire_toast (id 3) (after_ms 4700))
     (Set_default (Mode (Approval Auto)))
     (Rpc (method_ set_config)
      (params

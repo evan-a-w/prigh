@@ -132,7 +132,7 @@ let%expect_test "in chat mode: the model chip and the placeholder" =
     {|
     (Open_chip Model)
     Model_menu_access
-    (Ask first Asks: edits & commands) (Auto-edit Asks: commands) (Smart Smart: a model decides) (Full access Auto: never asks) (Plan Plan mode) (Chat Chat mode ✓)
+    (Smart Smart: a model decides) (Full access Auto: never asks) (Chat Chat mode ✓)
     |}];
   H.key h "Escape" ~target:Field;
   H.quiet h (fun () -> H.act h (Set_narrow true));
@@ -194,28 +194,32 @@ let%expect_test "/chat toggles; leaving returns to the mode before; Alt+M" =
     Mode: auto-edit (file edits run; bash, job_input and MCP tools ask first)
     Unknown argument “maybe”: use /chat on, /chat off, or /chat to toggle. (Dismiss)
     |}];
-  (* Alt+M: plan, then chat, then round to ask. *)
+  (* Alt+M: full access to chat, then smart. *)
   let h = H.create ~state:(state ~mode:"auto" ()) () in
   H.key h "m" ~alt:true;
-  H.reply h "set_mode" (state ~mode:"auto" ~plan_mode:true ());
+  H.reply h "set_mode" (state ~mode:"auto" ~chat_mode:true ());
   H.key h "m" ~alt:true;
   mode_line h;
   [%expect
     {|
     Cycle_mode
     (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode true) (chat_mode false)))
-     (tag
-      (Mode_set
-       "Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)")))
-    (Expire_toast (id 0) (after_ms 6000))
-    Cycle_mode
-    (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode true) (chat_mode true)))
+     (params ((approval_mode auto) (plan_mode false) (chat_mode true)))
      (tag
       (Mode_set
        "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
-    Mode Chat mode
+    (Expire_toast (id 0) (after_ms 4340))
+    Cycle_mode
+    (Rpc (method_ set_mode)
+     (params ((approval_mode smart) (plan_mode false) (chat_mode false)))
+     (tag
+      (Mode_set
+       "Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))")))
+    (Rpc (method_ list_worktrees) (params ())
+     (tag (Worktrees (place  "s1\
+                            \nbackend\
+                            \n/work") (purpose (Sidebar 2)))))
+    Mode Smart: a model decides
     |}]
 ;;
 

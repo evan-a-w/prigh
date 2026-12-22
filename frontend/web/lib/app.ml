@@ -467,7 +467,6 @@ module Action = struct
     | New_chat
     | New_code
     | Set_temporary of bool
-    | Pick_engine (** the new-session screen's engine chip: [/new]'s choices *)
     | New_temporary
     (** Ctrl+Shift+O: a new temporary session; on the new-session screen,
         the Temporary chip *)
@@ -4267,29 +4266,23 @@ let set_mode ?(then_send = false) (m : Model.t) (mode : Session_mode.t) =
 
 let cycle_mode (m : Model.t) =
   current_state m ~f:(fun s ->
-    set_mode
-      m
-      (Session_mode.cycle
-         ~plan:(Session_engine.supports s.engine Plan_mode)
-         (Session_mode.of_state s)))
+    set_mode m (Web_mode.cycle (Session_mode.of_state s)))
 ;;
 
 let modes_picker (state : State.t) =
   let current = Session_mode.of_state state in
   Picker.create
     ~title:"When tools ask first (Alt+M cycles)"
-    (List.map
-       (Session_mode.choices
-          ~plan:(Session_engine.supports state.engine Plan_mode)
-          ~current
-          ())
-       ~f:(fun mode ->
-         Picker.Item.create
-           ~id:(Session_mode.label mode)
-           ~detail:(Session_mode.describe mode)
-           ~search:(Session_mode.label mode ^ " " ^ Session_mode.title mode)
-           ~marked:(Session_mode.equal mode current)
-           (Session_mode.title mode)))
+    (List.map (Web_mode.choices current) ~f:(fun mode ->
+       let name =
+         Web_mode.label (if mode.chat then Chat else Approval mode.approval)
+       in
+       Picker.Item.create
+         ~id:(Session_mode.label mode)
+         ~detail:(Session_mode.describe mode)
+         ~search:(Session_mode.label mode ^ " " ^ name)
+         ~marked:(Session_mode.equal mode current)
+         name))
 ;;
 
 let mode_picker (m : Model.t) =
@@ -4542,6 +4535,7 @@ let annotated (m : Model.t) (image : Image.t) =
 ;;
 
 let mode_by_name (m : Model.t) name =
+  let name = Web_mode.argument name in
   current_state m ~f:(fun s ->
     match Session_mode.of_name ~current:(Session_mode.of_state s) name with
     | Some mode -> set_mode m mode
@@ -4551,7 +4545,7 @@ let mode_by_name (m : Model.t) name =
         (sprintf
            "Unknown mode “%s”: use %s (/mode picks one)."
            name
-           (String.concat ~sep:", " Session_mode.names)))
+           "smart, auto (full access), chat"))
 ;;
 
 let plan_mode (m : Model.t) arg =
@@ -4664,12 +4658,12 @@ let confirm_picker (m : Model.t) =
     ; picker =
         Picker.create
           ~title:"Mode, also for new sessions"
-          (List.map Default_mode.all ~f:(fun mode ->
+          (List.map Web_mode.defaults ~f:(fun mode ->
              Picker.Item.create
                ~id:(Default_mode.to_string mode)
                ~detail:(Default_mode.describe mode)
                ~marked:(Option.equal Default_mode.equal current (Some mode))
-               (String.capitalize (Default_mode.to_string mode))))
+               (Web_mode.label mode)))
     }
 ;;
 
@@ -4972,12 +4966,12 @@ let default_modes_picker (config : Config.t) =
   let current = Default_mode.of_config config in
   Picker.create
     ~title:"New sessions' mode"
-    (List.map Default_mode.all ~f:(fun mode ->
+    (List.map Web_mode.defaults ~f:(fun mode ->
        Picker.Item.create
          ~id:(Default_mode.to_string mode)
          ~detail:(Default_mode.describe mode)
          ~marked:(Default_mode.equal mode current)
-         (String.capitalize (Default_mode.to_string mode))))
+         (Web_mode.label mode)))
 ;;
 
 let default_picker (m : Model.t) (config : Config.t) : New_default.Picker.t -> _
@@ -7035,24 +7029,6 @@ let engine_choices (m : Model.t) ~switch =
   | _ -> choices
 ;;
 
-(* A new session runs on this one's engine, when the backend runs several. *)
-let new_session_params (m : Model.t) =
-  if Deployed_engines.has_choice (deployed m)
-  then (
-    match current_choice m with
-    | Some _
-      when Option.exists m.state ~f:(fun (s : State.t) ->
-             Option.is_some s.engine.unavailable) -> []
-    | Some c
-      when List.mem
-             (Deployed_engines.choices (deployed m))
-             c
-             ~equal:Deployed_engines.Choice.equal ->
-      Deployed_engines.Choice.params c
-    | _ -> [])
-  else []
-;;
-
 let engine_picker (m : Model.t) ~switch =
   let current = current_choice m in
   let items =
@@ -7090,7 +7066,7 @@ let switch_adapter (m : Model.t) (c : Deployed_engines.Choice.t) =
 let new_session ?chat_mode ?engine ?temporary (m : Model.t) =
   let params =
     (match engine with
-     | None -> new_session_params m
+     | None -> []
      | Some choice -> Deployed_engines.Choice.params choice)
     @ Option.to_list
         (Option.map chat_mode ~f:(fun on -> "chat_mode", Json.bool on))
@@ -7180,8 +7156,7 @@ let engine_command (m : Model.t) ~switch arg =
       "This backend runs no composer adapters: start it with -engines \
        harness,composer -adapters codex,claude to switch between them."
   | "" when switch -> open_picker m (engine_picker m ~switch)
-  | "" ->
-    starting m, [ rpc "new_session" (new_session_params m) ~tag:Reload_state ]
+  | "" -> starting m, [ rpc "new_session" [] ~tag:Reload_state ]
   | _ when (not switch) && not (Deployed_engines.has_choice deployed) ->
     error m "This backend runs only the harness: /new starts a session on it."
   | arg -> engine_chosen m ~switch arg
@@ -7201,7 +7176,7 @@ end
 let engine_busy = "Switch after this turn (Esc stops it)"
 
 (* The model menu's foot switches this session; a fresh one gives way to a
-   new session, as the new-session screen's engine chip. *)
+   new session. *)
 let engine_options (m : Model.t) =
   let switch = not (fresh m) in
   let choices = engine_choices m ~switch in
@@ -8217,14 +8192,13 @@ let run_command_unchecked (m : Model.t) ({ name; rest } : Slash.Parsed.t) =
   | "confirm", ("on" | "true") -> set_confirm m true
   | "confirm", ("off" | "false") -> set_confirm m false
   | "confirm", other ->
-    (match Default_mode.of_string other with
+    (match Default_mode.of_string (Web_mode.argument other) with
      | Some mode -> set_default_mode m mode
      | None ->
        error
          m
          (sprintf
-            "Unknown setting “%s”: use on, off, ask, auto-edit, smart, auto or \
-             chat."
+            "Unknown setting “%s”: use smart, auto (full access) or chat."
             other))
   | "budget", "" ->
     current_state m ~f:(fun s ->
@@ -11283,33 +11257,27 @@ let main_event (m : Model.t) (event : Event.t) =
   | Agent_queues agent_queues -> { m with agent_queues }, []
   | Subagent { agent_id; event = Message_start (User user); _ } ->
     (match user_steer user with
-     | Some (note : Origin.Note.t) ->
+     | Some (note : Origin.Note.t)
+       when String.is_substring note.title ~substring:"follow-up" ->
        toast
          m
          (sprintf
-            "%s delivered to %s: %s"
-            (if String.is_substring note.title ~substring:"follow-up"
-             then "Follow-up"
-             else "Steer")
+            "Follow-up delivered to %s: %s"
             agent_id
             (clamp
                (String.tr
                   ~target:'\n'
                   ~replacement:' '
                   (Message.User.body user))))
-     | None -> m, [])
+     | Some _ | None -> m, [])
   | Agent_end _ -> { m with queue = Queued.forget_delivering m.queue }, []
   | Message_start (User user) ->
     (match Queued.delivered m.queue ~text:(Injected_note.typed user) with
+     | queue, Some { kind = Steer; _ } -> { m with queue }, []
      | queue, Some q ->
        toast
          { m with queue }
-         (sprintf
-            "%s delivered: %s"
-            (match q.kind with
-             | Steer -> "Steer"
-             | Follow_up -> "Follow-up")
-            (clamp (Queued.Message.one_line q)))
+         (sprintf "Follow-up delivered: %s" (clamp (Queued.Message.one_line q)))
      | _, None -> m, [])
   | Tool_confirm c -> add_waiting m ~confirms:[ c ] ~questions:[]
   | Tool_confirm_done { call_id; agent_id } ->
@@ -13142,7 +13110,6 @@ let update_connected (m : Model.t) (action : Action.t) =
   | New_chat -> new_session ~chat_mode:true m
   | New_code -> new_session ~chat_mode:false m
   | Set_temporary on -> set_temporary m on
-  | Pick_engine -> open_picker m (engine_picker m ~switch:false)
   | New_temporary when fresh m -> set_temporary m (not (temporary_shown m))
   | New_temporary -> new_temporary_session m ~temporary:true
   | Temporary_menu ->

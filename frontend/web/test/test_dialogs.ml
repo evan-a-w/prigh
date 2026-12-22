@@ -172,7 +172,7 @@ let%expect_test "help lists every key and command" =
     Alt+T
     cycle the thinking level
     Alt+M
-    cycle the mode: ask → auto-edit → smart → auto → plan (/mode, /plan)
+    cycle the mode: smart → full access → chat (/mode)
     Alt+N
     insert a snippet at the caret: a list to filter (/snippet)
     Ctrl+O
@@ -347,9 +347,9 @@ let%expect_test "help lists every key and command" =
     /code-font [recursive|system]
     the font of code, commands and output
     /confirm [on|off|mode]
-    the mode this session and new ones start in: on (ask), off (auto), ask, auto-edit, smart, auto or chat
+    set the mode for this and new sessions: smart, auto (full access) or chat
     /mode [mode]
-    pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto (what asks first), plan (read-only planning) or chat (conversation)
+    pick or set the mode: smart, auto (full access) or chat
     /plan [on|off]
     toggle plan mode: the model investigates and plans, changing no files, until you turn it off
     /chat [on|off]
