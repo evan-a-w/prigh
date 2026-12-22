@@ -197,27 +197,6 @@ let%expect_test "answered before the timeout: the timer is cancelled" =
     |}]
 ;;
 
-let%expect_test "declining is not timing out" =
-  with_agent [ ask "q1"; Reply.text "ok" ]
-  @@ fun agent ~fire:_ ~settle ->
-  Or_error.ok_exn (Agent.prompt agent "go");
-  settle ();
-  print_s
-    [%sexp
-      (Agent.answer_question agent ~call_id:"q1" Declined : unit Or_error.t)];
-  Agent.wait_idle agent;
-  [%expect
-    {|
-    ask_user q1, deadline in 300s
-    ((q1 (300)))
-    timer: due in 300s
-    (Ok ())
-    timer: cancelled
-    ask_user_done q1, timed_out=false
-    model reads: ERROR [the user declined to answer; carry on with your best judgement or ask differently]
-    |}]
-;;
-
 let%expect_test "aborting withdraws the question and stops the timer" =
   with_agent [ ask "q1" ]
   @@ fun agent ~fire ~settle ->

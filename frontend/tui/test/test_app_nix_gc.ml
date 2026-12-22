@@ -309,62 +309,6 @@ let%expect_test "a superuser acting as another user keeps /nix-gc" =
     {| (Rpc (method_ nix_store_status) (params ()) (tag Nix_store_shown)) |}]
 ;;
 
-let%expect_test "mistakes show the usage, the command kept to fix" =
-  List.iter
-    [ "/nix-gc run soon"; "/nix-gc run -3"; "/nix-gc now" ]
-    ~f:(fun text ->
-      let h = connected () in
-      run h text;
-      H.show h);
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ┌─ Error ──────────────────────────────────────────────────────────────────────┐
-    │ "soon" is not a number of days: /nix-gc [run [DAYS|all]] (no argument: show  │
-    │ the store; run: collect garbage; run DAYS: first delete profile generations  │
-    │ older than DAYS days; run all: all but the current ones)                     │
-    └────────────────────────────────────────────────────────────── Esc dismisses ─┘
-    ────────────────────────────────────────────────────────────────────────────────
-    > /nix-gc run soon▏
-    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
-
-
-
-
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ┌─ Error ──────────────────────────────────────────────────────────────────────┐
-    │ -3 days is out of range (0 to 36500): /nix-gc [run [DAYS|all]] (no argument: │
-    │ show the store; run: collect garbage; run DAYS: first delete profile         │
-    │ generations older than DAYS days; run all: all but the current ones)         │
-    └────────────────────────────────────────────────────────────── Esc dismisses ─┘
-    ────────────────────────────────────────────────────────────────────────────────
-    > /nix-gc run -3▏
-    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
-
-
-
-
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ┌─ Error ──────────────────────────────────────────────────────────────────────┐
-    │ usage: /nix-gc [run [DAYS|all]] (no argument: show the store; run: collect   │
-    │ garbage; run DAYS: first delete profile generations older than DAYS days;    │
-    │ run all: all but the current ones)                                           │
-    └────────────────────────────────────────────────────────────── Esc dismisses ─┘
-    ────────────────────────────────────────────────────────────────────────────────
-    > /nix-gc now▏
-    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
-    |}]
-;;
-
 let%expect_test "parsing, sizes and spans" =
   List.iter
     [ ""

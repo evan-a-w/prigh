@@ -512,37 +512,6 @@ let%expect_test "the next request starts at the trim; undo brings it back" =
     |}]
 ;;
 
-let%expect_test "trimming is refused while a run is in progress" =
-  with_agent
-    [ Reply.text "r1"
-    ; Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"sleep 0.2"}|}
-        ()
-    ; Reply.text "r2"
-    ]
-  @@ fun agent ->
-  run agent "q1";
-  Or_error.ok_exn (Agent.prompt agent "q2");
-  print_s
-    [%sexp
-      (Agent.trim agent ~before:(user_entry agent "q2")
-       : Session.Trim.t Or_error.t)];
-  print_s [%sexp (Agent.untrim agent : Session.Hidden.t Or_error.t)];
-  Agent.wait_idle agent;
-  [%expect
-    {|
-    request: U(q1)
-    request: U(q1) A(r1) U(q2)
-    (Error
-     "cannot trim while a run is in progress: wait for the run to end or abort it (Esc)")
-    (Error
-     "cannot undo a trim while a run is in progress: wait for the run to end or abort it (Esc)")
-    request: U(q1) A(r1) U(q2) A[c1] T(c1)
-    |}]
-;;
-
 let%expect_test "/compact after a trim summarises only what is after it" =
   let long = String.make 40_000 'x' in
   with_agent

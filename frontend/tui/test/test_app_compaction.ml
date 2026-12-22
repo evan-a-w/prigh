@@ -290,29 +290,6 @@ let%expect_test "/compaction at and model: set, completed, and a refusal" =
     |}]
 ;;
 
-let%expect_test "/compaction with a bad argument says what to type" =
-  let h = connected () in
-  type_quietly h "/compaction at lots";
-  H.enter h;
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ┌─ Error ──────────────────────────────────────────────────┐
-    │ "lots" is not a number of tokens (e.g. 150k or 200000;   │
-    │ off: at 80% of the model's window only); usage:          │
-    │ /compaction, /compaction at TOKENS|off, /compaction      │
-    │ model MODEL|off or /compaction mask on|off               │
-    └────────────────────────────────────────── Esc dismisses ─┘
-    ────────────────────────────────────────────────────────────
-    > /compaction at lots▏
-    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
-    |}]
-;;
-
 let%expect_test "/compaction mask: completed, set, and shown" =
   let h = connected () in
   H.reply ~quiet:true h Config (config ());

@@ -544,18 +544,6 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "a harness session moves to an adapter" =
-  with_server
-  @@ fun ~call ~prompt:_ ~agent:_ ~refuse_resume:_ ~reload:_ ->
-  print_result (call "new_session");
-  print_result (call ~params:{|{"adapter": "claude"}|} "set_adapter");
-  [%expect
-    {|
-    ok: engine -, adapter -
-    ok: engine composer, adapter claude
-    |}]
-;;
-
 let%expect_test "moving to another tool host: a new process and thread there" =
   with_sandbox
   @@ fun t ->

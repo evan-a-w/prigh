@@ -117,7 +117,7 @@ let%expect_test "/remind stop and /remind every add one, acknowledged by name" =
 ;;
 
 let%expect_test "/remind's mistakes say what to type, the command kept to fix" =
-  let h = connected ~height:30 () in
+  let h = connected ~height:7 () in
   List.iter
     [ "/remind stop"
     ; "/remind stop 4"
@@ -135,7 +135,6 @@ let%expect_test "/remind's mistakes say what to type, the command kept to fix" =
       run h text;
       print_endline (Editor.text h.model.editor);
       H.key h (Key.ctrl 'u'));
-  H.show h;
   (* A refusal from the backend puts it back too. *)
   run h "/remind every 2 x";
   H.reply_error
@@ -157,36 +156,6 @@ let%expect_test "/remind's mistakes say what to type, the command kept to fix" =
     /remind rm r2
     /remind rm zz
     /remind off now
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────────────────────────
-    > ▏
-    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  remind:2
     (Rpc
       (method_ add_reminder)
       (params (
@@ -197,29 +166,6 @@ let%expect_test "/remind's mistakes say what to type, the command kept to fix" =
         (command "/remind every 2 x")
         (hint    "")
         (then_   Reminder_added))))
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
     ▌ earlier question

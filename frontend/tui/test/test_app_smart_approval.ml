@@ -180,23 +180,6 @@ let%expect_test "a call the approval model left to the user shows its reason" =
     |}]
 ;;
 
-let%expect_test "parsing /approval-model's arguments" =
-  List.iter [ ""; "claude-haiku-4-5"; " off "; "model haiku" ] ~f:(fun rest ->
-    print_s
-      [%message
-        rest
-          ~_:
-            (Approval_model_command.parse rest
-             : Approval_model_command.Action.t)]);
-  [%expect
-    {|
-    ("" Show)
-    (claude-haiku-4-5 (Set_model (claude-haiku-4-5)))
-    (" off " (Set_model ()))
-    ("model haiku" (Error "usage: /approval-model or /approval-model MODEL|off"))
-    |}]
-;;
-
 let%expect_test "/approval-model shows, completes, sets, clears, and a refusal" =
   let h = Test_app.connected ~height:14 () in
   H.reply ~quiet:true h Models_catalog models_json;

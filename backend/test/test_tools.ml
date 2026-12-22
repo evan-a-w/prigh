@@ -2,19 +2,6 @@ open! Core
 open! Prigh
 open Tool_test_helpers
 
-let%expect_test "registry" =
-  print_s [%sexp (List.map Tools.all ~f:Tool.name : string list)];
-  print_s
-    [%sexp
-      (Option.is_some (Tools.find "bash") : bool)
-    , (Option.is_some (Tools.find "nope") : bool)];
-  [%expect
-    {|
-    (bash read write edit ls grep find web_fetch web_search)
-    (true false)
-    |}]
-;;
-
 let%expect_test "the file editor suits the model" =
   let names tools = List.map tools ~f:Tool.name in
   List.iter

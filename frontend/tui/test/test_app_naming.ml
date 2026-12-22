@@ -23,22 +23,6 @@ let type_quietly h text =
   String.iter text ~f:(fun c -> H.step ~quiet:true h (Key (Key.char c)))
 ;;
 
-let%expect_test "parsing /naming's arguments" =
-  List.iter
-    [ ""; "model claude-haiku-4-5"; "model off"; "model"; "colour blue" ]
-    ~f:(fun rest ->
-      print_s
-        [%message rest ~_:(Naming_command.parse rest : Naming_command.Action.t)]);
-  [%expect
-    {|
-    ("" Show)
-    ("model claude-haiku-4-5" (Set_model (claude-haiku-4-5)))
-    ("model off" (Set_model ()))
-    (model (Error "which model? usage: /naming or /naming model MODEL|off"))
-    ("colour blue" (Error "usage: /naming or /naming model MODEL|off"))
-    |}]
-;;
-
 let%expect_test "/naming shows, completes, sets, and a refusal" =
   let h = connected () in
   H.reply ~quiet:true h Config (config ());

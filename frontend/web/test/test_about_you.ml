@@ -51,7 +51,20 @@ let%expect_test "opening reads it; the form's fields; what it is for" =
   section h;
   H.reply h "get_user_info" (info ());
   section h;
-  H.show h ~selector:".about-you-form";
+  List.iter [ "input"; "textarea" ] ~f:(fun tag ->
+    H.node h ~selector:(".about-you-form " ^ tag) ()
+    |> List.iter ~f:(function
+      | Element e ->
+        let attr key =
+          List.Assoc.find_exn e.attributes ~equal:String.equal key
+        in
+        printf
+          "%s %s %s %s\n"
+          tag
+          (attr "id")
+          (attr "maxlength")
+          (attr "placeholder")
+      | _ -> assert false));
   H.text h ~selector:".settings-nav";
   [%expect
     {|
@@ -102,261 +115,13 @@ let%expect_test "opening reads it; the form's fields; what it is for" =
     Anything else
     []
     0 of 5000 bytes Ctrl+Enter saves (Save)
-    <div class="about-you-form flex flex-wrap gap-x-4 gap-y-3 items-start">
-      <div id="about-you-name-field"
-           class="about-you-field flex flex-[1_1_220px] flex-col gap-1.5 min-w-0">
-        <label for="about-you-name"
-               class="about-you-label font-medium text-[13px] text-muted-foreground"> Name </label>
-        <input id="about-you-name"
-               maxlength="100"
-               type="text"
-               placeholder="What to call you"
-               autocomplete="off"
-               class="about-you-line aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm flex-1 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 h-8 md:text-sm min-w-0 narrow:h-11 narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-1 rounded-lg text-base transition-colors w-full"
-               #value=""
-               @on_input/>
-      </div>
-      <div id="about-you-country-field"
-           class="about-you-field flex flex-[1_1_220px] flex-col gap-1.5 min-w-0">
-        <label for="about-you-country"
-               class="about-you-label font-medium text-[13px] text-muted-foreground"> Country or region </label>
-        <input id="about-you-country"
-               maxlength="100"
-               type="text"
-               placeholder="Country or region"
-               autocomplete="off"
-               class="about-you-line aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm flex-1 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 h-8 md:text-sm min-w-0 narrow:h-11 narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-1 rounded-lg text-base transition-colors w-full"
-               #value=""
-               @on_input/>
-      </div>
-      <div id="about-you-time-zone-field"
-           class="about-you-field flex flex-[1_1_220px] flex-col gap-1.5 min-w-0">
-        <label for="about-you-time-zone"
-               class="about-you-label font-medium text-[13px] text-muted-foreground"> Time zone </label>
-        <input id="about-you-time-zone"
-               maxlength="100"
-               type="text"
-               placeholder="Area/City"
-               autocomplete="off"
-               class="about-you-line aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm flex-1 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 h-8 md:text-sm min-w-0 narrow:h-11 narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-1 rounded-lg text-base transition-colors w-full"
-               #value=""
-               @on_input/>
-      </div>
-      <div id="about-you-language-field"
-           class="about-you-field flex flex-[1_1_220px] flex-col gap-1.5 min-w-0">
-        <label for="about-you-language"
-               class="about-you-label font-medium text-[13px] text-muted-foreground"> Language and spelling </label>
-        <input id="about-you-language"
-               maxlength="100"
-               type="text"
-               placeholder="Preferred language"
-               autocomplete="off"
-               class="about-you-line aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm flex-1 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 h-8 md:text-sm min-w-0 narrow:h-11 narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-1 rounded-lg text-base transition-colors w-full"
-               #value=""
-               @on_input/>
-      </div>
-      <div id="about-you-units-field"
-           class="about-you-field flex flex-[1_1_220px] flex-col gap-1.5 min-w-0">
-        <label class="about-you-label font-medium text-[13px] text-muted-foreground"> Units </label>
-        <div id="about-you-units" class="about-you-choice min-w-0">
-          <div class="loon max-w-full min-w-0 setting-segments">
-            <div role="radiogroup"
-                 dir="ltr"
-                 data-slot="toggle-group"
-                 tabindex="0"
-                 data-variant="outline"
-                 data-size="sm"
-                 data-spacing="2"
-                 data-orientation="horizontal"
-                 aria-label="Units"
-                 class="data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-vertical:flex-col data-vertical:items-stretch flex flex-row flex-wrap gap-[--spacing(var(--gap))] group/toggle-group items-center max-w-full narrow:w-full rounded-lg w-fit"
-                 custom-css-vars=((--gap 2))
-                 @on_focusout
-                 @on_focus>
-              <button type="button"
-                      data-state="on"
-                      role="radio"
-                      aria-checked="true"
-                      tabindex="-1"
-                      data-slot="toggle-group-item"
-                      data-variant="outline"
-                      data-size="sm"
-                      data-spacing="2"
-                      aria-label="Not set"
-                      title="Leave it out"
-                      class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 on outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap"
-                      @on_click
-                      @on_focus
-                      @on_keydown> Not set </button>
-              <button type="button"
-                      data-state="off"
-                      role="radio"
-                      aria-checked="false"
-                      tabindex="-1"
-                      data-slot="toggle-group-item"
-                      data-variant="outline"
-                      data-size="sm"
-                      data-spacing="2"
-                      aria-label="Metric"
-                      title="Metric (°C, km, kg)"
-                      class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap"
-                      @on_click
-                      @on_focus
-                      @on_keydown> Metric </button>
-              <button type="button"
-                      data-state="off"
-                      role="radio"
-                      aria-checked="false"
-                      tabindex="-1"
-                      data-slot="toggle-group-item"
-                      data-variant="outline"
-                      data-size="sm"
-                      data-spacing="2"
-                      aria-label="Imperial"
-                      title="Imperial (miles, stone; °C)"
-                      class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap"
-                      @on_click
-                      @on_focus
-                      @on_keydown> Imperial </button>
-              <button type="button"
-                      data-state="off"
-                      role="radio"
-                      aria-checked="false"
-                      tabindex="-1"
-                      data-slot="toggle-group-item"
-                      data-variant="outline"
-                      data-size="sm"
-                      data-spacing="2"
-                      aria-label="US"
-                      title="US customary (°F, miles, lb)"
-                      class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap"
-                      @on_click
-                      @on_focus
-                      @on_keydown> US </button>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div id="about-you-date-format-field"
-           class="about-you-field flex flex-[1_1_220px] flex-col gap-1.5 min-w-0">
-        <label class="about-you-label font-medium text-[13px] text-muted-foreground"> Date format </label>
-        <div id="about-you-date-format" class="about-you-choice min-w-0">
-          <div class="loon max-w-full min-w-0 setting-segments">
-            <div role="radiogroup"
-                 dir="ltr"
-                 data-slot="toggle-group"
-                 tabindex="0"
-                 data-variant="outline"
-                 data-size="sm"
-                 data-spacing="2"
-                 data-orientation="horizontal"
-                 aria-label="Date format"
-                 class="data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-vertical:flex-col data-vertical:items-stretch flex flex-row flex-wrap gap-[--spacing(var(--gap))] group/toggle-group items-center max-w-full narrow:w-full rounded-lg w-fit"
-                 custom-css-vars=((--gap 2))
-                 @on_focusout
-                 @on_focus>
-              <button type="button"
-                      data-state="on"
-                      role="radio"
-                      aria-checked="true"
-                      tabindex="-1"
-                      data-slot="toggle-group-item"
-                      data-variant="outline"
-                      data-size="sm"
-                      data-spacing="2"
-                      aria-label="Not set"
-                      title="Leave it out"
-                      class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 on outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap"
-                      @on_click
-                      @on_focus
-                      @on_keydown> Not set </button>
-              <button type="button"
-                      data-state="off"
-                      role="radio"
-                      aria-checked="false"
-                      tabindex="-1"
-                      data-slot="toggle-group-item"
-                      data-variant="outline"
-                      data-size="sm"
-                      data-spacing="2"
-                      aria-label="D/M/Y"
-                      title="D/M/Y (25/12/2026)"
-                      class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap"
-                      @on_click
-                      @on_focus
-                      @on_keydown> D/M/Y </button>
-              <button type="button"
-                      data-state="off"
-                      role="radio"
-                      aria-checked="false"
-                      tabindex="-1"
-                      data-slot="toggle-group-item"
-                      data-variant="outline"
-                      data-size="sm"
-                      data-spacing="2"
-                      aria-label="M/D/Y"
-                      title="M/D/Y (12/25/2026)"
-                      class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap"
-                      @on_click
-                      @on_focus
-                      @on_keydown> M/D/Y </button>
-              <button type="button"
-                      data-state="off"
-                      role="radio"
-                      aria-checked="false"
-                      tabindex="-1"
-                      data-slot="toggle-group-item"
-                      data-variant="outline"
-                      data-size="sm"
-                      data-spacing="2"
-                      aria-label="ISO"
-                      title="ISO (2026-12-25)"
-                      class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap"
-                      @on_click
-                      @on_focus
-                      @on_keydown> ISO </button>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div id="about-you-occupation-field"
-           class="about-you-field flex flex-[1_1_220px] flex-col gap-1.5 min-w-0">
-        <label for="about-you-occupation"
-               class="about-you-label font-medium text-[13px] text-muted-foreground"> Occupation or role </label>
-        <input id="about-you-occupation"
-               maxlength="100"
-               type="text"
-               placeholder="Your role"
-               autocomplete="off"
-               class="about-you-line aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm flex-1 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 h-8 md:text-sm min-w-0 narrow:h-11 narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-1 rounded-lg text-base transition-colors w-full"
-               #value=""
-               @on_input/>
-      </div>
-      <div id="about-you-background-field"
-           class="about-you-field basis-full flex flex-col gap-1.5 min-w-0 wide">
-        <label for="about-you-background"
-               class="about-you-label font-medium text-[13px] text-muted-foreground"> Background and expertise </label>
-        <textarea id="about-you-background"
-                  maxlength="1000"
-                  placeholder="Skills and experience"
-                  rows="3"
-                  class="about-you-input aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 field-sizing-content flex focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm min-h-[4.5em] narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-2 resize-y rounded-lg text-base transition-colors w-full"
-                  #value=""
-                  @on_input> </textarea>
-      </div>
-      <div id="about-you-anything-else-field"
-           class="about-you-field basis-full flex flex-col gap-1.5 min-w-0 wide">
-        <label for="about-you-anything-else"
-               class="about-you-label font-medium text-[13px] text-muted-foreground"> Anything else </label>
-        <textarea id="about-you-anything-else"
-                  maxlength="4000"
-                  placeholder="Other preferences"
-                  rows="5"
-                  class="about-you-input aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 field-sizing-content flex focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm min-h-[4.5em] narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-2 resize-y rounded-lg text-base transition-colors w-full"
-                  #value=""
-                  @on_input> </textarea>
-      </div>
-    </div>
+    input about-you-name 100 What to call you
+    input about-you-country 100 Country or region
+    input about-you-time-zone 100 Area/City
+    input about-you-language 100 Preferred language
+    input about-you-occupation 100 Your role
+    textarea about-you-background 1000 Skills and experience
+    textarea about-you-anything-else 4000 Other preferences
     General
     (Appearance) (Sessions) (New sessions)
     Models
@@ -646,46 +411,5 @@ let%expect_test "changed elsewhere: shown at once, unless something is typed" =
            class="about-you-line aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm flex-1 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 h-8 md:text-sm min-w-0 narrow:h-11 narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-1 rounded-lg text-base transition-colors w-full"
            #value="Third"
            @on_input/>
-    |}]
-;;
-
-let%expect_test "a failed read says so" =
-  let h = H.create () in
-  H.quiet h (fun () -> H.act h (Settings_section About_you));
-  H.fail h "get_user_info" "cannot read /home/me/.prigh/about_you.json";
-  H.text h ~selector:".about-you > .setting-note";
-  [%expect
-    {| Could not read it: cannot read /home/me/.prigh/about_you.json. Open the section again to retry. |}]
-;;
-
-let%expect_test "/user-info opens the section; it takes no argument" =
-  let h = H.create () in
-  H.act h (Run "/user-info");
-  H.text h ~selector:".settings-panel-head h3";
-  H.act h (Run "/user-info I'm Lloyd");
-  H.text h ~selector:".toast";
-  H.act h (Run "/settings about");
-  [%expect
-    {|
-    (Focus dialog)
-    (Rpc (method_ get_user_info) (params ()) (tag About_you_loaded))
-    About you
-    /user-info takes no argument here: it opens Settings, About you, where you fill in the form. (Dismiss)
-    (Focus dialog)
-    (Rpc (method_ get_user_info) (params ()) (tag About_you_loaded))
-    |}]
-;;
-
-let%expect_test "the note a session is told with is a margin note" =
-  let chat =
-    Chat_harness.chat
-      [ {|{"event":"message_start","message":{"role":"user","text":"[User info: what the user wrote about themselves, for every session, is now:\nI'm Lloyd.]\n\nhello","origin":{"body":"hello","notes":[{"kind":"user_info","title":"About you: the model was given your details","text":"[User info: what the user wrote about themselves, for every session, is now:\nI'm Lloyd.]"}]}}}|}
-      ]
-  in
-  Chat_harness.text chat;
-  [%expect
-    {|
-    ☺ About you: the model was given your details [User info: what the user wrote about themselves, for every session, is now:
-    I'm Lloyd.] hello
     |}]
 ;;

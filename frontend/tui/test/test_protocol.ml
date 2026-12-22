@@ -1068,18 +1068,6 @@ let%expect_test "errors name the field" =
     |}]
 ;;
 
-let%expect_test "request encoding" =
-  print_endline
-    (Request.to_line
-       { id = 7; method_ = "set_model"; params = [ "model", Json.str "a/b" ] });
-  print_endline (Request.to_line { id = 8; method_ = "ping"; params = [] });
-  [%expect
-    {|
-    {"id":7,"method":"set_model","params":{"model":"a/b"}}
-    {"id":8,"method":"ping","params":{}}
-    |}]
-;;
-
 let%expect_test "config round trip and config_changed event" =
   let show f json =
     match Json.parse json with

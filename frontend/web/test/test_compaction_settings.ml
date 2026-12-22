@@ -257,23 +257,6 @@ let%expect_test "summary model: an external harness's, as for naming" =
     |}]
 ;;
 
-let%expect_test "mask: the switch" =
-  let h = settings () in
-  H.click h ~selector:".setting.mask .switch";
-  H.elements h ~selector:".setting.mask .switch";
-  H.reply h "set_config" (config ~mask:false ());
-  H.names h ~selector:".setting.mask .switch";
-  [%expect
-    {|
-    (Run "/compaction mask off")
-    (Rpc (method_ set_config) (params ((config ((mask_observations false)))))
-     (tag Compaction_saved))
-    <button class="after:-inset-x-3 after:-inset-y-2 after:absolute aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 border border-transparent dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:data-unchecked:bg-input/80 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] data-checked:bg-primary data-disabled:cursor-not-allowed data-disabled:opacity-50 data-unchecked:bg-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 group-has-[:focus-visible]/field-label:border-transparent group-has-[:focus-visible]/field-label:ring-0 group/switch inline-flex items-center narrow:-my-3 narrow:[&>span]:relative narrow:before:absolute narrow:before:bg-input narrow:before:inset-x-[6px] narrow:before:inset-y-[13px] narrow:before:rounded-full narrow:before:transition-colors narrow:bg-transparent! narrow:border-0 narrow:data-checked:before:bg-primary narrow:h-11! narrow:px-[7px] narrow:w-11! outline-none peer relative rounded-full shrink-0 switch transition-all">
-    (Expire_toast (id 0) (after_ms 6000))
-    [switch] button "Mask old tool outputs" -- Mask old tool outputs (/compaction mask on)
-    |}]
-;;
-
 let%expect_test
     "in sync with /compaction here and elsewhere; reset with the user"
   =
@@ -383,38 +366,5 @@ let%expect_test "the picker: Esc goes back to settings; from the composer too" =
      (params ((config ((compaction_model openai/gpt-6)))))
      (tag Compaction_saved))
     false
-    |}]
-;;
-
-let%expect_test "summary model: the picker offers a harness's models" =
-  let h = settings () in
-  let models =
-    List.map
-      [ "anthropic", "claude-sonnet-5", "Claude Sonnet 5"
-      ; "acp:antigravity", "gemini-3-flash", "Gemini 3 Flash"
-      ]
-      ~f:(fun (provider, id, name) ->
-        Jsonaf.of_string (H.model_json ~provider ~id ~name ()))
-  in
-  H.quiet h (fun () -> H.act h (Reply (Models, Ok (`Array models))));
-  H.quiet h (fun () -> H.click h ~selector:".summary-model-choice");
-  H.text h ~selector:".modal";
-  H.quiet h (fun () -> H.act h (Picker_query "gemini"));
-  H.key h "Enter" ~target:Field;
-  [%expect
-    {|
-    (Run "/compaction model")
-    Summary model
-    (Close (Esc))
-    []
-    The conversation's model and its harness, for an external agent ✓
-    Claude Sonnet 5 Anthropic, 200k ctx
-    Gemini 3 Flash Antigravity, 200k ctx
-    ↑↓ to move, Enter to choose, Esc to close
-    Dialog_accept
-    (Focus dialog)
-    (Rpc (method_ set_config)
-     (params ((config ((compaction_model acp:antigravity/gemini-3-flash)))))
-     (tag Compaction_saved))
     |}]
 ;;

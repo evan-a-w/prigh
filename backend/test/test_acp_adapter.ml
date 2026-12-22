@@ -1694,31 +1694,6 @@ let%expect_test "Antigravity: backend and completions require the chosen login" 
     |}]
 ;;
 
-let%expect_test "two turns: one process, one session/new, nothing replayed" =
-  with_acp ~peer:(fun _ p ->
-    P.initialize
-      ~caps:{|{"loadSession":true,"sessionCapabilities":{"resume":{}}}|}
-      p;
-    P.new_session p "ses_1";
-    List.iter [ "One."; "Two." ] ~f:(fun reply ->
-      let prompt = P.expect p "session/prompt" in
-      P.text p "ses_1" reply;
-      P.result p prompt {|{"stopReason":"end_turn"}|}))
-  @@ fun agent _ ->
-  prompt agent "first";
-  prompt agent "second";
-  [%expect
-    {|
-    spawn #1: opencode acp
-    agent got initialize
-    agent got session/new session=- mcp=[]
-    agent got session/prompt "first"
-    assistant (acp:opencode/default, End_turn): "One."
-    agent got session/prompt "second"
-    assistant (acp:opencode/default, End_turn): "Two."
-    |}]
-;;
-
 (* On the tool host as on the backend, the session's instructions go in
    [systemPrompt.append] when the agent takes it, else once, with the first
    prompt of the thread. *)

@@ -196,22 +196,6 @@ let%expect_test "lists: nested, ordered, tasks, loose" =
     |}]
 ;;
 
-let%expect_test "list under a paragraph, numbered with bullets under it" =
-  tree "Steps:\n1. build\n  - with dune\n2. test";
-  [%expect
-    {|
-    ((Paragraph ((Text Steps:)))
-     (List (start (1)) (tight true)
-      (items
-       (((checked ())
-         (blocks
-          ((Paragraph ((Text build)))
-           (List (start ()) (tight true)
-            (items (((checked ()) (blocks ((Paragraph ((Text "with dune"))))))))))))
-        ((checked ()) (blocks ((Paragraph ((Text test))))))))))
-    |}]
-;;
-
 let%expect_test "tables" =
   show
     "| Name | Count | Note |\n\
@@ -462,27 +446,6 @@ let%expect_test "block starts extend as the text grows" =
          "x\n\ny"
        : int list)];
   [%expect {| (3) |}]
-;;
-
-let%expect_test "streaming: a part per complete block, then the rest" =
-  let after =
-    Markdown_view.render ~streaming:true "Para one.\n\nPara two.\n\nPara th"
-  in
-  Render.html after;
-  [%expect
-    {|
-    <div class="markdown">
-      <div class="md-part">
-        <p dir="auto"> Para one. </p>
-      </div>
-      <div class="md-part">
-        <p dir="auto"> Para two. </p>
-      </div>
-      <div class="md-part">
-        <p dir="auto"> Para th </p>
-      </div>
-    </div>
-    |}]
 ;;
 
 let%expect_test

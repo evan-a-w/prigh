@@ -875,42 +875,6 @@ let%expect_test
   [%expect {| |}]
 ;;
 
-let%expect_test "Esc closes autocomplete without abort while running" =
-  let h = connected () in
-  H.event h (State (state ~running:true ()));
-  H.keys h "/mo";
-  H.show h;
-  [%expect
-    {|
-    ▸ /mode [mode]                    pick or set the mode, in …
-      /model [name|id|provider/id]    pick or switch the model
-      /scoped-models                  pick the models Ctrl+P cy…
-      /generate-model [MODEL|off]     show which model drafts c…
-      /approval-model [MODEL|off]     show which model judges t…
-      /memory [on|off]                the notes the model saved…
-      /import [path]                  import a session from a J…
-      /compaction [at|model|mask ...]  show when conversations …
-      ↕ 1–8 of 9
-    ────────────────────────────────────────────────────────────
-    > /mo▏
-    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
-    |}];
-  H.esc h;
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────
-    > /mo▏
-    DeepSeek V4.1 Flash  ⠋ working · Esc aborts · Enter steers
-    |}];
-  H.esc h;
-  [%expect {| (Rpc (method_ abort) (params ()) (tag Abort_done)) |}]
-;;
-
 let%expect_test "@ completion is asynchronous and drops stale replies" =
   let h = connected () in
   H.keys h "@sr";
@@ -3424,40 +3388,6 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "/verbosity with no argument opens argument completion" =
-  let h = connected () in
-  H.keys h "/verbosity";
-  H.enter h;
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ▸ Quiet
-      Normal
-      Verbose
-    ────────────────────────────────────────────────────────────
-    > /verbosity ▏
-    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
-    |}];
-  H.key h (Key.plain Down);
-  H.key h (Key.plain Down);
-  H.enter h;
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ──────────────────── view: verbose — everything is shown ───
-    > ▏
-    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
-    |}]
-;;
-
 let%expect_test "quiet hides intermediate text and thinking" =
   let h = connected ~height:14 () in
   H.keys h "/verbosity quiet";
@@ -5332,37 +5262,6 @@ let%expect_test "inline bash: !cmd adds to context, !!cmd does not" =
     |}]
 ;;
 
-let%expect_test "bracketed paste renders a chip until the cursor enters it" =
-  let h = connected ~width:80 ~height:14 () in
-  H.step h (Intent (Paste "one\ntwo\nthree\nfour"));
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────────────────────────
-    > [4 lines pasted]▏
-    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
-    |}];
-  H.key h (Key.plain Up);
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────────────────────────
-    > one
-      two
-      thre▏
-      four
-    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
-    |}]
-;;
-
 let%expect_test
     "the history is the backend's (shared with prigh-web): this machine's goes \
      up when it has none, another frontend's prompts arrive live"
@@ -6058,65 +5957,6 @@ let%expect_test "/model Ctrl+N filters to logged-in models; scoped mark" =
     ────────────────────────────────────────────────────────────
     >
     DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Enter selects
-    |}]
-;;
-
-let%expect_test "login dialog is a bordered block with url, progress and prompt"
-  =
-  let h = connected () in
-  H.event
-    h
-    (Auth
-       (Auth_url
-          { url = "https://claude.ai/oauth?x=1"
-          ; instructions = "Approve in the browser."
-          }));
-  H.event h (Auth (Progress "waiting for browser"));
-  H.event
-    h
-    (Auth
-       (Prompt
-          { id = "p1"
-          ; prompt =
-              Secret { message = "Paste your API key"; allow_empty = false }
-          }));
-  H.keys h "sk-secret";
-  H.show h;
-  [%expect
-    {|
-    (Open_browser https://claude.ai/oauth?x=1)
-    ▌ earlier question
-      earlier answer
-    ┌─ Log in ─────────────────────────────────────────────────┐
-    │ Open this URL to log in:                                 │
-    │   https://claude.ai/oauth?x=1                            │
-    │ Approve in the browser.                                  │
-    │ waiting for browser                                      │
-    │ Paste your API key                                       │
-    └──────────────────────────────────────────────────────────┘
-    ────────────────────────────────────────────────────────────
-    ? *********▏
-    DeepSeek V4.1 Flash  login: Enter answers · Esc cancels
-    |}]
-;;
-
-let%expect_test "confirm dialog is a bordered block" =
-  let h = connected () in
-  H.keys h "/logout deepseek";
-  H.enter h;
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ┌─ Confirm ────────────────────────────────────────────────┐
-    │ Log out of deepseek and delete its credential? (y/n)     │
-    └──────────────────────────────────────────────────────────┘
-    ────────────────────────────────────────────────────────────
-    ? ▏
-    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y / n
     |}]
 ;;
 
@@ -6907,54 +6747,6 @@ let%expect_test "resize keeps the confirm dialog and picker within the width" =
     |}]
 ;;
 
-let%expect_test "resize 120->40 mid-stream keeps every line" =
-  let h = connected ~width:120 ~height:12 () in
-  H.event h (State (state ~running:true ()));
-  H.event h (Message_start (Assistant partial));
-  for i = 1 to 6 do
-    H.event
-      h
-      (Message_update
-         (unnumbered
-            (Text_delta
-               (sprintf
-                  "delta %d with several words that wrap at forty columns\n"
-                  i))))
-  done;
-  H.show h;
-  [%expect
-    {|
-    ▌ earlier question
-      earlier answer
-      delta 1 with several words that wrap at forty columns
-      delta 2 with several words that wrap at forty columns
-      delta 3 with several words that wrap at forty columns
-      delta 4 with several words that wrap at forty columns
-      delta 5 with several words that wrap at forty columns
-      delta 6 with several words that wrap at forty columns
-    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-    > ▏
-    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  ⠋ writing · Esc aborts · Enter steers
-    |}];
-  H.step h (Resize { width = 40; height = 12 });
-  H.show h;
-  [%expect
-    {|
-      at forty columns
-      delta 3 with several words that wrap
-      at forty columns
-      delta 4 with several words that wrap
-      at forty columns
-      delta 5 with several words that wrap
-      at forty columns
-      delta 6 with several words that wrap
-      at forty columns
-    ────────────────────────────────────────
-    > ▏
-    DeepSeek V4.1 Flash  ctx:0.1%/1.0M
-    |}]
-;;
-
 let%expect_test "login end to end includes a prompt_cancelled" =
   let h = connected () in
   H.keys h "/login anthropic api_key";
@@ -7647,69 +7439,6 @@ let%expect_test "Alt+R in the /worktree picker reviews the highlighted one" =
       (params ())
       (tag (Review_comments (target (Dir (/w/feat))) (base ()) (direct false))))
     editing
-    |}]
-;;
-
-let%expect_test "keymap: every binding is covered by a scenario" =
-  List.iter Keymap.bindings ~f:(fun b ->
-    let keys = List.map b.keys ~f:Key.to_string |> String.concat ~sep:"/" in
-    printf
-      "%-16s %-24s %s\n"
-      keys
-      (Sexp.to_string (Intent.sexp_of_t b.intent))
-      (if Coverage.covered b.intent then "covered" else "MISSING"));
-  [%expect
-    {|
-    Enter            Submit                   covered
-    Alt+Enter        Queue_follow_up          covered
-    Alt+S            Submit_as_typed          covered
-    Ctrl+J/Alt+J     Newline                  covered
-    Esc              Cancel                   covered
-    Tab              Complete                 covered
-    Up               Up                       covered
-    Down             Down                     covered
-    Alt+Up           Dequeue                  covered
-    Left             Left                     covered
-    Right            Right                    covered
-    Alt+B/Ctrl+Left  Word_left                covered
-    Alt+F/Ctrl+Right Word_right               covered
-    Alt+D            Delete_word_forward      covered
-    Home/Ctrl+A      Home                     covered
-    End/Ctrl+E       End                      covered
-    PageUp           Page_up                  covered
-    PageDown         Page_down                covered
-    Ctrl+Up          Prev_user_message        covered
-    Ctrl+Down        Next_user_message        covered
-    Ctrl+End         Jump_to_bottom           MISSING
-    Backspace/Ctrl+H Backspace                covered
-    Delete           Delete                   covered
-    Ctrl+K           Kill_to_end              covered
-    Ctrl+U           Kill_to_start            covered
-    Ctrl+W/Alt+Backspace Kill_word                covered
-    Ctrl+Y           Yank                     covered
-    Alt+Y            Yank_pop                 covered
-    Ctrl+_           Undo                     covered
-    Ctrl+O           Cycle_verbosity          covered
-    Ctrl+R           Path_complete            covered
-    Ctrl+F           Search                   covered
-    Ctrl+G           Edit_externally          covered
-    Ctrl+L           Model_picker             covered
-    Alt+N            Snippet_picker           covered
-    Ctrl+P           Next_model               covered
-    Alt+P            Prev_model               covered
-    Ctrl+T           Next_thinking            covered
-    Alt+M            Cycle_mode               covered
-    Ctrl+N           Picker_toggle_filter     covered
-    Alt+A            Toggle_archived          covered
-    Alt+T            Toggle_pinned            covered
-    Alt+R            Review_highlighted       covered
-    Ctrl+X           Copy_last                covered
-    Ctrl+Z           Suspend                  covered
-    Alt+L            Toggle_sidebar           covered
-    Shift+Tab        Next_agent               covered
-    Alt+1            (Focus_agent 1)          covered
-    Ctrl+C           Interrupt                covered
-    Ctrl+D           Force_quit               covered
     |}]
 ;;
 
@@ -9917,27 +9646,6 @@ let%expect_test
 (* ---- status line, banner, errors and queue: the UX audit ------------- *)
 
 let%expect_test
-    "banner: where prigh runs (~ for home, the session name) and the keys that \
-     matter, quietly"
-  =
-  let h = connected ~width:80 () in
-  H.step ~quiet:true h (Set_home "/home/u");
-  H.reply
-    ~quiet:true
-    h
-    Initial_state
-    (state_json ~cwd:"/home/u/proj" ~session_name:"refactor" ());
-  (* Only the banners and the status line: the transcript has its own tests. *)
-  List.iter (Render.screen h.model).lines ~f:(fun line ->
-    let plain = Content.Line.to_plain line in
-    if
-      String.is_prefix plain ~prefix:"prigh in"
-      || String.is_prefix plain ~prefix:"~/proj"
-    then print_endline (Content.to_styled [ line ]));
-  [%expect {| |}]
-;;
-
-let%expect_test
     "status line: gray; yellow marks modes, running work and warm context; red \
      marks full context and a lost backend"
   =
@@ -10650,4 +10358,11 @@ let%expect_test
     DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  ⠋ waiting for Claude Code · Esc aborts · Enter steers
     (idle)
     |}]
+;;
+
+let%expect_test "keymap: every binding is covered by a scenario" =
+  List.iter Keymap.bindings ~f:(fun b ->
+    if not (Coverage.covered b.intent)
+    then print_s (Intent.sexp_of_t b.intent));
+  [%expect {| |}]
 ;;

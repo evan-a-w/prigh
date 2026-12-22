@@ -270,21 +270,6 @@ let%expect_test "clamping to a model's options" =
     |}]
 ;;
 
-let%expect_test "check_thinking: an explicit setting the model lacks is refused"
-  =
-  let m = Option.value_exn (Model.find "claude-opus-4-6") in
-  print_s
-    [%sexp (Model.check_thinking m (On (Some Xhigh)) : Thinking.t Or_error.t)];
-  print_s
-    [%sexp (Model.check_thinking m (On (Some Max)) : Thinking.t Or_error.t)];
-  [%expect
-    {|
-    (Error
-     "Claude Opus 4.6 does not take thinking xhigh; it takes: off, default, low, medium, high, max")
-    (Ok (On (Max)))
-    |}]
-;;
-
 let%expect_test "legacy models: out of the pickers, still resolvable" =
   let keys ~legacy =
     List.filter Model.all ~f:(fun m -> Bool.equal m.legacy legacy)

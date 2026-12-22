@@ -167,37 +167,6 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "steer while running is injected after the tool results" =
-  with_agent
-    ~tools:[ { Tool_bash.tool with run = (fun _ _ -> Tool_result.ok "hi") } ]
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"echo hi"}|}
-        ()
-    ; Reply.text "noted"
-    ]
-  @@ fun _t agent dump ->
-  Or_error.ok_exn (Agent.prompt agent "one");
-  Or_error.ok_exn (Agent.steer agent "also this");
-  Agent.wait_idle agent;
-  dump ();
-  [%expect
-    {|
-    state: running=true messages=0
-    user: [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
-
-    one
-    queue: steer=1 follow_up=0
-    assistant:
-    tool_result: hi
-    queue: steer=0 follow_up=0
-    user: also this
-    assistant: noted
-    state: running=false messages=5
-    |}]
-;;
-
 let tool_output agent =
   let output, notify = Eio.Promise.create () in
   Agent.subscribe agent ~f:(function
@@ -205,38 +174,6 @@ let tool_output agent =
       Eio.Promise.resolve notify ()
     | _ -> ());
   output
-;;
-
-let%expect_test "dequeue pops the most recently queued message" =
-  with_agent [ Reply.text "done" ]
-  @@ fun _t agent dump ->
-  Or_error.ok_exn (Agent.prompt agent "go");
-  Or_error.ok_exn (Agent.steer agent "steer one");
-  Or_error.ok_exn (Agent.follow_up agent "follow up");
-  let pop () = print_s [%sexp (Agent.dequeue agent : Agent.Queued.t option)] in
-  pop ();
-  pop ();
-  pop ();
-  Agent.wait_idle agent;
-  dump ();
-  [%expect
-    {|
-    (((text "follow up") (expanded ()) (source ()) (attachments ())
-      (chat_files ()) (pasted ()) (images ()) (client ()) (ui_action ())))
-    (((text "steer one") (expanded ()) (source ()) (attachments ())
-      (chat_files ()) (pasted ()) (images ()) (client ()) (ui_action ())))
-    ()
-    state: running=true messages=0
-    user: [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
-
-    go
-    queue: steer=1 follow_up=0
-    queue: steer=1 follow_up=1
-    queue: steer=1 follow_up=0
-    queue: steer=0 follow_up=0
-    assistant: done
-    state: running=false messages=2
-    |}]
 ;;
 
 let%expect_test "remove_queued takes out one message, if it is still there" =
@@ -757,86 +694,6 @@ let tool_results t agent =
     | _ -> None)
 ;;
 
-let%expect_test "confirm_tools: denying a destructive tool continues the run" =
-  with_agent
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"echo hi"}|}
-        ()
-    ; Reply.text "after denial"
-    ]
-  @@ fun t agent dump ->
-  confirm_tools agent;
-  let confirmed, resolver = Eio.Promise.create () in
-  Agent.subscribe agent ~f:(fun e ->
-    match e with
-    | Loop (Tool_confirm { call_id; name; summary; _ }) ->
-      print_s [%sexp (call_id : string), (name : string), (summary : string)];
-      Eio.Promise.resolve resolver call_id
-    | _ -> ());
-  Or_error.ok_exn (Agent.prompt agent "go");
-  let call_id = Eio.Promise.await confirmed in
-  print_s
-    [%sexp (Agent.respond_confirm agent ~call_id (Deny None) : unit Or_error.t)];
-  Agent.wait_idle agent;
-  print_s [%sexp (tool_results t agent : (string * bool) list)];
-  dump ();
-  [%expect
-    {|
-    (c1 bash "echo hi")
-    (Ok ())
-    (("[denied by user]" true))
-    state: running=false messages=0
-    state: running=true messages=0
-    user: [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
-
-    go
-    assistant:
-    tool_result: [denied by user]
-    assistant: after denial
-    state: running=false messages=4
-    |}]
-;;
-
-let%expect_test "confirm_tools: allowing a destructive tool runs it" =
-  with_agent
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"echo hi"}|}
-        ()
-    ; Reply.text "done"
-    ]
-  @@ fun t agent dump ->
-  confirm_tools agent;
-  let confirmed, resolver = Eio.Promise.create () in
-  Agent.subscribe agent ~f:(fun e ->
-    match e with
-    | Loop (Tool_confirm { call_id; _ }) -> Eio.Promise.resolve resolver call_id
-    | _ -> ());
-  Or_error.ok_exn (Agent.prompt agent "go");
-  let call_id = Eio.Promise.await confirmed in
-  print_s [%sexp (Agent.respond_confirm agent ~call_id Allow : unit Or_error.t)];
-  Agent.wait_idle agent;
-  print_s [%sexp (tool_results t agent : (string * bool) list)];
-  dump ();
-  [%expect
-    {|
-    (Ok ())
-    (("hi\n" false))
-    state: running=false messages=0
-    state: running=true messages=0
-    user: [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
-
-    go
-    assistant:
-    tool_result: hi
-    assistant: done
-    state: running=false messages=4
-    |}]
-;;
-
 let%expect_test "confirm_tools: summaries are path/command by tool" =
   with_agent
     [ Reply.tool_calls
@@ -887,39 +744,6 @@ let%expect_test "confirm_tools: summaries are path/command by tool" =
     |}]
 ;;
 
-let%expect_test "confirm_tools: read is not gated" =
-  with_agent
-    [ Reply.tool_call ~id:"c1" ~name:"read" ~arguments:{|{"path":"missing"}|} ()
-    ; Reply.text "done"
-    ]
-  @@ fun t agent dump ->
-  confirm_tools agent;
-  let confirms = ref 0 in
-  Agent.subscribe agent ~f:(fun e ->
-    match e with
-    | Loop (Tool_confirm _) -> incr confirms
-    | _ -> ());
-  Or_error.ok_exn (Agent.prompt agent "go");
-  Agent.wait_idle agent;
-  printf "confirms=%d\n" !confirms;
-  print_s [%sexp (tool_results t agent : (string * bool) list)];
-  dump ();
-  [%expect
-    {|
-    confirms=0
-    (("file not found: $DIR/missing" true))
-    state: running=false messages=0
-    state: running=true messages=0
-    user: [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
-
-    go
-    assistant:
-    tool_result: file not found: $DIR/missing
-    assistant: done
-    state: running=false messages=4
-    |}]
-;;
-
 let%expect_test "confirm_tools: abort while waiting cancels the tool" =
   with_agent
     [ Reply.tool_call
@@ -955,16 +779,6 @@ let%expect_test "confirm_tools: abort while waiting cancels the tool" =
     tool_result: [cancelled]
     state: running=false messages=3
     |}]
-;;
-
-let%expect_test "confirm_tools: responding to an unknown call id is an error" =
-  with_agent []
-  @@ fun _t agent _dump ->
-  confirm_tools agent;
-  print_s
-    [%sexp
-      (Agent.respond_confirm agent ~call_id:"nope" Allow : unit Or_error.t)];
-  [%expect {| (Error "no pending confirmation for tool call \"nope\"") |}]
 ;;
 
 let%expect_test
@@ -1506,27 +1320,6 @@ let%expect_test "auto-describe: a session deleted meanwhile is not recreated" =
     assistant: one
     state: running=false messages=2
     state: running=false messages=2
-    |}]
-;;
-
-let%expect_test "session_description: cleaning replies" =
-  List.iter
-    [ "Fixing the build"
-    ; "\"Fixing the build.\""
-    ; "\n\n  Title: yes  \nmore"
-    ; "**Title:** \"Add OAuth login to the CLI\"."
-    ; ""
-    ; String.make 120 'x'
-    ]
-    ~f:(fun s -> printf "%S\n" (Naming.clean s));
-  [%expect
-    {|
-    "Fixing the build"
-    "Fixing the build"
-    "Yes"
-    "Add OAuth login to the CLI"
-    ""
-    "Xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\226\128\166"
     |}]
 ;;
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs prigh's tests: builds the backend and the frontends, then runs the
 # backend's and the frontends' dune tests (unit and expect tests, the TUI's
-# e2e and tmux tests) one project after the other, while prigh-web's browser
-# e2e runs alongside.
+# e2e and tmux tests) one project after the other while Cargo runs in
+# parallel. The browser smoke starts when both Dune builds finish.
 #
 #   ./test           THE test suite, before pushing and before merging: the
 #                    dune tests in @runtest, the desktop's cargo tests and
@@ -140,6 +140,46 @@ step() {
 	fi
 }
 
+# Keep one Cargo build per desktop source tree across worktrees. In
+# particular an older checkout must not reuse a newer file by timestamp.
+desktop_tests() {
+	local target="$root/desktop/target" common key desktop_always
+	if common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+		key=$(cd "$root/desktop" && find core computer Cargo.toml Cargo.lock app/Cargo.toml app/prigh.desktop app/tauri.conf.json \
+			-type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-24)
+		target="${XDG_CACHE_HOME:-$HOME/.cache}/prigh/desktop/$(printf '%s' "$common" | sha256sum | cut -c1-16)/$key"
+	fi
+	desktop_always=""
+	if [ "$suite" = full ] || [ "${PRIGH_TEST_DESKTOP:-}" = always ]; then desktop_always=1; fi
+	# shellcheck disable=SC2016
+	timeout -k 10 "${DESKTOP_TEST_TIMEOUT:-600}" \
+		nix develop "$(shell desktop desktop flake.nix flake.lock desktop/Cargo.lock)" -c \
+		env TARGET="$target" STAMP="$target/.prigh-test-green" CARGO_PROFILE_TEST_DEBUG="${CARGO_PROFILE_TEST_DEBUG:-0}" ALWAYS="$desktop_always" bash -euo pipefail -c '
+			cargo=(cargo test --target-dir "$TARGET" --locked --manifest-path "$0/desktop/Cargo.toml" -p prigh-desktop-core -p prigh-computer)
+			digest="$("${cargo[@]}" --no-run --message-format=json |
+				grep -o "\"executable\":\"[^\"]*\"" | cut -d\" -f4 | LC_ALL=C sort |
+				xargs -d "\n" sha256sum | sha256sum | cut -c1-64)"
+			if [ -z "$ALWAYS" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$digest" ]; then
+				echo "skipped (unchanged since the last green run)"
+				exit
+			fi
+			rm -f "$STAMP"
+			"${cargo[@]}"
+			echo "$digest" >"$STAMP"
+		' "$root"
+}
+
+# Cargo has no dependency on either Dune project.
+desktop_start=$EPOCHREALTIME
+{
+	status=0
+	desktop_tests >"$logs/desktop tests.log" 2>&1 || status=$?
+	elapsed "$desktop_start" >"$logs/desktop tests.time"
+	exit "$status"
+} &
+desktop=$!
+trap 'wait "$desktop" || true' EXIT
+
 # One dune per project, building and testing at once: a second one costs
 # its loading of the rules again (2.3 CPU-s in the frontend), every run.
 step "backend" dune build --root "$root/backend" @default @runtest "${force[@]}"
@@ -178,7 +218,6 @@ if [ "${PRIGH_TEST_E2E:-}" != always ] && [ "$suite" = core ] &&
 	echo "ok    web e2e: $suite, $engines: skipped (unchanged since the last green run)"
 else
 	rm -f "$web_stamp"
-	# It runs alongside the desktop's tests.
 	# Its own time, taken when it ends, not when it is waited for.
 	{
 		status=0
@@ -189,33 +228,14 @@ else
 	web=$!
 fi
 
-# The desktop app's logic and the computer-use helper (their windows and
-# desktops run in the flake's desktop-window and computer-use checks), in the
-# desktop dev shell: the helper's portal backend links PipeWire. Skipped when
-# the test executables (cargo builds them first, or finds them fresh) are
-# those of the last green run. timeout signals its whole process group, so a
-# test that hangs is killed with what it started, and fails the step (with
-# what it printed) rather than the run: 10 minutes covers compiling them from
-# nothing on a busy machine.
-desktop_stamp="$root/desktop/target/.prigh-test-green"
-desktop_always=""
-if [ "$suite" = full ] || [ "${PRIGH_TEST_DESKTOP:-}" = always ]; then desktop_always=1; fi
-# shellcheck disable=SC2016
-step "desktop tests" timeout -k 10 "${DESKTOP_TEST_TIMEOUT:-600}" \
-	nix develop "$(shell desktop desktop flake.nix flake.lock desktop/Cargo.lock)" -c \
-	env STAMP="$desktop_stamp" ALWAYS="$desktop_always" bash -euo pipefail -c '
-		cargo=(cargo test --locked --manifest-path "$0/desktop/Cargo.toml" -p prigh-desktop-core -p prigh-computer)
-		digest="$("${cargo[@]}" --no-run --message-format=json |
-			grep -o "\"executable\":\"[^\"]*\"" | cut -d\" -f4 | LC_ALL=C sort |
-			xargs -d "\n" sha256sum | sha256sum | cut -c1-64)"
-		if [ -z "$ALWAYS" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$digest" ]; then
-			echo "skipped (unchanged since the last green run)"
-			exit
-		fi
-		rm -f "$STAMP"
-		"${cargo[@]}"
-		echo "$digest" >"$STAMP"
-	' "$root"
+if wait "$desktop"; then
+	echo "ok    desktop tests ($(cat "$logs/desktop tests.time"))"
+else
+	echo "FAIL  desktop tests: $logs/desktop tests.log"
+	cat "$logs/desktop tests.log"
+	failed="$failed desktop"
+fi
+trap - EXIT
 if grep -qx 'skipped (unchanged since the last green run)' "$logs/desktop tests.log" 2>/dev/null; then
 	echo "      desktop tests skipped: unchanged since the last green run"
 fi

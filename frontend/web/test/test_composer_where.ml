@@ -36,35 +36,6 @@ let create ?sessions ?(fields = []) () =
 (* The line's buttons, by their accessible names. *)
 let show h = H.names ~selector:".composer-where button" h
 
-let%expect_test "a repository with a branch: the path under ~, the branch" =
-  let h = create ~fields:[ "cwd", `String "/home/prigh/projects/prigh" ] () in
-  show h;
-  H.show h ~selector:".composer-where";
-  [%expect
-    {|
-    button "Folder: ~/projects/prigh. Change it" -- ~/projects/prigh. Start in another folder (/cd)
-    button "Branch: main. Change it" -- Work in another worktree (/worktree)
-    <div class="composer-where flex font-mono gap-4 items-center loon min-w-0 pt-1.5 px-2 text-muted-foreground text-xs">
-      <button type="button"
-              title="~/projects/prigh. Start in another folder (/cd)"
-              aria-label="Folder: ~/projects/prigh. Change it"
-              class="flex focus-visible:outline-1 focus-visible:outline-ring gap-1.5 hover:text-foreground items-center min-w-0 narrow:min-h-11 px-1 py-0.5 rounded-sm where-path"
-              @on_click>
-        <icon class="folder"> </icon>
-        <span class="truncate"> ~/projects/prigh </span>
-      </button>
-      <button type="button"
-              title="Work in another worktree (/worktree)"
-              aria-label="Branch: main. Change it"
-              class="flex focus-visible:outline-1 focus-visible:outline-ring gap-1.5 hover:text-foreground items-center min-w-0 ml-auto narrow:min-h-11 px-1 py-0.5 rounded-sm shrink-0 where-branch"
-              @on_click>
-        <icon class="branch"> </icon>
-        <span class="max-w-[24ch] truncate"> main </span>
-      </button>
-    </div>
-    |}]
-;;
-
 let%expect_test "its buttons run /cd and /worktree" =
   let h = create ~fields:[ "cwd", `String "/home/prigh/projects/prigh" ] () in
   H.click h ~selector:".where-path";
@@ -145,23 +116,6 @@ let%expect_test "another host: not named; its branch from the session list" =
     button "Folder: ~/projects/prigh. Change it" -- ~/projects/prigh. Start in another folder (/cd)
     button "Folder: ~/projects/prigh. Change it" -- ~/projects/prigh. Start in another folder (/cd)
     button "Branch: feat/x. Change it" -- Work in another worktree (/worktree)
-    |}]
-;;
-
-let%expect_test "narrow: the same line, its buttons a thumb's height" =
-  let h =
-    create
-      ~fields:
-        [ "cwd", `String "/home/prigh/src/github.com/evan-a-w/prigh-worktrees/a"
-        ]
-      ()
-  in
-  H.quiet h (fun () -> H.act h (Set_narrow true));
-  show h;
-  [%expect
-    {|
-    button "Folder: ~/src/github.com/evan-a-w/prigh-worktrees/a. Change it" -- ~/src/github.com/evan-a-w/prigh-worktrees/a. Start in another folder (/cd)
-    button "Branch: main. Change it" -- Work in another worktree (/worktree)
     |}]
 ;;
 

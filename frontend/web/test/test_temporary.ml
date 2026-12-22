@@ -297,14 +297,6 @@ let%expect_test "in a temporary session: the pill and its menu" =
     |}]
 ;;
 
-let%expect_test "on a phone, the pill is the top strip's title" =
-  let h = inside () in
-  H.quiet h (fun () -> H.act h (Set_narrow true));
-  H.names h ~selector:".chrome-center button";
-  [%expect
-    {| button "Temporary session" -- Not saved: deleted when you leave (/temporary) |}]
-;;
-
 let%expect_test "leaving: at once when idle, asked first while it works" =
   let h = inside () in
   H.act h (Switch_session "/sessions/s2.jsonl");

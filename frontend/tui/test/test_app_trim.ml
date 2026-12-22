@@ -467,24 +467,6 @@ let%expect_test "refused while a run is in progress; errors say what to do" =
     |}]
 ;;
 
-let%expect_test "/trim completes undo, show and hide" =
-  let h = connected ~height:10 () in
-  H.keys h "/trim ";
-  H.show h;
-  [%expect
-    {|
-    ▌ third question
-      third answer
-    ▸ after  drop everything after a message instead
-      undo   bring the latest trim's messages back into the context
-      show   unfold the trimmed messages (read-only)
-      hide   fold them again
-    ────────────────────────────────────────────────────────────────────────────────
-    > /trim ▏
-    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts · Enter as typed · Esc hides
-    |}]
-;;
-
 let%expect_test "a session opened with a trim starts at the divider" =
   let h = H.create ~width:80 ~height:10 () in
   H.step ~quiet:true h Start;

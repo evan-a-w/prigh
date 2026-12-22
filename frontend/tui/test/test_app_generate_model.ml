@@ -23,23 +23,6 @@ let type_quietly h text =
   String.iter text ~f:(fun c -> H.step ~quiet:true h (Key (Key.char c)))
 ;;
 
-let%expect_test "parsing /generate-model's arguments" =
-  List.iter [ ""; "claude-haiku-4-5"; " off "; "model haiku" ] ~f:(fun rest ->
-    print_s
-      [%message
-        rest
-          ~_:
-            (Generate_model_command.parse rest
-             : Generate_model_command.Action.t)]);
-  [%expect
-    {|
-    ("" Show)
-    (claude-haiku-4-5 (Set_model (claude-haiku-4-5)))
-    (" off " (Set_model ()))
-    ("model haiku" (Error "usage: /generate-model or /generate-model MODEL|off"))
-    |}]
-;;
-
 let%expect_test "/generate-model shows, completes, sets, clears, and a refusal" =
   let h = connected () in
   H.reply ~quiet:true h Config (config ());

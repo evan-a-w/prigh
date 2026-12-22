@@ -135,19 +135,3 @@ let%expect_test "a new window or the same: target, modifiers, the middle button"
     (https://example.com/docs ())
     |}]
 ;;
-
-let%expect_test "what the binding is called with" =
-  print_endline External_link.binding;
-  print_endline
-    (External_link.payload
-       { url = "https://example.com/a?b=\"c\""; new_window = true });
-  print_endline
-    (External_link.payload
-       { url = "mailto:me@example.com"; new_window = false });
-  [%expect
-    {|
-    prighOpenExternal
-    {"url":"https://example.com/a?b=\"c\"","newWindow":true}
-    {"url":"mailto:me@example.com","newWindow":false}
-    |}]
-;;

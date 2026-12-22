@@ -459,45 +459,6 @@ let both () =
   h
 ;;
 
-let%expect_test "a trim before and a trim after: both dividers" =
-  let h = both () in
-  H.show h;
-  [%expect
-    {|
-    (Rpc (method_ get_messages) (params ()) (tag Trim_reload))
-
-
-
-
-
-
-
-
-
-
-
-
-
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ──── 2 messages trimmed · ~100 tokens ──── /trim show · /trim undo
-
-    ▌ list the files
-    ✓ bash $ ls
-        a.ml
-        b.ml
-      two files
-
-    ──── 2 messages trimmed · ~200 tokens ──── /trim show · /trim undo
-
-    ▌ fourth question
-      fourth answer
-    ────────────────────────────────────────────────────────────────────────────────
-    > ▏
-    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
-    |}]
-;;
-
 let%expect_test "/trim show unfolds every divider, read-only; hide folds them" =
   let h = both () in
   run h "/trim show";

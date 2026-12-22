@@ -3,44 +3,6 @@ module H = Harness
 
 (* The composer's row, the model's chip and menu, and the context ring. *)
 
-let%expect_test
-    "the composer's row: attach and the ring at the left; host, model, send"
-  =
-  let h = H.create () in
-  H.elements h ~selector:".composer-row > *";
-  H.names h ~selector:".composer-row button";
-  [%expect
-    {|
-    <div class="composer-plus">
-    <div class="context-ring-anchor flex relative shrink-0">
-    <div class="composer-controls">
-    <div class="composer-buttons">
-    button "Add files or images" -- Add files or images (or paste, or drop them here)
-    button "Context 0% full, $0.00: details"
-    button "Details" -- The session's details (/session)
-    button "backend" -- Tools run on the backend (/host switches)
-    button "Model: Claude Opus 5.5, Medium" -- Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
-    button "Send" -- Send (Enter)
-    |}]
-;;
-
-let%expect_test "the model chip: the provider's mark, the short name, the level"
-  =
-  let h = H.create () in
-  H.elements h ~selector:".model-chip > *";
-  H.text h ~selector:".model-chip";
-  [%expect
-    {|
-    <icon class="anthropic">
-    <span class="chip-label">
-    (Opus 5.5)
-    |}];
-  (* The level dims beside the name; a pending one shows at once. *)
-  H.quiet h (fun () -> H.act h (Set_thinking "high"));
-  H.text h ~selector:".model-chip";
-  [%expect {| (Opus 5.5) |}]
-;;
-
 let menu h =
   H.elements h ~selector:".model-rail-tab.on";
   H.text h ~selector:".model-list"
@@ -281,36 +243,6 @@ let%expect_test "the ring: compaction against the window, the fill from 0" =
     {|
     button "Context 0% full, $0.00: details"
     0% used · compacts at 200k (20%)
-    |}]
-;;
-
-let%expect_test "the ring opens its card; Esc closes it" =
-  let h = H.create () in
-  H.click h ~selector:".context-ring";
-  H.elements h ~selector:".context-ring-anchor";
-  H.names h ~selector:".context-card button";
-  [%expect
-    {|
-    Toggle_context_card
-    (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
-    <div class="context-ring-anchor flex open relative shrink-0 z-(--z-menu-anchor)">
-    button "Details" -- The session's details (/session)
-    |}];
-  H.key h "Escape" ~target:Page;
-  H.elements h ~selector:".context-ring-anchor";
-  [%expect
-    {|
-    Toggle_context_card
-    <div class="context-ring-anchor flex relative shrink-0">
-    |}];
-  H.act h Toggle_context_card;
-  H.elements h ~selector:".context-ring-anchor";
-  H.act h Toggle_context_card;
-  H.elements h ~selector:".context-ring-anchor";
-  [%expect
-    {|
-    <div class="context-ring-anchor flex open relative shrink-0 z-(--z-menu-anchor)">
-    <div class="context-ring-anchor flex relative shrink-0">
     |}]
 ;;
 

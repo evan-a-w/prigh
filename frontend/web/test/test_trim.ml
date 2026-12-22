@@ -143,26 +143,6 @@ let dialog h = H.text h ~selector:".modal"
 let toasts h = H.text h ~selector:".toast"
 let divider h = H.text h ~selector:".trim-divider"
 
-let%expect_test "every message has a menu (test_message_menu.ml)" =
-  let h = session () in
-  H.show h ~selector:".msg.user";
-  [%expect
-    {|
-    <div data-entry="0" data-message-entry="0" id="msg-0" tabindex="-1" class="msg user">
-      <div dir="auto" class="bubble"> question 1 </div>
-      <time title="Monday 5 October 2026, 10:01:00" datetime="2026-10-05T10:01:00Z" class="time"> 10:01 </time>
-    </div>
-    <div data-entry="2" data-message-entry="2" id="msg-2" tabindex="-1" class="msg user">
-      <div dir="auto" class="bubble"> question 2 </div>
-      <time title="Monday 5 October 2026, 10:02:00" datetime="2026-10-05T10:02:00Z" class="time"> 10:02 </time>
-    </div>
-    <div data-entry="4" data-message-entry="4" id="msg-4" tabindex="-1" class="msg user">
-      <div dir="auto" class="bubble"> question 3 </div>
-      <time title="Monday 5 October 2026, 10:03:00" datetime="2026-10-05T10:03:00Z" class="time"> 10:03 </time>
-    </div>
-    |}]
-;;
-
 let%expect_test
     "trim before a message: confirmed, then the transcript starts there"
   =

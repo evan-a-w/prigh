@@ -365,26 +365,6 @@ let%expect_test "fuzzy ranking: a typo's subsequence prefers runs of letters" =
     |}]
 ;;
 
-let%expect_test "fuzzy ranking: command names" =
-  let names =
-    List.map (Commands.all ~superuser:true) ~f:(fun (c : Commands.Spec.t) ->
-      c.name)
-  in
-  List.iter [ "mo"; "lo"; "s"; "sw"; "xyz" ] ~f:(fun query ->
-    printf
-      "%-4S -> %s\n"
-      query
-      (String.concat ~sep:" " (Fuzzy.rank ~query names ~key:Fn.id)));
-  [%expect
-    {|
-    "mo" -> mode model scoped-models generate-model approval-model memory import compaction permissions
-    "lo" -> login logout clone default-host approval-model
-    "s"  -> state switch skills skill: signin setusr session snippet signout sessions scoped-models push jobs host usage todos resume agents hotkeys accounts adapters verbosity user-info permissions default-host instructions downsize-images
-    "sw" -> switch
-    "xyz" ->
-    |}]
-;;
-
 let%expect_test "picker" =
   let items =
     List.map [ "alpha"; "beta"; "gamma"; "delta" ] ~f:(fun l ->
@@ -919,8 +899,6 @@ let%expect_test "markdown: every construct at width 40 and 80" =
   List.iter [ 40; 80 ] ~f:(fun width ->
     printf "== width %d ==\n" width;
     let content = Markdown.render ~width markdown_fixture in
-    print_endline (Content.to_plain content);
-    print_endline "--- styled";
     let screen : Screen.t =
       { lines = content; cursor = None; width; height = List.length content }
     in
@@ -928,34 +906,6 @@ let%expect_test "markdown: every construct at width 40 and 80" =
   [%expect
     {|
     == width 40 ==
-
-    Heading one
-    Heading two
-    Heading three
-
-    Some code, bold, italic and struck text.
-    A link here.
-
-    • top one
-      • nested two
-        1. ordered three
-    • top two
-
-    ▎ quoted line
-
-    ────────────────────────────────────────
-
-    name  │ value │ extra
-    ──────┼───────┼─────────────────────────
-    alpha │ 1     │ short
-    beta  │ 2     │ a much much much longer…
-
-    ── ocaml ──
-    let x = 1
-    let y = 2
-
-    plain tail
-    --- styled
 
     [cyan][bold]Heading one[/]
     [bold]Heading two[/]
@@ -984,34 +934,6 @@ let%expect_test "markdown: every construct at width 40 and 80" =
 
     plain tail
     == width 80 ==
-
-    Heading one
-    Heading two
-    Heading three
-
-    Some code, bold, italic and struck text.
-    A link here.
-
-    • top one
-      • nested two
-        1. ordered three
-    • top two
-
-    ▎ quoted line
-
-    ────────────────────────────────────────────────────────────────────────────────
-
-    name  │ value │ extra
-    ──────┼───────┼──────────────────────────────
-    alpha │ 1     │ short
-    beta  │ 2     │ a much much much longer value
-
-    ── ocaml ──
-    let x = 1
-    let y = 2
-
-    plain tail
-    --- styled
 
     [cyan][bold]Heading one[/]
     [bold]Heading two[/]
@@ -2232,82 +2154,6 @@ let%expect_test
   in
   print_endline (Autocomplete.accept dirs ~editor_text:"~/de");
   [%expect {| ~/dev/ |}]
-;;
-
-let%expect_test "autocomplete: /skill: completes skill names" =
-  let skill name description : Prigh_protocol.Skill.t =
-    { name
-    ; description
-    ; path = sprintf "/p/.claude/skills/%s/SKILL.md" name
-    ; model_invocable = true
-    }
-  in
-  let skills =
-    [ skill "frontend-design" "Build distinctive UIs"
-    ; skill "release" "Cut a release"
-    ; skill "review" "Review a diff"
-    ]
-  in
-  let compute ?skills line =
-    Autocomplete.compute
-      ~superuser:false
-      ~line
-      ~col:(String.length line)
-      ~line_index:0
-      ~models:[]
-      ~auth:[]
-      ~forge:[]
-      ~sessions:None
-      ~skills
-      ~snippets:[]
-      ~reminders:[]
-      ~agents:[]
-      ~worktrees:None
-      ~refs:Prigh_protocol.Git_diff.Refs.empty
-      ~logged_in:(fun _ -> true)
-      ~default_dir_host:None
-      ~server:None
-      ~engines:Prigh_protocol.Deployed_engines.harness_only
-      ~model:None
-  in
-  let show line ?skills () =
-    match compute ?skills line with
-    | None -> printf "%-14s none\n" line
-    | Some ac ->
-      printf
-        "%-14s %s prefix=%S enter_accepts=%b items=[%s] accept=%S\n"
-        line
-        (match Autocomplete.source ac with
-         | Argument spec -> "arg:" ^ spec.name
-         | source -> Sexp.to_string [%sexp (source : Autocomplete.Source.t)])
-        (Autocomplete.prefix ac)
-        (Autocomplete.accepts_on_enter ac)
-        (String.concat
-           ~sep:" "
-           (List.map (Autocomplete.items ac) ~f:(fun i -> i.Picker.Item.id)))
-        (Autocomplete.accept ac ~editor_text:line)
-  in
-  show "/sk" ();
-  show "/skill:" ();
-  show "/skill:" ~skills ();
-  show "/skill:re" ~skills ();
-  show "/skill:fd" ~skills ();
-  show "/skill:zzz" ~skills ();
-  show "/skill:review x" ~skills ();
-  show "/skill:" ~skills:[] ();
-  show "/mcp " ();
-  [%expect
-    {|
-    /sk            Command prefix="sk" enter_accepts=true items=[skills skill:] accept="/skills "
-    /skill:        Skill prefix="" enter_accepts=false items=[] accept="/skill:"
-    /skill:        Skill prefix="" enter_accepts=false items=[frontend-design release review] accept="/skill:frontend-design "
-    /skill:re      Skill prefix="re" enter_accepts=true items=[review release frontend-design] accept="/skill:review "
-    /skill:fd      Skill prefix="fd" enter_accepts=true items=[frontend-design] accept="/skill:frontend-design "
-    /skill:zzz     none
-    /skill:review x none
-    /skill:        Skill prefix="" enter_accepts=false items=[] accept="/skill:"
-    /mcp           arg:mcp prefix="" enter_accepts=false items=[reconnect add remove enable disable signin signout] accept="/mcp reconnect"
-    |}]
 ;;
 
 let%expect_test

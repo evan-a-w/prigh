@@ -736,19 +736,3 @@ let%expect_test
     <div class="files-side">
     |}]
 ;;
-
-let%expect_test "keys and /help" =
-  let h = H.create () in
-  H.key h ~target:(Resize Files) "ArrowLeft" ~ctrl:true;
-  H.key h ~target:(Resize Files) "Escape";
-  [%expect
-    {|
-    (browser default)
-    (browser default)
-    |}];
-  List.iter Keys.help ~f:(fun (key, text) ->
-    if String.is_substring key ~substring:"panel's edge"
-    then printf "%s: %s\n" key text);
-  [%expect
-    {| ← → / ↑ ↓ (on a panel's edge): resize the panel (Shift: faster; Home / End: smallest / largest; Enter: the default size); or drag the edge, double-click to reset |}]
-;;

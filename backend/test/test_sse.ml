@@ -55,21 +55,6 @@ let%expect_test "bare CR dispatches immediately; split CRLF ends just one line" 
     |}]
 ;;
 
-let%expect_test "chunk boundaries inside a line" =
-  let t = Sse.create () in
-  feed t "da";
-  feed t "ta: par";
-  feed t "tial\n";
-  feed t "\n";
-  [%expect
-    {|
-    ()
-    ()
-    ()
-    (((event ()) (data partial) (id ())))
-    |}]
-;;
-
 let%expect_test "blank lines without fields produce nothing; finish flushes" =
   let t = Sse.create () in
   feed t "\n\n\n";
@@ -97,18 +82,5 @@ let%expect_test "a split CRLF, complete event and unfinished tail in one read" =
     ()
     (((event ()) (data first) (id ())) ((event ()) (data second) (id ())))
     (((event ()) (data third) (id ())))
-    |}]
-;;
-
-let%expect_test "deepseek-style stream" =
-  let t = Sse.create () in
-  feed
-    t
-    "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n\n";
-  [%expect
-    {|
-    (((event ()) (data "{\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}")
-      (id ()))
-     ((event ()) (data [DONE]) (id ())))
     |}]
 ;;

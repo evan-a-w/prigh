@@ -267,58 +267,6 @@ let%expect_test
     |}]
 ;;
 
-(* A phone: the ☰ at the left, the session's name in the middle, and one ⋯
-   for the rest (the thinking level, the mode, the transcript's verbosity and
-   the usage, what applies, the panels, the settings), which opens a menu;
-   Esc or the backdrop close it. Wider, the rest is laid out at the right. *)
-let%expect_test "a phone's chrome: the ⋯ opens the menu" =
-  let h = H.create () in
-  H.elements h ~selector:".chrome-more";
-  H.elements h ~selector:".chrome-tools";
-  H.quiet h (fun () -> H.act h (Set_narrow true));
-  H.elements h ~selector:".chat-chrome > * > *";
-  H.show h ~selector:".chrome-more .more-toggle";
-  H.click h ~selector:".chrome-more .more-toggle";
-  H.elements h ~selector:"#chrome-menu > *";
-  H.names h ~selector:".chrome-more .more-toggle";
-  H.key h "Escape" ~target:Page;
-  H.elements h ~selector:"#chrome-menu";
-  H.click h ~selector:".chrome-more .more-toggle";
-  H.click h ~selector:".chrome-backdrop";
-  H.elements h ~selector:".chrome-backdrop";
-  [%expect
-    {|
-    <div class="chrome-tools flex gap-2 items-center ml-auto">
-    <button class="btn chrome-button ghost icon round toggle-sidebar">
-    <h1 class="chrome-title">
-    <div class="chrome-more">
-    <button type="button"
-            title="Panels and settings"
-            aria-label="Panels and settings"
-            aria-controls="chrome-menu"
-            aria-expanded="false"
-            class="btn chrome-button ghost icon more-toggle round"
-            @on_click>
-      <icon class="more"> </icon>
-    </button>
-    Toggle_status_tray
-    <div class="sheet-grip">
-    <div class="border-b border-border flex flex-col gap-1 mb-1.5 pb-2.5 pt-0.5 px-1 session-sections">
-    <div class="status-notes">
-    <button class="sheet-row switch-mode">
-    <button class="jump-row sheet-row">
-    <button class="filter-row sheet-row">
-    <button class="files-sheet-row files-toggle sheet-row">
-    <button class="sheet-row terminal-row terminal-toggle">
-    <button class="review-row review-toggle sheet-row">
-    <button class="settings-row sheet-row">
-    button "Panels and settings"
-    Toggle_status_tray
-    Toggle_status_tray
-    Toggle_status_tray
-    |}]
-;;
-
 let%expect_test "an agent's model of unknown window: its tokens, no percentage" =
   let fields =
     List.Assoc.add

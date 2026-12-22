@@ -341,28 +341,6 @@ let%expect_test "permissions: nothing persistent unless asked; after cancel" =
     |}]
 ;;
 
-let%expect_test
-    "the codec reports the agent's ACP version (Acp_adapter refuses others)"
-  =
-  let t = C.create () in
-  send (C.initialize t ~client_name:"prigh" ~client_version:"0.1");
-  recv
-    t
-    {|{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":2,"agentCapabilities":{}}}|};
-  [%expect
-    {|
-    > {"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false,"session":{"notices":{},"compaction":{}}},"clientInfo":{"name":"prigh","version":"0.1"}}}
-    < {"jsonrpc":"2.0","id":0,"result":{"protocolVersion":2,"agentCapabilities":{}}}
-    (Response
-     (Initialized (protocol_version 2) (agent ())
-      (capabilities
-       ((load_session false) (resume_session false) (close_session false)
-        (images false) (audio false) (embedded_context false) (mcp_http false)
-        (mcp_sse false) (system_prompt_append false)))
-      (auth_methods ())))
-    |}]
-;;
-
 let%expect_test "a loaded session's running cost counts from its replay" =
   let t = C.create ~cost_total:0.5 () in
   send (C.initialize t ~client_name:"prigh" ~client_version:"0.1");

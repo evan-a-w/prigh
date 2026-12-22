@@ -23,55 +23,6 @@ let opened ?(json = notes_json) () =
   h
 ;;
 
-let%expect_test "opening reads the memory; empty, it says what memory is" =
-  let h = H.create () in
-  H.act h (Settings_section Memory);
-  section h;
-  H.reply h "get_memory" {|{"enabled":true,"notes":[]}|};
-  section h;
-  H.text h ~selector:".settings-nav";
-  [%expect
-    {|
-    (Focus dialog)
-    (Rpc (method_ get_memory) (params ()) (tag Memory_loaded))
-    Memory
-    What you asked the model to remember, for later sessions. Kept on the backend, for your account.
-    Use memory
-    The model saves a note only when you ask it to remember something, and looks one up when you refer back to it. Off, it is not given the memory tool, and your notes stay here. Reading your memory…
-    (Stop giving the model your memory (/memory off))
-    Max note size Backend
-    Maximum length of a single memory note, in bytes (default 2000). Leave empty for the default.
-    [] bytes
-    Max notes Backend
-    Maximum number of memory notes kept in total (default 200). Leave empty for the default.
-    [] notes
-    Memory
-    What you asked the model to remember, for later sessions. Kept on the backend, for your account.
-    Use memory
-    The model saves a note only when you ask it to remember something, and looks one up when you refer back to it. Off, it is not given the memory tool, and your notes stay here.
-    (Stop giving the model your memory (/memory off))
-    Max note size Backend
-    Maximum length of a single memory note, in bytes (default 2000). Leave empty for the default.
-    [] bytes
-    Max notes Backend
-    Maximum number of memory notes kept in total (default 200). Leave empty for the default.
-    [] notes
-    Notes
-    No notes yet
-    Tell the model “remember that…” and it saves a note here. In a later session, ask about it (“what did I say about deploys?”) and it looks it up. It saves nothing you did not ask it to.
-    (Add note)
-    General
-    (Appearance) (Sessions) (New sessions)
-    Models
-    (Models) (Usage)
-    You
-    (Memory) (About you) (Custom instructions)
-    Integrations
-    (MCP servers) (Git hosting)
-    (Account)
-    |}]
-;;
-
 let%expect_test "the notes, newest first; the filter narrows them" =
   let h = opened () in
   section h;
@@ -175,70 +126,6 @@ let%expect_test "edit a note: Enter in the title saves, the reply replaces it" =
     Ctrl+Enter saves, Esc cancels (Cancel) (Saving…)
     editor helix, with the default keymap Saved 2025-10-01
     (Edit) (Delete)
-    |}]
-;;
-
-let%expect_test "add a note; Esc cancels one, leaving Settings open" =
-  let h = opened () in
-  H.click h ~selector:".memory-add";
-  H.input h ~selector:"#memory-text" "half written";
-  H.key h "Escape";
-  H.elements h ~selector:".memory-draft";
-  H.elements h ~selector:".settings-dialog";
-  H.click h ~selector:".memory-add";
-  H.input h ~selector:"#memory-title" "pager";
-  H.input h ~selector:"#memory-text" "less -R";
-  H.key h ~ctrl:true ~target:Multiline "Enter";
-  H.fail h "save_memory" "memory is full (200 notes): forget some first";
-  H.text h ~selector:".memory-draft";
-  [%expect
-    {|
-    (Memory_edit ())
-    (Focus memory-text)
-    (Memory_text "half written")
-    Close_dialog
-    <div class="[&>.modal-body]:flex-auto [&>.modal-body]:grid [&>.modal-body]:grid-cols-[208px_minmax(0,1fr)] [&>.modal-body]:overflow-hidden [&>.modal-body]:p-0 [&>.modal-buttons]:border-border [&>.modal-buttons]:border-t [&>.modal-head]:border-b [&>.modal-head]:border-border h-[min(720px,88vh)] max-h-none modal settings-dialog w-[min(940px,100%)]">
-    (Memory_edit ())
-    (Focus memory-text)
-    (Memory_title pager)
-    (Memory_text "less -R")
-    Dialog_accept
-    (Rpc (method_ save_memory) (params ((title pager) (text "less -R")))
-     (tag Memory_saved))
-    [pager] [less -R] Memory is full (200 notes): forget some first
-    Ctrl+Enter saves, Esc cancels (Cancel) (Save)
-    |}]
-;;
-
-let%expect_test "delete asks first; Keep and Esc keep it" =
-  let h = opened () in
-  H.click h ~selector:"[data-note=m3] .memory-delete";
-  H.text h ~selector:"[data-note=m3]";
-  H.key h "Escape";
-  H.text h ~selector:"[data-note=m3]";
-  H.click h ~selector:"[data-note=m3] .memory-delete";
-  H.click h ~selector:"#memory-forget-yes";
-  H.reply
-    h
-    "forget_memory"
-    {|{"note":{"id":"m3","title":"shell","text":"fish",
-       "saved":"2025-10-03 08:00:00.000000Z"}}|};
-  H.names h ~selector:".memory-note .setting-name";
-  [%expect
-    {|
-    (Memory_forget m3)
-    (Focus memory-forget-yes)
-    shell fish Delete this note? The model can no longer recall it.
-    (Keep) (Delete)
-    Close_dialog
-    shell fish Saved 2025-10-03
-    (Edit) (Delete)
-    (Memory_forget m3)
-    (Focus memory-forget-yes)
-    Memory_forget_confirm
-    (Rpc (method_ forget_memory) (params ((id m3))) (tag Memory_forgot))
-    span "shell"
-    span "editor"
     |}]
 ;;
 

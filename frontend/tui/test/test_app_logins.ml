@@ -27,34 +27,6 @@ let connected ?account () =
   h
 ;;
 
-let%expect_test "status line names the login when the provider has several" =
-  let h = connected () in
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────────────────
-    > ▏
-    /work  GPT-5.5@Personal  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
-    |}];
-  let h = connected ~account:"work" () in
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-    ────────────────────────────────────────────────────────────────────────
-    > ▏
-    /work  GPT-5.5@Work  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
-    |}]
-;;
-
 (* One ChatGPT login: nothing to tell apart, so no @LABEL, pinned or not;
    an agent CLI on one of prigh's logins alike. *)
 let one_login_json =

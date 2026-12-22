@@ -182,7 +182,9 @@ let%expect_test "where a trim after a message is refused" =
   @@ fun ~dir:_ session names ->
   List.iter [ "a2"; "a3"; "t1" ] ~f:(fun name ->
     printf "%s: " name;
-    print_result names (Session.append_trim_after session ~after:(names.id name)));
+    print_result
+      names
+      (Session.append_trim_after session ~after:(names.id name)));
   print_result names (Session.append_trim_after session ~after:"nope");
   ignore (Session.append_untrim session : Session.Hidden.t Or_error.t);
   (* After a compaction's summary is fine, at or before it is not. *)
@@ -209,8 +211,10 @@ let%expect_test "where a trim after a message is refused" =
 let%expect_test "trims before and after and deletions stack" =
   with_session
   @@ fun ~dir:_ session names ->
-  print_result names (Session.append_trim session ~before:(names.id "u2")
-                      |> Result.map ~f:(fun _ -> List.hd_exn (Session.hidden session)));
+  print_result
+    names
+    (Session.append_trim session ~before:(names.id "u2")
+     |> Result.map ~f:(fun _ -> List.hd_exn (Session.hidden session)));
   print_result names (Session.append_trim_after session ~after:(names.id "a2'"));
   print_result names (Session.append_delete session ~message:(names.id "a2"));
   print_context session;
@@ -308,14 +312,18 @@ let%expect_test "an old session's trim and untrim still load" =
   let session = Session.create ~dir ~cwd:t.dir () in
   let names = Test_trim.conversation session in
   ignore
-    (Session.append_trim session ~before:(names.id "u2") : Session.Trim.t Or_error.t);
+    (Session.append_trim session ~before:(names.id "u2")
+     : Session.Trim.t Or_error.t);
   ignore
-    (Session.append_trim session ~before:(names.id "u3") : Session.Trim.t Or_error.t);
+    (Session.append_trim session ~before:(names.id "u3")
+     : Session.Trim.t Or_error.t);
   ignore (Session.append_untrim session : Session.Hidden.t Or_error.t);
   let payloads =
-    List.filter_map (In_channel.read_lines (Session.path session)) ~f:(fun l ->
-      List.find [ "\"Trim\""; "\"Untrim\"" ] ~f:(fun kind ->
-        String.is_substring l ~substring:kind))
+    List.filter_map
+      (In_channel.read_lines (Session.path session))
+      ~f:(fun l ->
+        List.find [ "\"Trim\""; "\"Untrim\"" ] ~f:(fun kind ->
+          String.is_substring l ~substring:kind))
   in
   print_s [%sexp (payloads : string list)];
   let reloaded = Or_error.ok_exn (Session.load (Session.path session)) in
@@ -370,7 +378,8 @@ let%expect_test "a compaction keeps deleted and trimmed messages out" =
 let%expect_test "masked observations can be deleted" =
   with_session
   @@ fun ~dir:_ session names ->
-  ignore (Session.append_masked session ~through:(names.id "t1") : Session.Entry.t);
+  ignore
+    (Session.append_masked session ~through:(names.id "t1") : Session.Entry.t);
   print_result names (Session.append_delete session ~message:(names.id "a2"));
   print_context session;
   print_result names (Session.append_undelete session);
@@ -416,7 +425,8 @@ let%expect_test "rewinds and forks keep what is hidden while its message stays" 
   print_hidden names fork;
   let reloaded = Or_error.ok_exn (Session.load (Session.path fork)) in
   print_context reloaded;
-  [%expect {|
+  [%expect
+    {|
     U(aaaaaaaaaaaa) A(one) A[c1] T(c1)
       deleted ?: 1 messages, ~1 tokens
     U(aaaaaaaaaaaa) A(one) A[c1] T(c1)
@@ -429,7 +439,8 @@ let%expect_test "rewinds and forks keep what is hidden while its message stays" 
   print_hidden names session;
   Or_error.ok_exn (Session.rewind session ~to_:(names.id "a3"));
   print_hidden names session;
-  [%expect {|
+  [%expect
+    {|
     U(aaaaaaaaaaaa)
     nothing hidden
     nothing hidden
@@ -437,7 +448,8 @@ let%expect_test "rewinds and forks keep what is hidden while its message stays" 
 ;;
 
 let%expect_test
-    "message points: what trimming before, deleting or trimming after each drops"
+    "message points: what trimming before, deleting or trimming after each \
+     drops"
   =
   with_session
   @@ fun ~dir:_ session names ->
@@ -445,7 +457,7 @@ let%expect_test
   List.iter
     (Message_point.create (Session.identified_messages session))
     ~f:(fun (p : Message_point.t) ->
-      let effect = function
+      let show_effect = function
         | None -> "-"
         | Some (e : Message_point.Effect.t) ->
           sprintf "%d/~%d" e.messages e.tokens
@@ -456,9 +468,9 @@ let%expect_test
         (names.name p.message)
         (Sexp.to_string [%sexp (p.role : Message_point.Role.t)])
         (String.prefix p.text 12)
-        (effect p.trim_before)
-        (effect p.delete)
-        (effect p.trim_after));
+        (show_effect p.trim_before)
+        (show_effect p.delete)
+        (show_effect p.trim_after));
   [%expect
     {|
     ok: deleted u3: 1 messages, ~1 tokens
@@ -535,7 +547,8 @@ let%expect_test "the next request leaves out what was deleted or trimmed" =
   (* The first user message deleted: the request starts with the reply
      (the provider puts a placeholder user turn in front). *)
   ignore
-    (Or_error.ok_exn (Agent.delete_message agent ~message:(user_entry agent "q1"))
+    (Or_error.ok_exn
+       (Agent.delete_message agent ~message:(user_entry agent "q1"))
      : Session.Hidden.t);
   print_state agent;
   run agent "q3";
@@ -553,7 +566,8 @@ let%expect_test "the next request leaves out what was deleted or trimmed" =
       | User _ | Tool_result _ -> false)
   in
   ignore
-    (Or_error.ok_exn (Agent.delete_message agent ~message:call) : Session.Hidden.t);
+    (Or_error.ok_exn (Agent.delete_message agent ~message:call)
+     : Session.Hidden.t);
   run agent "q4";
   [%expect {| request: U(q1) A(r1) U(q2) A(r2) U(q3) A(r3) U(q4) |}];
   (* Trimmed after r1: q5 comes after the divider and stays. *)
@@ -578,24 +592,20 @@ let%expect_test "the next request leaves out what was deleted or trimmed" =
     {| request: U(q1) A[c1] T(c1) A(r1) U(q2) A(r2) U(q3) A(r3) U(q4) A(r4) U(q5) A(r5) U(q6) A(r6) U(q7) |}]
 ;;
 
-let%expect_test "deleting and trimming after are refused while a run is in progress" =
-  with_agent
-    [ Reply.text "r1"
-    ; Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"sleep 0.2"}|}
-        ()
-    ; Reply.text "r2"
-    ]
+let%expect_test "deletion and trimming are refused while a run is in progress" =
+  with_agent [ Reply.text "r1"; Reply.text "r2" ]
   @@ fun agent ->
   run agent "q1";
   let q1 = user_entry agent "q1" in
   Or_error.ok_exn (Agent.prompt agent "q2");
-  let show r = print_s [%sexp (Result.map r ~f:(fun _ -> ()) : unit Or_error.t)] in
+  let show r =
+    print_s [%sexp (Result.map r ~f:(fun _ -> ()) : unit Or_error.t)]
+  in
   show (Agent.delete_message agent ~message:q1);
   show (Agent.undelete agent);
   show (Agent.trim_after agent ~after:q1);
+  show (Agent.trim agent ~before:(user_entry agent "q2"));
+  show (Agent.untrim agent);
   Agent.wait_idle agent;
   [%expect
     {|
@@ -607,11 +617,16 @@ let%expect_test "deleting and trimming after are refused while a run is in progr
      "cannot undo a deletion while a run is in progress: wait for the run to end or abort it (Esc)")
     (Error
      "cannot trim while a run is in progress: wait for the run to end or abort it (Esc)")
-    request: U(q1) A(r1) U(q2) A[c1] T(c1)
+    (Error
+     "cannot trim while a run is in progress: wait for the run to end or abort it (Esc)")
+    (Error
+     "cannot undo a trim while a run is in progress: wait for the run to end or abort it (Esc)")
     |}]
 ;;
 
-let%expect_test "/compact after a deletion: the deleted message is not carried over" =
+let%expect_test
+    "/compact after a deletion: the deleted message is not carried over"
+  =
   let long = String.make 40_000 'x' in
   with_agent
     [ Reply.text "r1"
@@ -626,7 +641,8 @@ let%expect_test "/compact after a deletion: the deleted message is not carried o
   run agent "q2";
   run agent "q3";
   ignore
-    (Or_error.ok_exn (Agent.delete_message agent ~message:(user_entry agent "q1"))
+    (Or_error.ok_exn
+       (Agent.delete_message agent ~message:(user_entry agent "q1"))
      : Session.Hidden.t);
   print_s [%sexp (Agent.compact agent : string Or_error.t)];
   run agent "q4";
@@ -635,7 +651,8 @@ let%expect_test "/compact after a deletion: the deleted message is not carried o
   ignore (Or_error.ok_exn (Agent.undelete agent) : Session.Hidden.t);
   print_state agent;
   run agent "q5";
-  [%expect {|
+  [%expect
+    {|
     request: U(q1)
     request: U(q1) A(r1) U(q2)
     request: U(q1) A(r1) U(q2) A(r2xxxxxxxxxx) U(q3)

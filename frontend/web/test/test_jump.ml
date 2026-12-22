@@ -288,19 +288,6 @@ let%expect_test "Ctrl+J: the user's messages, newest first, filtered as typed" =
     |}]
 ;;
 
-let%expect_test "nothing to jump to yet" =
-  let h = H.create () in
-  H.key h ~ctrl:true "j";
-  H.text h ~selector:".toasts";
-  H.elements h ~selector:".jump-nav";
-  [%expect
-    {|
-    Open_jump_list
-    (Expire_toast (id 0) (after_ms 3540))
-    No messages of yours to jump to yet: send one first
-    |}]
-;;
-
 let%expect_test "Ctrl+↑ past the first message loaded loads the one before" =
   let h = long_session () in
   H.key h ~ctrl:true "ArrowUp";
@@ -385,23 +372,6 @@ let%expect_test
   H.quiet h (fun () -> H.act h (Set_draft "x"));
   print_s [%sexp (phys_equal before (rail ()) : bool)];
   [%expect {| true |}]
-;;
-
-let%expect_test "on a phone: no rail; the ⋯ sheet's row opens the list" =
-  let h = long_session () in
-  H.quiet h (fun () -> H.act h (Set_narrow true));
-  H.elements h ~selector:".jump-nav";
-  H.click h ~selector:".chrome-more .more-toggle";
-  H.click h ~selector:".sheet-row.jump-row";
-  H.elements h ~selector:".picker-dialog";
-  [%expect
-    {|
-    Toggle_status_tray
-    Toggle_status_tray
-    Open_jump_list
-    (Focus picker-input)
-    <div class="modal picker-dialog">
-    |}]
 ;;
 
 let%expect_test

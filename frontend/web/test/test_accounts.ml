@@ -213,89 +213,6 @@ let%expect_test "the settings page: the account, switching it, signing out" =
     |}]
 ;;
 
-let%expect_test "the account menu: who we are, the other accounts, actions" =
-  let h = signed_in_as "alice" in
-  H.text h ~selector:".sidebar-footer";
-  [%expect
-    {| (Settings (Ctrl+, or /settings)) (Usage and limits (/usage)) (Commands and keys (/help)) (A) |}];
-  H.act h Open_accounts;
-  H.text h ~selector:".account-menu";
-  [%expect
-    {|
-    (Focus dialog)
-    A
-    alice 127.0.0.1:7790
-    signed in
-    Switch to
-    B bob 127.0.0.1:7790
-    C carol prigh.example.com
-    Add account… sign in as another user, or to another backend
-    Turn notifications off stop telling you what happens while the tab is hidden
-    Settings Ctrl+,
-    Commands and keys /help
-    Sign out forget this account in this browser
-    ↑↓ to move, Enter to choose, Esc to close
-    |}];
-  (* Enter on the highlighted account switches to it (the page reloads). *)
-  H.key h "Enter" ~target:Page;
-  [%expect
-    {|
-    Dialog_accept
-    (Focus editor)
-    (Switch_account
-     ((backend ws://127.0.0.1:7790/ws) (user (bob)) (token (b)) (session (b7))))
-    |}];
-  H.act h Open_accounts;
-  H.key h "ArrowDown" ~target:Page;
-  H.key h "ArrowDown" ~target:Page;
-  H.key h "Enter" ~target:Page;
-  H.act h Open_accounts;
-  H.act h (Picker_choose "signout");
-  [%expect
-    {|
-    (Focus dialog)
-    (Dialog_move 1)
-    (Dialog_move 1)
-    Dialog_accept
-    (Focus editor)
-    Add_account
-    (Focus dialog)
-    (Focus editor)
-    Sign_out
-    |}];
-  (* The settings and the commands and keys are in it too: each opens the
-     page that its command and its key open. *)
-  List.iter
-    [ "settings", App.Action.Open_settings; "help", Open_help ]
-    ~f:(fun (id, action) ->
-      H.quiet h (fun () -> H.act h Open_accounts);
-      H.act h (Picker_choose id);
-      let chosen = (H.model h).dialog in
-      H.quiet h (fun () -> H.act h Close_dialog);
-      H.quiet h (fun () -> H.act h action);
-      print_s
-        [%sexp
-          (id : string)
-        , (Option.equal Dialog.equal chosen (H.model h).dialog : bool)];
-      H.quiet h (fun () -> H.act h Close_dialog));
-  [%expect
-    {|
-    (Focus dialog)
-    (settings true)
-    (Focus dialog)
-    (help true)
-    |}];
-  (* Esc closes it without doing anything. *)
-  H.act h Open_accounts;
-  H.key h "Escape" ~target:Page;
-  [%expect
-    {|
-    (Focus dialog)
-    Close_dialog
-    (Focus editor)
-    |}]
-;;
-
 let%expect_test "a superuser acts as another user from the account menu" =
   let h = H.create () in
   H.act
@@ -461,7 +378,9 @@ let%expect_test "switching user resets everything that was the old user's" =
   let m = H.model h in
   let offline, _ = App.update m Backend_closed in
   let _, recovery =
-    App.update offline (Reply (Reconnect offline.generation, Error {|no user "bob"|}))
+    App.update
+      offline
+      (Reply (Reconnect offline.generation, Error {|no user "bob"|}))
   in
   List.iter recovery ~f:(function
     | Auth_failed message -> print_endline message

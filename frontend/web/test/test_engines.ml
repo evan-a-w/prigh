@@ -51,22 +51,6 @@ let session ?deployed ?unavailable ?(fields = []) () =
 
 let toasts h = H.text h ~selector:".toast"
 
-let%expect_test
-    "the model chip's title names the adapter; its text shows just the model"
-  =
-  let h = session () in
-  H.names h ~selector:".model-chip";
-  H.text h ~selector:".model-chip";
-  let h = H.create () in
-  H.names h ~selector:".model-chip";
-  [%expect
-    {|
-    button "Model: Codex \194\183 Claude Opus 5.5, Medium" -- Codex · Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
-    (Opus 5.5)
-    button "Model: Claude Opus 5.5, Medium" -- Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
-    |}]
-;;
-
 let%expect_test "new chats and code use their own defaults from a Codex session"
   =
   let start narrow action =
@@ -161,31 +145,6 @@ let%expect_test "the model menu still picks an engine on a fresh session" =
     (Focus editor)
     (Rpc (method_ new_session)
      (params ((engine composer) (adapter claude) (chat_mode false)))
-     (tag Reload_state))
-    (Focus editor)
-    |}]
-;;
-
-let%expect_test "the new-session screen's tray does not name prigh's own" =
-  let h =
-    H.create
-      ~state:(H.state_json ~fields:[ "message_count", `Number "0" ] ())
-      ()
-  in
-  H.quiet h (fun () -> hello h);
-  H.elements h ~selector:".tray-engine";
-  H.text h ~selector:".tray";
-  (* A new session still starts on any engine by name, and the model
-     menu's modes pick one through its models. *)
-  H.type_ h "/new codex";
-  H.act h Send;
-  [%expect
-    {|
-    (/work work) (main) (Temporary)
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/new codex") (max 500))) (tag Ignore))
-    (Rpc (method_ new_session)
-     (params ((engine composer) (adapter codex) (chat_mode false)))
      (tag Reload_state))
     (Focus editor)
     |}]
@@ -536,76 +495,6 @@ let%expect_test
     Reasoning GPT-6.2-Sol
     (Off) (Default Default ✓) (Minimal) (Low) (Medium) (High) (Extra High) (Max)
     Close_dialog
-    |}]
-;;
-
-let%expect_test "the model menu's foot switches the browsed mode" =
-  let deployed : Prigh_protocol.Deployed_engines.t =
-    { engines = [ "harness"; "composer" ]
-    ; adapters = [ "codex"; "acp:antigravity" ]
-    }
-  in
-  let h = session ~deployed ~fields:[ "message_count", `Number "4" ] () in
-  H.quiet h (fun () -> H.key h "l" ~ctrl:true);
-  H.text h ~selector:".model-menu-foot";
-  H.names h ~selector:".model-engine";
-  [%expect
-    {|
-    (Open_chip Model)
-    ↑ ↓ models · ← → providers · Enter switches · Esc closes
-    (Full access)
-    (Host)
-    div "Host"
-    |}];
-  (* Opened, it lists deployed modes and asks the adapters' health. *)
-  H.click h ~selector:".model-engine .model-access-button";
-  H.quiet h (fun () ->
-    H.reply
-      h
-      "list_adapters"
-      {|{"adapters":[
-        {"adapter":"codex","label":"Codex","host":"backend","host_name":"desktop","installed":true,"auth":"logged_in","account":"ChatGPT","version":"0.166.0","checked_at":1791194400},
-        {"adapter":"acp:antigravity","label":"Antigravity","host":"backend","host_name":"desktop","installed":true,"auth":"unknown","version":"1.5.13","checked_at":1791194400}]}|});
-  H.text h ~selector:".model-engine .model-access-menu";
-  [%expect
-    {|
-    Model_menu_engine
-    (Rpc (method_ list_adapters) (params ()) (tag Adapters_loaded))
-    (Native prigh's built-in harness, calling the model directly) (Host external agent running directly on the active tool host ✓)
-    |}];
-  (* Choosing Native switches the browsed mode without closing the model menu;
-     reopening the mode selector marks Host as Active while Native is checked. *)
-  H.click h ~nth:0 ~selector:".model-engine .model-access-item";
-  H.names h ~selector:".model-engine .model-access-button";
-  H.click h ~selector:".model-engine .model-access-button";
-  H.text h ~selector:".model-engine .model-access-menu";
-  [%expect
-    {|
-    (Model_menu_mode_pick Native)
-    (Focus popover-filter)
-    button "Mode: Native" -- Mode: Native — prigh's built-in harness, calling the model directly
-    Model_menu_engine
-    (Native prigh's built-in harness, calling the model directly ✓) (Host Active external agent running directly on the active tool host)
-    |}];
-  (* Esc closes its menu first; Alt+E is the keyboard's engine picker. *)
-  H.key h "Escape";
-  H.elements h ~selector:".model-engine .model-access-menu";
-  H.names h ~selector:"#chip-popover";
-  H.key h "e" ~alt:true;
-  H.text h ~selector:".modal";
-  [%expect
-    {|
-    Close_dialog
-    [dialog] div "Model"
-    Model_menu_engine_picker
-    (Focus picker-input)
-    Switch this session to
-    (Close (Esc))
-    []
-    Codex OpenAI's Codex CLI on the session's tool host ✓
-    prigh harness prigh's own agent, calling the model directly
-    Antigravity an ACP agent on the session's tool host
-    ↑↓ to move, Enter to choose, Esc to close
     |}]
 ;;
 

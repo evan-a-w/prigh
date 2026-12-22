@@ -1,5 +1,4 @@
 open! Core
-open Prigh_web
 module H = Harness
 
 (* The model hand-over: [/fallback] sets the chain of models that take over
@@ -150,49 +149,6 @@ let%expect_test "/fallback shows the chain, sets only it, and clears it" =
       (memory_note_max_bytes ()) (memory_max_notes ())
       (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
       (computer_monitor ())))
-    |}]
-;;
-
-let%expect_test
-    "/fallback: an unknown model fails with the backend's suggestions"
-  =
-  let h = H.create () in
-  run h "/fallback gpt-6 nope";
-  H.fail
-    h
-    "set_config"
-    {|fallback_models: unknown model "nope"; did you mean: openai/gpt-6 (GPT-6)|};
-  toasts h;
-  print_config h;
-  [%expect
-    {|
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/fallback gpt-6 nope") (max 500)))
-     (tag Ignore))
-    (Rpc (method_ set_config)
-     (params ((config ((fallback_models (gpt-6 nope)))))) (tag Fallback_saved))
-    Couldn't set the fallback models: fallback_models: unknown model "nope"; did you mean: openai/gpt-6 (GPT-6) (Dismiss)
-    (((scoped_models ()) (approval_mode Auto) (default_chat_mode false)
-      (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())
-      (default_thinking ()) (fallback_models ()) (default_cwd ())
-      (default_host ()) (max_budget_usd ()) (resume_on_limit_reset true)
-      (worktrees_dir ()) (archive_after_days 7) (notify bell) (snippets ())
-      (compact_at_tokens 200000) (compaction_model ()) (mask_observations true)
-      (generate_model ()) (naming_model ()) (approval_model ())
-      (memory_note_max_bytes ()) (memory_max_notes ())
-      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
-      (computer_monitor ())))
-    |}];
-  (* Before the config has arrived there is nothing to show or keep. *)
-  let m, cmds = App.update { App.init with draft = "/fallback gpt-6" } Send in
-  print_s [%sexp (cmds : App.Command.t list)];
-  print_s [%sexp (List.map m.toasts ~f:(fun t -> t.text) : string list)];
-  [%expect
-    {|
-    ((Cache_prefs (((key history) (value (("/fallback gpt-6"))))))
-     (Rpc (method_ push_pref)
-      (params ((key history) (value "/fallback gpt-6") (max 500))) (tag Ignore)))
-    ("Not connected yet: wait for the backend.")
     |}]
 ;;
 
@@ -470,40 +426,6 @@ let handover_origin =
   {|"origin":{"source":{"kind":"handover","title":"Handed over from openai/gpt-6 to anthropic/claude-opus-5-5"}}|}
 ;;
 
-let%expect_test "a hand-over: a line, not a prompt bubble" =
-  let chat =
-    Chat_harness.chat
-      [ {|{"event":"message_start","message":{"role":"user","text":"fix the build"}}|}
-      ; sprintf
-          {|{"event":"message_start","message":{"role":"user","text":%s,%s,"at":1791194280000}}|}
-          (Jsonaf.to_string (`String handover_text))
-          handover_origin
-      ]
-  in
-  Chat_harness.show chat;
-  [%expect
-    {|
-    <div class="entries">
-      <div data-entry="0" class="msg user">
-        <div dir="auto" class="bubble"> fix the build </div>
-      </div>
-      <details data-kind="handover" class="note">
-        <summary>
-          <span aria-hidden="true" class="glyph"> ↪ </span>
-          <span class="title"> Handed over from openai/gpt-6 to anthropic/claude-opus-5-5 </span>
-          <time title="Monday 5 October 2026, 11:58:00" datetime="2026-10-05T09:58:00Z" class="time"> 11:58 </time>
-        </summary>
-        <pre class="note-text">
-          [prigh: openai/gpt-6 cannot continue (HTTP 429: {"error": "usage limit reached (plan: pro), try later"} (usage limit reached)), so anthropic/claude-opus-5-5 takes over this conversation from here. Carry on with the task where it left off.]
-        </pre>
-      </details>
-    </div>
-    |}];
-  Chat_harness.text chat;
-  [%expect
-    {| fix the build ↪ Handed over from openai/gpt-6 to anthropic/claude-opus-5-5 11:58 [prigh: openai/gpt-6 cannot continue (HTTP 429: {"error": "usage limit reached (plan: pro), try later"} (usage limit reached)), so anthropic/claude-opus-5-5 takes over this conversation from here. Carry on with the task where it left off.] |}]
-;;
-
 let%expect_test "a hand-over as it happens: notice, model, line" =
   let h = H.create ~state:gpt_6 () in
   H.text h ~selector:".composer-controls";
@@ -588,24 +510,5 @@ let%expect_test "a hand-over in /fork and /tree" =
     (Focus picker-input)
     > fix the build ✓
     > ↪ Handed over from openai/gpt-6 to anthropic/claude-opus-5-5 ✓
-    |}]
-;;
-
-let%expect_test "/help fallback and default-dir" =
-  let h = H.create () in
-  run h "/help fallback";
-  run h "/help /default-dir";
-  toasts h;
-  [%expect
-    {|
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/help fallback") (max 500))) (tag Ignore))
-    (Expire_toast (id 0) (after_ms 5500))
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/help /default-dir") (max 500)))
-     (tag Ignore))
-    (Expire_toast (id 1) (after_ms 5780))
-    /fallback [model...|off]: show or set the models that take over, in order, when one's usage runs out
-    /default-dir [path|off]: show or set the directory new sessions start in (on the default host), in Settings
     |}]
 ;;

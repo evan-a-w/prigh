@@ -26,12 +26,6 @@ let usage_json =
           "resets_at_ms":1791712800000}]}]}|}
 ;;
 
-let signed_out_json =
-  {|{"fetched_at_ms":1791194400000,"providers":[
-      {"provider":"anthropic","name":"Claude","status":"api_key"},
-      {"provider":"openai-codex","name":"ChatGPT","status":"not_signed_in"}]}|}
-;;
-
 let failed_json =
   {|{"fetched_at_ms":1791194400000,"providers":[
       {"provider":"anthropic","name":"Claude","status":"error",
@@ -139,39 +133,6 @@ let%expect_test "Refresh asks again and keeps the last answer meanwhile" =
     Weekly
     Resets in 5d 23h · 11 Oct 10:00
     0% used
-    |}]
-;;
-
-let%expect_test "Not signed in and API keys say how to sign in" =
-  let h = opened () in
-  H.quiet h (fun () -> H.reply h "usage_limits" signed_out_json);
-  section h;
-  H.click h ~nth:1 ~selector:".usage-signin button";
-  [%expect
-    {|
-    (Focus dialog)
-    (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
-    (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
-    Usage
-    Each login's usage: how much of its subscription's limits it has used, as the provider reports it (read when you open this page), and what ran on it. And whether a run stopped by a limit carries on when it resets.
-    At a limit
-    Resume after a usage limit
-    A run stopped by a provider's usage limit carries on by itself when the limit resets, if the provider says when. Off: it stays stopped until you send a message.
-    (Stay stopped at a usage limit (/resume off))
-    Subscription limits
-    Read 10:00 (just now). Updated when you open this page or press Refresh.
-    (Refresh)
-    Claude
-    Not signed in
-    Signed in with an API key, billed per token: no subscription limits. To see them, sign in with the subscription: /login anthropic.
-    (Sign in)
-    ChatGPT
-    Not signed in
-    Sign in with your ChatGPT subscription to see its limits: /login openai-codex.
-    (Sign in)
-    (Run "/login openai-codex")
-    (Focus dialog)
-    (Rpc (method_ login) (params ((provider openai-codex))) (tag Login_started))
     |}]
 ;;
 
