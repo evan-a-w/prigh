@@ -3459,7 +3459,7 @@ the composer ends at 0px from the bottom
 === chromium: mobile: 390x844: the ⋯ sheet ===
 ok
 === chromium: mobile: 390x844: the sheet's rows ===
-Jump to a message, Filter the transcript, Files, Terminal, Review changes, Settings
+Switch to Chat, Jump to a message, Filter the transcript, Files, Terminal, Review changes, Subagents, jobs and worktrees, Settings
 === chromium: mobile: 390x844: the settings' list ===
 ok
 === chromium: mobile: 390x844: the settings ===
@@ -3514,7 +3514,7 @@ the composer ends at 0px from the bottom
 === chromium: mobile: 320x640: the ⋯ sheet ===
 ok
 === chromium: mobile: 320x640: the sheet's rows ===
-Jump to a message, Filter the transcript, Files, Terminal, Review changes, Settings
+Switch to Chat, Jump to a message, Filter the transcript, Files, Terminal, Review changes, Subagents, jobs and worktrees, Settings
 === chromium: mobile: 320x640: the settings' list ===
 ok
 === chromium: mobile: 320x640: the settings ===
@@ -3569,7 +3569,7 @@ the composer ends at 0px from the bottom
 === chromium: mobile: 390x844-pwa: the ⋯ sheet ===
 ok
 === chromium: mobile: 390x844-pwa: the sheet's rows ===
-Jump to a message, Filter the transcript, Files, Terminal, Review changes, Settings
+Switch to Chat, Jump to a message, Filter the transcript, Files, Terminal, Review changes, Subagents, jobs and worktrees, Settings
 === chromium: mobile: 390x844-pwa: the settings' list ===
 ok
 === chromium: mobile: 390x844-pwa: the settings ===
@@ -4193,12 +4193,12 @@ Full access
 Chat
 default_model="anthropic/claude-fable-5" default_thinking="high" approval_mode="smart" default_chat_mode=true default_host="host-laptop" default_cwd="~/proj" fallback_models=["deepseek/deepseek-flash"] max_budget_usd=2.5
 === chromium: new sessions: a new session, a chat ===
-model: Claude Fable 5, reasoning High: models, reasoning and access (Ctrl+L)
+model: DeepSeek V4.1 Flash, reasoning High: models, reasoning and access (Ctrl+L)
 thinking: High
 mode: Chat mode
-host: Chat mode uses no tool host (/chat off or Alt+M to work on one)
+host: -
 === chromium: new sessions: leaving the chat ===
-model: Claude Fable 5, reasoning High: models, reasoning and access (Ctrl+L)
+model: DeepSeek V4.1 Flash, reasoning High: models, reasoning and access (Ctrl+L)
 thinking: High
 mode: Smart: a model decides
 host: Tools run on laptop, in <dir>/laptop-home/proj (/host switches)
@@ -5171,12 +5171,12 @@ page fits: true; overflowing: 0
 none
 === chromium: chat: a new session with no tool host ===
 mode: Chat mode
-host chip: no host
+host chip: (hidden)
 placeholder: Ask anything…
 strip: (none)
 === chromium: chat: a reply, with no tool host ===
 you: what is a monad? (time)
-prigh: faux reply deepseek-flash 10 in 5 out (time)
+prigh: faux reply DeepSeek V4.1 Flash 10 in 5 out (time)
 === chromium: chat: the model menu's access ===
 Ask questions and discuss attachments (/chat off or Alt+M) (Alt+M cycles, /mode picks)
 Smart Smart: a model decides: edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
@@ -5192,7 +5192,7 @@ draft: and a functor?
 messages: 1
 === chromium: chat: chat without a host: sent ===
 mode: Chat mode
-host chip: no host
+host chip: (hidden)
 placeholder: Ask anything…
 strip: (none)
 draft: ""
@@ -5200,7 +5200,7 @@ you: what is a monad? (time) | and a functor? (time)
 replies: 2
 === chromium: chat: phone 390x844: chat ===
 mode: Chat mode
-host chip: no host
+host chip: (hidden)
 placeholder: Ask anything…
 strip: (none)
 audit: ok
@@ -5216,7 +5216,7 @@ audit: ok
 after Chat without a host: strip (none)
 === chromium: chat: phone 320x640: chat ===
 mode: Chat mode
-host chip: no host
+host chip: (hidden)
 placeholder: Ask anything…
 strip: (none)
 audit: ok
@@ -5232,7 +5232,7 @@ audit: ok
 after Chat without a host: strip (none)
 === chromium: chat: phone 390x844-pwa: chat ===
 mode: Chat mode
-host chip: no host
+host chip: (hidden)
 placeholder: Ask anything…
 strip: (none)
 audit: ok
