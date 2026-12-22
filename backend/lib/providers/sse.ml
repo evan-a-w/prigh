@@ -72,17 +72,31 @@ let handle_line t line =
 let strip_cr line = String.chop_suffix_if_exists line ~suffix:"\r"
 
 let feed t chunk =
-  Buffer.add_string t.pending chunk;
-  let contents = Buffer.contents t.pending in
-  let lines = String.split contents ~on:'\n' in
-  let rest, complete =
-    match List.rev lines with
-    | rest :: complete -> rest, List.rev complete
-    | [] -> "", []
+  (* Scan only new bytes, even when a long line spans many reads. *)
+  let rec loop pos events =
+    match String.index_from chunk pos '\n' with
+    | None ->
+      Buffer.add_substring t.pending chunk ~pos ~len:(String.length chunk - pos);
+      List.rev events
+    | Some stop ->
+      let len = stop - pos in
+      let line =
+        if Buffer.length t.pending = 0
+        then String.sub chunk ~pos ~len
+        else (
+          Buffer.add_substring t.pending chunk ~pos ~len;
+          let line = Buffer.contents t.pending in
+          Buffer.clear t.pending;
+          line)
+      in
+      let events =
+        match handle_line t (strip_cr line) with
+        | None -> events
+        | Some event -> event :: events
+      in
+      loop (stop + 1) events
   in
-  Buffer.clear t.pending;
-  Buffer.add_string t.pending rest;
-  List.filter_map complete ~f:(fun line -> handle_line t (strip_cr line))
+  loop 0 []
 ;;
 
 let finish t =
