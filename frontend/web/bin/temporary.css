@@ -8,7 +8,7 @@
    composer are chalk-grey, never sodium, and never dashed (dashed is
    offline's). After the first message the composer goes down to its place
    and the chat is as any other. On a phone the composer stays at the foot
-   (in reach of the thumb), the heading in the middle, the tray over the
+   (in reach of the thumb), the heading in the middle, the tray under the
    composer. */
 
 /* {1 Centred: the heading over the composer, a little above the middle} */
@@ -51,4 +51,6 @@
 
 /* {1 Phones} */
 
-.app.narrow .main.fresh .chat { display: flex; flex-direction: column; justify-content: center; padding-bottom: 12vh; }
+.app.narrow .main.fresh .chat { display: flex; flex-direction: column; justify-content: safe center; padding-bottom: 12px; }
+.app.narrow .main.fresh .tray-where { min-width: var(--tap); }
+.app.narrow .main.fresh .tray-where > span { min-width: 0; }

@@ -67,9 +67,7 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test
-    "/new starts a session on this one's engine; /new ENGINE on another"
-  =
+let%expect_test "/new uses the configured default unless an engine is explicit" =
   let h = session () in
   H.type_ h "/new";
   H.act h Send;
@@ -84,8 +82,7 @@ let%expect_test
     {|
     (Rpc (method_ push_pref) (params ((key history) (value /new) (max 500)))
      (tag Ignore))
-    (Rpc (method_ new_session) (params ((engine composer) (adapter codex)))
-     (tag Reload_state))
+    (Rpc (method_ new_session) (params ()) (tag Reload_state))
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new claude") (max 500))) (tag Ignore))
     (Rpc (method_ new_session) (params ((engine composer) (adapter claude)))
@@ -125,17 +122,15 @@ let%expect_test "/new on a harness-only backend: as before" =
     |}]
 ;;
 
-let%expect_test "the new-session screen's engine chip picks the engine" =
+let%expect_test "the model menu still picks an engine on a fresh session" =
   let h = session ~fields:[ "message_count", `Number "0" ] () in
   H.names h ~selector:".tray-engine";
-  H.click h ~selector:".tray-engine";
+  H.act h Model_menu_engine_picker;
   H.text h ~selector:".modal";
   H.act h (Picker_query "claude");
   H.act h Dialog_accept;
   [%expect
     {|
-    button "Engine: Codex. Change it" -- Runs on Codex: start it on another engine (/new ENGINE)
-    Pick_engine
     (Focus picker-input)
     New session on
     (Close (Esc))
@@ -164,7 +159,8 @@ let%expect_test "the new-session screen's tray does not name prigh's own" =
      menu's modes pick one through its models. *)
   H.type_ h "/new codex";
   H.act h Send;
-  [%expect {|
+  [%expect
+    {|
     (/work work) (main) (Temporary)
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new codex") (max 500))) (tag Ignore))
@@ -267,11 +263,9 @@ let%expect_test "the modes: no plan mode where the engine has none" =
     When tools ask first (Alt+M cycles)
     (Close (Esc))
     []
-    Asks: edits & commands bash, job_input, edits and MCP tools ask first
-    Asks: commands file edits run; bash, job_input and MCP tools ask first
-    Smart: a model decides edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
-    Auto: never asks tools run without asking ✓
-    Chat: no tool host a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
+    Smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
+    Full access tools run without asking ✓
+    Chat a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
     ↑↓ to move, Enter to choose, Esc to close
     |}]
 ;;
@@ -460,10 +454,10 @@ let%expect_test
     Antigravity chooses how much it reasons.
     Close_dialog
     |}];
-  (* The engine chip starts a new session on Codex: none of Antigravity's
+  (* The model menu starts a new session on Codex: none of Antigravity's
      models are offered meanwhile, and Codex's are asked. *)
   H.quiet h (fun () ->
-    H.click h ~selector:".tray-engine";
+    H.act h Model_menu_engine_picker;
     H.act h (Picker_query "codex");
     H.act h Dialog_accept);
   H.reply
@@ -495,7 +489,6 @@ let%expect_test
   picker ();
   [%expect
     {|
-    Pick_engine
     (Set_url_session s2)
     (Rpc (method_ get_messages_page)
      (params ((session /sessions/s2.jsonl) (limit 60)))

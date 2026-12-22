@@ -25,7 +25,18 @@
 
 /* The keyboard shrinks the visual viewport: the app shrinks with it, so the
    composer stays on top of the keyboard (iOS ignores interactive-widget). */
-.app.narrow { height: var(--vvh, 100dvh); }
+.app.narrow {
+  height: var(--vvh, 100dvh);
+  --edge: clamp(12px, 4vw, 20px);
+  --strip-h: 52px;
+}
+.app.narrow .entries > .msg.user { margin-top: 24px; }
+.app.narrow .entries > .msg.user:first-child,
+.app.narrow .entries > .day-sep + .msg.user { margin-top: 0; }
+.app.narrow .entries > .msg.user + .msg:not(.user) { margin-top: 16px; }
+.app.narrow .markdown { font-size: 16px; line-height: 1.55; }
+.app.narrow .markdown pre { font-size: 13px; }
+.app.narrow .markdown :is(p, li) { overflow-wrap: anywhere; }
 .app.narrow .main { padding-left: var(--safe-l); padding-right: var(--safe-r); }
 
 /* {1 The strip} */
@@ -268,11 +279,11 @@
   top: var(--vvt, 0px);
   bottom: auto;
   height: var(--vvh, 100dvh);
-  width: min(86vw, 340px);
+  width: min(calc(100vw - var(--tap)), 360px);
   padding-top: var(--safe-t);
   padding-bottom: var(--safe-b);
-  padding-left: max(10px, var(--safe-l));
-  padding-right: 10px;
+  padding-left: max(var(--edge), var(--safe-l));
+  padding-right: var(--edge);
   overscroll-behavior: contain;
 }
 .app.narrow .sidebar-head { min-height: var(--strip-h); }
@@ -300,6 +311,13 @@
 /* Dense, so that Stop by the ring (steering) leaves the model's name whole. */
 .app.narrow :is(.composer-row, .composer-buttons) { gap: 2px; }
 .app.narrow .composer-plus .btn.plus { width: 40px; height: 40px; }
+@media (min-width: 360px) {
+  .app.narrow .composer-row :is(.btn.icon, .chip-button, .btn.plus, .send, .stop) {
+    min-width: var(--tap);
+    min-height: var(--tap);
+  }
+  .app.narrow .composer-row { gap: 4px; }
+}
 /* The ring's card is a sheet (Context_ring_view): shown only tapped open. */
 .app.narrow .context-ring-anchor:not(.open) > .context-card { display: none; }
 

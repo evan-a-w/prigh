@@ -12,7 +12,7 @@ let hero (m : App.Model.t) =
              [&_h2]:border-0 [&_h2]:p-0 [&_h2]:text-[30px] \
              [&_h2]:leading-tight [&_h2]:font-[650] [&_h2]:tracking-[-0.01em] \
              [&_h2]:text-balance [&_h2]:text-foreground \
-             narrow:[&_h2]:text-[25px]"
+             narrow:[&_h2]:text-[clamp(21px,6.5vw,28px)]"
           ]
           [ "temporary", temporary ]
       ]
@@ -81,35 +81,6 @@ let chip (m : App.Model.t) ~inject =
     [ icon Ghost; Node.text "Temporary" ]
 ;;
 
-(* What the new session runs on, when the backend runs several engines and
-   it is not prigh's own harness (the default needs no chip): a picker of
-   them. *)
-let engine_chip (m : App.Model.t) ~inject =
-  match App.current_choice m with
-  | Some current
-    when Deployed_engines.has_choice (App.deployed m)
-         && not (Deployed_engines.is_native current) ->
-    let label =
-      match current.adapter with
-      | None -> String.capitalize current.engine
-      | Some _ -> Deployed_engines.Choice.label current
-    in
-    button
-      ~cls:
-        "ghost tray-engine h-[30px] min-w-0 gap-1.5 border-transparent \
-         bg-transparent px-2 text-[12.5px] font-normal text-muted-foreground \
-         hover:bg-accent hover:text-foreground focus-visible:outline-2 \
-         focus-visible:outline-offset-1 focus-visible:outline-ring \
-         narrow:min-h-11 [&_.icon]:size-[15px] [&_.icon]:flex-none \
-         max-[359px]:[&_.icon]:hidden [&>span]:truncate"
-      ~title:
-        (sprintf "Runs on %s: start it on another engine (/new ENGINE)" label)
-      ~label:(sprintf "Engine: %s. Change it" label)
-      ~on_click:(inject Action.Pick_engine)
-      [ icon Bot; span ~cls:"tray-engine-name" label ]
-  | _ -> Node.none
-;;
-
 let tray (m : App.Model.t) ~inject =
   match m.state with
   | None -> Node.none
@@ -121,16 +92,10 @@ let tray (m : App.Model.t) ~inject =
     in
     div
       ~cls:
-        "tray in-[.app:not(.narrow)]:relative in-[.app:not(.narrow)]:mx-3.5 \
-         in-[.app:not(.narrow)]:-mt-1.5 in-[.app:not(.narrow)]:min-h-[34px] \
-         in-[.app:not(.narrow)]:rounded-b-[14px] in-[.app:not(.narrow)]:border \
-         in-[.app:not(.narrow)]:border-t-0 \
-         in-[.app:not(.narrow)]:border-border \
-         in-[.app:not(.narrow)]:bg-card/50 in-[.app:not(.narrow)]:py-0.5 \
-         in-[.app:not(.narrow)]:pr-1.5 in-[.app:not(.narrow)]:pl-2 \
-         narrow:in-[.fresh]:order-first narrow:in-[.fresh]:px-0.5 \
-         narrow:in-[.fresh]:pb-1 flex min-h-11 min-w-0 items-center gap-0.5 \
-         text-[13px] text-muted-foreground"
+        "tray relative mx-3.5 -mt-1.5 min-h-[34px] rounded-b-[14px] border \
+         border-t-0 border-border bg-card/50 py-0.5 pr-1.5 pl-2 narrow:mx-1 \
+         narrow:min-h-11 narrow:px-0.5 narrow:pt-1 flex min-w-0 items-center \
+         gap-0.5 text-[13px] text-muted-foreground"
       [ (if state.chat_mode
          then
            div
@@ -181,7 +146,6 @@ let tray (m : App.Model.t) ~inject =
              ~on_click:(inject (Action.Run "/worktree"))
              [ icon Branch; span ~cls:"tray-branch" branch; icon Chevron ]
          | None -> Node.none)
-      ; engine_chip m ~inject
       ; chip m ~inject
       ]
 ;;

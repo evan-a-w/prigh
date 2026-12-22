@@ -67,7 +67,7 @@ let%expect_test "in chat mode: the chip, the host chip and the placeholder" =
     {|
     (Open_chip Model)
     Model_menu_access
-    (Ask first Asks: edits & commands) (Auto-edit Asks: commands) (Smart Smart: a model decides) (Full access Auto: never asks) (Plan Plan mode) (Chat Chat: no tool host ✓)
+    (Smart Smart: a model decides) (Full access Auto: never asks) (Chat Chat: no tool host ✓)
     |}];
   H.key h "Escape" ~target:Field;
   H.quiet h (fun () -> H.act h (Set_narrow true));
@@ -124,28 +124,28 @@ let%expect_test "/chat toggles; leaving returns to the mode before; Alt+M" =
     Mode: auto-edit (file edits run; bash, job_input and MCP tools ask first)
     Unknown argument “maybe”: use /chat on, /chat off, or /chat to toggle. (Dismiss)
     |}];
-  (* Alt+M: plan, then chat, then round to ask. *)
+  (* Alt+M: full access to chat, then smart. *)
   let h = H.create ~state:(state ~mode:"auto" ()) () in
   H.key h "m" ~alt:true;
-  H.reply h "set_mode" (state ~mode:"auto" ~plan_mode:true ());
+  H.reply h "set_mode" (state ~mode:"auto" ~chat_mode:true ());
   H.key h "m" ~alt:true;
   mode_line h;
   [%expect
     {|
     Cycle_mode
     (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode true) (chat_mode false)))
-     (tag
-      (Mode_set
-       "Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)")))
-    (Expire_toast (id 0) (after_ms 6000))
-    Cycle_mode
-    (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode true) (chat_mode true)))
+     (params ((approval_mode auto) (plan_mode false) (chat_mode true)))
      (tag
       (Mode_set
        "Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))")))
-    Mode Chat: no tool host
+    (Expire_toast (id 0) (after_ms 6000))
+    Cycle_mode
+    (Rpc (method_ set_mode)
+     (params ((approval_mode smart) (plan_mode false) (chat_mode false)))
+     (tag
+      (Mode_set
+       "Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))")))
+    Mode Smart: a model decides
     |}]
 ;;
 

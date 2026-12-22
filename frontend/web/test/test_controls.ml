@@ -869,7 +869,7 @@ let%expect_test
     (Focus popover-filter)
     Place_popover
     Model_menu_access
-    (Ask first Asks: edits & commands) (Auto-edit Asks: commands) (Smart Smart: a model decides) (Full access Auto: never asks ✓) (Plan Plan mode) (Chat Chat: no tool host)
+    (Smart Smart: a model decides) (Full access Auto: never asks ✓) (Chat Chat: no tool host)
     Close_dialog
     <div class="bg-popover chip-popover loon menu-surface model-menu ring-1 ring-foreground/10 rounded-lg shadow-md text-popover-foreground">
     Close_dialog
@@ -879,7 +879,7 @@ let%expect_test
   (* Clicking a mode takes it. *)
   H.click h ~selector:".model-chip";
   H.click h ~selector:".model-access-button";
-  H.click h ~selector:".model-access-item" ~nth:1;
+  H.click h ~selector:".model-access-item" ~nth:0;
   H.text h ~selector:".model-access-button";
   [%expect
     {|
@@ -888,14 +888,14 @@ let%expect_test
     Place_popover
     Model_menu_access
     Model_menu_access
-    (Set_mode ((approval Auto_edit) (plan false) (chat false)))
+    (Set_mode ((approval Smart) (plan false) (chat false)))
     (Rpc (method_ set_mode)
-     (params ((approval_mode auto-edit) (plan_mode false) (chat_mode false)))
+     (params ((approval_mode smart) (plan_mode false) (chat_mode false)))
      (tag
       (Mode_set
-       "Mode: auto-edit (file edits run; bash, job_input and MCP tools ask first)")))
+       "Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))")))
     (Focus popover-filter)
-    (Auto-edit)
+    (Smart)
     |}]
 ;;
 
@@ -1039,7 +1039,7 @@ let%expect_test
     <div class="editor-wrap">
     <div class="context-ring-anchor flex relative shrink-0">
     <div class="composer-buttons">
-    <div class="flex gap-0.5 in-[.app:not(.narrow)]:-mt-1.5 in-[.app:not(.narrow)]:bg-card/50 in-[.app:not(.narrow)]:border in-[.app:not(.narrow)]:border-border in-[.app:not(.narrow)]:border-t-0 in-[.app:not(.narrow)]:min-h-[34px] in-[.app:not(.narrow)]:mx-3.5 in-[.app:not(.narrow)]:pl-2 in-[.app:not(.narrow)]:pr-1.5 in-[.app:not(.narrow)]:py-0.5 in-[.app:not(.narrow)]:relative in-[.app:not(.narrow)]:rounded-b-[14px] items-center min-h-11 min-w-0 narrow:in-[.fresh]:order-first narrow:in-[.fresh]:pb-1 narrow:in-[.fresh]:px-0.5 text-[13px] text-muted-foreground tray">
+    <div class="-mt-1.5 bg-card/50 border border-border border-t-0 flex gap-0.5 items-center min-h-[34px] min-w-0 mx-3.5 narrow:min-h-11 narrow:mx-1 narrow:pt-1 narrow:px-0.5 pl-2 pr-1.5 py-0.5 relative rounded-b-[14px] text-[13px] text-muted-foreground tray">
     <div class="composer-controls menu-open">
     <div class="attach-menu chip-anchor">
     <div class="chip-anchor host">

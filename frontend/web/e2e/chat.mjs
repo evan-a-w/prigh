@@ -234,14 +234,14 @@ try {
       e.closest(".model-access-item").classList.contains("on") ? `[${e.innerText}]` : e.innerText).join(" | ")));
     console.log(`audit: ${await audit(phone)}`);
     await screenshot(phone, `phone-${tag}-sheet`);
-    await phone.locator("#chip-popover .model-access-item", { has: phone.locator(".menu-label", { hasText: /^Ask first$/ }) }).tap();
+    await phone.locator("#chip-popover .model-access-item", { has: phone.locator(".menu-label", { hasText: /^Smart$/ }) }).tap();
     await phone.locator(".no-host-banner").waitFor({ state: "attached" });
     if (await phone.locator("#chip-popover").count()) {
       await phone.keyboard.press("Escape");
       await phone.locator("#chip-popover").waitFor({ state: "detached" });
     }
     await phone.locator(".no-host-banner").waitFor();
-    section(`phone ${tag}: mode ask, no tool host`);
+    section(`phone ${tag}: mode smart, no tool host`);
     await where(phone);
     console.log(`audit: ${await audit(phone)}`);
     await screenshot(phone, `phone-${tag}-no-host`);

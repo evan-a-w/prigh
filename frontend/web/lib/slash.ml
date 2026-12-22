@@ -147,15 +147,13 @@ let every =
       ~argument:Confirm
       ~args:"[on|off|mode]"
       "confirm"
-      "the mode this session and new ones start in: on (ask), off (auto), ask, \
-       auto-edit, smart, auto or chat"
+      "set the mode for this and new sessions: smart, auto (full access) or \
+       chat"
   ; c
       ~argument:Mode
       ~args:"[mode]"
       "mode"
-      "pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto \
-       (what asks first), plan (read-only planning) or chat (without the tool \
-       host)"
+      "pick or set the mode: smart, auto (full access) or chat"
   ; c
       ~argument:Plan
       ~args:"[on|off]"

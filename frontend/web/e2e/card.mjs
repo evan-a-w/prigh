@@ -214,7 +214,7 @@ try {
   await page.locator(".context-ring-anchor [role=status]", { hasText: "Ready" }).waitFor({ state: "attached" });
   await both("ready, a subagent running");
 
-  // All done, and a mode on (Alt+M: ask).
+  // All done, and a mode on (Alt+M: chat).
   open("sub-go");
   // The agent answers its subagent's report: wait for that turn to end.
   await page.waitForFunction(() => document.querySelector(".chat")?.innerText.includes("The survey is in."));

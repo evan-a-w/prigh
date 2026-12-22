@@ -3869,8 +3869,8 @@ let hello t (client : Client.t) params =
           | Some (`String key), None -> find_agent t client key
           | _ -> Ok (first_session t client)
         in
-        client.placeholder <- None;
         Or_error.map agent ~f:(fun agent ->
+          client.placeholder <- None;
           attach t client agent;
           if
             (not explicit_session)

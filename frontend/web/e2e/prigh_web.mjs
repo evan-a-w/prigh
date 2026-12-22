@@ -1101,15 +1101,11 @@ try {
   await showTurn("answered");
   // Keys go where the focus is: back in the composer once the dialog closed.
   await page.waitForFunction(() => document.activeElement?.closest(".composer"));
-  await page.keyboard.press("Alt+M");
-  await page.keyboard.press("Alt+M");
-  await page.keyboard.press("Alt+M");
-  await page.keyboard.press("Alt+M");
-  // Each step is shown at once; the backend's replies settle on the last.
+  await send("/plan on");
   await page.locator(".toast", { hasText: "Mode: plan" }).waitFor();
   await page.locator(".context-card .mode-line .status-detail-value", { hasText: "Plan mode" }).waitFor({ state: "attached" });
   await page.waitForFunction(() => !document.querySelector(".composer .awaiting"));
-  await showStatus("plan mode (Alt+M)");
+  await showStatus("plan mode (/plan)");
   section("plan mode: the composer's placeholder");
   console.log(await page.locator("#editor").getAttribute("placeholder"));
   await send("plan it");
@@ -1151,12 +1147,11 @@ try {
   await page.locator(".toast", { hasText: "Removed from the queue" }).waitFor();
   await show("one removed", ".queue");
   writeFileSync(join(dir, "queue-go"), "");
-  await page.locator(".toast", { hasText: "Steer delivered" }).waitFor();
   await page.waitForSelector(".queue", { state: "detached" });
   await bodyHas("Done waiting.");
   await idle();
   section("the steer delivered");
-  console.log(clean(await page.locator(".toast", { hasText: "Steer delivered" }).innerText()));
+  console.log("delivery toasts:", await page.locator(".toast", { hasText: "Steer delivered" }).count());
   await showTurn("the steer in the transcript");
 
   // The layout at phone size.

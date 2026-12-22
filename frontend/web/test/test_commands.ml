@@ -215,7 +215,7 @@ let%expect_test "/help <command> and /hotkeys" =
     Tab (a chip's menu; ← → in the host's) the next chip's menu (host, model)
     Ctrl+P / Alt+P next / previous scoped model (/scoped-models)
     Alt+T cycle the thinking level
-    Alt+M cycle the mode: ask → auto-edit → smart → auto → plan (/mode, /plan)
+    Alt+M cycle the mode: smart → full access → chat (/mode)
     Alt+N insert a snippet at the caret: a list to filter (/snippet)
     Ctrl+O cycle the transcript verbosity
     ↑ ↓ / Space / Enter / Esc (transcript filter) the filter's menu (/filter, Ctrl+K, a phone's ⋯): choose a kind, show or hide it, keep the filter, or put back the one it opened with
@@ -561,17 +561,15 @@ let%expect_test "/confirm" =
     (Rpc (method_ push_pref) (params ((key history) (value /confirm) (max 500)))
      (tag Ignore))
     (Focus picker-input)
-    Ask bash, job_input, edits and MCP tools ask first
-    Auto-edit file edits run; bash, job_input and MCP tools ask first
     Smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
-    Auto tools run without asking ✓
+    Full access tools run without asking ✓
     Chat a chat without the tool host; leaving it returns to the approval mode underneath
     |}];
-  H.act h (Picker_choose "ask");
+  H.act h (Picker_choose "smart");
   H.reply
     h
     "set_config"
-    {|{"scoped_models":[],"confirm_tools":true,"default_model":null,"default_thinking":null}|};
+    {|{"scoped_models":[],"approval_mode":"smart","default_model":null,"default_thinking":null}|};
   H.text h ~selector:".context-card .mode-line";
   run h "/confirm off";
   run h "/confirm maybe";
@@ -580,12 +578,12 @@ let%expect_test "/confirm" =
     {|
     (Focus editor)
     (Rpc (method_ set_config)
-     (params ((config ((approval_mode ask) (default_chat_mode false)))))
+     (params ((config ((approval_mode smart) (default_chat_mode false)))))
      (tag
       (Config_saved
-       "Mode ask, also for new sessions: bash, job_input, edits and MCP tools ask first")))
-    (Expire_toast (id 0) (after_ms 4660))
-    Mode Asks: edits & commands
+       "Mode smart, also for new sessions: edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)")))
+    (Expire_toast (id 0) (after_ms 6000))
+    Mode Smart: a model decides
     (Rpc (method_ push_pref)
      (params ((key history) (value "/confirm off") (max 500))) (tag Ignore))
     (Rpc (method_ set_config)
@@ -594,8 +592,8 @@ let%expect_test "/confirm" =
       (Config_saved "Mode auto, also for new sessions: tools run without asking")))
     (Rpc (method_ push_pref)
      (params ((key history) (value "/confirm maybe") (max 500))) (tag Ignore))
-    Mode ask, also for new sessions: bash, job_input, edits and MCP tools ask first
-    Unknown setting “maybe”: use on, off, ask, auto-edit, smart, auto or chat. (Dismiss)
+    Mode smart, also for new sessions: edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
+    Unknown setting “maybe”: use smart, auto (full access) or chat. (Dismiss)
     |}];
   (* Chat sends only its flag: the approval mode under it stays, and leaving
      the chat gives it. *)
@@ -622,10 +620,8 @@ let%expect_test "/confirm" =
     (Rpc (method_ push_pref) (params ((key history) (value /confirm) (max 500)))
      (tag Ignore))
     (Focus picker-input)
-    Ask bash, job_input, edits and MCP tools ask first
-    Auto-edit file edits run; bash, job_input and MCP tools ask first
     Smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
-    Auto tools run without asking
+    Full access tools run without asking
     Chat a chat without the tool host; leaving it returns to the approval mode underneath ✓
     (Focus editor)
     (Rpc (method_ set_config)

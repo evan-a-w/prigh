@@ -190,7 +190,7 @@ let%expect_test "toasts are not under a dialog's inert page" =
     <div class="editor-wrap">
     <div class="context-ring-anchor flex relative shrink-0">
     <div class="composer-buttons">
-    <div class="flex gap-0.5 in-[.app:not(.narrow)]:-mt-1.5 in-[.app:not(.narrow)]:bg-card/50 in-[.app:not(.narrow)]:border in-[.app:not(.narrow)]:border-border in-[.app:not(.narrow)]:border-t-0 in-[.app:not(.narrow)]:min-h-[34px] in-[.app:not(.narrow)]:mx-3.5 in-[.app:not(.narrow)]:pl-2 in-[.app:not(.narrow)]:pr-1.5 in-[.app:not(.narrow)]:py-0.5 in-[.app:not(.narrow)]:relative in-[.app:not(.narrow)]:rounded-b-[14px] items-center min-h-11 min-w-0 narrow:in-[.fresh]:order-first narrow:in-[.fresh]:pb-1 narrow:in-[.fresh]:px-0.5 text-[13px] text-muted-foreground tray">
+    <div class="-mt-1.5 bg-card/50 border border-border border-t-0 flex gap-0.5 items-center min-h-[34px] min-w-0 mx-3.5 narrow:min-h-11 narrow:mx-1 narrow:pt-1 narrow:px-0.5 pl-2 pr-1.5 py-0.5 relative rounded-b-[14px] text-[13px] text-muted-foreground tray">
     <div class="bg-popover border border-border flex gap-2 items-start leading-normal px-3.5 py-2.5 rounded-lg shadow-lg text-[13px] text-popover-foreground toast">
     |}]
 ;;

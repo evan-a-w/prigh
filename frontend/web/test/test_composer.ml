@@ -416,8 +416,8 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     /corners [sharp|small|default|round] how round the page's corners are, for you in every browser
     /font [recursive|inter|system] the font of prose and the interface
     /code-font [recursive|system] the font of code, commands and output
-    /confirm [on|off|mode] the mode this session and new ones start in: on (ask), off (auto), ask, auto-edit, smart, auto or chat
-    /mode [mode] pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto (what asks first), plan (read-only planning) or chat (without the tool host)
+    /confirm [on|off|mode] set the mode for this and new sessions: smart, auto (full access) or chat
+    /mode [mode] pick or set the mode: smart, auto (full access) or chat
     /plan [on|off] toggle plan mode: the model investigates and plans, changing no files, until you turn it off
     /chat [on|off] toggle chat mode: talk without the tool host (no files, commands or project; the web and other host-free tools), until you turn it off
     /todos show the model's plan (its update_plan steps)
@@ -459,11 +459,8 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     (Set_caret 6)
     "/mode "
     Modes ↑↓ Tab Enter Esc   Ctrl+Enter as typed
-    ask bash, job_input, edits and MCP tools ask first
-    auto-edit file edits run; bash, job_input and MCP tools ask first
     smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     auto tools run without asking
-    plan read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first
     chat a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
     |}];
   H.type_ h "/model gpt";

@@ -216,7 +216,7 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "delivery is acknowledged when the transcript has it" =
+let%expect_test "steers arrive silently, follow-ups are acknowledged" =
   let h = H.create () in
   H.quiet h (fun () ->
     H.event h running;
@@ -228,12 +228,10 @@ let%expect_test "delivery is acknowledged when the transcript has it" =
   H.event
     h
     {|{"event":"message_start","message":{"role":"user","text":"steer me"}}|};
-  H.text h ~selector:".toast";
+  H.elements h ~selector:".toast";
   queue h;
   [%expect
     {|
-    (Expire_toast (id 0) (after_ms 2500))
-    Steer delivered: steer me
     Queued after that
     (Edit) (Remove from the queue)
     |}];
@@ -247,7 +245,7 @@ let%expect_test "delivery is acknowledged when the transcript has it" =
   H.elements h ~selector:".queue";
   [%expect
     {|
-    (Expire_toast (id 1) (after_ms 2740))
+    (Expire_toast (id 0) (after_ms 2740))
     Follow-up delivered: after that
     |}]
 ;;

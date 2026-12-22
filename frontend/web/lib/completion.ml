@@ -198,17 +198,22 @@ let argument_items
         ~detail:
           ("only " ^ String.uncapitalize (Transcript_filter.Kind.label kind))
         name)
-  | Confirm -> simple Default_mode.arguments
+  | Confirm ->
+    simple
+      (List.map Web_mode.defaults ~f:(fun m ->
+         Default_mode.to_string m, Default_mode.describe m))
   | Mode ->
     simple
-      (List.map Session_mode.names ~f:(fun name ->
-         ( name
-         , Option.value_map
-             (Session_mode.of_name
-                ~current:{ approval = Ask; plan = false; chat = false }
-                name)
-             ~default:""
-             ~f:Session_mode.describe )))
+      (List.map
+         (List.map Web_mode.defaults ~f:Default_mode.to_string)
+         ~f:(fun name ->
+           ( name
+           , Option.value_map
+               (Session_mode.of_name
+                  ~current:{ approval = Ask; plan = false; chat = false }
+                  name)
+               ~default:""
+               ~f:Session_mode.describe )))
   | Plan ->
     simple
       [ "on", "read-only planning until you turn it off"

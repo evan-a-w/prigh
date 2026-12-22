@@ -390,18 +390,15 @@ let%expect_test "the session's mode and a default through it" =
     Dialog_accept
     (Focus control-input)
     (Mode) [] (Close (Esc))
-    Asks: edits & commands bash, job_input, edits and MCP tools ask first
-    Asks: commands file edits run; bash, job_input and MCP tools ask first
-    Smart: a model decides edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
-    Auto: never asks tools run without asking
+    Smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
+    Full access tools run without asking
     current
-    Plan mode read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first
-    Chat: no tool host a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
+    Chat a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
     ↑↓ move ↵ set ⌫ back esc close
     |}];
   H.key h "Escape" ~target:Field;
   H.act h Open_control;
-  H.input h ~selector:"#control-input" "new sessions' mode: auto";
+  H.input h ~selector:"#control-input" "new sessions' mode: full access";
   palette h;
   H.key h "Enter" ~target:Field;
   [%expect
@@ -409,14 +406,12 @@ let%expect_test "the session's mode and a default through it" =
     Close_dialog
     (Focus editor)
     (Focus control-input)
-    (Control_query "new sessions' mode: auto")
+    (Control_query "new sessions' mode: full access")
     (Search_sessions_later (search 2) (after_ms 150))
-    [new sessions' mode: auto] (Close (Esc))
+    [new sessions' mode: full access] (Close (Esc))
     Settings
-    New sessions' mode: Auto
+    New sessions' mode: Full access
     current
-    New sessions' mode: Auto -edit
-    file edits run; bash, job_input and MCP tools ask first
     ↑↓ move ↵ open ⌫ back esc close
     Dialog_accept
     (Focus editor)

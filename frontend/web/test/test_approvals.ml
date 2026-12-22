@@ -20,6 +20,7 @@ let toasts h = H.text h ~selector:".toast"
 let state
       ?(mode = "auto")
       ?(plan_mode = false)
+      ?(chat_mode = false)
       ?plan
       ?(rules = [])
       ?(allowed_calls = [])
@@ -28,6 +29,7 @@ let state
   H.state_json
     ~fields:
       ([ "approval_mode", `String mode
+       ; ("chat_mode", if chat_mode then `True else `False)
        ; ("plan_mode", if plan_mode then `True else `False)
        ; "session_rules", `Array (List.map rules ~f:(fun r -> `String r))
        ; ( "allowed_calls"
@@ -57,20 +59,20 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
     {|
     Cycle_mode
     (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode true) (chat_mode false)))
+     (params ((approval_mode auto) (plan_mode false) (chat_mode true)))
      (tag
       (Mode_set
-       "Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)")))
-    Mode Plan mode
+       "Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))")))
+    Mode Chat: no tool host
     |}];
-  H.reply h "set_mode" (state ~mode:"auto" ~plan_mode:true ());
+  H.reply h "set_mode" (state ~mode:"auto" ~chat_mode:true ());
   mode_line h;
   toasts h;
   [%expect
     {|
     (Expire_toast (id 0) (after_ms 6000))
-    Mode Plan mode
-    Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)
+    Mode Chat: no tool host
+    Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))
     |}];
   (* Option+M types a symbol on a Mac: the physical key counts. *)
   H.key h "µ" ~alt:true ~code:"KeyM";
@@ -80,12 +82,12 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
     {|
     Cycle_mode
     (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode true) (chat_mode true)))
+     (params ((approval_mode smart) (plan_mode false) (chat_mode false)))
      (tag
       (Mode_set
-       "Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))")))
-    Mode Chat: no tool host
-    Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)
+       "Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))")))
+    Mode Smart: a model decides
+    Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))
     |}];
   (* Not taken: said, and the backend's state shown again. *)
   H.fail h "set_mode" "no session";
@@ -96,7 +98,7 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
     {|
     (Rpc (method_ get_state) (params ()) (tag State))
     Mode Plan mode
-    Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)
+    Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))
     Couldn't set the mode: no session (Dismiss)
     |}];
   (* The model menu's foot opens the modes: what each asks first. *)
@@ -107,25 +109,23 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
     {|
     (Open_chip Model)
     Model_menu_access
-    (Ask first Asks: edits & commands) (Auto-edit Asks: commands) (Smart Smart: a model decides) (Full access Auto: never asks) (Plan Plan mode ✓) (Chat Chat: no tool host)
+    (Smart Smart: a model decides) (Full access Auto: never asks) (Chat Chat: no tool host)
     |}];
   H.click h ~selector:".model-access-item" ~nth:1;
   mode_line h;
   [%expect
     {|
     Model_menu_access
-    (Set_mode ((approval Auto_edit) (plan false) (chat false)))
+    (Set_mode ((approval Auto) (plan false) (chat false)))
     (Rpc (method_ set_mode)
-     (params ((approval_mode auto-edit) (plan_mode false) (chat_mode false)))
-     (tag
-      (Mode_set
-       "Mode: auto-edit (file edits run; bash, job_input and MCP tools ask first)")))
+     (params ((approval_mode auto) (plan_mode false) (chat_mode false)))
+     (tag (Mode_set "Mode: auto (tools run without asking)")))
     (Focus popover-filter)
-    Mode Asks: commands
+    Mode Auto: never asks
     |}];
   (* The card names the mode too. *)
   status h;
-  [%expect {| Mode Asks: commands |}]
+  [%expect {| Mode Auto: never asks |}]
 ;;
 
 let%expect_test "/mode NAME, /plan, /confirm" =
@@ -139,7 +139,7 @@ let%expect_test "/mode NAME, /plan, /confirm" =
     {|
     (Rpc (method_ push_pref)
      (params ((key history) (value "/mode bogus") (max 500))) (tag Ignore))
-    Unknown mode “bogus”: use ask, auto-edit, smart, auto, plan, chat (/mode picks one). (Dismiss)
+    Unknown mode “bogus”: use smart, auto (full access), chat (/mode picks one). (Dismiss)
     "/mode bogus"
     |}];
   run h "/mode auto";
@@ -216,11 +216,8 @@ let%expect_test "/mode NAME, /plan, /confirm" =
   [%expect
     {|
     Modes ↑↓ Tab Enter Esc   Ctrl+Enter as typed
-    ask bash, job_input, edits and MCP tools ask first
-    auto-edit file edits run; bash, job_input and MCP tools ask first
     smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     auto tools run without asking
-    plan read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first
     chat a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
     Plan mode ↑↓ Tab Enter Esc   Ctrl+Enter as typed
     on read-only planning until you turn it off
