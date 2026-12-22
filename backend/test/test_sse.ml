@@ -32,7 +32,12 @@ let%expect_test "basic events, byte-at-a-time and all-at-once agree" =
 let%expect_test "crlf, comments, event and id fields, no-space-after-colon" =
   let t = Sse.create () in
   feed t ": keepalive\r\nevent: ping\r\nid: 7\r\ndata:x\r\n\r\n";
-  [%expect {| (((event (ping)) (data x) (id (7)))) |}]
+  [%expect {| (((event (ping)) (data x) (id (7)))) |}];
+  feed t "data:\n\ndata:  a:b\n\n";
+  [%expect
+    {|
+    (((event ()) (data "") (id ())) ((event ()) (data " a:b") (id ())))
+    |}]
 ;;
 
 let%expect_test "bare CR dispatches immediately; split CRLF ends just one line" =

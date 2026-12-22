@@ -43,7 +43,10 @@ let take_event t =
   else (
     let event =
       { Event.event = t.event
-      ; data = String.concat ~sep:"\n" (List.rev t.data)
+      ; data =
+          (match t.data with
+           | [ value ] -> value
+           | values -> String.concat ~sep:"\n" (List.rev values))
       ; id = t.id
       }
     in
@@ -66,10 +69,17 @@ let handle_line t line =
   then None
   else (
     let name, value =
-      match String.lsplit2 line ~on:':' with
+      match String.index line ':' with
       | None -> line, ""
-      | Some (name, value) ->
-        name, String.chop_prefix_if_exists value ~prefix:" "
+      | Some colon ->
+        (* Skip the optional space before copying a possibly large value. *)
+        let pos = colon + 1 in
+        let pos =
+          if pos < String.length line && Char.equal line.[pos] ' '
+          then pos + 1
+          else pos
+        in
+        String.prefix line colon, String.drop_prefix line pos
     in
     handle_field t ~name ~value;
     None)
