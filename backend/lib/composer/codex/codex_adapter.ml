@@ -13,6 +13,9 @@ type state =
   ; mutable version : string option
   ; mutable login : Codex_login.t option
     (** prigh's login, once Codex took it *)
+  ; turn_started : Eio.Condition.t
+    (** broadcast on [Turn_started], [Turn_end] and process exit so
+        {!steer} waits for [turn/started] instead of failing early *)
   }
 
 module Make (Config : sig
@@ -49,7 +52,33 @@ module Make (Config : sig
   let starts_early = false
   let all_tools = backend_hosted
   let on_backend = backend_hosted
-  let tools_fixed_at_open = false
+  let tools_fixed_at_open = backend_hosted
+
+  (* In bridge mode, Codex runs on the backend and must only use prigh's MCP
+     tools: disable its built-in shell, plan, web search and agent tools.
+     In host mode, disable Codex's built-in multi-agent tools so it delegates
+     through prigh's own [subagent] MCP tool. *)
+  let thread_config =
+    if backend_hosted
+    then
+      [ "tools.update_plan.enabled", `False
+      ; "web_search", `String "disabled"
+      ; "features.shell_tool", `False
+      ; "features.unified_exec", `False
+      ; "features.multi_agent", `False
+      ; "features.multi_agent_v2", `False
+      ; "features.view_image", `False
+      ; "features.sleep_tool", `False
+      ; "features.hooks", `False
+      ; "features.plugins", `False
+      ; "features.apps", `False
+      ; "features.browser_use", `False
+      ; "features.computer_use", `False
+      ; "features.image_generation", `False
+      ; "features.goals", `False
+      ]
+    else [ "features.multi_agent", `False; "features.multi_agent_v2", `False ]
+  ;;
 
   let launch (start : Adapter.Start.t) : Adapter.Launch.t =
     match
@@ -128,7 +157,11 @@ module Make (Config : sig
                  "Built-in local tools are disabled when Codex runs on the \
                   prigh backend; use prigh's MCP tools instead.")))
         ~f:(Adapter.Driver.write t.driver)
-    | Event e -> Adapter.Driver.push t.driver e
+    | Event e ->
+      Adapter.Driver.push t.driver e;
+      (match e with
+       | Turn_started _ | Turn_end _ -> Eio.Condition.broadcast t.turn_started
+       | _ -> ())
     | Send line -> Adapter.Driver.write t.driver line
     | Response r -> Adapter.Driver.answer t.driver r
     | Token_refresh { request_id; previous_account_id = _ } ->
@@ -257,6 +290,7 @@ module Make (Config : sig
       ; on_change = Fn.id
       ; version = None
       ; login = None
+      ; turn_started = Eio.Condition.create ()
       }
     in
     Adapter.Driver.on_orphan_request driver (refuse_orphan t);
@@ -288,7 +322,8 @@ module Make (Config : sig
                            ~display_name
                            exit
                      }
-               }));
+               });
+        Eio.Condition.broadcast t.turn_started);
     let fail_with_exit e = Adapter.Driver.start_failed driver e in
     let open Result.Let_syntax in
     let%bind init =
@@ -366,7 +401,15 @@ module Make (Config : sig
               (Error.to_string_hum e))
        | Ok tokens ->
          (match login_request t tokens with
-          | Ok Logged_in | Ok _ -> ()
+          | Ok Logged_in -> ()
+          | Ok (Failed { message; _ }) ->
+            notice
+              t
+              (sprintf
+                 "Codex did not take a fresh token of ChatGPT login %S: %s"
+                 label
+                 message)
+          | Ok _ -> ()
           | Error e ->
             notice
               t
@@ -499,6 +542,7 @@ module Make (Config : sig
                   developer_instructions =
                     Some (External_complete.system_with_no_tools input.system)
                 ; mcp_servers = []
+                ; config = (if backend_hosted then thread_config else [])
                 ; ephemeral = true
                 }
               in
@@ -590,6 +634,7 @@ module Make (Config : sig
       { Codex_codec.Thread_options.empty with
         developer_instructions = start.developer_instructions
       ; mcp_servers = start.mcp_servers
+      ; config = thread_config
       }
     in
     let line =
@@ -635,6 +680,22 @@ module Make (Config : sig
               ; message
               }
         }
+    | ( Turn_end { turn_id; stop = Failed { kind = Auth_required _; message } }
+      , None )
+      when backend_hosted ->
+      Turn_end
+        { turn_id
+        ; stop =
+            Failed
+              { kind =
+                  Auth_required
+                    { hint =
+                        "Codex is not logged in: run `codex login` on the \
+                         backend"
+                    }
+              ; message
+              }
+        }
     | event, _ -> event
   ;;
 
@@ -662,10 +723,21 @@ module Make (Config : sig
         Adapter.Driver.write t.driver line))
   ;;
 
-  (* Waits for Codex's answer: a refused steer (the turn ended meanwhile,
-   or cannot be steered) fails, so the runner keeps the message for the next
-   turn rather than losing it. *)
+  (* Waits for [turn/started] if the turn is still starting, then waits for
+   Codex's answer: a refused steer (the turn ended meanwhile, or cannot be
+   steered) fails, so the runner keeps the message for the next turn rather
+   than losing it. *)
   let steer t input =
+    let rec await_started () =
+      if
+        Adapter.Driver.alive t.driver
+        && Adapter.Driver.in_turn t.driver
+        && Codex_codec.has_pending_turn t.codec
+      then (
+        Eio.Condition.await_no_mutex t.turn_started;
+        await_started ())
+    in
+    await_started ();
     let%bind.Or_error line = Codex_codec.steer t.codec (inputs input) in
     match%bind.Or_error
       Adapter.Driver.request t.driver line ~matches:(function

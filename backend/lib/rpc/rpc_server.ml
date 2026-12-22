@@ -955,6 +955,7 @@ let can_evict t agent =
   && (not (Option.exists t.default_agent ~f:(phys_equal agent)))
   && (not (Agent.is_running agent))
   && (not (Agent.has_running_background agent))
+  && (not (Agent.has_undelivered_background agent))
   && (not (Agent.resume_pending agent))
   && List.is_empty (clients_of t agent)
 ;;
@@ -2282,8 +2283,16 @@ let current_config t agent =
    when it has not said lately). *)
 let harness_usage t agent : Subscription_usage.Harness_usage.t list =
   match Agent.engine_choice agent with
-  | { engine = Composer; adapter = Some ((Codex | Claude) as adapter_id) } ->
-    let host = Agent.active_host agent in
+  | { engine = Composer
+    ; adapter = Some ((Codex | Claude | Backend (Codex | Claude)) as adapter_id)
+    } ->
+    let on_backend = Adapter_id.on_backend adapter_id in
+    let host =
+      process_host_of ~session_host:(Agent.active_host agent) adapter_id
+    in
+    let host_label =
+      if on_backend then "backend" else active_host_label agent
+    in
     let name = Adapter_id.to_string adapter_id in
     ensure_catalog ~max_age:60. t agent;
     if Option.is_none (Agent.external_limits agent)
@@ -2307,13 +2316,13 @@ let harness_usage t agent : Subscription_usage.Harness_usage.t list =
                "%s on %s did not say: check that it is installed and logged in \
                 there (Settings → Engines)"
                label
-               (active_host_label agent)
+               host_label
            | Some (provider, ref_) ->
              sprintf
                "%s on %s did not say, on prigh's %s login %S: check that it is \
                 installed there and that the login works (Settings → Engines)"
                label
-               (active_host_label agent)
+               host_label
                (Provider_id.to_string provider)
                (login_label t provider ref_))
     in
@@ -2570,6 +2579,8 @@ let subagent_engines t agent =
       if Result.is_error spawned
       then recheck_adapter_on t agent ~host ~host_name ~cwd:launch.cwd adapter;
       spawned)
+    ~process_cwd:(fun adapter ~cwd ->
+      if Adapter_id.on_backend adapter then backend_empty_cwd () else cwd)
     ~on_start:(fun ~host ~adapter (start : Adapter.Start.t) result ->
       let host = process_host_of ~session_host:host adapter in
       if Option.is_none start.login && note_seen t ~host adapter result

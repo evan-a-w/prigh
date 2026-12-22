@@ -507,6 +507,30 @@ let%expect_test "interrupted mid-command, and a denied call" =
     |}]
 ;;
 
+let%expect_test "a subagent can report its answer without progress updates" =
+  let recorder =
+    Composer_recorder.create
+      ~adapter:"codex"
+      ~model:None
+      ~cwd:"/work"
+      ~emit:(function
+        | Subagent { event = Message_end (Assistant a); _ } ->
+          print_endline (Message.Assistant.text a)
+        | _ -> ())
+      ~notice:ignore
+      ~prompts:[]
+  in
+  List.iter
+    [ tool ~kind:Subagent ~native_name:"Task" "s" (`Object [])
+    ; Tool_end
+        { id = "s"; ok = true; output = "Found it."; changes = []; images = [] }
+    ; done_
+    ]
+    ~f:(Composer_recorder.feed recorder);
+  ignore (Composer_recorder.finish recorder : Message.t list);
+  [%expect {| Found it. |}]
+;;
+
 let%expect_test "a subagent's calls are nested under it" =
   run
     ~deltas:false
@@ -535,6 +559,8 @@ let%expect_test "a subagent's calls are nested under it" =
         ~native_name:"Bash"
         "c1"
         (`Object [ "command", `String "make" ])
+    ; Tool_update { id = "s1"; output = "Checking.\n" }
+    ; Tool_update { id = "s1"; output = "X is in x.ml\n" }
     ; Tool_end
         { id = "s1"
         ; ok = true
@@ -557,10 +583,24 @@ let%expect_test "a subagent's calls are nested under it" =
     tool_start subagent {"task":"Find X","name":"explore"}
     subagent_start s1/s1 task="Find X" model=codex/default tools=[]
     subagent s1/s1: turn_start
+    subagent s1/s1: message_start assistant
+    subagent s1/s1: message_end assistant ""
     subagent s1/s1: tool_start read {"path":"x.ml"}
     subagent s1/s1: tool_end "let x = 1"
+    subagent s1/s1: message_start tool_result r1
+    subagent s1/s1: message_end
+    subagent s1/s1: message_start assistant
+    subagent s1/s1: message_end assistant ""
     subagent s1/s1: tool_start bash {"command":"make"}
+    subagent s1/s1: message_start assistant
+    subagent s1/s1: message_end assistant "Checking."
+      tool_output "Checking.\n"
+    subagent s1/s1: message_start assistant
+    subagent s1/s1: message_end assistant "X is in x.ml"
+      tool_output "X is in x.ml\n"
     subagent s1/s1: tool_end ERROR "[cancelled]"
+    subagent s1/s1: message_start tool_result c1
+    subagent s1/s1: message_end
     subagent_end s1/s1 turns=1 in=0 out=0 cache=0 cost=0.
     tool_end "X is in x.ml"
     message_start tool_result s1
@@ -896,5 +936,99 @@ let%expect_test "context size: Claude Code's /compact, then its turn's total" =
     ((stop (Done)) (thread ()) (cost_usd 0)
      (context ((tokens (1192)) (window (200000)))) (last_input ())
      (compacted true))
+    |}]
+;;
+
+let%expect_test "unnamed Text_done items in the same turn are not dropped" =
+  run
+    [ E.Turn_started { turn_id = "t1" }
+    ; Text_delta { item = ""; text = "first" }
+    ; Text_done { item = ""; text = "first" }
+    ; Text_done { item = ""; text = "second" }
+    ; Turn_end { turn_id = Some "t1"; stop = Done }
+    ];
+  [%expect
+    {|
+    agent_start
+    message_start user "do it"
+    message_end
+    turn_start
+    agent_waiting Codex
+    message_start assistant
+      update (Text_delta first)
+      update (Text_delta"\n\nsecond")
+    message_end assistant "first\n\nsecond"
+    turn_end stop=End_turn tool_results=0
+    agent_end (2 new messages)
+    --- messages
+    (User ((text "do it")))
+    (Assistant
+     ((content ((Text  "first\
+                      \n\
+                      \nsecond")))
+      (stop_reason End_turn) (usage ((input 0) (output 0) (cache_read 0)))
+      (model codex/default)))
+    ((stop (Done)) (thread ()) (cost_usd 0) (context ((tokens ()) (window ())))
+     (last_input ()) (compacted false))
+    |}]
+;;
+
+let%expect_test
+    "steered user message flushes when an overlapping step finishes instead of \
+     staying trapped until turn_end"
+  =
+  let recorder =
+    Composer_recorder.create
+      ~adapter:"codex"
+      ~model:None
+      ~cwd:"/work"
+      ~emit:(fun e ->
+        match e with
+        | Message_start (User u) -> printf "emit user: %s\n" u.text
+        | Message_end (Assistant a) ->
+          printf "emit assistant: %s\n" (Message.Assistant.text a)
+        | Tool_end { call; _ } -> printf "emit tool_end: %s\n" call.id
+        | _ -> ())
+      ~notice:(fun n -> printf "notice: %s\n" n)
+      ~prompts:[ Message.user "start" ]
+  in
+  let feed = Composer_recorder.feed recorder in
+  Composer_recorder.waiting recorder;
+  feed (Turn_started { turn_id = "t1" });
+  feed
+    (tool
+       ~native_name:"commandExecution"
+       "c1"
+       (`Object [ "command", `String "ls" ]));
+  (* Tool c1 starts, then the model streams text while c1 is still running,
+     and a steer arrives before c1 ends. *)
+  feed (Text_delta { item = "m1"; text = "working" });
+  Composer_recorder.user_message recorder (Message.user "pivot now");
+  feed
+    (Tool_end { id = "c1"; ok = true; output = "ok"; changes = []; images = [] });
+  (* Next tool starts and finishes: the steer must flush before the final reply,
+     not wait for turn_end. *)
+  feed
+    (tool
+       ~native_name:"commandExecution"
+       "c2"
+       (`Object [ "command", `String "pwd" ]));
+  feed
+    (Tool_end
+       { id = "c2"; ok = true; output = "/work"; changes = []; images = [] });
+  feed (Text_delta { item = "m2"; text = "pivoted!" });
+  print_endline "-- before turn_end";
+  feed done_;
+  ignore (Composer_recorder.finish recorder : Message.t list);
+  [%expect
+    {|
+    emit user: start
+    emit assistant: 
+    emit tool_end: c1
+    emit assistant: working
+    emit tool_end: c2
+    emit user: pivot now
+    -- before turn_end
+    emit assistant: pivoted!
     |}]
 ;;

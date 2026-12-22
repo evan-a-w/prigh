@@ -594,6 +594,10 @@ val has_running_subagents : t -> bool
 (** Subagents or jobs. *)
 val has_running_background : t -> bool
 
+(** Finished background subagents or jobs whose reports have not been
+    delivered yet. *)
+val has_undelivered_background : t -> bool
+
 (** How many background subagents and jobs are running. *)
 val running_background : t -> int
 

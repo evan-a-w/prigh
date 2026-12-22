@@ -31,6 +31,7 @@ val create
         -> Adapter.Start.t
         -> Adapter.Launch.t
         -> (Line_transport.t, Adapter.Start_error.t) Result.t)
+  -> ?process_cwd:(Adapter_id.t -> cwd:string -> string)
   -> ?on_start:
        (host:string
         -> adapter:Adapter_id.t

@@ -425,14 +425,21 @@ let handle_server_line t line =
                 | Some sr when not sr.session.stopped ->
                   push_session sr.session line
                 | Some _ | None -> ())
-            else
-              Option.iter (str "threadId" params) ~f:(fun tid ->
-                match Hashtbl.find t.by_route_id tid with
-                | Some session when not session.stopped ->
-                  if String.equal method_ "item/started"
-                  then adopt_codex_subagents t session params;
-                  push_session session line
-                | Some _ | None -> ()))
+            else (
+              match str "threadId" params with
+              | Some tid ->
+                (match Hashtbl.find t.by_route_id tid with
+                 | Some session when not session.stopped ->
+                   if String.equal method_ "item/started"
+                   then adopt_codex_subagents t session params;
+                   push_session session line
+                 | Some _ | None -> ())
+              | None
+                when String.equal method_ "mcpServer/startupStatus/updated"
+                     || String.equal method_ "warning" ->
+                Hashtbl.iter t.sessions ~f:(fun session ->
+                  push_session session line)
+              | None -> ()))
        | None, None -> ()))
 ;;
 

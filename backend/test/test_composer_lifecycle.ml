@@ -687,3 +687,47 @@ let%expect_test
     (!ran false)
     |}]
 ;;
+
+let%expect_test
+    "stray late events outside a turn do not open a phantom autonomous or \
+     orphan turn"
+  =
+  with_driver
+  @@ fun d ->
+  let autonomous_wakes = ref 0 in
+  Adapter.Driver.on_autonomous d (fun () -> incr autonomous_wakes);
+  Adapter.Driver.begin_turn d;
+  Adapter.Driver.push d (text "turn 1");
+  Adapter.Driver.push d ended;
+  notice_ (Adapter.Driver.next_event d);
+  notice_ (Adapter.Driver.next_event d);
+  (* Late events after Turn_end must not open a phantom turn. *)
+  Adapter.Driver.push d (Tool_update { id = "c1"; output = "late stdout" });
+  Adapter.Driver.push
+    d
+    (Tool_end
+       { id = "c1"; ok = true; output = "late"; changes = []; images = [] });
+  Adapter.Driver.push d (text "late text");
+  printf
+    "after_late: in_turn=%b wakes=%d\n"
+    (Adapter.Driver.in_turn d)
+    !autonomous_wakes;
+  (* await_idle must return immediately (not stuck on a phantom orphan). *)
+  Adapter.Driver.await_idle d;
+  printf "await_idle_returned=true\n";
+  (* A real autonomous Turn_started still wakes. *)
+  Adapter.Driver.push d (Turn_started { turn_id = "auto-1" });
+  printf
+    "after_turn_started: in_turn=%b wakes=%d\n"
+    (Adapter.Driver.in_turn d)
+    !autonomous_wakes;
+  Adapter.Driver.push d ended;
+  [%expect
+    {|
+    (Text_done(item m)(text"turn 1"))
+    turn_end Done
+    after_late: in_turn=false wakes=0
+    await_idle_returned=true
+    after_turn_started: in_turn=true wakes=1
+    |}]
+;;

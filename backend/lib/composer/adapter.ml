@@ -131,7 +131,7 @@ module Driver = struct
       (* A turn of its own ended, or one that was ended for it already (an
          ignored interrupt) ended late. *)
       Option.iter t.orphan ~f:(orphan_ended t)
-    | _ ->
+    | Turn_started _ ->
       (match t.on_autonomous with
        | Some wake when not t.stopping ->
          t.in_turn <- true;
@@ -139,17 +139,21 @@ module Driver = struct
          Eio.Stream.add t.events event;
          wake ()
        | Some _ | None ->
-         let orphan =
-           match t.orphan with
-           | Some o -> o
-           | None ->
-             let o = { Orphan.text = None } in
-             t.orphan <- Some o;
-             o
-         in
+         if Option.is_none t.orphan then t.orphan <- Some { Orphan.text = None })
+    | _ ->
+      (* A stray late event outside any turn (e.g. a late item/output after
+         turn/completed) must not open a phantom autonomous or orphan turn
+         that would never receive Turn_end and block future turns or job
+         wakeups. *)
+      (match t.orphan with
+       | Some orphan ->
          (match event with
           | Text_done { text; _ } when not (String.is_empty (String.strip text))
             -> orphan.text <- Some text
+          | Approval_request _ | User_question _ -> t.on_orphan_request event
+          | _ -> ())
+       | None ->
+         (match event with
           | Approval_request _ | User_question _ -> t.on_orphan_request event
           | _ -> ()))
   ;;

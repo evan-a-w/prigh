@@ -669,9 +669,9 @@ let%expect_test
     confirm subagent: "harness task" (runs on prigh harness, which you haven't asked for in this session)
       [claude] mcp subagent -> [denied by user]
     subagent a1 starts engine=harness model=deepseek-flash
-      [claude] mcp subagent -> started agent a1 on prigh harness (harness task); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
     subagent a1 ends: harness reply
     [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
+      [claude] mcp subagent -> started agent a1 on prigh harness (harness task); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
     |}]
 ;;
 
@@ -1278,5 +1278,181 @@ let%expect_test "fork from an agent on an external engine copies its session" =
      (read_back (((true 1)))))
     ((depth 2) (copied ("its own"))
      (handoff_from (((engine Composer) (adapter (Claude))))) (read_back (())))
+    |}]
+;;
+
+let%expect_test
+    "bridge:codex subagent uses process_cwd and External_backend instructions"
+  =
+  with_sandbox
+  @@ fun t ->
+  let backend_empty = Filename.concat t.dir "backend-empty" in
+  Core_unix.mkdir_p backend_empty;
+  let host_project = Filename.concat t.dir "host-project" in
+  Core_unix.mkdir_p host_project;
+  let seen_cwd = ref "" in
+  let seen_instructions = ref "" in
+  let peer p =
+    let read () =
+      Option.map (Line_transport.Peer.read_line p) ~f:(fun l ->
+        Json.parse l |> Or_error.ok_exn)
+    in
+    let write j = Line_transport.Peer.write_line p (Json.to_string j) in
+    let reply j result =
+      write
+        (`Object
+            [ "id", Option.value_exn (Json.member "id" j); "result", result ])
+    in
+    let rec loop () =
+      match read () with
+      | None -> ()
+      | Some j ->
+        (match Option.bind (Json.member "method" j) ~f:Json.string with
+         | Some "initialize" ->
+           reply j (`Object [ "userAgent", `String "codex/0.171.0" ])
+         | Some "thread/start" ->
+           let params = Json.member "params" j |> Option.value ~default:`Null in
+           seen_cwd
+           := Option.bind (Json.member "cwd" params) ~f:Json.string
+              |> Option.value ~default:"";
+           seen_instructions
+           := Option.bind
+                (Json.member "developerInstructions" params)
+                ~f:Json.string
+              |> Option.value ~default:"";
+           reply
+             j
+             (`Object
+                 [ "thread", `Object [ "id", `String "th-sub" ]
+                 ; "model", `String "gpt-5.4"
+                 ])
+         | Some "model/list" -> reply j (`Object [ "data", `Array [] ])
+         | Some "turn/start" ->
+           reply
+             j
+             (`Object
+                 [ ( "turn"
+                   , `Object
+                       [ "id", `String "tu-1"; "status", `String "inProgress" ]
+                   )
+                 ]);
+           write
+             (`Object
+                 [ "method", `String "turn/started"
+                 ; ( "params"
+                   , `Object
+                       [ "threadId", `String "th-sub"
+                       ; "turn", `Object [ "id", `String "tu-1" ]
+                       ] )
+                 ]);
+           write
+             (`Object
+                 [ "method", `String "item/completed"
+                 ; ( "params"
+                   , `Object
+                       [ "threadId", `String "th-sub"
+                       ; ( "item"
+                         , `Object
+                             [ "id", `String "m1"
+                             ; "type", `String "agentMessage"
+                             ; "text", `String "bridge subagent ok"
+                             ] )
+                       ] )
+                 ]);
+           write
+             (`Object
+                 [ "method", `String "turn/completed"
+                 ; ( "params"
+                   , `Object
+                       [ "threadId", `String "th-sub"
+                       ; ( "turn"
+                         , `Object
+                             [ "id", `String "tu-1"
+                             ; "status", `String "completed"
+                             ] )
+                       ] )
+                 ])
+         | _ -> ());
+        loop ()
+    in
+    loop ()
+  in
+  let ext =
+    Composer_subagent.create
+      ~engines:
+        (Engines.create
+           ~engines:[ Harness; Composer ]
+           ~adapters:[ Backend Codex ]
+           ()
+         |> Or_error.ok_exn)
+      ~current:(fun () ->
+        { Engine_choice.engine = Composer; adapter = Some (Backend Codex) })
+      ~harness_model:(fun () -> External_model.pending ~adapter:"backend:codex")
+      ~external_models:(fun ~host:_ _ -> None)
+      ~approval_mode:(fun () -> Approval_mode.Auto)
+      ~plan_mode:(fun () -> false)
+      ~add_spend:(fun ~usage:_ ~cost_usd:_ -> ())
+      ~notice:ignore
+      ~process_cwd:(fun adapter ~cwd ->
+        if Adapter_id.on_backend adapter then backend_empty else cwd)
+      ~spawn:(fun ~sw ~host:_ ~host_name:_ ~adapter:_ _ ->
+        Ok (Line_transport.Peer.spawn ~sw peer))
+      ()
+  in
+  let tool =
+    Tool_subagent.create
+      ~engines:(fun () -> Some ext)
+      ~provider:(Faux_provider.create [])
+      ~current_model:(fun () -> External_model.pending ~adapter:"backend:codex")
+      ~current_thinking:(fun () -> Off)
+      ~home:t.dir
+      ()
+  in
+  let context =
+    Tool.Context.create
+      ~depth:1
+      ~call_id:"c1"
+      ~tools:Tools.all
+      ~env:t.env
+      ~cwd:host_project
+      ()
+  in
+  (* 1. bridge:codex subagent gets backend_empty as thread/start cwd and
+        External_backend system instructions referencing host_project. *)
+  let res =
+    Tool.execute tool context (Json.of_string {|{"task":"check files"}|})
+  in
+  printf
+    "is_error=%b text=%s\n"
+    res.is_error
+    (String.split_lines res.text |> List.hd_exn);
+  printf
+    "thread/start cwd is backend_empty=%b\n"
+    (String.equal !seen_cwd backend_empty);
+  printf
+    "instructions mention prigh MCP=%b\n"
+    (String.is_substring !seen_instructions ~substring:"prigh MCP server");
+  printf
+    "instructions mention host_project=%b\n"
+    (String.is_substring !seen_instructions ~substring:host_project);
+  (* 2. Requesting engine=harness when no direct provider is configured gives
+        a clear error instead of sending an external model to the harness. *)
+  let err =
+    Tool.execute
+      tool
+      context
+      (Json.of_string {|{"task":"check","engine":"harness"}|})
+  in
+  printf
+    "harness without direct provider: is_error=%b text=%s\n"
+    err.is_error
+    err.text;
+  [%expect
+    {|
+    is_error=false text=bridge subagent ok
+    thread/start cwd is backend_empty=true
+    instructions mention prigh MCP=true
+    instructions mention host_project=true
+    harness without direct provider: is_error=true text=invalid arguments: no direct provider login is configured for harness subagents: log in to a direct provider or omit engine
     |}]
 ;;

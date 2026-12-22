@@ -298,10 +298,16 @@ to the session's active tool host. A process's tools only grow: one that
 comes and goes stays listed and refuses (approval requests too) when it
 does not apply; Antigravity, which reads its tools at `session/new`,
 restarts and reloads its thread only when a tool is added, not when one is
-redefined (another host's MCP server). `bridge:claude` passes `--tools ""`
+redefined (another host's MCP server). `bridge:claude` passes `--tools ""` and `--setting-sources=`
 in `Default` permission mode, prigh enforcing plan mode at the in-band MCP
-boundary; `bridge:codex` forces a read-only sandbox and declines built-in
-tool approvals while accepting `prigh` MCP calls; `bridge:antigravity` runs
+boundary, declining any built-in tool approval, and reloading its session
+when tools are added (in host mode Claude passes `--disallowed-tools
+Agent,Task` so subagents go through prigh's `subagent` MCP tool); `bridge:codex` disables Codex's built-in tools in thread config,
+forces a read-only sandbox, declines built-in tool approvals while accepting
+`prigh` MCP calls, and reloads its thread when tools are added (Codex also
+disables its built-in multi-agent tools in host mode so subagents go through
+prigh's `subagent` MCP tool, and omits `collaborationMode` outside plan mode
+so `developerInstructions` are preserved); `bridge:antigravity` runs
 `agy acp` with a minimal agent (`tools: []`, `excludeDefaultComponents`,
 `--include-default-customizations=false`, `--disable-telemetry`), reloads
 fresh sessions with `session/load` so the agent applies the `mcpServers`
@@ -459,11 +465,15 @@ The composer (`composer/`), from the bottom up:
   `abort` leaves them running) and delivers each finished task's report
   exactly once: an idle agent starts a run with it, a running loop takes
   it at the next turn boundary.
-- `Background_tasks.child` links live scopes. Each child has a `Session`
-  with the parent's id under its data directory (`children/aN/`), not in
-  the top-level session index. Temporary trees stay in memory. Continuations
-  reuse the session; after restart `Subagent_log` restores the parent-facing
-  list and transcripts, not live processes or parked continuations.
+- `Background_tasks.child` links live scopes. Each child has a `Session.t`
+  with its parent's id under the parent's data directory (`children/aN/`).
+  Children stay out of the sidebar and top-level session index. Temporary
+  trees stay in memory. Continuations reuse the child session.
+- `Subagent_log` records status and messages in the root session's data
+  directory. Composer emits nested message events for child tool calls,
+  results and replies. After restart the log restores the parent-facing
+  list and transcripts. Live processes and parked continuations end at
+  shutdown.
 
 ## Models and providers
 
