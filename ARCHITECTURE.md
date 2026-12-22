@@ -465,11 +465,15 @@ The composer (`composer/`), from the bottom up:
   `abort` leaves them running) and delivers each finished task's report
   exactly once: an idle agent starts a run with it, a running loop takes
   it at the next turn boundary.
-- `Background_tasks.child` links live scopes. Each child has a `Session`
-  with the parent's id under its data directory (`children/aN/`), not in
-  the top-level session index. Temporary trees stay in memory. Continuations
-  reuse the session; after restart `Subagent_log` restores the parent-facing
-  list and transcripts, not live processes or parked continuations.
+- `Background_tasks.child` links live scopes. Each child has a `Session.t`
+  with its parent's id under the parent's data directory (`children/aN/`).
+  Children stay out of the sidebar and top-level session index. Temporary
+  trees stay in memory. Continuations reuse the child session.
+- `Subagent_log` records status and messages in the root session's data
+  directory. Composer emits nested message events for child tool calls,
+  results and replies. After restart the log restores the parent-facing
+  list and transcripts. Live processes and parked continuations end at
+  shutdown.
 
 ## Models and providers
 

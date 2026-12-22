@@ -11,6 +11,34 @@ let in_a1 = inner ~call:"s1" ~agent:"a1"
 let in_n1 json = in_a1 (inner ~call:"n1" ~agent:"a1/n1" json)
 let events h = List.iter ~f:(H.event h)
 
+let%expect_test "bridge progress and report without chat messages" =
+  let h = H.create () in
+  H.quiet h (fun () ->
+    events
+      h
+      [ call ~id:"s1" ~name:"subagent" "{}"
+      ; tool_start ~id:"s1" ~name:"subagent" "{}"
+      ; start ~call:"s1" ~agent:"a1" "Survey"
+      ; in_a1 {|{"event":"turn_start"}|}
+      ];
+    H.act h (Open_subagent_chat "a1"));
+  let show () = H.text h ~selector:".subagent-chat" in
+  show ();
+  H.event
+    h
+    {|{"event":"tool_output","call_id":"s1","chunk":"Checking the parser"}|};
+  show ();
+  H.event h (end_ ~call:"s1" ~agent:"a1" ~turns:1 "Checked the parser");
+  show ();
+  [%expect {|
+    Running…
+    Checking the parser
+    (Rpc (method_ list_subagents) (params ()) (tag Subagents))
+    Report
+    Checked the parser
+    |}]
+;;
+
 (* A background subagent a1 that started a synchronous one, a1/n1. *)
 let survey h =
   H.quiet h (fun () ->
