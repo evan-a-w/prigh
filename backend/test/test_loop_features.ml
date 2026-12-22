@@ -503,17 +503,13 @@ let%expect_test "a failed run, an abort or the budget stop a goal" =
         (continuations 0))))
      (resume_scheduled false))
     |}];
+  let bash, started = blocking_bash () in
   with_agent
-    ~tools:Tools.all
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"sleep 5"}|}
-        ()
-    ]
-  @@ fun t agent _make ->
+    ~tools:[ bash ]
+    [ Reply.tool_call ~id:"c1" ~name:"bash" ~arguments:"{}" () ]
+  @@ fun _t agent _make ->
   Or_error.ok_exn (Agent.set_goal agent "y");
-  Eio.Time.sleep (Eio.Stdenv.clock t.env) 0.3;
+  Eio.Promise.await started;
   ignore (Agent.abort agent : string list);
   Agent.wait_idle agent;
   show_state agent;

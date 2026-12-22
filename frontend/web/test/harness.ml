@@ -7,9 +7,10 @@ type t =
   ; mutable pending : (string * App.Reply_tag.t) list
   ; mutable quiet : bool
   ; mutable clipboard : bool
+  ; actions : App.Action.t Queue.t
+  ; inject : App.Action.t -> unit Virtual_dom.Vdom.Effect.t
   ; mutable rendered : (App.Model.t * Page_soup.t) option
-      (* The page for the model it was rendered from: queries between two
-         actions share one rendering. *)
+    (* Queries and interactions share the page until the model changes. *)
   }
 
 let model t = t.model
@@ -84,13 +85,15 @@ let quiet t f =
   Exn.protect ~f ~finally:(fun () -> t.quiet <- was)
 ;;
 
-let reply t method_ json =
+let reply_json t method_ json =
   match List.findi t.pending ~f:(fun _ (m, _) -> String.equal m method_) with
   | None -> raise_s [%message "no pending request" method_]
   | Some (i, (_, tag)) ->
     t.pending <- List.filteri t.pending ~f:(fun j _ -> j <> i);
-    act t (Reply (tag, Ok (Jsonaf.of_string json)))
+    act t (Reply (tag, Ok json))
 ;;
+
+let reply t method_ json = reply_json t method_ (Jsonaf.of_string json)
 
 let fail t method_ error =
   match List.findi t.pending ~f:(fun _ (m, _) -> String.equal m method_) with
@@ -338,8 +341,23 @@ let key
 
 let type_ t text = act t (Edit { text; cursor = String.length text })
 
+let initial ~quiet =
+  let actions = Queue.create () in
+  let inject action =
+    Virtual_dom.Vdom.Effect.of_sync_fun (Queue.enqueue actions) action
+  in
+  { model = App.init
+  ; pending = []
+  ; quiet
+  ; clipboard = true
+  ; actions
+  ; inject
+  ; rendered = None
+  }
+;;
+
 let connecting () =
-  let t = { model = App.init; pending = []; quiet = true; clipboard = true; rendered = None } in
+  let t = initial ~quiet:true in
   act t Start;
   t.quiet <- false;
   t
@@ -362,26 +380,26 @@ let newest s : App.Reply_tag.t =
   Page { path = sprintf "/sessions/%s.jsonl" s; before = None }
 ;;
 
-let create ?(verbose = false) ?(sessions = "[]") ?(state = state_json ()) () =
-  let t =
-    { model = App.init
-    ; pending = []
-    ; quiet = not verbose
-    ; clipboard = true
-    ; rendered = None
-    }
-  in
+(* Each harness starts with the same immutable replies. *)
+let startup =
+  [ "list_models", models_json
+  ; "auth_status", auth_json
+  ; "get_config", config_json
+  ; "forge_status", forges_json
+  ; "get_messages_page", page "[]"
+  ; ( "get_pending"
+    , {|{"steer_texts":[],"follow_up_texts":[],"confirms":[],"questions":[]}|} )
+  ]
+  |> List.map ~f:(fun (name, json) -> name, Jsonaf.of_string json)
+;;
+
+let default_state = state_json ()
+
+let create ?(verbose = false) ?(sessions = "[]") ?(state = default_state) () =
+  let t = initial ~quiet:(not verbose) in
   act t Start;
   reply t "get_state" state;
-  reply t "list_models" models_json;
-  reply t "auth_status" auth_json;
-  reply t "get_config" config_json;
-  reply t "forge_status" forges_json;
-  reply t "get_messages_page" (page "[]");
-  reply
-    t
-    "get_pending"
-    {|{"steer_texts":[],"follow_up_texts":[],"confirms":[],"questions":[]}|};
+  List.iter startup ~f:(fun (name, json) -> reply_json t name json);
   reply t "list_sessions" sessions;
   (* prigh-web's default is quiet; the tests read the transcript unfolded,
      as a user who chose normal would (test_prefs checks the default). *)
@@ -432,10 +450,7 @@ let node ?inject t ?selector () =
     | Some inject, _ -> Page_soup.of_node (render_page t ~inject)
     | None, Some (model, page) when phys_equal model t.model -> page
     | None, _ ->
-      let page =
-        Page_soup.of_node
-          (render_page t ~inject:(fun _ -> Virtual_dom.Vdom.Effect.Ignore))
-      in
+      let page = Page_soup.of_node (render_page t ~inject:t.inject) in
       t.rendered <- Some (t.model, page);
       page
   in
@@ -615,17 +630,12 @@ let elements ~selector t =
 
 (* The view's handlers, with [inject] collecting the actions they produce. *)
 let interact ?(nth = 0) t ~selector ~f =
-  let actions = Queue.create () in
-  let inject action =
-    Virtual_dom.Vdom.Effect.of_sync_fun
-      (fun () -> Queue.enqueue actions action)
-      ()
-  in
-  match List.nth (node ~inject t ~selector ()) nth with
+  match List.nth (node t ~selector ()) nth with
   | None -> raise_s [%message "nothing matches" selector (nth : int)]
   | Some node ->
+    Queue.clear t.actions;
     f node;
-    Queue.iter actions ~f:(fun action ->
+    Queue.iter t.actions ~f:(fun action ->
       print_s [%sexp (action : App.Action.t)];
       act t action)
 ;;

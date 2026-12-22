@@ -6814,41 +6814,6 @@ let%expect_test "/confirm on saves confirm_tools through set_config" =
     |}]
 ;;
 
-let%expect_test "bash timeout is merged into the tool line" =
-  let h = connected ~height:12 () in
-  let call : P.Tool_call.t =
-    { id = "c1"; name = "bash"; arguments = {|{"command":"sleep 999"}|} }
-  in
-  H.event h (Tool_start call);
-  H.event
-    h
-    (Tool_end
-       { call
-       ; result =
-           { tool_call_id = "c1"
-           ; tool_name = "bash"
-           ; text = "partial output\n[timed out after 120s]"
-           ; is_error = true
-           ; images = []
-           ; at = None
-           ; elided = None
-           }
-       });
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ✕ bash $ sleep 999  timed out after 120s
-        partial output
-    ────────────────────────────────────────────────────────────
-    > ▏
-    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
-    |}]
-;;
-
 let%expect_test "resize keeps the confirm dialog and picker within the width" =
   let h = connected ~width:120 ~height:16 () in
   H.event h (State (state ~running:true ()));

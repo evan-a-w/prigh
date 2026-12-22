@@ -255,18 +255,14 @@ let%expect_test "not after an error, an abort, in plan mode or past the budget" 
       user "[Client: the user is on another client, which cannot display components: do not call rende"
     assistant:  ERROR HTTP 400: bad request
     |}];
+  let bash, started = blocking_bash () in
   with_agent
     ~reminders:[ keep_going ]
-    ~tools:Tools.all
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"sleep 5"}|}
-        ()
-    ]
-  @@ fun t agent _ ->
+    ~tools:[ bash ]
+    [ Reply.tool_call ~id:"c1" ~name:"bash" ~arguments:"{}" () ]
+  @@ fun _t agent _ ->
   Or_error.ok_exn (Agent.prompt agent "abort me");
-  Eio.Time.sleep (Eio.Stdenv.clock t.env) 0.3;
+  Eio.Promise.await started;
   ignore (Agent.abort agent : string list);
   Agent.wait_idle agent;
   [%expect

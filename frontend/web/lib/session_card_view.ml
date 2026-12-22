@@ -40,6 +40,10 @@ let jobs (m : Model.t) =
   if Option.is_some m.subagent_chat then m.agent_jobs else m.agents.jobs
 ;;
 
+let has_running_job m =
+  List.exists (jobs m) ~f:(fun (j : Agents.Job.t) -> j.info.running)
+;;
+
 let something (m : Model.t) =
   Option.is_some m.subagent_chat
   || Option.is_some (Automation_view.entries m)

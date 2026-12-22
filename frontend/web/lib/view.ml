@@ -302,7 +302,12 @@ module Part = struct
   let terminal = make "terminal" ~equal:outside_transcript
   let files = make "files" ~equal:outside_transcript
   let dialogs = make "dialogs" ~equal:outside_composer
-  let session_card = make "session_card" ~equal:outside_composer
+
+  let session_card =
+    make "session_card" ~equal:(fun ((m, _, _) as a) ((m', _, _) as b) ->
+      outside_composer a b
+      && (phys_equal m.now m'.now || not (Session_card_view.has_running_job m)))
+  ;;
 end
 
 (* The terminal's widget is one function of its target for the page's

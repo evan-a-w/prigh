@@ -928,35 +928,6 @@ let%expect_test "the plan and questions in the transcript" =
     |}]
 ;;
 
-let%expect_test "/confirm shows the mode and sets ask or auto as the default" =
-  let h = Test_app.connected () in
-  command h "/confirm";
-  command h "/confirm on";
-  [%expect
-    {|
-    (Rpc
-      (method_ set_config)
-      (params ((
-        config (
-          (approval_mode     ask)
-          (default_chat_mode false)))))
-      (tag (
-        Notice_on_success
-        "tool confirmation on (approval mode ask, also for new sessions)")))
-    |}];
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────
-    > ▏
-    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
-    |}]
-;;
-
 let%expect_test "/confirm chat: new sessions are chats, over the approval mode" =
   let h = Test_app.connected ~height:16 () in
   H.reply

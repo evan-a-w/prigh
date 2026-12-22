@@ -617,6 +617,7 @@ let%expect_test
   let in_r, in_w = Eio_unix.pipe sw in
   let out_r, out_w = Eio_unix.pipe sw in
   let output = Buffer.create 4096 in
+  let started, notify = Eio.Promise.create () in
   Eio.Fiber.all
     [ (fun () ->
         Rpc_router.serve_connection
@@ -631,13 +632,17 @@ let%expect_test
            not json\n\n\
            {\"id\":2,\"method\":\"prompt\",\"params\":{\"text\":\"go\"}}\n"
           in_w;
-        Eio.Time.sleep (Eio.Stdenv.clock t.env) 0.3;
+        Eio.Promise.await started;
         Eio.Flow.close in_w)
     ; (fun () ->
         let reader = Eio.Buf_read.of_flow out_r ~max_size:(1024 * 1024) in
         try
           while true do
-            Buffer.add_string output (Eio.Buf_read.line reader ^ "\n")
+            let line = Eio.Buf_read.line reader in
+            Buffer.add_string output (line ^ "\n");
+            match Json.member "event" (Json.of_string line) with
+            | Some (`String "tool_start") -> Eio.Promise.resolve notify ()
+            | _ -> ()
           done
         with
         | End_of_file -> ())

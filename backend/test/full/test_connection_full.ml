@@ -103,13 +103,16 @@ let%expect_test "a slow request does not hold up the others" =
   let quick = Conn.start server ~sw in
   Conn.send
     slow
-    {|{"id": 1, "method": "shell", "params": {"command": "sleep 1"}}|};
-  sleep t 0.1;
+    {|{"id": 1, "method": "shell", "params": {"command": "touch started; timeout 30 sh -c 'until [ -f go ]; do sleep 0.01; done'"}}|};
+  Eio.Time.with_timeout_exn (Eio.Stdenv.clock t.env) 5. (fun () ->
+    wait_until t (fun () ->
+      Sys_unix.file_exists_exn (Filename.concat t.dir "started")));
   Conn.send quick {|{"id": 1, "method": "ping"}|};
   Conn.send slow {|{"id": 2, "method": "get_state"}|};
   print_endline ("other connection's ping: " ^ Conn.ok t quick 1);
   print_endline ("same connection's get_state: " ^ Conn.ok t slow 2);
   printf "the slow one still running: %b\n" (Queue.length slow.responses = 1);
+  write t "go" "";
   print_endline ("then the slow one: " ^ Conn.ok t slow 1);
   Conn.close slow;
   Conn.close quick;

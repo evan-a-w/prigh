@@ -279,58 +279,47 @@ let%expect_test "a proxy's answer instead of the WebSocket says what to do" =
   return ()
 ;;
 
-let%expect_test "keepalive: pings when quiet, closes when nothing answers" =
-  let start ~answer =
-    let pings = ref 0 in
-    let%map server =
-      Server.start (fun channel ->
-        match%bind Server.Websocket.read_request channel with
-        | None -> return ()
-        | Some request ->
-          Server.Websocket.accept channel request;
-          let rec loop () =
-            match%bind Server.Websocket.read channel with
-            | None -> return ()
-            | Some frame ->
-              if frame.opcode = 9
-              then (
-                incr pings;
-                if answer
-                then Server.Websocket.send channel ~opcode:10 frame.payload);
-              loop ()
-          in
-          loop ())
-    in
-    server, pings
+let%expect_test "keepalive: pongs reset the idle deadline, silence closes" =
+  (* Six answered pings at least 50ms apart carry the same connection
+     past its original 300ms deadline. Leave the next ping unanswered. *)
+  let pings = ref 0 in
+  let%bind server =
+    Server.start (fun channel ->
+      match%bind Server.Websocket.read_request channel with
+      | None -> return ()
+      | Some request ->
+        Server.Websocket.accept channel request;
+        let rec loop () =
+          match%bind Server.Websocket.read channel with
+          | None -> return ()
+          | Some frame ->
+            if frame.opcode = 9
+            then (
+              incr pings;
+              if !pings <= 6
+              then Server.Websocket.send channel ~opcode:10 frame.payload);
+            loop ()
+        in
+        loop ())
   in
-  let run ~answer =
-    let%bind server, pings = start ~answer in
-    let%bind t =
-      connect
-        ~tls:false
-        ~ping_after:(Time_float.Span.of_ms 50.)
-        ~timeout:(Time_float.Span.of_ms 300.)
-        server
-    in
-    let t = Or_error.ok_exn t in
-    let%bind result = Clock.with_timeout (Time_float.Span.of_sec 1.) t.closed in
-    printf
-      "answering pongs: %b; pinged: %b; %s\n"
-      answer
-      (!pings > 0)
-      (match result with
-       | `Result () -> "closed"
-       | `Timeout -> "still open after 1s");
-    t.close ();
-    Server.close server
+  let%bind t =
+    connect
+      ~tls:false
+      ~ping_after:(Time_float.Span.of_ms 50.)
+      ~timeout:(Time_float.Span.of_ms 300.)
+      server
   in
-  let%bind () = run ~answer:true in
-  let%bind () = run ~answer:false in
-  [%expect
-    {|
-    answering pongs: true; pinged: true; still open after 1s
-    answering pongs: false; pinged: true; closed
-    |}];
+  let t = Or_error.ok_exn t in
+  let%bind result = Clock.with_timeout (Time_float.Span.of_sec 5.) t.closed in
+  printf
+    "pings: %d; %s\n"
+    !pings
+    (match result with
+     | `Result () -> "closed"
+     | `Timeout -> "still open");
+  t.close ();
+  let%bind () = Server.close server in
+  [%expect {| pings: 7; closed |}];
   return ()
 ;;
 

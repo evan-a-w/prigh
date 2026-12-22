@@ -796,7 +796,7 @@ mod tests {
         let mut d = driver();
         d.config.watch = Duration::ZERO;
         ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move","x":100,"y":100}}"#);
-        std::thread::sleep(Duration::from_millis(5));
+        d.left_at.as_mut().unwrap().1 -= Duration::from_millis(5);
         ask(&mut d, r#"{"id":2,"op":"fake_user_move","x":5,"y":5}"#);
         assert!(ask(&mut d, r#"{"id":3,"op":"act","action":{"action":"type","text":"x"}}"#).contains(r#""ok":true"#));
     }
@@ -935,8 +935,8 @@ mod tests {
         assert!(ask(&mut d, r#"{"id":3,"op":"act","action":{"action":"screenshot"}}"#).contains(r#""ok":true"#));
         // Once armed, screenshot refreshes left_at timestamp
         assert!(ask(&mut d, r#"{"id":4,"op":"act","action":{"action":"move","x":50,"y":50}}"#).contains(r#""ok":true"#));
+        d.left_at.as_mut().unwrap().1 -= Duration::from_millis(5);
         let t1 = d.left_at.unwrap().1;
-        std::thread::sleep(Duration::from_millis(5));
         assert!(ask(&mut d, r#"{"id":5,"op":"act","action":{"action":"screenshot"}}"#).contains(r#""ok":true"#));
         let t2 = d.left_at.unwrap().1;
         assert!(t2 > t1);

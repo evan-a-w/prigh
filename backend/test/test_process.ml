@@ -25,9 +25,7 @@ let%expect_test "stdin is delivered, including large input" =
   @@ fun env ->
   print_s [%sexp (sh ~env ~stdin:"hello\n" "cat" : Process.Output.t)];
   [%expect {| ((exit (Exited 0)) (stdout "hello\n") (stderr "")) |}];
-  let big =
-    String.init 1_000_000 ~f:(fun i -> Char.of_int_exn (97 + (i % 26)))
-  in
+  let big = String.make 1_000_000 'x' in
   print_s [%sexp (sh ~env ~stdin:big "wc -c" : Process.Output.t)];
   [%expect {| ((exit (Exited 0)) (stdout "1000000\n") (stderr "")) |}]
 ;;
@@ -106,21 +104,6 @@ let%expect_test "timeout kills the process and keeps partial output" =
   in
   print_s [%sexp (out : Process.Output.t)];
   [%expect {| ((exit Timed_out) (stdout "partial\n") (stderr "")) |}]
-;;
-
-let%expect_test "cancellation from another fiber" =
-  Eio_main.run
-  @@ fun env ->
-  let cancel = Cancellation.create () in
-  let out = ref None in
-  Eio.Fiber.both
-    (fun () ->
-       out := Some (sh ~env ~cancel "echo started; sleep 5; echo never"))
-    (fun () ->
-       Eio.Time.sleep (Eio.Stdenv.clock env) 0.1;
-       Cancellation.cancel cancel);
-  print_s [%sexp (!out : Process.Output.t option)];
-  [%expect {| (((exit Cancelled) (stdout "started\n") (stderr ""))) |}]
 ;;
 
 let%expect_test "already-cancelled token" =

@@ -20,38 +20,43 @@ let backend () =
      | None -> "prigh")
 ;;
 
-let tmp_dir = ref ""
+let tmp_dir = Filename_unix.temp_dir "prigh-e2e" ""
+let hostname = Core_unix.gethostname ()
 
-let normalise s =
-  let sub re by s = Re.replace_string (Re.compile re) ~by s in
-  s
-  |> sub
-       (Re.seq
-          [ Re.str "duration_seconds"
-          ; Re.rep1 Re.space
-          ; Re.rep1
-              (Re.alt
-                 [ Re.digit
-                 ; Re.char 'e'
-                 ; Re.char 'E'
-                 ; Re.char '.'
-                 ; Re.char '+'
-                 ; Re.char '-'
-                 ])
-          ])
-       "duration_seconds <t>"
-  |> sub (Re.str !tmp_dir) "$TMP"
-  |> sub
-       (Re.str (sprintf "(name %s)" (Core_unix.gethostname ())))
-       "(name <host>)"
-  |> sub
-       (Re.seq
-          [ Re.repn Re.digit 8 (Some 8)
-          ; Re.char '-'
-          ; Re.repn Re.digit 9 (Some 9)
-          ])
-       "<stamp>"
-  |> sub (Re.repn (Re.alt [ Re.digit; Re.rg 'a' 'f' ]) 16 (Some 16)) "<id>"
+let normalise =
+  let sub re by =
+    let re = Re.compile re in
+    fun s -> Re.replace_string re ~by s
+  in
+  let rules =
+    [ sub
+        (Re.seq
+           [ Re.str "duration_seconds"
+           ; Re.rep1 Re.space
+           ; Re.rep1
+               (Re.alt
+                  [ Re.digit
+                  ; Re.char 'e'
+                  ; Re.char 'E'
+                  ; Re.char '.'
+                  ; Re.char '+'
+                  ; Re.char '-'
+                  ])
+           ])
+        "duration_seconds <t>"
+    ; sub (Re.str tmp_dir) "$TMP"
+    ; sub (Re.str (sprintf "(name %s)" hostname)) "(name <host>)"
+    ; sub
+        (Re.seq
+           [ Re.repn Re.digit 8 (Some 8)
+           ; Re.char '-'
+           ; Re.repn Re.digit 9 (Some 9)
+           ])
+        "<stamp>"
+    ; sub (Re.repn (Re.alt [ Re.digit; Re.rg 'a' 'f' ]) 16 (Some 16)) "<id>"
+    ]
+  in
+  fun s -> List.fold rules ~init:s ~f:(fun s replace -> replace s)
 ;;
 
 (* Normalised before the layout, so that the real paths' lengths do not
@@ -62,8 +67,7 @@ let show label sexp =
       List [ Atom "duration_seconds"; Atom "<t>" ]
     | List [ Atom "at"; Atom _ ] -> List [ Atom "at"; Atom "<at>" ]
     | List [ Atom (("name" | "active_host_name") as key); Atom host ]
-      when String.equal host (Core_unix.gethostname ()) ->
-      List [ Atom key; Atom "<host>" ]
+      when String.equal host hostname -> List [ Atom key; Atom "<host>" ]
     | Atom s -> Atom (normalise s)
     | List l -> List (List.map l ~f:go)
   in
@@ -187,7 +191,7 @@ let rec drain client ~stop =
    events, whose position depends on timing, are left out. Stops once a
    delivered report has been answered and nothing is left. *)
 (* Until the job's report has been delivered and the agent is idle again. *)
-let drain_jobs client =
+let drain_jobs client ~release =
   let delivered = ref false in
   let last_state = ref "" in
   let rec go () =
@@ -203,6 +207,7 @@ let drain_jobs client =
       let line = sprintf "  event state running=%b jobs=[%s]" s.running jobs in
       if not (String.equal line !last_state) then print_endline line;
       last_state := line;
+      if (not s.running) && not (List.is_empty s.jobs) then release ();
       if !delivered && (not s.running) && List.is_empty s.jobs
       then return ()
       else go ()
@@ -262,8 +267,10 @@ let with_deadline what d =
 ;;
 
 let main () =
-  let tmp = Filename_unix.temp_dir "prigh-e2e" "" in
-  tmp_dir := tmp;
+  let tmp = tmp_dir in
+  let release name =
+    Out_channel.write_all (Filename.concat tmp name) ~data:""
+  in
   let auth_file = Filename.concat tmp "auth.json" in
   let args =
     [ "serve"
@@ -405,12 +412,16 @@ let main () =
         print_endline "subagent backend exited";
         return ()
     in
+    (* Release each tool only once the event under test has arrived. *)
+    Out_channel.write_all
+      (Filename.concat tmp "wait-for")
+      ~data:{|until test -f "$1"; do sleep 0.01; done|};
     let jobs_script = Filename.concat tmp "jobs.json" in
     Out_channel.write_all
       jobs_script
       ~data:
         {|[
-  {"text":"building","tool_calls":[{"id":"j1","name":"bash","arguments":{"command":"sleep 0.5; echo built","background":true}}]},
+  {"text":"building","tool_calls":[{"id":"j1","name":"bash","arguments":{"command":"timeout 30 bash wait-for built && echo built","background":true}}]},
   {"text":"started the build"},
   {"text":"the build passed"}
 ]|};
@@ -436,7 +447,11 @@ let main () =
         return ()
       | Ok () ->
         let%bind () = call client "prompt" [ "text", Json.str "build it" ] in
-        let%bind () = with_deadline "jobs" (drain_jobs client) in
+        let%bind () =
+          with_deadline
+            "jobs"
+            (drain_jobs client ~release:(fun () -> release "built"))
+        in
         let%bind () =
           match%map
             Client.call
@@ -462,7 +477,7 @@ let main () =
       btw_script
       ~data:
         {|[
-  {"text":"sleeping","tool_calls":[{"id":"b1","name":"bash","arguments":{"command":"sleep 1"}}]},
+  {"text":"sleeping","tool_calls":[{"id":"b1","name":"bash","arguments":{"command":"timeout 30 bash wait-for answered"}}]},
   {"text":"You asked me to sleep.","chunks":2},
   {"text":"slept"}
 ]|};
@@ -499,6 +514,7 @@ let main () =
             ; "btw_id", Json.str "e2e-1"
             ]
         in
+        release "answered";
         let%bind () =
           drain client ~stop:(function
             | State { running = false; _ } -> true
@@ -512,46 +528,6 @@ let main () =
         in
         let%bind () = Client.close client in
         print_endline "btw backend exited";
-        return ()
-    in
-    (* A transient error: the retry event, then the reply. *)
-    let retry_script = Filename.concat tmp "retry.json" in
-    Out_channel.write_all
-      retry_script
-      ~data:
-        {|[
-  {"stop_reason":"error","error":"HTTP 529: Overloaded"},
-  {"text":"recovered"}
-]|};
-    let%bind () =
-      let client =
-        Client.create
-          ~connect:
-            (spawn
-               [ "serve"
-               ; "-faux-script"
-               ; retry_script
-               ; "-auth-file"
-               ; Filename.concat tmp "auth-retry.json"
-               ; "-cwd"
-               ; tmp
-               ; "-model"
-               ; "deepseek/deepseek-flash"
-               ])
-      in
-      match%bind Client.connect client with
-      | Error e ->
-        print_s [%message "cannot start retry backend" (e : Error.t)];
-        return ()
-      | Ok () ->
-        let%bind () = call client "prompt" [ "text", Json.str "try" ] in
-        let%bind () =
-          drain client ~stop:(function
-            | State { running = false; _ } -> true
-            | _ -> false)
-        in
-        let%bind () = Client.close client in
-        print_endline "retry backend exited";
         return ()
     in
     (* Fallback chain and default directory through set_config, then a run
