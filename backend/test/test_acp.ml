@@ -2,6 +2,35 @@ open! Core
 open! Prigh
 module H = Acp_harness
 
+let%expect_test "withdrawal releases the waiter without an editor reply" =
+  Eio_main.run
+  @@ fun _ ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let rpc = Json_rpc.create ~sw ~write_line:print_endline in
+  let sent, signal = Eio.Promise.create () in
+  let result =
+    Eio.Fiber.fork_promise ~sw (fun () ->
+      Json_rpc.request ~on_id:(Eio.Promise.resolve signal) rpc "ask" `Null)
+  in
+  Json_rpc.cancel_request rpc (Eio.Promise.await sent);
+  Json_rpc.flush rpc;
+  Json_rpc.serve
+    rpc
+    ~read_line:(fun () -> None)
+    ~on_request:(fun ~method_:_ ~params:_ -> assert false)
+    ~on_notification:(fun ~method_:_ ~params:_ -> ());
+  (match Eio.Promise.await_exn result with
+   | Error e -> printf "error %d\n" e.code
+   | Ok _ -> print_endline "not cancelled");
+  [%expect
+    {|
+    {"jsonrpc":"2.0","id":0,"method":"ask","params":null}
+    {"jsonrpc":"2.0","method":"$/cancel_request","params":{"requestId":0}}
+    error -32800
+    |}]
+;;
+
 (* [prigh acp]'s protocol: initialization, sessions, turns and their
    updates, permissions, cancellation, modes and config options, errors. *)
 
@@ -68,28 +97,28 @@ let%expect_test
   @@ fun h ->
   Tool_test_helpers.write h.sandbox "a.txt" "one\ntwo\nthree\n";
   ignore (H.prompt h "fix a.txt" : Jsonaf.t);
-  H.dump h;
+  H.dump_parallel h;
   [%expect
     {|
     > request 2 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"fix a.txt"}]}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"chat_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
     < update agent_thought_chunk {"content":{"type":"text","text":"Let me look."}}
     < update agent_message_chunk {"content":{"type":"text","text":"Reading."}}
     < update tool_call {"toolCallId":"c1","title":"Read","kind":"read","status":"pending"}
-    < update tool_call_update {"toolCallId":"c1","title":"Read a.txt","kind":"read","status":"in_progress","rawInput":{"path":"a.txt","offset":2},"locations":[{"path":"$DIR/a.txt","line":2}]}
-    < update tool_call_update {"toolCallId":"c1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"two\nthree\n"}}]}
     < update agent_message_chunk {"content":{"type":"text","text":"Editing."}}
     < update tool_call {"toolCallId":"c2","title":"Edit","kind":"edit","status":"pending"}
     < update tool_call {"toolCallId":"c3","title":"bash","kind":"execute","status":"pending"}
+    < update agent_message_chunk {"content":{"type":"text","text":"Done."}}
+    < update usage_update {"used":1200,"size":1000000,"cost":{"amount":0.000396,"currency":"USD"}}
+    < result 2 {"stopReason":"end_turn"}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"chat_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":false,"context_tokens":1200,"context_window":1000000,"cost_usd":0.000396,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"chat_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
+    < update tool_call_update {"toolCallId":"c1","title":"Read a.txt","kind":"read","status":"in_progress","rawInput":{"path":"a.txt","offset":2},"locations":[{"path":"$DIR/a.txt","line":2}]}
+    < update tool_call_update {"toolCallId":"c1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"two\nthree\n"}}]}
     < update tool_call_update {"toolCallId":"c2","title":"Edit a.txt","kind":"edit","status":"in_progress","rawInput":{"path":"a.txt","edits":[{"old_text":"two","new_text":"2"}]},"locations":[{"path":"$DIR/a.txt"}]}
     < update tool_call_update {"toolCallId":"c2","status":"completed","content":[{"type":"diff","path":"$DIR/a.txt","oldText":"one\ntwo\nthree\n","newText":"one\n2\nthree\n"}]}
     < update tool_call_update {"toolCallId":"c3","title":"echo hi","kind":"execute","status":"in_progress","rawInput":{"command":"echo hi"}}
     < update tool_call_update {"toolCallId":"c3","content":[{"type":"content","content":{"type":"text","text":"```\nhi\n```"}}]}
     < update tool_call_update {"toolCallId":"c3","status":"completed","content":[{"type":"content","content":{"type":"text","text":"```\nhi\n```"}}]}
-    < update agent_message_chunk {"content":{"type":"text","text":"Done."}}
-    < update usage_update {"used":1200,"size":1000000,"cost":{"amount":0.000396,"currency":"USD"}}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":false,"context_tokens":1200,"context_window":1000000,"cost_usd":0.000396,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"chat_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
-    < result 2 {"stopReason":"end_turn"}
     |}];
   print_string (Tool_test_helpers.read h.sandbox "a.txt");
   [%expect

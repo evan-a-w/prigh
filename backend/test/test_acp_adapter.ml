@@ -1129,6 +1129,7 @@ let antigravity_login ?(fail = false) ~expires_min () =
           { Provider_auth.Resolved.token = sprintf "ya29.%d" !n
           ; method_ = Oauth
           ; account_id = None
+          ; client_id = None
           ; source = "oauth"
           ; account = None
           ; expires_ms =
@@ -1192,7 +1193,7 @@ let agy_turn ?(refuse = false) p ~session =
 ;;
 
 let%expect_test "Antigravity on prigh's login: a token file, renewed, refused" =
-  let login = antigravity_login ~expires_min:[ 8; 60; 60 ] () in
+  let login = antigravity_login ~expires_min:[ 8; 60; 60; 60 ] () in
   with_acp
     ~agent:antigravity
     ~on_launch:print_agy_launch
@@ -1242,7 +1243,7 @@ let%expect_test "Antigravity on prigh's login: a token file, renewed, refused" =
     recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
     assistant (acp:antigravity/default, End_turn): "ok"
     |}];
-  (* refused: a newer token, then (refused again) agy's own login *)
+  (* Even after a second refusal, only a newer prigh token will do. *)
   prompt agent "refused";
   [%expect
     {|
@@ -1259,18 +1260,20 @@ let%expect_test "Antigravity on prigh's login: a token file, renewed, refused" =
   prompt agent "once more";
   [%expect
     {|
-    notice: Antigravity was refused prigh's Antigravity (Google) login "g" again, after a refresh: this session runs on Antigravity's own login on its tool host from now on (/login google-antigravity logs in again, for new sessions).
-    spawn #4: agy acp
-      unset ; agy's own login
+    prigh fetches a token valid for 40 min, refused ya29.3
+    spawn #4: bash -c <script> agy agy acp
+      the wrapper; unset GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS GOOGLE_GENAI_USE_VERTEXAI GOOGLE_CLOUD_PROJECT ANTIGRAVITY_PROJECT_ID; "ya29.4" "consumer" on PRIGH_AGY_TOKEN_FD (else PRIGH_AGY_TOKEN)
     agent got initialize
     agent got session/load session=s1 mcp=[]
     agent got session/prompt "once more"
+    recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
     assistant (acp:antigravity/default, End_turn): "ok"
     |}];
   prompt agent "last";
   [%expect
     {|
     agent got session/prompt "last"
+    recorded on g: ((input 3)(output 1)(cache_read 0)), $0.00
     assistant (acp:antigravity/default, End_turn): "ok"
     |}]
 ;;
@@ -1648,7 +1651,7 @@ let%expect_test "Antigravity: stopped while its turn is sent again" =
     |}]
 ;;
 
-let%expect_test "Antigravity: no token for agy, so its own login, saying so" =
+let%expect_test "Antigravity: a failed login prevents spawn" =
   with_acp
     ~agent:antigravity
     ~on_launch:print_agy_launch
@@ -1656,22 +1659,38 @@ let%expect_test "Antigravity: no token for agy, so its own login, saying so" =
       { (Adapter.Start.default ~cwd) with
         login = Some (antigravity_login ~fail:true ~expires_min:[] ())
       })
-    ~peer:(fun _ p ->
-      P.initialize p;
-      P.new_session p "s1";
-      agy_turn p ~session:"s1")
+    ~peer:(fun _ _ -> failwith "unexpected spawn")
   @@ fun agent _ ->
   prompt agent "hi";
   [%expect
     {|
     prigh fetches a token valid for 40 min
-    spawn #1: agy acp
-      unset ; agy's own login
-    agent got initialize
-    agent got session/new session=- mcp=[]
-    notice: prigh's Antigravity login "g" has no token for agy (refreshing failed: /login google-antigravity): this session runs on agy's own login on its tool host (agy acp --login there).
-    agent got session/prompt "hi"
-    assistant (acp:antigravity/default, End_turn): "ok"
+    assistant (acp:antigravity/default, (Error"Antigravity could not start: prigh's Antigravity login \"g\" has no token for agy: refreshing failed: /login google-antigravity")): ""
+    |}]
+;;
+
+let%expect_test "Antigravity: backend and completions require the chosen login" =
+  let login = Some (antigravity_login ~fail:true ~expires_min:[] ()) in
+  let start = { (Adapter.Start.default ~cwd:"/empty") with login } in
+  let check f =
+    match f start with
+    | exception Adapter.Launch.Login_failed _ -> print_endline "blocked"
+    | _ -> failwith "unexpected launch"
+  in
+  List.iter [ true; false ] ~f:(fun backend_hosted ->
+    let (module A : Adapter.S) =
+      Acp_adapter.create ~backend_hosted antigravity
+    in
+    if backend_hosted then check A.launch;
+    check A.completion);
+  [%expect
+    {|
+    prigh fetches a token valid for 40 min
+    blocked
+    prigh fetches a token valid for 40 min
+    blocked
+    prigh fetches a token valid for 40 min
+    blocked
     |}]
 ;;
 
@@ -3072,8 +3091,27 @@ let%expect_test
               { call; result = { result with text = mask t result.text } }))
     | e -> print_event e);
   prompt agent "first on mac";
-  (* Switch tool host and plan mode: backend process stays alive, no ACP set_mode. *)
+  let linux =
+    { Agent.Host.id = "host-linux"
+    ; name = "linux"
+    ; cwd = "/"
+    ; session_id = None
+    ; session_name = None
+    ; home = None
+    ; exec_input = true
+    ; git_location = false
+    ; computer = None
+    }
+  in
+  Agent.set_hosts agent [ linux ];
+  ignore
+    (Or_error.ok_exn (Agent.set_active_host agent linux.id ~cwd:None)
+     : Dir_change.Outcome.t);
   host := "linux";
+  printf "live after switch=%b\n" (Agent.external_live agent);
+  Agent.set_hosts agent [];
+  printf "live while disconnected=%b\n" (Agent.external_live agent);
+  Agent.set_hosts agent [ linux ];
   Agent.set_mode agent ~plan:true;
   prompt agent "second on linux";
   Composer_runner.close composer;
@@ -3091,11 +3129,16 @@ let%expect_test
     agent got session/load session=ses_be mcp=[prigh]
     session/load systemPrompt.append=SYSTEM PROMPT FOR MAC
     agent got session/prompt "first on mac"
-    mcp bash -> {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"ran on mac in $DIR: {\"command\":\"pwd\"}"}],"isError":false}}
     assistant (backend:acp:antigravity/default, Tool_use): ""
     tool_start bash
+    mcp bash -> {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"ran on mac in $DIR: {\"command\":\"pwd\"}"}],"isError":false}}
     tool_end bash -> "ran on mac in $DIR: {\"command\":\"pwd\"}"
     assistant (backend:acp:antigravity/default, End_turn): "reply 1"
+    notice: tools now run on linux in /
+    live after switch=true
+    notice: waiting for tool host "linux" to reconnect; /host picks another
+    live while disconnected=true
+    notice: tools run on linux again in /
     agent got session/prompt "second on linux"
     assistant (backend:acp:antigravity/default, End_turn): "reply 2"
     total spawns=1

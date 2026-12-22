@@ -94,7 +94,7 @@ let%expect_test "Alt+M cycles the mode; the status line shows it at once" =
         (chat_mode     true)))
       (tag (
         Mode_set
-        "mode: chat \226\128\148 a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)")))
+        "mode: chat \226\128\148 ask questions and discuss attachments (/chat off or Alt+M)")))
     (Rpc
       (method_ set_mode)
       (params (
@@ -140,7 +140,7 @@ let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
        smart      edits in the project run; the approval model …
        auto       tools run without asking
        plan       read-only planning, until you leave it (/plan…
-       chat       a chat without the tool host: no files, comma…
+       chat       ask questions and discuss attachments (/chat …
     ────────────────────────────────────────────────────────────
     >
     DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
@@ -989,7 +989,7 @@ let%expect_test "/confirm chat: new sessions are chats, over the approval mode" 
       auto-edit  file edits run; bash, job_input and MCP tools …
       smart      edits in the project run; the approval model l…
       auto       tools run without asking
-      chat       a chat without the tool host; leaving it retur…
+      chat       start a conversation; leave Chat to return to …
     ────────────────────────────────────────────────────────────
     > /confirm ▏
     DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
@@ -1000,17 +1000,17 @@ let%expect_test "/confirm chat: new sessions are chats, over the approval mode" 
         Notice_on_success
         "chat mode, also for new sessions (leaving it: auto-edit)")))
 
+
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
     ▌ earlier question
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
-    │ mode: chat — a chat without the tool host: no files,     │
-    │ commands or project, only the web and other host-free    │
-    │ tools, until you leave it (/chat off or Alt+M); new      │
-    │ sessions: chat (leaving it: auto-edit) (/confirm MODE    │
-    │ sets both: on, off, ask, auto-edit, smart, auto or chat; │
-    │ /mode only this session's)                               │
+    │ mode: chat — ask questions and discuss attachments       │
+    │ (/chat off or Alt+M); new sessions: chat (leaving it:    │
+    │ auto-edit) (/confirm MODE sets both: on, off, ask,       │
+    │ auto-edit, smart, auto or chat; /mode only this          │
+    │ session's)                                               │
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
@@ -1265,7 +1265,7 @@ let%expect_test "/chat toggles chat mode; leaving returns to the mode before" =
         (chat_mode     true)))
       (tag (
         Mode_set
-        "mode: chat \226\128\148 a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)")))
+        "mode: chat \226\128\148 ask questions and discuss attachments (/chat off or Alt+M)")))
     (Rpc
       (method_ set_mode)
       (params (
@@ -1283,7 +1283,7 @@ let%expect_test "/chat toggles chat mode; leaving returns to the mode before" =
         (chat_mode     true)))
       (tag (
         Mode_set
-        "mode: chat \226\128\148 a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)")))
+        "mode: chat \226\128\148 ask questions and discuss attachments (/chat off or Alt+M)")))
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
@@ -1351,7 +1351,7 @@ let%expect_test "no tool host: Enter offers to send the message as a chat" =
         (chat_mode     true)))
       (tag (
         Mode_set
-        "mode: chat \226\128\148 a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)")))
+        "mode: chat \226\128\148 ask questions and discuss attachments (/chat off or Alt+M)")))
     (Rpc (method_ prompt) (params ((text hello))) (tag Show_error))
     (Append_history hello)
     (Rpc

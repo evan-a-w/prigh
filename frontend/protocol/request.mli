@@ -229,6 +229,11 @@ module Method : sig
         }
     (** {!Adapter_login.list_of_json}: the CLI runs the user's composer
         sessions on that login from their next turn *)
+    | Set_session_login of
+        { adapter : string
+        ; login : string option (** a login's ref; [None]: follow Settings *)
+        }
+    (** Override the adapter login for the current session only. *)
     | Import_adapter_login of
         { adapter : string
         ; host : string option (** id or name; [None]: the session's *)

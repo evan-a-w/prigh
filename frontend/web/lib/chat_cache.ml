@@ -5,7 +5,7 @@ module Entry = struct
   type t =
     { chat : Chat.t
     ; paging : Paging.t
-    ; newest : Message.t list
+    ; newest : Message_page.t option
     }
   [@@deriving sexp_of]
 end
@@ -42,13 +42,13 @@ let set t path entry =
 
 let add_page t path (page : Message_page.t) ~running =
   match find t path with
-  | Some cached when List.equal Message.equal cached.newest page.messages ->
+  | Some cached when Option.exists cached.newest ~f:(Message_page.equal page) ->
     set t path cached, cached, `Unchanged
   | cached ->
     let entry =
       { Entry.chat = Chat.of_messages ~running page.messages
       ; paging = Paging.of_page page
-      ; newest = page.messages
+      ; newest = Some page
       }
     in
     set t path entry, entry, if Option.is_some cached then `Changed else `New

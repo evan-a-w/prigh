@@ -364,7 +364,7 @@ let%expect_test
     {|
     (((Text_delta partial)) Length)
     (() (Error boom))
-    (() (Error limit))
+    (() (Error "limit (usage limit reached)"))
     (((Text_delta done)) End_turn)
     (() (Error "the response was cut short (content_filter)"))
     (() (Error "the response was cut short (no reason given)"))
@@ -372,6 +372,49 @@ let%expect_test
     (() (Error "the response was cancelled"))
     (((Text_delta half)) (Error "the stream ended before the response finished"))
     |}]
+;;
+
+let%expect_test "failed responses retain partial output and reported usage" =
+  let events, stop, usage =
+    Openai_responses.For_testing.parse_events
+      [ {|{"type":"response.output_text.delta","delta":"half"}|}
+      ; {|{"type":"response.failed","response":{"usage":{"input_tokens":5,"output_tokens":1},"error":{"message":"boom"}}}|}
+      ]
+  in
+  print_s [%sexp (events : Assistant_event.t list), (stop : Stop_reason.t)];
+  printf "%d %d\n" usage.input usage.output;
+  [%expect
+    {|
+    (((Text_delta half)) (Error boom))
+    5 1
+    |}]
+;;
+
+let%expect_test
+    "Responses: every byte split including UTF-8, CRLF and a final error at EOF"
+  =
+  let wire =
+    "data: {\"type\":\"response.output_text.delta\",\r\n\
+     data: \"delta\":\"café\"}\r\n\
+     \r\n\
+     data: {\"type\":\"error\",\"message\":\"boom\"}"
+  in
+  let parse i =
+    let parser = Sse.create () in
+    let first = Sse.feed parser (String.prefix wire i) in
+    let second = Sse.feed parser (String.drop_prefix wire i) in
+    let events = first @ second @ Option.to_list (Sse.finish parser) in
+    let deltas, stop, _ =
+      T.parse_events (List.map events ~f:(fun e -> e.data))
+    in
+    match deltas, stop with
+    | [ Text_delta text ], Error message -> text ^ ": " ^ message
+    | _ -> failwithf "unexpected stream at byte %d" i ()
+  in
+  List.init (String.length wire + 1) ~f:parse
+  |> List.dedup_and_sort ~compare:String.compare
+  |> List.iter ~f:print_endline;
+  [%expect {| café: boom |}]
 ;;
 
 let sse events =
@@ -737,4 +780,79 @@ let%expect_test "reasoning is replayed only to the account that wrote it" =
        ]
        : bool list)];
   [%expect {| (true true true false false false) |}]
+;;
+
+let%expect_test
+    "Chatgpt_plan endpoint: url, headers, request body, and SIWC errors"
+  =
+  let endpoint =
+    Openai_responses.Endpoint.Chatgpt_plan { access_token = "tok" }
+  in
+  printf "base_url=%s\n" (Openai_responses.Endpoint.default_base_url endpoint);
+  List.iter (T.headers endpoint) ~f:(fun (k, v) -> printf "  %s: %s\n" k v);
+  let computer_tool =
+    { (List.hd_exn tools) with
+      name = Tool_computer.name
+    ; native = Some (Tool_spec.Native.Computer { width = 1024; height = 768 })
+    }
+  in
+  let body =
+    T.request_body
+      ~endpoint
+      (request
+         ~model:codex_model
+         ~system:"Be concise."
+         ~max_tokens:1024
+         ~cache_key:"ck-1"
+         ~tools:(tools @ [ computer_tool ])
+         [ Message.user "hello" ])
+  in
+  let has field = Option.is_some (Json.member field body) in
+  let str field =
+    Option.value_map (Json.member field body) ~default:"-" ~f:Json.to_string
+  in
+  let tool_types =
+    match Json.member "tools" body with
+    | Some (`Array ts) ->
+      List.filter_map ts ~f:(fun t ->
+        Option.bind (Json.member "type" t) ~f:Json.string)
+    | _ -> []
+  in
+  printf
+    "store=%s stream=%s has_max_output_tokens=%b has_text=%b \
+     prompt_cache_key=%s tool_types=%s\n"
+    (str "store")
+    (str "stream")
+    (has "max_output_tokens")
+    (has "text")
+    (str "prompt_cache_key")
+    (String.concat ~sep:"," tool_types);
+  (* Streaming response.failed with subscription_sharing_usage_limit_exceeded *)
+  let _, stop, _ =
+    T.parse_events
+      [ {|{"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded","message":"App weekly limit reached."}}}|}
+      ]
+  in
+  print_s [%sexp "stream_stop", (stop : Stop_reason.t)];
+  (* HTTP 429 structured SIWC usage limit & HTTP 403 {"detail":"..."} admission error *)
+  print_endline
+    (Sse_request.error_message_of_body
+       ~status:429
+       {|{"error":{"code":"subscription_sharing_usage_limit_exceeded","message":"Weekly cap hit"}}|});
+  print_endline
+    (Sse_request.error_message_of_body
+       ~status:403
+       {|{"detail":"Direct routing not permitted in this region"}|});
+  [%expect
+    {|
+    base_url=https://api.openai.com/v1
+      Authorization: Bearer tok
+      User-Agent: prigh/0.1.0
+    store=false stream=true has_max_output_tokens=false has_text=false prompt_cache_key="ck-1" tool_types=function,function
+    (stream_stop
+     (Error
+      "App weekly limit reached. (manage app usage limits at https://chatgpt.com/settings/usage) (usage limit reached)"))
+    HTTP 429: Weekly cap hit (manage app usage limits at https://chatgpt.com/settings/usage) (usage limit reached)
+    HTTP 403: Direct routing not permitted in this region
+    |}]
 ;;

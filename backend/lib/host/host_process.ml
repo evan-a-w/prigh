@@ -522,8 +522,7 @@ module Lines = struct
     then (
       let line = Buffer.contents t.partial in
       Buffer.clear t.partial;
-      t.sent <- t.sent + 1;
-      t.send (Up.to_line (Out { seq = t.sent; line = Utf8.sanitize line })))
+      emit t [ line ])
   ;;
 end
 
@@ -583,6 +582,17 @@ module Stderr = struct
   let tail t =
     Utf8.sanitize
       (String.strip (String.concat ~sep:"\n" (Output_tail.lines t.tail)))
+  ;;
+
+  let finish t =
+    (* An incomplete character at EOF is no longer waiting for another read. *)
+    if not (String.is_empty t.pending)
+    then (
+      let n = String.length t.pending in
+      if n <= t.rate - t.forwarded
+      then t.send (Up.to_line (Err (Utf8.sanitize t.pending)))
+      else t.dropped <- t.dropped + n);
+    report_dropped t
   ;;
 end
 
@@ -716,6 +726,24 @@ module Mcp_listener = struct
   ;;
 end
 
+(* Only scan new bytes: a single large frame can span many exec chunks. *)
+let feed_frames partial chunk ~f =
+  let rec loop pos =
+    match String.index_from chunk pos '\n' with
+    | None ->
+      Buffer.add_substring partial chunk ~pos ~len:(String.length chunk - pos)
+    | Some stop ->
+      Buffer.add_substring partial chunk ~pos ~len:(stop - pos);
+      if Buffer.length partial > 0
+      then (
+        let frame = Buffer.contents partial in
+        Buffer.reset partial;
+        f frame);
+      loop (stop + 1)
+  in
+  loop 0
+;;
+
 (* The backend's frames, from the exec's input to the program. *)
 let serve_input ~outer ~inner ~lines ~signal ~mcp =
   let partial = Buffer.create 256 in
@@ -737,17 +765,7 @@ let serve_input ~outer ~inner ~lines ~signal ~mcp =
     match Stdin_feed.take outer with
     | Close -> ignore (Stdin_feed.write inner "" ~close:true : unit Or_error.t)
     | Data data ->
-      Buffer.add_string partial data;
-      let text = Buffer.contents partial in
-      Buffer.clear partial;
-      let complete, rest =
-        match String.rsplit2 text ~on:'\n' with
-        | Some (complete, rest) -> String.split complete ~on:'\n', rest
-        | None -> [], text
-      in
-      Buffer.add_string partial rest;
-      List.iter complete ~f:(fun line ->
-        if not (String.is_empty line) then handle line);
+      feed_frames partial data ~f:handle;
       loop ()
   in
   loop ()
@@ -887,7 +905,7 @@ let run ~env ~self ~outer ~cancel ~on_output ~cwd (args : Arguments.t) =
      | exit ->
        pid := None;
        Lines.finish lines;
-       Stderr.report_dropped stderr;
+       Stderr.finish stderr;
        if lines.too_long
        then
          Outcome.Failed

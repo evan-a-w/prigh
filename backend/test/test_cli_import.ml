@@ -138,9 +138,15 @@ let refresh provider ~refresh_token =
   refreshed := (provider, refresh_token) :: !refreshed;
   Ok
     { Credential.Oauth.access = "prigh-access"
-    ; refresh = "prigh-refresh"
+    ; refresh =
+        (if Provider_id.equal provider Google_antigravity
+         then refresh_token
+         else "prigh-refresh")
     ; expires_ms = 1_000
     ; account_id = None
+    ; client_id = None
+    ; id_token = None
+    ; scopes = []
     }
 ;;
 
@@ -338,6 +344,53 @@ let%expect_test "the locate command respects CODEX_HOME and CLAUDE_CONFIG_DIR" =
 
 let agy_file =
   {|{"token":{"access_token":"ya29.host","token_type":"Bearer","refresh_token":"1//host-refresh","expiry":"2026-11-26T05:00:00Z"},"auth_method":"consumer"}|}
+;;
+
+let%expect_test "Antigravity: another login from the same host gets no grants" =
+  with_store (fun store ->
+    let take token =
+      let host = Host.create [] in
+      host.keyring
+      <- Some
+           (String.substr_replace_all
+              agy_file
+              ~pattern:"host-refresh"
+              ~with_:token);
+      let exec = Host.exec host in
+      let found =
+        Cli_import.find ~exec ~adapter:"acp:antigravity" ~host:"laptop" ()
+        |> Or_error.ok_exn
+      in
+      let label = Cli_import.Found.label ~store found in
+      let id, _ =
+        Cli_import.take ~exec ~refresh store found |> Or_error.ok_exn
+      in
+      printf "%s: %s\n" label (Account_id.to_string id)
+    in
+    take "one";
+    Provider_accounts.share
+      store
+      Google_antigravity
+      Account_id.main
+      ~users:[ "bob" ]
+    |> Or_error.ok_exn
+    |> ignore;
+    take "two";
+    take "two";
+    take "one";
+    Provider_accounts.list store Google_antigravity
+    |> Or_error.ok_exn
+    |> List.iter ~f:(fun (a : Provider_accounts.Account.t) ->
+      printf "%s: %d grants\n" a.label (List.length a.shared_with)));
+  [%expect
+    {|
+    laptop: main
+    laptop 2: laptop-2
+    laptop 2: laptop-2
+    laptop: main
+    laptop: 1 grants
+    laptop 2: 0 grants
+    |}]
 ;;
 
 let%expect_test "Antigravity: from its token file or the keyring, with consent" =

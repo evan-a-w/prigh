@@ -13,6 +13,10 @@ val sanitize : string -> string
 
 val is_valid : string -> bool
 
+(** For a byte offset in [0..length], the enclosing character's start and
+    exclusive end, or the offset twice if it does not split a valid character. *)
+val boundaries : string -> int -> int * int
+
 (** Splits off a trailing sequence that could be the start of a character
     that continues in the next chunk. [(complete, pending)] where [pending]
     is at most 3 bytes; [complete ^ pending] is the input. *)

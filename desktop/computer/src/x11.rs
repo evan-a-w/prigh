@@ -50,6 +50,10 @@ fn err<E: std::fmt::Display>(what: &'static str) -> impl Fn(E) -> String {
     move |e| format!("X11 {what}: {e}")
 }
 
+fn spare_slot(spare: &[(u8, u32)], next: usize, held: &[u8]) -> Option<usize> {
+    (0..spare.len()).map(|i| (next + i) % spare.len()).find(|&i| !held.contains(&spare[i].0))
+}
+
 impl X11 {
     pub fn connect(monitor: Option<&str>) -> Result<X11, String> {
         let (conn, n) = RustConnection::connect(None).map_err(|e| format!("cannot connect to the X server: {e}"))?;
@@ -125,12 +129,8 @@ impl X11 {
             .filter(|i| map[i * per_keycode..(i + 1) * per_keycode].iter().all(|k| *k == 0))
             .map(|i| (min_keycode + i as u8, 0))
             .collect();
-        let baseline_keymap = conn
-            .query_keymap()
-            .ok()
-            .and_then(|c| c.reply().ok())
-            .map(|r| r.keys)
-            .unwrap_or([0u8; 32]);
+        let baseline_keymap =
+            conn.query_keymap().ok().and_then(|c| c.reply().ok()).map(|r| r.keys).unwrap_or([0u8; 32]);
         Ok(X11 {
             conn,
             root,
@@ -159,11 +159,10 @@ impl X11 {
         if let Some(i) = (0..self.map.len() / per).find(|i| self.map[i * per] == k) {
             return Ok(self.min_keycode + i as u8);
         }
-        if self.spare.is_empty() {
-            return Err(format!("no spare keycode to type keysym 0x{k:x} with"));
-        }
-        let slot = self.next_spare % self.spare.len();
-        self.next_spare += 1;
+        // Releasing a held keysym must still resolve to its original keycode.
+        let slot = spare_slot(&self.spare, self.next_spare, &self.held_keycodes)
+            .ok_or_else(|| format!("no spare keycode to type keysym 0x{k:x} with"))?;
+        self.next_spare = slot + 1;
         let code = self.spare[slot].0;
         self.spare[slot].1 = k;
         let syms = vec![k; per];
@@ -321,5 +320,19 @@ impl Backend for X11 {
     fn sync(&mut self) -> Result<(), String> {
         self.conn.get_input_focus().map_err(err("sync"))?.reply().map_err(err("sync"))?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spare_rotation_never_remaps_held_keys() {
+        let spare = [(10, 123), (11, 456)];
+        assert_eq!(spare_slot(&spare, 2, &[10]), Some(1));
+        assert_eq!(spare_slot(&spare, 1, &[11]), Some(0));
+        assert_eq!(spare_slot(&spare, 0, &[10, 11]), None);
+        assert_eq!(spare_slot(&[], 0, &[]), None);
     }
 }

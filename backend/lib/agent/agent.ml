@@ -8,6 +8,7 @@ module Queued = struct
       (** what the model gets instead: a skill's or a command's prompt *)
     ; source : Injected.Source.t option
     ; attachments : string list
+    ; chat_files : (string * string) list
     ; pasted : string list
     ; images : Image.t list
     ; client : Client_kind.t option
@@ -126,6 +127,7 @@ module State = struct
     ; transcript_filter : string option [@sexp.option]
     ; temporary : bool [@sexp.bool]
     ; engine : Engine_choice.t [@sexp_drop_if Engine_choice.is_harness]
+    ; antigravity_login : Account_ref.t option [@sexp.option]
     ; capabilities : Capabilities.t
           [@sexp_drop_if
             fun c ->
@@ -235,8 +237,20 @@ module Resume = struct
     }
 end
 
+module Dependency = struct
+  type t =
+    { caller : Tool.Context.t
+    ; inbox : Subagent_inbox.t option
+    ; emit : Agent_event.t -> unit
+    ; stop : unit -> bool
+    ; mutable added_rev : Message.t list
+    ; mutable failed : exn option
+    }
+end
+
 type t =
-  { env : Env.t
+  { dependency : Dependency.t option
+  ; env : Env.t
   ; sw : Switch.t
   ; provider : Provider.t
   ; mutable runner : Runner.t option
@@ -258,6 +272,7 @@ type t =
   ; models : Model_registry.t
   ; backend_host_enabled : bool
   ; mutable session : Session.t
+  ; mutable chat_uploads : Chat_upload.t
   ; mutable cwd : string
   ; mutable git_branch : string option
   ; mutable repo_asked : (string * string) option
@@ -327,7 +342,7 @@ type t =
   ; background : Background_tasks.t
   ; questions : Session_questions.t option
   ; subagent_log : Subagent_log.t
-  ; mutable subagent_engines : Tool_subagent.External.t option
+  ; mutable subagent_engines : Subagent_spec.External.t option
   ; mcp : Mcp_hub.t option
   ; mcp_settings : Mcp_settings.t option
   ; mcp_auth : Mcp_auth.t option
@@ -592,8 +607,11 @@ let record_told t =
 let broadcast t (event : Event.t) =
   match event with
   | Loop e when Option.is_some (worktrees_changed e) ->
-    Option.iter (worktrees_changed e) ~f:(fun (agent, added, removed) ->
-      record_worktrees t ~agent ~added ~removed)
+    (match t.dependency with
+     | Some d -> d.emit e
+     | None ->
+       Option.iter (worktrees_changed e) ~f:(fun (agent, added, removed) ->
+         record_worktrees t ~agent ~added ~removed))
   | Loop (Custom_instruction_set { id; instruction }) ->
     (* The model made this change: it is not told it back. *)
     t.told
@@ -616,6 +634,7 @@ let broadcast t (event : Event.t) =
 ;;
 
 let session t = t.session
+let background_tasks t = t.background
 let messages t = Session.messages t.session
 let is_running t = Option.is_some t.run
 let is_busy t = is_running t || Option.is_some t.busy
@@ -731,6 +750,19 @@ let engine_choice t =
   Session.engine t.session
   |> Result.ok
   |> Option.value ~default:Engine_choice.harness
+;;
+
+let antigravity_login t =
+  Option.bind (Session.antigravity_login t.session) ~f:(fun login ->
+    Result.ok (Account_ref.of_string login))
+;;
+
+let set_antigravity_login t login =
+  if not (Option.equal Account_ref.equal (antigravity_login t) login)
+  then
+    Session.set_antigravity_login
+      t.session
+      (Option.map login ~f:Account_ref.to_string)
 ;;
 
 let default_known_adapter : Adapter_id.t -> bool = function
@@ -939,6 +971,7 @@ let state t =
   ; transcript_filter = Session.transcript_filter t.session
   ; temporary = Session.temporary t.session
   ; engine = engine_choice t
+  ; antigravity_login = antigravity_login t
   ; capabilities = runner_capabilities t
   ; unavailable = t.unavailable
   }
@@ -1448,12 +1481,13 @@ let set_config ?(session_mode = true) t (config : Config.t) =
 
 let save_as_default t =
   Or_error.bind (Config.load ~home:t.home) ~f:(fun config ->
+    let model = Some (Model.key t.model) in
+    let thinking = Some t.thinking in
     set_config
       t
-      { config with
-        default_model = Some (Model.key t.model)
-      ; default_thinking = Some t.thinking
-      })
+      (if t.chat_mode
+       then { config with chat_model = model; chat_thinking = thinking }
+       else { config with default_model = model; default_thinking = thinking }))
 ;;
 
 (* ---- tool hosts ------------------------------------------------------- *)
@@ -1730,7 +1764,8 @@ let activate_host t (host : Host.t) ~cwd ~pinned =
   let host_changed = not (String.equal t.active_host host.id) in
   if host_changed
   then (
-    if not (is_running t) then Option.iter t.runner ~f:Runner.close;
+    if not (is_running t)
+    then Option.iter t.runner ~f:Runner.close_on_host_change;
     environment_changed t;
     hosts_changed t;
     t.computer_needs_reset <- true;
@@ -1817,9 +1852,9 @@ let set_hosts ?(returning = String.Map.empty) t clients =
       if was_connected
       then (
         (* What is sent to a program there while it is away is lost: an
-           external harness's turn ends now, and the next one starts it
+           external harness running there stops now, and the next turn starts it
            again, continuing its thread. *)
-        Option.iter t.runner ~f:Runner.close;
+        Option.iter t.runner ~f:Runner.close_on_host_change;
         notice (host_unavailable_message t));
       state_changed t)
 ;;
@@ -2230,9 +2265,9 @@ let host_permitted t ~id ~name =
 (* The other engine a [subagent] call asks to run on, when it differs from
    the session's own; an unknown one is the tool's to report. *)
 let other_engine t tool args =
-  if String.equal (Tool.name tool) Tool_subagent.name
+  if String.equal (Tool.name tool) Subagent_spec.name
   then (
-    match Tool_subagent.wanted_engine args, t.subagent_engines with
+    match Subagent_spec.wanted_engine args, t.subagent_engines with
     | Some raw, Some ext ->
       (match Engines.resolve ext.deployed raw with
        | Ok choice when not (Engine_choice.equal choice (engine_choice t)) ->
@@ -2250,11 +2285,11 @@ let engine_permitted t (choice : Engine_choice.t) =
     ~f:(Approval.names_host ~names:(Engine_choice.names choice))
   || Hashtbl.exists t.allowed_calls ~f:(fun (a : Allowed_call.t) ->
     String.equal a.by Allowed_call.you
-    && String.equal a.call.tool Tool_subagent.name
+    && String.equal a.call.tool Subagent_spec.name
     &&
     match Json.parse a.call.arguments, t.subagent_engines with
     | Ok args, Some ext ->
-      (match Tool_subagent.wanted_engine args with
+      (match Subagent_spec.wanted_engine args with
        | Some raw ->
          (match Engines.resolve ext.deployed raw with
           | Ok c -> Engine_choice.equal c choice
@@ -2588,7 +2623,7 @@ let approve_on_host t : Tool.approver =
 let other_host t tool args =
   if
     List.mem
-      [ Tool_subagent.name; Tool_worktree.name ]
+      [ Subagent_spec.name; Tool_worktree.name ]
       (Tool.name tool)
       ~equal:String.equal
   then (
@@ -2602,10 +2637,13 @@ let other_host t tool args =
 ;;
 
 let wants_external_engine t args =
-  match Tool_subagent.wanted_engine args, t.subagent_engines with
+  match Subagent_spec.wanted_engine args, t.subagent_engines with
   | Some raw, Some ext ->
     (match Engines.resolve ext.deployed raw with
-     | Ok { engine = Composer; adapter = Some (Codex | Claude | Acp _) } -> true
+     | Ok
+         { engine = Composer
+         ; adapter = Some (Codex | Claude | Acp _ | Backend _)
+         } -> true
      | Ok _ | Error _ -> false)
   | _ -> false
 ;;
@@ -2617,8 +2655,8 @@ let approve t : Tool.approver =
   if
     t.chat_mode
     && ((not (Chat_mode.allowed name))
-        || (String.equal name Tool_subagent.name
-            && (Tool_subagent.wants_worktree args
+        || (String.equal name Subagent_spec.name
+            && (Subagent_spec.wants_worktree args
                 || Option.is_some (Json.member "host" args)
                 || wants_external_engine t args)))
   then
@@ -3037,16 +3075,29 @@ let use_listing t (listing : Mcp_tools.Listing.t) =
    that refused the token sent is asked again once, when the token could
    be refreshed. *)
 let mcp_exec t ?(cancel = Cancellation.never) name args =
+  let host = t.active_host
+  and cwd = t.cwd in
+  let current () = String.equal host t.active_host && String.equal cwd t.cwd in
+  let stale () =
+    Or_error.error_string
+      "the MCP host or directory changed; list servers again"
+  in
   let run tokens =
-    Host_ops.listing_of_result
-      (host_exec
-         t
-         ~cancel
-         ~on_output:ignore
-         ~call_id:"mcp"
-         ~cwd:t.cwd
-         ~name
-         ~arguments:(args ~tokens))
+    if not (current ())
+    then stale ()
+    else (
+      let result =
+        Host_ops.listing_of_result
+          (host_exec
+             t
+             ~cancel
+             ~on_output:ignore
+             ~call_id:"mcp"
+             ~cwd:t.cwd
+             ~name
+             ~arguments:(args ~tokens))
+      in
+      if current () then result else stale ())
   in
   let tokens = mcp_tokens t in
   match run tokens, t.mcp_auth with
@@ -3067,7 +3118,11 @@ let mcp_exec t ?(cancel = Cancellation.never) name args =
             Mcp_auth.renew auth ~url ~rejected)
         | _ -> None)
     in
-    if List.exists renewed ~f:Fn.id then run (mcp_tokens t) else Ok listing
+    if not (current ())
+    then stale ()
+    else if List.exists renewed ~f:Fn.id
+    then run (mcp_tokens t)
+    else Ok listing
   | result, _ -> result
 ;;
 
@@ -3612,23 +3667,28 @@ let set_unavailable t why =
 
 (* The text with the attachments' [<file>] blocks, what they are, and their
    images. *)
-let with_attachments t ~cancel text attachments =
+let with_attachments t ~cancel ~chat_files text attachments =
   match attachments with
   | [] -> text, [], []
   | _ ->
     let block path =
-      let result =
-        host_exec
-          t
-          ~cancel
-          ~on_output:ignore
-          ~call_id:"attachment"
-          ~cwd:t.cwd
-          ~name:Host_ops.read_file_op
-          ~arguments:
-            (Seen_files.with_scope
-               (`Object [ "path", `String path ])
-               ~scope:(seen_scope t ~host:t.active_host))
+      let result : Tool.Result.t =
+        match List.Assoc.find chat_files ~equal:String.equal path with
+        | Some text -> Tool.Result.ok text
+        | None when t.chat_mode || Chat_upload.is_handle path ->
+          Tool.Result.error "Not uploaded to this chat"
+        | None ->
+          host_exec
+            t
+            ~cancel
+            ~on_output:ignore
+            ~call_id:"attachment"
+            ~cwd:t.cwd
+            ~name:Host_ops.read_file_op
+            ~arguments:
+              (Seen_files.with_scope
+                 (`Object [ "path", `String path ])
+                 ~scope:(seen_scope t ~host:t.active_host))
       in
       match result with
       | { is_error = true; text; images = _ } ->
@@ -3671,7 +3731,7 @@ let take_notes t =
   notes
 ;;
 
-let user_message ?(cancel = Cancellation.never) t (q : Queued.t) =
+let user_message ~cancel t (q : Queued.t) =
   Reminder.Tracker.user_spoke t.reminder_tracker;
   Option.iter q.client ~f:(fun client -> t.client <- Some client);
   match q.ui_action with
@@ -3686,7 +3746,7 @@ let user_message ?(cancel = Cancellation.never) t (q : Queued.t) =
     let text = Option.value q.expanded ~default:q.text in
     let text, pasted = with_pasted text q.pasted in
     let text, attachments, attached =
-      with_attachments t ~cancel text q.attachments
+      with_attachments t ~cancel ~chat_files:q.chat_files text q.attachments
     in
     let notes = take_notes t in
     let origin = { Injected.notes; pasted; attachments; source = q.source } in
@@ -4391,6 +4451,13 @@ let prewarm t = prewarm_with ~mcp_listed:false t
 (* No run starts on a session this backend cannot run (its engine is not
    deployed here): neither the user's nor mail, resumes, goals or
    background reports, which would otherwise run the harness in its place. *)
+let stopped t =
+  Option.exists t.dependency ~f:(fun d ->
+    Option.is_some d.failed
+    || Cancellation.is_cancelled d.caller.cancel
+    || d.stop ())
+;;
+
 let rec start_run
           ?(kind = Engine_intf.Turn.Kind.Prompt)
           ?(tried = String.Set.empty)
@@ -4400,19 +4467,25 @@ let rec start_run
   =
   if
     (not t.shutting_down)
+    && (not (stopped t))
     && Option.is_none t.unavailable
     && Option.is_none t.busy
   then run_now ~kind ~tried ~then_ t prompts
 
 and run_now ~kind ~tried ~then_ t prompts =
-  if not t.chat_mode then refresh_location t;
+  let root = Option.is_none t.dependency in
+  if root && not t.chat_mode then refresh_location t;
   cancel_resume_timer t;
   close_interrupted t;
   (* A run starts without control of the screen, even when a background
      subagent was allowed it since the last one. *)
   t.computer_needs_reset <- true;
   ignore (Computer_consent.revoke t.computer_consent : bool);
-  let cancel = Cancellation.create () in
+  let cancel =
+    match t.dependency with
+    | None -> Cancellation.create ()
+    | Some d -> Cancellation.child d.caller.cancel
+  in
   let finished, resolve = Promise.create () in
   let run = { Run.cancel; finished } in
   t.run <- Some run;
@@ -4430,15 +4503,20 @@ and run_now ~kind ~tried ~then_ t prompts =
           ~what:"a run"
           ~on_error:(run_failed t ~run ~resolve)
           (fun () ->
-             Trace.run t.tracer
+             (* Children inherit the caller's subagent span and track. *)
+             let with_trace f = if root then Trace.run t.tracer f else f () in
+             with_trace
              @@ fun () ->
              Turn_timings.with_ (Turn_timings.create ())
              @@ fun () ->
              let prompt_span =
-               Trace.start
-                 ~root:true
-                 "prompt"
-                 ~attrs:[ "model", String (Model.key t.model) ]
+               if root
+               then
+                 Trace.start
+                   ~root:true
+                   "prompt"
+                   ~attrs:[ "model", String (Model.key t.model) ]
+               else None
              in
              Trace.within prompt_span
              @@ fun () ->
@@ -4466,7 +4544,8 @@ and run_now ~kind ~tried ~then_ t prompts =
                | Prompt | Compact _ -> false
              in
              if
-               (not t.chat_mode)
+               root
+               && (not t.chat_mode)
                && (not is_autonomous)
                && (own_loop t || on_backend_composer t)
              then
@@ -4493,7 +4572,7 @@ and run_now ~kind ~tried ~then_ t prompts =
                      | Prompt | Autonomous ->
                        let l = Steer_queue.take_steers t.queue in
                        if not (List.is_empty l) then queue_update t;
-                       let queued = List.map l ~f:(user_message t) in
+                       let queued = List.map l ~f:(user_message ~cancel t) in
                        (* A chat or plan mode switched during the run is told
                           between turns. *)
                        let note =
@@ -4593,12 +4672,44 @@ and run_now ~kind ~tried ~then_ t prompts =
                      | _ -> broadcast t (Loop event))
                }
              in
+             let services =
+               match t.dependency with
+               | None -> services
+               | Some d ->
+                 let caller = d.caller in
+                 { services with
+                   approve = caller.approve
+                 ; execute = caller.execute
+                 ; ui = caller.ui
+                 ; tools = t.tools
+                 ; halt = caller.halt
+                 ; ask_user =
+                     (fun ~call_id:_ ~timeout_seconds:_ _ ->
+                       User_question.Reply.Unavailable
+                         "subagents cannot ask the user directly: make a \
+                          reasonable choice or put the question in your report")
+                 ; steer =
+                     (fun () ->
+                       deliveries t
+                       @ Option.value_map
+                           d.inbox
+                           ~default:[]
+                           ~f:Subagent_inbox.take_steers)
+                 ; emit =
+                     (fun event ->
+                       (match event with
+                        | Compacted _ -> d.emit event
+                        | _ -> ());
+                       services.emit event)
+                 }
+             in
              (* If an external harness is already past the compaction threshold
                 before this prompt (e.g. a prior auto-compaction failed on quota
                 or the threshold was lowered), compact first so this turn does not
                 run on an oversized context. *)
              if
-               (not (own_loop t))
+               root
+               && (not (own_loop t))
                && phys_equal session t.session
                && (not (Cancellation.is_cancelled cancel))
                && not t.shutting_down
@@ -4648,12 +4759,19 @@ and run_now ~kind ~tried ~then_ t prompts =
                  | added -> added
                  | exception (Eio.Cancel.Cancelled _ as exn) -> raise exn
                  | exception exn ->
+                   Option.iter t.dependency ~f:(fun d -> d.failed <- Some exn);
                    broadcast t (Notice ("run failed: " ^ Exn.to_string exn));
                    [])
              in
+             Option.iter t.dependency ~f:(fun d ->
+               d.added_rev <- List.rev_append added d.added_rev;
+               match last_stop added with
+               | Some (Error _ | Aborted | Length) | None ->
+                 t.shutting_down <- true
+               | Some (End_turn | Tool_use) -> ());
              (* An external harness says what its models are, and how big the
           context of the one it runs is. *)
-             models_changed t;
+             if root then models_changed t;
              if is_external t.model
              then (
                let r = runner t in
@@ -4683,7 +4801,7 @@ and run_now ~kind ~tried ~then_ t prompts =
              let cancelled = Cancellation.is_cancelled cancel in
              let current = phys_equal session t.session in
              let unavailable =
-               if cancelled || not current
+               if (not root) || cancelled || not current
                then None
                else unavailable_error added
              in
@@ -4766,7 +4884,9 @@ and run_now ~kind ~tried ~then_ t prompts =
        first: they were sent before any follow-up still queued. *)
              if Steer_queue.steers_first t.queue then queue_update t;
              let summarised =
-               if own_loop t
+               if not root
+               then false
+               else if own_loop t
                then (
                  if current && (not cancelled) && not t.shutting_down
                  then auto_compact ~cancel t;
@@ -4839,66 +4959,70 @@ and run_now ~kind ~tried ~then_ t prompts =
              if cancelled || t.shutting_down || not current
              then t.external_wakeup_pending <- false;
              let next =
-               if t.shutting_down
+               if t.shutting_down || stopped t
                then None
                else (
                  match handover with
                  | Some prompts -> Some (`Handover prompts)
                  | None ->
-                   (match Steer_queue.take_follow_up t.queue with
-                    | Some queued ->
-                      queue_update t;
-                      Some (`Prompts [ user_message t queued ])
-                    | None ->
-                      if t.external_wakeup_pending && not cancelled
-                      then (
-                        t.external_wakeup_pending <- false;
-                        Some `Autonomous)
-                      else if
-                        (not cancelled)
-                        && (Background_tasks.has_undelivered t.background
-                            || has_mail t)
-                      then Some (`Prompts [])
-                      else if goal_continues
-                      then (
-                        match t.goal with
-                        | Some goal ->
-                          let goal =
-                            { goal with continuations = goal.continuations + 1 }
-                          in
-                          set_goal_state t (Some goal);
-                          Some
-                            (`Prompts
-                                [ goal_message
-                                    t
-                                    ~source:
-                                      (Goal_continuation
-                                         { continuation = goal.continuations
-                                         ; max = t.config.goal_max_continuations
-                                         })
-                                    (Goal.continuation_message
-                                       goal
-                                       ~max_continuations:
-                                         t.config.goal_max_continuations)
-                                ])
-                        | None -> None)
-                      else if
-                        current
-                        && (not cancelled)
-                        && Option.is_none handover
-                        && (not resuming)
-                        && (not t.plan_mode)
-                        && Option.is_none (budget_exhausted t)
-                        && (not (Background_tasks.has_running t.background))
-                        &&
-                        match last_stop added with
-                        | Some (End_turn | Tool_use | Length) -> true
-                        | Some (Error _ | Aborted) | None -> false
-                      then (
-                        match stop_reminders t with
-                        | [] -> None
-                        | prompts -> Some (`Prompts prompts))
-                      else None))
+                   if t.external_wakeup_pending && not cancelled
+                   then (
+                     t.external_wakeup_pending <- false;
+                     Some `Autonomous)
+                   else (
+                     match Steer_queue.take_follow_up t.queue with
+                     | Some queued ->
+                       queue_update t;
+                       Some (`Queued queued)
+                     | None ->
+                       if
+                         (not cancelled)
+                         && (Background_tasks.has_undelivered t.background
+                             || has_mail t)
+                       then Some (`Prompts [])
+                       else if goal_continues
+                       then (
+                         match t.goal with
+                         | Some goal ->
+                           let goal =
+                             { goal with
+                               continuations = goal.continuations + 1
+                             }
+                           in
+                           set_goal_state t (Some goal);
+                           Some
+                             (`Prompts
+                                 [ goal_message
+                                     t
+                                     ~source:
+                                       (Goal_continuation
+                                          { continuation = goal.continuations
+                                          ; max =
+                                              t.config.goal_max_continuations
+                                          })
+                                     (Goal.continuation_message
+                                        goal
+                                        ~max_continuations:
+                                          t.config.goal_max_continuations)
+                                 ])
+                         | None -> None)
+                       else if
+                         current
+                         && (not cancelled)
+                         && Option.is_none handover
+                         && (not resuming)
+                         && (not t.plan_mode)
+                         && Option.is_none (budget_exhausted t)
+                         && (not (Background_tasks.has_running t.background))
+                         &&
+                         match last_stop added with
+                         | Some (End_turn | Tool_use | Length) -> true
+                         | Some (Error _ | Aborted) | None -> false
+                       then (
+                         match stop_reminders t with
+                         | [] -> None
+                         | prompts -> Some (`Prompts prompts))
+                       else None))
              in
              (* A hand-over, a queued message, a goal's continuation or a reminder
        carries on: the run's next state says [running] again, with no idle
@@ -4914,9 +5038,12 @@ and run_now ~kind ~tried ~then_ t prompts =
              then prewarm t;
              Option.iter next ~f:(function
                | `Handover prompts -> start_run ~tried t prompts
+               | `Queued queued ->
+                 start_run t [] ~then_:(fun ~cancel ->
+                   [ user_message ~cancel t queued ])
                | `Prompts prompts -> start_run t prompts
                | `Autonomous -> start_run ~kind:Autonomous t []);
-             auto_describe t))
+             if root then auto_describe t))
       ~finally:(fun () ->
         if Option.is_none (Promise.peek finished)
         then (
@@ -5255,7 +5382,18 @@ let following_account agent provider =
     Option.bind (agent ()) ~f:pinned_account)
 ;;
 
-let create
+let bind_session tasks current =
+  Background_tasks.bind_session tasks (fun () ->
+    let session = current () in
+    { id = Session.id session
+    ; parent = Session.parent session
+    ; data_dir = Session.data_dir (Session.path session)
+    ; temporary = Session.temporary session
+    })
+;;
+
+let create_internal
+      ~dependency
       ~env
       ~sw
       ~provider
@@ -5299,19 +5437,31 @@ let create
     | None -> Eio.Time.sleep_until (Eio.Stdenv.clock env)
   in
   let config =
-    match Config.load ~home with
-    | Ok config -> config
-    | Error _ -> Config.default
+    match dependency with
+    | Some _ -> Config.default
+    | None ->
+      (match Config.load ~home with
+       | Ok config -> config
+       | Error _ -> Config.default)
+  in
+  let chat =
+    match Option.bind session ~f:Session.approval with
+    | Some mode -> mode.chat
+    | None -> config.default_chat_mode
   in
   let model =
     match model with
     | Some model -> model
     | None ->
-      Option.bind (Config.start_model config) ~f:(Model_registry.find models)
+      Option.bind
+        (Config.start_model ~chat config)
+        ~f:(Model_registry.find models)
       |> Option.value ~default:fallback_model
   in
   let thinking =
-    Option.first_some thinking config.default_thinking
+    Option.first_some
+      thinking
+      (if chat then config.chat_thinking else config.default_thinking)
     |> Option.value ~default:Thinking.default
     |> settle_thinking model
   in
@@ -5323,6 +5473,7 @@ let create
         match Option.map config.default_cwd ~f:Tool.expand_home with
         | Some dir
           when use_default_cwd
+               && (not chat)
                && ((not backend_host) || Sys_unix.is_directory_exn dir) -> dir
         | Some _ | None -> cwd
       in
@@ -5340,7 +5491,8 @@ let create
         || Provider_id.is_custom provider
   in
   let t =
-    { env
+    { dependency
+    ; env
     ; sw
     ; provider
     ; runner
@@ -5389,6 +5541,7 @@ let create
     ; approval_mode = config.approval_mode
     ; plan_mode = false
     ; chat_mode = false
+    ; chat_uploads = Chat_upload.create ()
     ; session_rules = []
     ; plan = None
     ; shell_seq = 0
@@ -5449,14 +5602,23 @@ let create
     }
   in
   (pinned := fun () -> pinned_account t);
-  restore_settings t;
-  restore_host t;
-  restore_told t;
-  load_subagent_log t;
-  restore_resume t;
+  if Option.is_none dependency
+  then (
+    restore_settings t;
+    restore_host t;
+    restore_told t;
+    load_subagent_log t;
+    restore_resume t);
+  bind_session t.background (fun () -> t.session);
   Background_tasks.connect
     t.background
-    ~auto_background:(fun () -> Config.auto_background t.config)
+    ~auto_background:(fun () ->
+      match dependency with
+      | None -> Config.auto_background t.config
+      | Some d ->
+        Option.bind
+          d.caller.background
+          ~f:Background_tasks.auto_background_setting)
     ~emit:(fun event ->
       account t event;
       broadcast t (Loop event))
@@ -5465,6 +5627,7 @@ let create
   t
 ;;
 
+let create = create_internal ~dependency:None
 let megabytes bytes = sprintf "%.1f MB" (Float.of_int bytes /. 1_048_576.)
 
 let check_pasted pasted =
@@ -5483,15 +5646,16 @@ let check_pasted pasted =
       (megabytes Injected.Pasted.max_bytes)
 ;;
 
+let stage_chat_upload t ~session_id ~path data =
+  if t.chat_mode && String.equal session_id (Session.id t.session)
+  then Chat_upload.add t.chat_uploads ~path data
+  else Or_error.error_string "Chat session changed. Attach the file again."
+;;
+
 (* What [prompt], [steer] and [follow_up] queue: the text with its skill
    expanded, or the answer through a component. *)
 let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
   match ui_action with
-  | None when t.chat_mode && not (List.is_empty attachments) ->
-    Or_error.error_string
-      "attached files are read on the tool host, and chat mode has none: paste \
-       what matters into the message, or leave chat mode (/mode) to attach \
-       them"
   | None when t.chat_mode && Option.is_some (Skill.invocation text) ->
     Or_error.error_string
       "skills are read on the tool host, and chat mode has none: leave chat \
@@ -5512,6 +5676,7 @@ let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
         ; expanded = None
         ; source = None
         ; attachments = []
+        ; chat_files = []
         ; pasted = []
         ; images = []
         ; client
@@ -5519,11 +5684,15 @@ let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
         })
   | None ->
     let%bind.Or_error () = check_pasted pasted in
+    let%bind.Or_error chat_files =
+      Chat_upload.resolve t.chat_uploads ~chat:t.chat_mode attachments
+    in
     Or_error.map (expand_skill t text) ~f:(fun expanded ->
       { Queued.text
       ; expanded
       ; source = None
       ; attachments
+      ; chat_files
       ; pasted
       ; images
       ; client
@@ -5673,6 +5842,7 @@ let has_running_subagents t =
 ;;
 
 let has_running_background t = Background_tasks.has_running t.background
+let has_undelivered_background t = Background_tasks.has_undelivered t.background
 let running_background t = Background_tasks.running_count t.background
 
 let has_managed_subagent t ~agent_id =
@@ -5747,6 +5917,91 @@ let external_woke t =
     else start_run ~kind:Autonomous t []
 ;;
 
+let run_child
+      ~sw
+      ~caller
+      ~session
+      ~agent_id
+      ~provider
+      ~runner
+      ~model
+      ~thinking
+      ~tools
+      ~inbox
+      ~emit
+      ~stop
+      ~prompts
+  =
+  let d =
+    { Dependency.caller; inbox; emit; stop; added_rev = []; failed = None }
+  in
+  let t =
+    create_internal
+      ~dependency:(Some d)
+      ~env:caller.env
+      ~sw
+      ~provider
+      ~runner
+      ~tools
+      ~session
+      ~model
+      ~thinking
+      ~cwd:(Session.cwd session)
+      ~backend_host:false
+      ~sessions_dir:(Filename.dirname (Session.path session))
+      ~home:""
+      ()
+  in
+  t.chat_mode <- caller.chat;
+  subscribe t ~f:(function
+    | Loop event -> emit event
+    | _ -> ());
+  let run () =
+    start_run t prompts;
+    (* Only observe quiescence here. Job completions go through
+       background_changed even when the last run has gone idle. *)
+    let rec settle () =
+      match t.run with
+      | Some run ->
+        Promise.await run.finished;
+        settle ()
+      | None when t.shutting_down || stopped t -> ()
+      | None ->
+        (match
+           Option.value_map inbox ~default:[] ~f:Subagent_inbox.take_all
+         with
+         | _ :: _ as messages ->
+           start_run t messages;
+           settle ()
+         | [] when Background_tasks.has_running t.background ->
+           let wait () = Background_tasks.wait_all t.background in
+           (match inbox with
+            | None -> wait ()
+            | Some i -> Fiber.first wait (fun () -> Subagent_inbox.await i));
+           settle ()
+         | [] ->
+           Option.iter inbox ~f:(fun i ->
+             ignore (Subagent_inbox.close_if_empty i : bool)))
+    in
+    ignore (Cancellation.protect caller.cancel ~f:settle : unit option);
+    t.shutting_down <- true;
+    Option.iter t.run ~f:(fun r -> Cancellation.cancel r.cancel);
+    let left =
+      List.filter
+        (Background_tasks.tasks t.background ~kind:Job)
+        ~f:Background_tasks.Task.running
+    in
+    Background_tasks.cancel_all t.background ~discard:true;
+    wait_idle t;
+    Option.iter d.failed ~f:raise;
+    List.rev d.added_rev, left
+  in
+  match caller.background with
+  | None -> run ()
+  | Some parent ->
+    Background_tasks.with_child parent ~agent_id t.background ~f:run
+;;
+
 let shutdown t =
   t.shutting_down <- true;
   t.external_wakeup_pending <- false;
@@ -5754,6 +6009,10 @@ let shutdown t =
   Subagent_log.detach t.subagent_log;
   Mcp_refresh.cancel t.mcp_refresh;
   cancel_background ~discard:true t;
+  (* Stop this process's timer without withdrawing the saved resume. *)
+  Option.iter t.resume ~f:(fun r ->
+    t.resume <- None;
+    Cancellation.cancel r.cancel);
   ignore (abort t : string list);
   stop_engine t
 ;;
@@ -6090,6 +6349,7 @@ let command_prompt ?client t ~text ~expanded ~source =
       ; expanded = Some expanded
       ; source = Some source
       ; attachments = []
+      ; chat_files = []
       ; pasted = []
       ; images = []
       ; client
@@ -6161,6 +6421,7 @@ let submit_review ?client ?root t =
           ; expanded = Some text
           ; source = Some (Review_comments { count })
           ; attachments = []
+          ; chat_files = []
           ; pasted = []
           ; images = []
           ; client
@@ -6227,7 +6488,7 @@ let review_since t ~root ?path ?index () =
 
 let set_budget t usd =
   match usd with
-  | Some usd when Float.( <= ) usd 0. || Float.is_nan usd ->
+  | Some usd when Float.( <= ) usd 0. || not (Float.is_finite usd) ->
     Or_error.errorf
       "a budget must be a positive number of dollars, e.g. /budget 5 (or \
        /budget off)"
@@ -6509,6 +6770,7 @@ let replace_session t session ~keep_host =
   t.unavailable <- None;
   t.aux_noted <- false;
   t.session <- session;
+  t.chat_uploads <- Chat_upload.create ();
   Hashtbl.clear t.judgements;
   t.tracer <- tracer_for ~clock:t.trace_clock ~config:t.config session;
   Reminder.Tracker.reset t.reminder_tracker;

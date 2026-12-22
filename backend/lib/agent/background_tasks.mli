@@ -50,6 +50,9 @@ module Task : sig
   (** What [run] wrote to its [on_output]. *)
   val output : t -> Output_tail.t
 
+  (** Wait until the output byte count differs from [offset] or the task ends. *)
+  val await_output : t -> offset:int -> unit
+
   (** A job's stdin. *)
   val input : t -> Stdin_feed.t option
 
@@ -89,6 +92,23 @@ module Summary : sig
 end
 
 type t
+
+module Owner : sig
+  type t =
+    { id : string
+    ; parent : string option
+    ; data_dir : string
+    ; temporary : bool
+    }
+end
+
+val bind_session : t -> (unit -> Owner.t) -> unit
+val session : t -> Owner.t option
+
+(** Live descendants, keyed by full subagent id. Job ids are local to each. *)
+val child : t -> agent_id:string -> t option
+
+val with_child : t -> agent_id:string -> t -> f:(unit -> 'a) -> 'a
 
 val create
   :  env:Env.t
@@ -186,6 +206,12 @@ val run_foreground
 val tasks : t -> kind:Kind.t -> Task.t list
 
 val find : t -> kind:Kind.t -> string -> Task.t Or_error.t
+
+(** Read-only inspection includes completed subagent runs. *)
+val inspect_jobs : t -> agent_id:string option -> Task.t list Or_error.t
+
+val inspect_job : t -> agent_id:string option -> string -> Task.t Or_error.t
+val job_status : t -> agent_id:string option -> string Or_error.t
 
 (** Of [kind], or of any kind. *)
 val has_running : ?kind:Kind.t -> t -> bool

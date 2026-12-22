@@ -254,7 +254,7 @@ let with_page_size t url =
       (Uri.add_query_param' uri (param, Int.to_string (page_size t)))
 ;;
 
-let get_list
+let get_pages
       ?(limit = 100)
       ?(items = fun json -> Some json)
       ?(keep = fun _ -> true)
@@ -263,7 +263,9 @@ let get_list
       ?not_found
       url
   =
+  let seen = String.Hash_set.create () in
   let rec go url acc count =
+    Hash_set.add seen url;
     let open Or_error.Let_syntax in
     let%bind response = send_response t ~what ?not_found Get url in
     let%bind json = parse ~what response.body in
@@ -276,11 +278,18 @@ let get_list
        | Some next
          when count < limit
               && (not (List.is_empty raw_page))
-              && same_origin t next -> go next acc count
+              && same_origin t next ->
+         if Hash_set.mem seen next
+         then Or_error.errorf "%s: repeated pagination link" what
+         else go next acc count
        | _ -> Ok (List.take (List.rev acc) limit))
     | _ -> Or_error.errorf "%s: expected a list" what
   in
-  go (with_page_size t url) [] 0
+  go url [] 0
+;;
+
+let get_list ?limit ?items ?keep t ~what ?not_found url =
+  get_pages ?limit ?items ?keep t ~what ?not_found (with_page_size t url)
 ;;
 
 let graphql t ~what ~query ~variables =
@@ -392,11 +401,9 @@ let list_pulls t repo ~state =
   in
   let what = sprintf "the pull requests of %s/%s" repo.owner repo.name in
   Or_error.bind
-    (get_json t ~what ~not_found:(repo_hint repo) url)
-    ~f:(function
-      | `Array items ->
-        Or_error.all (List.map items ~f:(Pull_request.of_json t.instance.kind))
-      | _ -> Or_error.errorf "%s: expected a list" what)
+    (get_pages t ~what ~not_found:(repo_hint repo) url)
+    ~f:(fun items ->
+      Or_error.all (List.map items ~f:(Pull_request.of_json t.instance.kind)))
 ;;
 
 let get_pull t (repo : Forge_repo.t) number =
@@ -438,15 +445,25 @@ let pull_diff t (repo : Forge_repo.t) number =
       let cut = String.prefix diff max_diff_bytes in
       match String.rindex cut '\n' with
       | Some i -> String.prefix cut (i + 1), true
-      | None -> cut, true))
+      | None -> fst (Utf8.split_incomplete_suffix cut), true))
 ;;
 
 let checks t repo ~sha =
   let commit = sprintf "%s/commits/%s" (Forge_repo.api_url repo) sha in
+  let collect ~what path field decode =
+    let%bind.Or_error items =
+      get_pages ~limit:1001 ~items:(Json.member field) t ~what (commit ^ path)
+    in
+    if List.length items > 1000
+    then Or_error.errorf "%s: more than 1000 results" what
+    else Ok (decode (`Object [ field, `Array items ]))
+  in
   let statuses () =
-    Or_error.map
-      (get_json t ~what:"the commit's statuses" (commit ^ "/status"))
-      ~f:Pr_checks.of_statuses
+    collect
+      ~what:"the commit's statuses"
+      "/status"
+      "statuses"
+      Pr_checks.of_statuses
   in
   let open Or_error.Let_syntax in
   let%map items =
@@ -454,12 +471,11 @@ let checks t repo ~sha =
     | Forgejo -> statuses ()
     | Github ->
       let%bind runs =
-        Or_error.map
-          (get_json
-             t
-             ~what:"the commit's check runs"
-             (commit ^ "/check-runs?per_page=100"))
-          ~f:Pr_checks.of_github_check_runs
+        collect
+          ~what:"the commit's check runs"
+          "/check-runs?per_page=100"
+          "check_runs"
+          Pr_checks.of_github_check_runs
       in
       let%map statuses = statuses () in
       runs @ statuses

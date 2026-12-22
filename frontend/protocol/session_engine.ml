@@ -158,12 +158,29 @@ module Capabilities = struct
   ;;
 end
 
+module Login_choice = struct
+  type t =
+    { ref_ : string
+    ; label : string
+    }
+  [@@deriving sexp_of, equal]
+
+  let of_json j =
+    let open Or_error.Let_syntax in
+    let%bind ref_ = Json.string_field j "ref" in
+    let%map label = Json.string_field j "label" in
+    { ref_; label }
+  ;;
+end
+
 type t =
   { engine : string
   ; adapter : string option [@sexp.option]
   ; capabilities : Capabilities.t
   ; unavailable : string option [@sexp.option]
   ; login : string option [@sexp.option]
+  ; login_pin : string option [@sexp.option]
+  ; login_choices : Login_choice.t list [@sexp.list]
   ; models : Harness_models.t option [@sexp.option]
   }
 [@@deriving sexp_of, equal]
@@ -174,6 +191,8 @@ let harness =
   ; capabilities = Capabilities.harness
   ; unavailable = None
   ; login = None
+  ; login_pin = None
+  ; login_choices = []
   ; models = None
   }
 ;;
@@ -191,6 +210,10 @@ let of_state_json j =
   in
   let%bind unavailable = Json.string_opt_field j "unavailable" in
   let%bind login = Json.string_opt_field j "adapter_login" in
+  let%bind login_pin = Json.string_opt_field j "adapter_login_pin" in
+  let%bind login_choices =
+    Json.optional_list_field j "adapter_login_choices" ~f:Login_choice.of_json
+  in
   let%map models =
     match Json.field j "harness_models" with
     | None -> Ok None
@@ -201,6 +224,8 @@ let of_state_json j =
   ; capabilities
   ; unavailable
   ; login
+  ; login_pin
+  ; login_choices
   ; models
   }
 ;;

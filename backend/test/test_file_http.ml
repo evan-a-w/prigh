@@ -135,6 +135,94 @@ let dechunk body =
   Buffer.contents buf, complete
 ;;
 
+let%expect_test "Chat uploads go to the message, without a host or filesystem" =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let sent = ref [] in
+  let provider =
+    Faux_provider.create
+      ~on_request:(fun request -> sent := request.messages @ !sent)
+      [ Faux_provider.Reply.text "ok" ]
+  in
+  let agent, h = Test_rpc.make_server ~backend_host:false t ~sw ~provider in
+  ignore (call t h "hello" "{}" : Json.t);
+  Agent.set_mode agent ~chat:true;
+  let port = http_port t ~sw h in
+  let issue params =
+    let link = call t h "fs_upload" params in
+    let (_ : string) = [%expect.output] in
+    result_string link "url"
+  in
+  List.iter
+    [ {|{"name":"../secret","size":1}|}
+    ; {|{"name":"x","size":1,"dir":"/tmp"}|}
+    ; {|{"name":"x","size":1048577}|}
+    ]
+    ~f:(fun params -> assert (String.is_empty (issue params)));
+  let ticket () = issue {|{"name":"notes.txt","size":5}|} in
+  let bad = put t ~sw ~port (ticket ()) "a\000bcd" in
+  assert (String.is_substring bad.status ~substring:"400");
+  let url = ticket () in
+  let response = put t ~sw ~port url "hello" in
+  let path =
+    match Json.member "path" (Json.of_string response.body) with
+    | Some (`String path) -> path
+    | _ -> failwith response.body
+  in
+  assert (Chat_upload.is_handle path);
+  assert (
+    not (String.equal response.status (put t ~sw ~port url "again").status));
+  let refused path =
+    assert (Result.is_error (Agent.prompt agent ~attachments:[ path ] "read"))
+  in
+  refused "/etc/passwd";
+  refused (path ^ "/../secret");
+  Or_error.ok_exn (Agent.prompt agent ~attachments:[ path ] "read");
+  Agent.wait_idle agent;
+  assert (
+    List.exists !sent ~f:(function
+      | Message.User u ->
+        String.is_substring
+          u.text
+          ~substring:(sprintf "<file path=%S>\nhello\n</file>" path)
+      | _ -> false));
+  let pending = ticket () in
+  Agent.new_session agent;
+  Agent.set_mode agent ~chat:true;
+  refused path;
+  print_endline (put t ~sw ~port pending "stale").status;
+  [%expect {| HTTP/1.1 400 Bad Request |}]
+;;
+
+let%expect_test "Chat files: invalid text, repeated references and eviction" =
+  let store = Chat_upload.create () in
+  let path = Chat_upload.handle "text" in
+  let stage = Chat_upload.add store ~path in
+  let check paths =
+    print_s
+      [%sexp (Result.is_ok (Chat_upload.resolve store ~chat:true paths) : bool)]
+  in
+  List.iter [ "\255"; "%PDF-1.4"; "x\000y" ] ~f:(fun body ->
+    assert (Result.is_error (stage body)));
+  check [ path ];
+  Or_error.ok_exn (stage (String.make 20000 'a'));
+  check [ path ];
+  check (List.init 60 ~f:(fun _ -> path));
+  for _ = 1 to 64 do
+    Or_error.ok_exn (Chat_upload.add store ~path:(Chat_upload.handle "text") "")
+  done;
+  check [ path ];
+  [%expect
+    {|
+    false
+    true
+    false
+    false
+    |}]
+;;
+
 let%expect_test "file browser over RPC and HTTP on the backend host" =
   with_sandbox
   @@ fun t ->

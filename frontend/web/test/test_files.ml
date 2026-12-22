@@ -612,6 +612,52 @@ let%expect_test "paths into the composer, files attached from the browser" =
   [%expect {| README.md 2.0 KB (Remove README.md) |}]
 ;;
 
+let%expect_test "Chat picks files directly and keeps upload handles off screen" =
+  let state = H.state_json ~fields:[ "chat_mode", `True ] () in
+  let h = H.create ~state () in
+  H.quiet h (fun () -> H.act h (Set_narrow true));
+  H.click h ~selector:".composer-plus .plus";
+  H.act
+    h
+    (Files
+       (Chosen
+          { dest = Chat
+          ; files = [ { file = 1; name = "data.csv"; size = 8L } ]
+          }));
+  H.text h ~selector:".attach-chip.uploading .attach-chip-name";
+  [%expect
+    {|
+    (Open_chip Attach)
+    (Files (Pick Chat))
+    (Rpc (method_ fs_upload) (params ((name data.csv) (size 8)))
+     (tag (Files (Upload_link (file 1) (overwrite false)))))
+    data.csv
+    |}];
+  H.quiet h (fun () ->
+    H.reply h "fs_upload" {|{"url":"/files/upload?ticket=a"}|};
+    H.act
+      h
+      (Files
+         (Upload_done
+            { file = 1
+            ; result =
+                Ok (Jsonaf.of_string {|{"path":"chat-upload:abc/data.csv"}|})
+            })));
+  H.text h ~selector:{|.attach-chip.ready[title="data.csv"] .attach-chip-name|};
+  H.quiet h (fun () ->
+    H.act h Send;
+    H.reply h "prompt" "{}";
+    H.event
+      h
+      {|{"type":"event","event":"message_start","message":{"role":"user","text":"data","origin":{"body":"","attachments":[{"path":"chat-upload:abc/data.csv"}]}}}|});
+  H.text h ~selector:".msg.user .attachment";
+  [%expect
+    {|
+    data.csv
+    data.csv
+    |}]
+;;
+
 let%expect_test "files dropped on the composer upload into the chat's uploads" =
   let h = H.create ~state:(state ()) () in
   H.act h (Files (Set_base "http://box:7790"));

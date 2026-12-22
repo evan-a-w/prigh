@@ -56,6 +56,25 @@ module Delete_target = struct
   [@@deriving sexp_of, equal]
 end
 
+module Inspector = struct
+  type t =
+    { id : string
+    ; agent_id : string option
+    ; seq : int
+    ; requested : Time_ns.t
+    ; pending : bool
+    ; detail : Job_detail.t option
+    ; error : string option
+    }
+  [@@deriving sexp_of, equal]
+
+  let live t =
+    t.pending
+    || (Option.is_none t.error
+        && Option.exists t.detail ~f:(fun d -> d.job.running))
+  ;;
+end
+
 type t =
   | Picker of
       { kind : Picker_kind.t
@@ -109,6 +128,8 @@ type t =
       ; hint : string
       }
   | Pasted of int
+  | Inspector of Inspector.t
+  | Automations of Automation_form.t
   | Mcp_tools of Mcp_server.t
   | Mcp_sign_in of
       { source : string
@@ -173,6 +194,8 @@ let per_session = function
   | Text _
   | Permissions _
   | Pasted _
+  | Inspector _
+  | Automations _
   | Mcp_tools _
   | Mcp_sign_in _
   | Loading _

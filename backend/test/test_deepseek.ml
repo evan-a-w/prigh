@@ -214,18 +214,19 @@ let%expect_test "parse_chunk" =
   parse {|{"choices":[{"delta":{"reasoning_content":"hmm","content":null}}]}|};
   [%expect
     {| (Ok ((events ((Thinking_delta hmm))) (finish_reason ()) (usage ()))) |}];
-  parse
-    {|{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_x","type":"function","function":{"name":"read","arguments":""}}]}}]}|};
+  let chunks =
+    [ {|{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_x","type":"function","function":{"name":"read","arguments":""}}]}}]}|}
+    ; {|{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"pa"}},{"index":1,"id":"call_y","function":{"name":"ls","arguments":"{}"}}]}}]}|}
+    ]
+  in
+  List.iter
+    (Openai_chat.For_testing.parse_stream (List.map chunks ~f:Json.of_string))
+    ~f:(fun chunk -> print_s [%sexp (chunk : T.Chunk.t Or_error.t)]);
   [%expect
     {|
     (Ok
      ((events ((Tool_call_start (index 0) (id call_x) (name read))))
       (finish_reason ()) (usage ())))
-    |}];
-  parse
-    {|{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"pa"}},{"index":1,"id":"call_y","function":{"name":"ls","arguments":"{}"}}]}}]}|};
-  [%expect
-    {|
     (Ok
      ((events
        ((Tool_call_delta (index 0) (arguments "{\"pa"))

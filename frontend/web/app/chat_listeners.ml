@@ -142,6 +142,12 @@ let run ~schedule (ev : Dom_html.mouseEvent Js.t) =
     ~f:(fun (_, command) -> schedule (Prigh_web.App.Action.Run command))
 ;;
 
+let inspect_job ~schedule ev =
+  Option.iter
+    (clicked ev Prigh_web.Tool_view.inspect_job_attribute)
+    ~f:(fun (_, id) -> schedule (Prigh_web.App.Action.Inspect_job id))
+;;
+
 let install ~schedule =
   let listen event handler =
     ignore
@@ -156,6 +162,7 @@ let install ~schedule =
   in
   listen Dom_html.Event.click (copy ~schedule);
   listen Dom_html.Event.click (toggle_fold ~schedule);
+  listen Dom_html.Event.click (inspect_job ~schedule);
   listen (Dom.Event.make "contextmenu") (context_menu ~schedule);
   listen Dom_html.Event.click (hidden_action ~schedule);
   listen Dom_html.Event.click (run ~schedule)

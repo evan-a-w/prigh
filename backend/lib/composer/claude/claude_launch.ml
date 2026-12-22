@@ -24,6 +24,7 @@ type t =
   ; strict_mcp_config : bool
   ; no_session_persistence : bool
   ; tools : string option
+  ; disallowed_tools : string list
   ; max_turns : int option
   ; add_dirs : string list
   }
@@ -41,6 +42,7 @@ let default =
   ; strict_mcp_config = true
   ; no_session_persistence = false
   ; tools = None
+  ; disallowed_tools = []
   ; max_turns = None
   ; add_dirs = []
   }
@@ -84,6 +86,11 @@ let argv t =
     ; (if t.strict_mcp_config then [ "--strict-mcp-config" ] else [])
     ; (if t.no_session_persistence then [ "--no-session-persistence" ] else [])
     ; opt "--tools" t.tools
+    ; opt
+        "--disallowed-tools"
+        (match t.disallowed_tools with
+         | [] -> None
+         | tools -> Some (String.concat ~sep:"," tools))
     ; opt "--max-turns" (Option.map t.max_turns ~f:Int.to_string)
     ; [ "--setting-sources=" ^ String.concat ~sep:"," t.setting_sources ]
     ; [ "--include-partial-messages" ]

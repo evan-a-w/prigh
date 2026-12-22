@@ -61,6 +61,79 @@ let%expect_test "append, persist, reload" =
     |}]
 ;;
 
+let%expect_test "retrying initial creation saves the first message only once" =
+  with_dir
+  @@ fun dir ->
+  let t = Session.create ~dir ~cwd:"/proj" () in
+  let path = Session.path t in
+  let send () = Session.append_message t (Message.user "hi") in
+  Core_unix.mkdir_p path;
+  assert (Or_error.is_error (Or_error.try_with send));
+  print_s [%sexp (kinds t : string list)];
+  Core_unix.rmdir path;
+  let (_ : Session.Entry.t) = send () in
+  let loaded = Or_error.ok_exn (Session.load path) in
+  print_s [%sexp (kinds loaded : string list)];
+  [%expect
+    {|
+    ()
+    (user:hi)
+    |}]
+;;
+
+let%expect_test "a failed append cannot become the parent of a later one" =
+  with_dir
+  @@ fun dir ->
+  let t = Session.create ~dir ~cwd:"/proj" () in
+  let append s = Session.append_message t (Message.user s) in
+  let (_ : Session.Entry.t) = append "one" in
+  let path = Session.path t in
+  let backup = path ^ ".bak" in
+  Core_unix.rename ~src:path ~dst:backup;
+  Core_unix.mkdir_p path;
+  assert (Or_error.is_error (Or_error.try_with (fun () -> append "failed")));
+  Core_unix.rmdir path;
+  Core_unix.rename ~src:backup ~dst:path;
+  let (_ : Session.Entry.t) = append "two" in
+  let loaded = Or_error.ok_exn (Session.load path) in
+  print_s [%sexp (kinds t : string list), (kinds loaded : string list)];
+  [%expect {| ((user:one user:two) (user:one user:two)) |}]
+;;
+
+let%expect_test "a dangling head cannot orphan the next append" =
+  with_dir
+  @@ fun dir ->
+  let t = Session.create ~dir ~cwd:"/proj" () in
+  let (_ : Session.Entry.t) = Session.append_message t (Message.user "hi") in
+  let path = Session.path t in
+  Out_channel.with_file path ~append:true ~f:(fun oc ->
+    Out_channel.output_lines oc [ {|["Head","missing"]|} ]);
+  let t = Or_error.ok_exn (Session.load path) in
+  let (_ : Session.Entry.t) = Session.append_message t (Message.user "ok") in
+  let t = Or_error.ok_exn (Session.load path) in
+  [%test_result: int] (List.length (Session.skipped t)) ~expect:1;
+  print_s [%sexp (kinds t : string list)];
+  [%expect {| (user:hi user:ok) |}]
+;;
+
+let%expect_test "a cyclic unknown entry cannot trap the path walk" =
+  with_dir
+  @@ fun dir ->
+  let t = Session.create ~dir ~cwd:"/proj" () in
+  let (_ : Session.Entry.t) = Session.append_message t (Message.user "hi") in
+  Out_channel.with_file (Session.path t) ~append:true ~f:(fun oc ->
+    Out_channel.output_lines
+      oc
+      [ {|["Entry",{"id":"x","parent":"x","payload":["Future"]}]|}
+      ; {|["Entry",{"id":"x","parent":"x","payload":["Future"]}]|}
+      ]);
+  let t = Or_error.ok_exn (Session.load (Session.path t)) in
+  [%test_result: int] (List.length (Session.skipped t)) ~expect:3;
+  let (_ : Session.Entry.t) = Session.append_message t (Message.user "ok") in
+  print_s [%sexp (kinds t : string list)];
+  [%expect {| (user:ok) |}]
+;;
+
 let%expect_test "rewind branches the tree; the file records the head move" =
   with_dir
   @@ fun dir ->
@@ -154,6 +227,13 @@ let%expect_test "fork copies the active path up to a point" =
   let e2 = Session.append_message t (assistant "a1") in
   let (_ : Session.Entry.t) = Session.append_message t (Message.user "q2") in
   let forked = Or_error.ok_exn (Session.fork t ~at:e2.id ~dir) in
+  assert (not (Session.temporary forked));
+  List.iter (Session.entries forked) ~f:(fun e ->
+    let offset = Option.value_exn (Session.entry_offset forked e.id) in
+    let read =
+      Option.value_exn (Session.read_entry_at (Session.path forked) ~offset)
+    in
+    [%test_result: string] read.id ~expect:e.id);
   print_s
     [%sexp
       { forked = (kinds forked : string list)
@@ -243,6 +323,37 @@ let%expect_test
     ()
     ()
     (thinking,tools)
+    |}]
+;;
+
+let%expect_test "compaction references cannot reach across branches" =
+  with_dir
+  @@ fun dir ->
+  let t = Session.create ~dir ~cwd:"/proj" () in
+  let root = Session.append_message t (Message.user "root") in
+  let other = Session.append_message t (Message.user "other") in
+  Or_error.ok_exn (Session.rewind t ~to_:root.id);
+  let kept = Session.append_message t (Message.user "kept") in
+  let (_ : Session.Entry.t) =
+    Session.append_compaction t ~summary:"stale" ~kept_from:other.id
+  in
+  print_s [%sexp (kinds t : string list)];
+  let (_ : Session.Entry.t) =
+    Session.append_compaction
+      t
+      ~summary:"current"
+      ~kept_from:kept.id
+      ~pinned:[ { id = other.id; shortened = false } ]
+  in
+  let loaded = Or_error.ok_exn (Session.load (Session.path t)) in
+  List.iter [ t; loaded ] ~f:(fun s ->
+    print_s
+      [%sexp (Session.context_ids s |> List.filter_opt |> List.length : int)]);
+  [%expect
+    {|
+    (user:root user:kept)
+    1
+    1
     |}]
 ;;
 

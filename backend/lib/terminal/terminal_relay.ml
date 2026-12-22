@@ -72,16 +72,18 @@ let serve t ~host ~send_event ~key ~cwd ~cols ~rows channel =
   Hashtbl.set t.relays ~key:term_id ~data:relay;
   Hashtbl.update t.hosts_of_key key ~f:(fun hosts ->
     Set.add (Option.value hosts ~default:String.Set.empty) host);
-  send_event
-    (event
-       "terminal_open"
-       ~host
-       ~term_id
-       [ "key", `String key
-       ; "cwd", `String cwd
-       ; "cols", number cols
-       ; "rows", number rows
-       ]);
+  let open_terminal () =
+    send_event
+      (event
+         "terminal_open"
+         ~host
+         ~term_id
+         [ "key", `String key
+         ; "cwd", `String cwd
+         ; "cols", number cols
+         ; "rows", number rows
+         ])
+  in
   let rec write () =
     match Eio.Stream.take relay.outgoing with
     | Frame frame ->
@@ -110,9 +112,14 @@ let serve t ~host ~send_event ~key ~cwd ~cols ~rows channel =
   in
   Exn.protect
     ~f:(fun () ->
+      open_terminal ();
+      let close () = send_event (event "terminal_close" ~host ~term_id []) in
       match Fiber.first write read with
       | `Host_done -> ()
-      | `Browser_gone -> send_event (event "terminal_close" ~host ~term_id []))
+      | `Browser_gone -> close ()
+      | exception exn ->
+        Guarded.run ~what:"closing a relayed terminal" close;
+        raise exn)
     ~finally:(fun () -> Hashtbl.remove t.relays term_id)
 ;;
 

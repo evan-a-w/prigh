@@ -69,6 +69,6 @@ val notify : t -> string -> Json.t -> unit
     is written. *)
 val flush : t -> unit
 
-(** [$/cancel_request] for a request of ours the peer has not answered: it
-    should answer it at once (as cancelled). *)
+(** Withdraw a request locally and send [$/cancel_request]. A late response
+    is ignored even if the peer never acknowledges cancellation. *)
 val cancel_request : t -> Json.t -> unit

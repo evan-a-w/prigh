@@ -292,6 +292,7 @@ let%expect_test
   =
   let subagent_events = ref [] in
   with_agent
+    ~after_parent:"outer"
     ~extra_tools:[ noop_tool ]
     ~on_request:(print_subagent_requests ~task:"inner")
     ~main:[ spawn "outer"; Reply.text "spawned"; Reply.text "thanks" ]

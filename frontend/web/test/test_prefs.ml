@@ -282,6 +282,14 @@ let%expect_test
        , Ok
            (Jsonaf.of_string
               {|{"client_id":"c1","namespace":"bob","user":"alice"}|}) ));
+  H.act
+    h
+    (Event
+       (Prefs_changed
+          [ { key = "history"; value = Some (`Array [ `String "bob" ]) } ]));
+  H.act
+    h
+    (Reply (Prefs, Ok (Jsonaf.of_string {|{"prefs":{"history":["alice"]}}|})));
   run h "/accent green";
   [%expect
     {|

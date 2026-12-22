@@ -131,7 +131,7 @@ module Driver = struct
       (* A turn of its own ended, or one that was ended for it already (an
          ignored interrupt) ended late. *)
       Option.iter t.orphan ~f:(orphan_ended t)
-    | _ ->
+    | Turn_started _ ->
       (match t.on_autonomous with
        | Some wake when not t.stopping ->
          t.in_turn <- true;
@@ -139,25 +139,38 @@ module Driver = struct
          Eio.Stream.add t.events event;
          wake ()
        | Some _ | None ->
-         let orphan =
-           match t.orphan with
-           | Some o -> o
-           | None ->
-             let o = { Orphan.text = None } in
-             t.orphan <- Some o;
-             o
-         in
+         if Option.is_none t.orphan then t.orphan <- Some { Orphan.text = None })
+    | _ ->
+      (* A stray late event outside any turn (e.g. a late item/output after
+         turn/completed) must not open a phantom autonomous or orphan turn
+         that would never receive Turn_end and block future turns or job
+         wakeups. *)
+      (match t.orphan with
+       | Some orphan ->
          (match event with
           | Text_done { text; _ } when not (String.is_empty (String.strip text))
             -> orphan.text <- Some text
           | Approval_request _ | User_question _ -> t.on_orphan_request event
+          | _ -> ())
+       | None ->
+         (match event with
+          | Approval_request _ | User_question _ -> t.on_orphan_request event
           | _ -> ()))
+  ;;
+
+  let fail_requests t reason =
+    let waiters = t.waiters in
+    t.waiters <- [];
+    List.iter waiters ~f:(fun w ->
+      Promise.resolve w.resolve (Or_error.error_string reason))
   ;;
 
   let stop t =
     if not t.stopping
     then (
       t.stopping <- true;
+      fail_requests t "the process was stopped";
+      Eio.Condition.broadcast t.idle;
       (* Its turn ends now: the process may take long to go (a host away
          answers nothing). *)
       if t.in_turn
@@ -252,9 +265,9 @@ module Driver = struct
       let withdraw () =
         t.waiters <- List.filter t.waiters ~f:(fun w' -> not (phys_equal w w'))
       in
-      write t line;
       let timeout = Option.value timeout ~default:t.request_timeout in
       match
+        write t line;
         Fiber.first
           (fun () -> Promise.await p)
           (fun () ->
@@ -282,7 +295,7 @@ module Driver = struct
               "%s is finishing a turn of its own: your message waits for it"
               t.name));
       let rec wait () =
-        if Option.is_some t.orphan && t.alive
+        if Option.is_some t.orphan && alive t
         then (
           Eio.Condition.await_no_mutex t.idle;
           wait ())
@@ -305,13 +318,7 @@ module Driver = struct
         t.orphan <- None;
         Eio.Condition.broadcast t.idle;
         ignore (Promise.try_resolve t.resolve_exit () : bool);
-        let waiters = t.waiters in
-        t.waiters <- [];
-        List.iter waiters ~f:(fun w ->
-          Promise.resolve
-            w.resolve
-            (Or_error.error_string
-               (exit_message ~display_name:"the process" exit)));
+        fail_requests t (exit_message ~display_name:"the process" exit);
         (try on_exit exit with
          | Eio.Cancel.Cancelled _ as exn -> raise exn
          | exn ->

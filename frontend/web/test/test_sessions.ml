@@ -141,8 +141,7 @@ let%expect_test
   (let m = H.model h in
    print_endline
      (Prigh_web.Page_notify.title
-        ~session:
-          (Prigh_web.Session_title.of_state m (Option.value_exn m.state))
+        ~session:(Prigh_web.Session_title.of_state m (Option.value_exn m.state))
         m.notifications));
   [%expect {| fix the parser bug · prigh |}];
   (* The clock moves the ages on, and refreshes the list. *)
@@ -198,6 +197,23 @@ let%expect_test "no sessions yet" =
   let h = H.create () in
   H.text h ~selector:".sessions";
   [%expect {| No sessions yet: send a message to start one. |}]
+;;
+
+let%expect_test "on phones session navigation leaves the editor unfocused" =
+  let h = H.create ~sessions () in
+  H.act h (Set_narrow true);
+  H.act h (Switch_session "/sessions/s1.jsonl");
+  H.act h (Switch_session "/sessions/s2.jsonl");
+  H.act h New_session;
+  [%expect
+    {|
+    (Rpc (method_ switch_session) (params ((path /sessions/s2.jsonl)))
+     (tag Reload_state))
+    (Rpc (method_ get_messages_page)
+     (params ((session /sessions/s2.jsonl) (limit 60)))
+     (tag (Page (path /sessions/s2.jsonl) (before ()))))
+    (Rpc (method_ new_session) (params ()) (tag Reload_state))
+    |}]
 ;;
 
 let%expect_test "switching resets what belonged to the old session" =
@@ -551,7 +567,6 @@ let%expect_test
     (Rpc (method_ get_messages_page)
      (params ((session /sessions/s3.jsonl) (limit 60)))
      (tag (Page (path /sessions/s3.jsonl) (before ()))))
-    (Focus editor)
     false
     |}];
   H.act h (Set_narrow false);
@@ -581,7 +596,8 @@ let%expect_test "new session and switching session reload the state" =
     {|
     (Rpc (method_ new_session) (params ()) (tag Reload_state))
     (Focus editor)
-    (Starting a session…)
+    (Chat)
+    (Code)
     Starting a session…
     |}];
   Harness.reply h "new_session" "{}";
@@ -612,7 +628,8 @@ let%expect_test "new session and switching session reload the state" =
      (tag (Worktrees (place  "s2\
                             \nbackend\
                             \n/work") (purpose (Sidebar 2)))))
-    (Start a new session (/new))
+    (Chat)
+    (Code)
     What are we building?
     / for commands, @ for files
     |}];

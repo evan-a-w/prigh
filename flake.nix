@@ -214,7 +214,8 @@
             ];
         };
         agentClis = {
-          inherit (agentPkgs) codex opencode;
+          inherit (agentPkgs) opencode;
+          codex = import ./nix/codex.nix { pkgs = agentPkgs; };
           claude = agentPkgs.claude-code;
           antigravity = agentPkgs.antigravity-cli;
         };

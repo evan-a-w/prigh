@@ -98,6 +98,9 @@ let notify t method_ params =
 ;;
 
 let cancel_request t id =
+  Option.iter (Json.int id) ~f:(fun n ->
+    Option.iter (Hashtbl.find_and_remove t.pending n) ~f:(fun resolver ->
+      Promise.resolve resolver (Error (Error.request_cancelled "withdrawn"))));
   notify t "$/cancel_request" (`Object [ "requestId", id ])
 ;;
 
@@ -110,9 +113,12 @@ let request ?(on_id = ignore) t method_ params =
     let promise, resolver = Promise.create () in
     Hashtbl.set t.pending ~key:id ~data:resolver;
     let id_json = `Number (Int.to_string id) in
-    on_id id_json;
-    send t [ "id", id_json; "method", `String method_; "params", params ];
-    Promise.await promise)
+    Exn.protect
+      ~finally:(fun () -> Hashtbl.remove t.pending id)
+      ~f:(fun () ->
+        on_id id_json;
+        send t [ "id", id_json; "method", `String method_; "params", params ];
+        Promise.await promise))
 ;;
 
 let handle_request t ~id ~method_ ~params ~on_request =

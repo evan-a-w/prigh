@@ -793,20 +793,23 @@ let subagent_progress t (s : Session.t) ~call_id ~line =
 (* Confirmations and questions                                             *)
 
 let ask t (s : Session.t) ~key method_ params =
+  let sent = ref None in
   let result =
     Json_rpc.request
-      ~on_id:(fun id -> Hashtbl.set s.open_requests ~key ~data:id)
+      ~on_id:(fun id ->
+        sent := Some id;
+        Hashtbl.set s.open_requests ~key ~data:id)
       t.rpc
       method_
       params
   in
   (* Answered elsewhere (another frontend, a timeout) meanwhile: ours no
      longer counts. *)
-  if Hashtbl.mem s.open_requests key
-  then (
+  match !sent, Hashtbl.find s.open_requests key with
+  | Some id, Some current when phys_equal id current ->
     Hashtbl.remove s.open_requests key;
-    Some result)
-  else None
+    Some result
+  | _ -> None
 ;;
 
 let withdraw t (s : Session.t) ~key =

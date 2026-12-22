@@ -15,8 +15,43 @@ let member_string name json =
   | _ -> None
 ;;
 
+let subscription_sharing_usage_code =
+  "subscription_sharing_usage_limit_exceeded"
+;;
+
 let quota_codes =
-  [ "usage_limit_reached"; "insufficient_quota"; "billing_hard_limit_reached" ]
+  [ "usage_limit_reached"
+  ; "insufficient_quota"
+  ; "billing_hard_limit_reached"
+  ; subscription_sharing_usage_code
+  ]
+;;
+
+let has_code error code =
+  List.exists [ "type"; "code" ] ~f:(fun key ->
+    Option.equal String.equal (member_string key error) (Some code))
+;;
+
+let is_quota_error error = List.exists quota_codes ~f:(has_code error)
+
+let usage_settings_hint =
+  " (manage app usage limits at https://chatgpt.com/settings/usage)"
+;;
+
+let with_usage_hint error message =
+  if
+    has_code error subscription_sharing_usage_code
+    && not
+         (String.is_substring
+            message
+            ~substring:"https://chatgpt.com/settings/usage")
+  then message ^ usage_settings_hint
+  else message
+;;
+
+let stream_error error message =
+  let message = with_usage_hint error message in
+  if is_quota_error error then message ^ " " ^ Usage_limit.marker else message
 ;;
 
 let missing_thought_signature =
@@ -35,7 +70,7 @@ let readable detail =
    for Anthropic's subscriptions, [limit_rejected]) says the allowance is used
    up rather than briefly rate limited. *)
 let error_message_of_body ?(limit_rejected = false) ?resets_at ~status body =
-  let detail, code =
+  let detail, quota =
     match Json.parse body with
     | Ok json ->
       (* Gemini's OpenAI-compatible endpoint wraps its error in an array. *)
@@ -46,17 +81,15 @@ let error_message_of_body ?(limit_rejected = false) ?resets_at ~status body =
       in
       (match Json.member "error" json with
        | Some err ->
-         ( Option.value (member_string "message" err) ~default:body
-         , List.find_map [ "type"; "code" ] ~f:(fun key ->
-             member_string key err) )
-       | None -> body, None)
-    | Error _ -> body, None
+         let msg = Option.value (member_string "message" err) ~default:body in
+         with_usage_hint err msg, is_quota_error err
+       | None ->
+         (match member_string "detail" json with
+          | Some detail -> detail, false
+          | None -> body, false))
+    | Error _ -> body, false
   in
-  let exhausted =
-    limit_rejected
-    || Option.value_map code ~default:false ~f:(fun code ->
-      List.mem quota_codes code ~equal:String.equal)
-  in
+  let exhausted = limit_rejected || quota in
   sprintf
     "HTTP %d: %s%s"
     status

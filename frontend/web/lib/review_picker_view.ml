@@ -104,8 +104,8 @@ let view (p : Review_picker.t) ~inject =
               ; Attr.placeholder
                   (match Review_picker.which p with
                    | Target -> "Filter worktrees and branches…"
-                   | Base -> "A branch, tag, commit or any revision…"
-                   | Since _ -> "Filter the actions on this file…")
+                   | Base -> "Branch, tag or revision…"
+                   | Since _ -> "Filter actions…")
               ; Attr.value (Review_picker.query p)
               ; Attr.create "autocomplete" "off"
               ; Attr.create "spellcheck" "false"

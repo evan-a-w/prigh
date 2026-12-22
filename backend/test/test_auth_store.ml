@@ -57,6 +57,9 @@ let%expect_test "oauth_needs_refresh uses a five minute margin" =
     ; refresh = "r"
     ; expires_ms = 1_000_000
     ; account_id = None
+    ; client_id = None
+    ; id_token = None
+    ; scopes = []
     }
   in
   List.iter [ 0; 699_999; 700_000; 2_000_000 ] ~f:(fun now_ms ->
@@ -67,6 +70,29 @@ let%expect_test "oauth_needs_refresh uses a five minute margin" =
     699999 -> false
     700000 -> true
     2000000 -> true
+    |}]
+;;
+
+let%expect_test
+    "a failed update leaves the store usable and ignores stale temp files"
+  =
+  with_sandbox
+  @@ fun t ->
+  let path = Filename.concat t.dir "auth.json" in
+  let store = Auth_store.create ~path in
+  Out_channel.write_all (path ^ ".tmp") ~data:"unrelated";
+  Or_error.ok_exn (Auth_store.set store Deepseek (Api_key "old"));
+  (match Auth_store.modify store Deepseek ~f:(fun _ -> failwith "refresh") with
+   | exception Failure _ -> ()
+   | _ -> failwith "expected failure");
+  print_s
+    [%sexp (Auth_store.read store Deepseek : Credential.t option Or_error.t)];
+  Or_error.ok_exn (Auth_store.set store Deepseek (Api_key "new"));
+  print_endline (In_channel.read_all (path ^ ".tmp"));
+  [%expect
+    {|
+    (Ok ((Api_key old)))
+    unrelated
     |}]
 ;;
 
@@ -89,6 +115,9 @@ let%expect_test "store: set/read/list/remove, unknown providers preserved" =
           ; refresh = "ref"
           ; expires_ms = 42
           ; account_id = None
+          ; client_id = None
+          ; id_token = None
+          ; scopes = []
           }));
   print_string (In_channel.read_all path);
   [%expect
@@ -220,4 +249,51 @@ let%expect_test "store through a symlink (sharing pi's auth.json)" =
   let fresh = Filename.concat t.dir "new/auth.json" in
   print_endline (mask t (Auth_store.path (Auth_store.create ~path:fresh)));
   [%expect {| $DIR/new/auth.json |}]
+;;
+
+let%expect_test
+    "SIWC credential fields round-trip and stay backwards-compatible"
+  =
+  let siwc =
+    Credential.Oauth
+      { access = "siwc-acc"
+      ; refresh = "siwc-ref"
+      ; expires_ms = 1_700_003_600_000
+      ; account_id = Some "sub-1"
+      ; client_id = Some "oaiapp_abc"
+      ; id_token = Some "hdr.pay.sig"
+      ; scopes = [ "openid"; "offline_access"; "chatgpt.tokens.use.direct" ]
+      }
+  in
+  let json = Credential.to_json siwc in
+  print_endline (Json.to_string_hum json);
+  print_s
+    [%sexp
+      (Credential.equal (Or_error.ok_exn (Credential.of_json json)) siwc : bool)];
+  (* Legacy JSON without clientId/idToken/scopes parses with None/[]. *)
+  let legacy_json =
+    Json.of_string
+      {|{"type":"oauth","access":"old-a","refresh":"old-r","expires":42,"accountId":"acct-old"}|}
+  in
+  let legacy = Or_error.ok_exn (Credential.of_json legacy_json) in
+  print_endline (Json.to_string (Credential.to_json legacy));
+  [%expect
+    {|
+    {
+      "type": "oauth",
+      "access": "siwc-acc",
+      "refresh": "siwc-ref",
+      "expires": 1700003600000,
+      "accountId": "sub-1",
+      "clientId": "oaiapp_abc",
+      "idToken": "hdr.pay.sig",
+      "scopes": [
+        "openid",
+        "offline_access",
+        "chatgpt.tokens.use.direct"
+      ]
+    }
+    true
+    {"type":"oauth","access":"old-a","refresh":"old-r","expires":42,"accountId":"acct-old"}
+    |}]
 ;;

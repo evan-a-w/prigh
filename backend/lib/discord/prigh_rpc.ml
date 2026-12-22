@@ -278,6 +278,7 @@ type t =
   { socket : Backend_socket.t
   ; env : Env.t
   ; mutable closed : bool
+  ; release : string -> unit
   ; next_id : int ref
   ; pending : Json.t Or_error.t Promise.u String.Table.t
   ; pending_mutex : Eio.Mutex.t
@@ -290,12 +291,28 @@ let fail_all_pending t reason =
     Hashtbl.clear t.pending)
 ;;
 
-let close t =
+let disconnect t reason =
   if not t.closed
   then (
     t.closed <- true;
-    Backend_socket.close t.socket;
-    fail_all_pending t "RPC connection closed")
+    t.release reason;
+    fail_all_pending t reason)
+;;
+
+let close t =
+  if not t.closed
+  then
+    Eio.Cancel.protect (fun () ->
+      t.closed <- true;
+      fail_all_pending t "RPC connection closed";
+      Fun.protect
+        ~finally:(fun () -> t.release "RPC connection closed")
+        (fun () ->
+           try
+             Eio.Time.with_timeout_exn (Eio.Stdenv.clock t.env) 1. (fun () ->
+               Backend_socket.close t.socket)
+           with
+           | Eio.Time.Timeout -> ()))
 ;;
 
 let is_closed t = t.closed
@@ -309,8 +326,6 @@ let call ?(timeout_s = 30.0) t ~meth ~params =
       sprintf "discord-%d" !(t.next_id)
     in
     let promise, resolver = Promise.create () in
-    Eio.Mutex.use_rw ~protect:true t.pending_mutex (fun () ->
-      Hashtbl.set t.pending ~key:id ~data:resolver);
     let payload =
       Json.to_string
         (`Object
@@ -319,27 +334,26 @@ let call ?(timeout_s = 30.0) t ~meth ~params =
             ; "params", `Object params
             ])
     in
-    match
-      try
-        Backend_socket.write_line t.socket payload;
-        Ok ()
-      with
-      | exn ->
-        Eio.Mutex.use_rw ~protect:true t.pending_mutex (fun () ->
-          Hashtbl.remove t.pending id);
-        Or_error.errorf "RPC write failed: %s" (Exn.to_string exn)
-    with
-    | Error _ as err -> err
-    | Ok () ->
-      (match
-         Eio.Time.with_timeout_exn (Eio.Stdenv.clock t.env) timeout_s (fun () ->
-           Promise.await promise)
-       with
-       | res -> res
-       | exception Eio.Time.Timeout ->
-         Eio.Mutex.use_rw ~protect:true t.pending_mutex (fun () ->
-           Hashtbl.remove t.pending id);
-         Or_error.errorf "RPC %s timed out after %.0fs" meth timeout_s))
+    Eio.Mutex.use_rw ~protect:true t.pending_mutex (fun () ->
+      Hashtbl.set t.pending ~key:id ~data:resolver);
+    Fun.protect
+      ~finally:(fun () ->
+        Eio.Cancel.protect (fun () ->
+          Eio.Mutex.use_rw ~protect:true t.pending_mutex (fun () ->
+            Hashtbl.remove t.pending id)))
+      (fun () ->
+         try
+           Eio.Time.with_timeout_exn
+             (Eio.Stdenv.clock t.env)
+             timeout_s
+             (fun () ->
+                Backend_socket.write_line t.socket payload;
+                Promise.await promise)
+         with
+         | Eio.Cancel.Cancelled _ as exn -> raise exn
+         | Eio.Time.Timeout ->
+           Or_error.errorf "RPC %s timed out after %.0fs" meth timeout_s
+         | exn -> Or_error.errorf "RPC write failed: %s" (Exn.to_string exn)))
 ;;
 
 let connect
@@ -349,48 +363,72 @@ let connect
       ~(credentials : Web_connect.Credentials.t)
       ~on_event
   =
+  (* Each reconnect owns its descriptor only until disconnect, not until
+     the bot's switch exits. Keep event delivery outside that lifetime. *)
+  let scope, publish = Promise.create () in
+  let done_, finish = Promise.create () in
+  Fiber.fork_daemon ~sw (fun () ->
+    Switch.run (fun socket_sw ->
+      Promise.resolve publish socket_sw;
+      Promise.await done_);
+    `Stop_daemon);
+  let release () = Promise.resolve finish () in
   match
-    try Ok (Backend_socket.connect ~env ~sw address) with
+    try
+      let socket_sw = Promise.await scope in
+      Ok (socket_sw, Backend_socket.connect ~env ~sw:socket_sw address)
+    with
+    | Eio.Cancel.Cancelled _ as exn ->
+      release ();
+      raise exn
     | exn ->
+      release ();
       Or_error.errorf
         "Could not connect to prigh server %s: %s"
         (Backend_address.to_string address)
         (Exn.to_string exn)
   with
   | Error _ as err -> err
-  | Ok socket ->
+  | Ok (socket_sw, socket) ->
+    let events = Eio.Stream.create Int.max_value in
     let t =
       { socket
       ; env
+      ; release =
+          (fun reason ->
+            release ();
+            Eio.Stream.add events (Event.Disconnected reason))
       ; closed = false
       ; next_id = ref 0
       ; pending = String.Table.create ()
       ; pending_mutex = Eio.Mutex.create ()
       }
     in
-    let events = Eio.Stream.create Int.max_value in
     (* A handler can wait for the same channel lock as a caller awaiting an
        RPC reply. The socket reader must keep reading while it waits. *)
     Fiber.fork_daemon ~sw (fun () ->
       let rec deliver () =
-        match Eio.Stream.take events with
-        | Event.Disconnected _ as ev ->
-          on_event ev;
-          `Stop_daemon
-        | ev ->
-          (try on_event ev with
-           | Eio.Cancel.Cancelled _ as exn -> raise exn
-           | _ -> ());
-          deliver ()
+        let ev = Eio.Stream.take events in
+        (try on_event ev with
+         | Eio.Cancel.Cancelled _ as exn -> raise exn
+         | _ -> ());
+        match ev with
+        | Event.Disconnected _ -> `Stop_daemon
+        | _ -> deliver ()
       in
       deliver ());
-    Fiber.fork_daemon ~sw (fun () ->
+    Fiber.fork_daemon ~sw:socket_sw (fun () ->
+      Backend_socket.heartbeat
+        socket
+        ~clock:(Eio.Stdenv.clock env)
+        ~on_silent:(fun _ -> close t)
+        ();
+      `Stop_daemon);
+    Fiber.fork_daemon ~sw:socket_sw (fun () ->
       let rec loop () =
         match Backend_socket.read_line socket with
         | None ->
-          t.closed <- true;
-          fail_all_pending t "prigh server disconnected";
-          Eio.Stream.add events (Event.Disconnected "prigh server disconnected");
+          disconnect t "prigh server disconnected";
           `Stop_daemon
         | Some line ->
           (match Json.parse line with
@@ -424,13 +462,11 @@ let connect
       in
       try loop () with
       | Eio.Cancel.Cancelled _ as exn ->
-        t.closed <- true;
+        Eio.Cancel.protect (fun () -> close t);
         raise exn
       | exn ->
-        t.closed <- true;
         let msg = Exn.to_string exn in
-        fail_all_pending t msg;
-        Eio.Stream.add events (Event.Disconnected msg);
+        disconnect t msg;
         `Stop_daemon);
     let hello_params =
       List.filter_opt
@@ -440,6 +476,9 @@ let connect
         ]
     in
     (match call t ~meth:"hello" ~params:hello_params with
+     | exception exn ->
+       Eio.Cancel.protect (fun () -> close t);
+       raise exn
      | Ok _ -> Ok t
      | Error err ->
        close t;

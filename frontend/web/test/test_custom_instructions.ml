@@ -60,7 +60,7 @@ let%expect_test "opening reads them; empty, it says what they are" =
     (Only you change them (/instructions off))
     Instructions
     No instructions yet
-    Write what the model should always do (“Use Australian spelling”, “Prefer OCaml examples”), or tell it a lasting preference and it adds one here. Every session gets them.
+    Add an instruction for every session.
     (Add instruction)
     General
     (Appearance) (Sessions) (New sessions)
@@ -114,7 +114,7 @@ let%expect_test "edit one: Enter in the title saves, the reply closes it" =
       <input id="instruction-title"
              type="text"
              aria-label="Title"
-             placeholder="Title (optional): a few words"
+             placeholder="Title (optional)"
              maxlength="80"
              autocomplete="off"
              class="aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 h-8 md:text-sm memory-title-input min-w-0 narrow:h-11 narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-1 rounded-lg text-base transition-colors w-full"
@@ -122,7 +122,7 @@ let%expect_test "edit one: Enter in the title saves, the reply closes it" =
              @on_input/>
       <textarea id="instruction-text"
                 aria-label="Instruction"
-                placeholder="What the model should always do, e.g. “Use Australian spelling.”"
+                placeholder="Instruction"
                 rows="3"
                 maxlength="1000"
                 class="aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 field-sizing-content flex focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm memory-text-input min-h-[4.5em] narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-2 resize-y rounded-lg text-base transition-colors w-full"

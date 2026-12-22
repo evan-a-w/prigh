@@ -5,6 +5,7 @@ module Result_ = struct
   type t =
     { code : string
     ; state : string
+    ; client_id : string option [@sexp.option]
     }
   [@@deriving sexp_of]
 end
@@ -87,7 +88,13 @@ let classify ~path ~expected_state target : Outcome.t =
       Failure { status = 400; message = "Missing code or state parameter." }
     | None, Some code, Some state ->
       if String.equal state expected_state
-      then Success { code; state }
+      then (
+        let client_id =
+          match query "client_id" with
+          | Some "" -> None
+          | other -> other
+        in
+        Success { code; state; client_id })
       else Failure { status = 400; message = "State mismatch." })
 ;;
 

@@ -60,17 +60,18 @@ let append t ~session_path lines =
   let data =
     if Option.exists t.checked ~f:(String.equal path)
     then data
-    else (
-      t.checked <- Some path;
-      if ends_with_newline path then data else "\n" ^ data)
+    else if ends_with_newline path
+    then data
+    else "\n" ^ data
   in
   let existing = size path in
   if existing > 0 && existing + String.length data > t.max_bytes
-  then (
-    Core_unix.rename ~src:path ~dst:(old ~session_path);
-    t.checked <- Some path);
+  then Core_unix.rename ~src:path ~dst:(old ~session_path);
+  (* Even a previously checked file can end mid-line after a failed write. *)
+  t.checked <- None;
   Out_channel.with_file path ~append:true ~f:(fun oc ->
-    Out_channel.output_string oc data)
+    Out_channel.output_string oc data);
+  t.checked <- Some path
 ;;
 
 let write t span =

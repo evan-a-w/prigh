@@ -35,6 +35,21 @@ let%expect_test "crlf, comments, event and id fields, no-space-after-colon" =
   [%expect {| (((event (ping)) (data x) (id (7)))) |}]
 ;;
 
+let%expect_test "bare CR dispatches immediately; split CRLF ends just one line" =
+  let t = Sse.create () in
+  feed t "data: first\r\r";
+  feed t "event: ping\r";
+  feed t "";
+  feed t "\ndata: second\r\n\n";
+  [%expect
+    {|
+    (((event ()) (data first) (id ())))
+    ()
+    ()
+    (((event (ping)) (data second) (id ())))
+    |}]
+;;
+
 let%expect_test "chunk boundaries inside a line" =
   let t = Sse.create () in
   feed t "da";

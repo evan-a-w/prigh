@@ -348,6 +348,9 @@ let%expect_test "refused again and again: what to do" =
     ; Reply.error "HTTP 400: image too large"
     ; Reply.error "HTTP 400: image too large"
     ];
+  printf
+    "learned: %s\n"
+    (Image.Limit.describe (Image_limit.for_model config.model));
   [%expect
     {|
     request: images 4000x3000
@@ -357,6 +360,7 @@ let%expect_test "refused again and again: what to do" =
     request: images 500x375
     assistant: ERROR HTTP 400: image too large (Claude Opus 4.6 still refused the images downsized to 1.7 MB, 1500 px: /downsize-images makes them smaller and tries again)
     kept: 4000x3000
+    learned: 1.7 MB, 1500 px
     |}]
 ;;
 
