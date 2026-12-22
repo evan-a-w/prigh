@@ -3678,6 +3678,47 @@ let tool_output t (client : Client.t) params =
        | Some id -> sprintf "subagent %S" id)
 ;;
 
+(* Where [new_session] starts a session. A tool host's sessions start on
+   it, where it is; another client's on the config's [default_host] while
+   that is connected, else as [start_location] says. On the default host
+   (the backend's without one), in [default_cwd] when there is one. *)
+let new_session_start t (client : Client.t) ~(config : Config.t) ~chat =
+  let start = start_location t client ~cwd:(own_cwd client) in
+  if client.tools || chat
+  then start
+  else (
+    let hosts = Agent.hosts client.agent in
+    let find id =
+      List.find hosts ~f:(fun (h : Agent.Host.t) -> String.equal h.id id)
+    in
+    let start =
+      match Option.bind config.default_host ~f:find with
+      | Some h ->
+        Some ({ Session.Host.id = h.id; name = h.name; pinned = false }, h.cwd)
+      | None -> start
+    in
+    let on = Option.value config.default_host ~default:Agent.Host.backend_id in
+    let default_dir (h : Agent.Host.t) dir =
+      if String.equal h.id Agent.Host.backend_id
+      then (
+        let dir = Tool.expand_home dir in
+        match Sys_unix.is_directory dir with
+        | `Yes -> Some dir
+        | `No | `Unknown -> None)
+      else if String.is_prefix dir ~prefix:"~"
+      then Option.map h.home ~f:(fun home -> Tool.expand_home ~home dir)
+      else Some dir
+    in
+    match start, config.default_cwd with
+    | Some (host, cwd), Some dir when String.equal host.id on ->
+      let cwd =
+        Option.bind (find on) ~f:(fun h -> default_dir h dir)
+        |> Option.value ~default:cwd
+      in
+      Some (host, cwd)
+    | _ -> start)
+;;
+
 (* Without the backend host, the session [connect] gave a tool host may have
    adopted another host while the client was not yet known as one: it is
    replaced, before anyone used it, by one on the client in its cwd. (On the
@@ -3685,18 +3726,30 @@ let tool_output t (client : Client.t) params =
 let first_session t (client : Client.t) =
   match client.placeholder with
   | Some agent
-    when client.tools
-         && (not t.backend_host)
-         && phys_equal agent client.agent
+    when phys_equal agent client.agent
          && (not (Agent.is_running agent))
          && (not (Session.persisted (Agent.session agent)))
          && List.is_empty (Session.messages (Agent.session agent))
          && List.for_all (clients_of t agent) ~f:(phys_equal client) ->
-    let cwd = (host_of client).cwd in
-    start_new_agent
-      t
-      (Session.create ~dir:t.sessions_dir ~cwd ())
-      (start_location t client ~cwd)
+    let start =
+      if client.tools
+      then
+        if t.backend_host
+        then None
+        else start_location t client ~cwd:(host_of client).cwd
+      else (
+        let config = Agent.config agent in
+        if
+          (Agent.state agent).chat_mode
+          || (Option.is_none config.default_host
+              && Option.is_none config.default_cwd)
+        then None
+        else new_session_start t client ~config ~chat:false)
+    in
+    (match start with
+     | None -> agent
+     | Some (_, cwd) ->
+       start_new_agent t (Session.create ~dir:t.sessions_dir ~cwd ()) start)
   | Some _ | None -> client.agent
 ;;
 
@@ -4129,48 +4182,6 @@ let set_adapter t (client : Client.t) params =
 (* A temporary session is not saved or listed, and ends when its client
    leaves it ([attach]), or [temporary_grace] after the last one went. Its
    ledger exists from the start, so that a restart knows to clean up. *)
-(* Where [new_session] starts a session. A tool host's sessions start on
-   it, where it is; another client's on the config's [default_host] while
-   that is connected, else as [start_location] says. On the default host
-   (the backend's without one), in [default_cwd] when there is one. *)
-let new_session_start t (client : Client.t) ~chat =
-  let start = start_location t client ~cwd:(own_cwd client) in
-  if client.tools || chat
-  then start
-  else (
-    let config = current_config t client.agent in
-    let hosts = Agent.hosts client.agent in
-    let find id =
-      List.find hosts ~f:(fun (h : Agent.Host.t) -> String.equal h.id id)
-    in
-    let start =
-      match Option.bind config.default_host ~f:find with
-      | Some h ->
-        Some ({ Session.Host.id = h.id; name = h.name; pinned = false }, h.cwd)
-      | None -> start
-    in
-    let on = Option.value config.default_host ~default:Agent.Host.backend_id in
-    let default_dir (h : Agent.Host.t) dir =
-      if String.equal h.id Agent.Host.backend_id
-      then (
-        let dir = Tool.expand_home dir in
-        match Sys_unix.is_directory dir with
-        | `Yes -> Some dir
-        | `No | `Unknown -> None)
-      else if String.is_prefix dir ~prefix:"~"
-      then Option.map h.home ~f:(fun home -> Tool.expand_home ~home dir)
-      else Some dir
-    in
-    match start, config.default_cwd with
-    | Some (host, cwd), Some dir when String.equal host.id on ->
-      let cwd =
-        Option.bind (find on) ~f:(fun h -> default_dir h dir)
-        |> Option.value ~default:cwd
-      in
-      Some (host, cwd)
-    | _ -> start)
-;;
-
 let new_session
       ?(engine = Engine_choice.harness)
       ?initial_model
@@ -4181,7 +4192,7 @@ let new_session
   =
   let config = current_config t client.agent in
   let chat = Option.value chat_mode ~default:config.default_chat_mode in
-  let start = new_session_start t client ~chat in
+  let start = new_session_start t client ~config ~chat in
   let cwd =
     match start with
     | Some (_, cwd) -> cwd

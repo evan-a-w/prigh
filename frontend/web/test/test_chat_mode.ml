@@ -132,7 +132,7 @@ let%expect_test "in chat mode: the model chip and the placeholder" =
     {|
     (Open_chip Model)
     Model_menu_access
-    (Smart Smart: a model decides) (Full access Auto: never asks) (Chat Chat: no tool host ✓)
+    (Smart Smart: a model decides) (Full access Auto: never asks) (Chat Chat mode ✓)
     |}];
   H.key h "Escape" ~target:Field;
   H.quiet h (fun () -> H.act h (Set_narrow true));
@@ -207,14 +207,18 @@ let%expect_test "/chat toggles; leaving returns to the mode before; Alt+M" =
      (params ((approval_mode auto) (plan_mode false) (chat_mode true)))
      (tag
       (Mode_set
-       "Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))")))
-    (Expire_toast (id 0) (after_ms 6000))
+       "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
+    (Expire_toast (id 0) (after_ms 4340))
     Cycle_mode
     (Rpc (method_ set_mode)
      (params ((approval_mode smart) (plan_mode false) (chat_mode false)))
      (tag
       (Mode_set
        "Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))")))
+    (Rpc (method_ list_worktrees) (params ())
+     (tag (Worktrees (place  "s1\
+                            \nbackend\
+                            \n/work") (purpose (Sidebar 2)))))
     Mode Smart: a model decides
     |}]
 ;;

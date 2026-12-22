@@ -241,6 +241,10 @@ try {
   console.log(normalise(await chips(page)));
   await page.locator(".new-code").click();
   await page.waitForFunction(() => !document.querySelector(".new-session.opening"));
+  const freshModel = page.locator(".main.fresh .model-chip", { hasText: "Fable" });
+  await freshModel.waitFor();
+  await page.reload();
+  await freshModel.waitFor();
   await run(page, "second");
   await page.locator(".session-item .session-title", { hasText: "second" }).waitFor();
   await page.locator(".host-chip .chip-label", { hasText: laptopName }).waitFor();

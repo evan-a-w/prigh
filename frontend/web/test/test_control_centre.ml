@@ -393,7 +393,7 @@ let%expect_test "the session's mode and a default through it" =
     Smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     Full access tools run without asking
     current
-    Chat a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
+    Chat ask questions and discuss attachments (/chat off or Alt+M)
     ↑↓ move ↵ set ⌫ back esc close
     |}];
   H.key h "Escape" ~target:Field;

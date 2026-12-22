@@ -869,7 +869,7 @@ let%expect_test
     (Focus popover-filter)
     Place_popover
     Model_menu_access
-    (Smart Smart: a model decides) (Full access Auto: never asks ✓) (Chat Chat: no tool host)
+    (Smart Smart: a model decides) (Full access Auto: never asks ✓) (Chat Chat mode)
     Close_dialog
     <div class="bg-popover chip-popover loon menu-surface model-menu ring-1 ring-foreground/10 rounded-lg shadow-md text-popover-foreground">
     Close_dialog

@@ -1101,6 +1101,8 @@ try {
   await showTurn("answered");
   // Keys go where the focus is: back in the composer once the dialog closed.
   await page.waitForFunction(() => document.activeElement?.closest(".composer"));
+  await send("/mode auto");
+  await page.locator(".toast", { hasText: "Mode: auto" }).waitFor();
   await send("/plan on");
   await page.locator(".toast", { hasText: "Mode: plan" }).waitFor();
   await page.locator(".context-card .mode-line .status-detail-value", { hasText: "Plan mode" }).waitFor({ state: "attached" });
@@ -1127,7 +1129,7 @@ try {
 
   // 11b. Messages sent while the agent works wait above the composer, each
   //      saying when it reaches the agent; one is removed, the other is
-  //      delivered (and said to be).
+  //      delivered silently.
   await send("wait a bit");
   await page.locator(".btn.stop").waitFor();
   await send("also check the docs");

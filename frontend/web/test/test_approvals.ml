@@ -62,17 +62,17 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
      (params ((approval_mode auto) (plan_mode false) (chat_mode true)))
      (tag
       (Mode_set
-       "Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))")))
-    Mode Chat: no tool host
+       "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
+    Mode Chat mode
     |}];
   H.reply h "set_mode" (state ~mode:"auto" ~chat_mode:true ());
   mode_line h;
   toasts h;
   [%expect
     {|
-    (Expire_toast (id 0) (after_ms 6000))
-    Mode Chat: no tool host
-    Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))
+    (Expire_toast (id 0) (after_ms 4340))
+    Mode Chat mode
+    Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))
     |}];
   (* Option+M types a symbol on a Mac: the physical key counts. *)
   H.key h "µ" ~alt:true ~code:"KeyM";
@@ -86,8 +86,12 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
      (tag
       (Mode_set
        "Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))")))
+    (Rpc (method_ list_worktrees) (params ())
+     (tag (Worktrees (place  "s1\
+                            \nbackend\
+                            \n/work") (purpose (Sidebar 2)))))
     Mode Smart: a model decides
-    Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))
+    Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))
     |}];
   (* Not taken: said, and the backend's state shown again. *)
   H.fail h "set_mode" "no session";
@@ -97,12 +101,9 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
   [%expect
     {|
     (Rpc (method_ get_state) (params ()) (tag State))
-    (Rpc (method_ list_worktrees) (params ())
-     (tag (Worktrees (place  "s1\
-                            \nbackend\
-                            \n/work") (purpose (Sidebar 2)))))
+    (Rpc (method_ get_review) (params ()) (tag (Review Review)))
     Mode Plan mode
-    Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))
+    Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))
     Couldn't set the mode: no session (Dismiss)
     |}];
   (* The model menu's foot opens the modes: what each asks first. *)
@@ -113,7 +114,7 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
     {|
     (Open_chip Model)
     Model_menu_access
-    (Smart Smart: a model decides) (Full access Auto: never asks) (Chat Chat: no tool host)
+    (Smart Smart: a model decides) (Full access Auto: never asks) (Chat Chat mode)
     |}];
   H.click h ~selector:".model-access-item" ~nth:1;
   mode_line h;
@@ -222,7 +223,7 @@ let%expect_test "/mode NAME, /plan, /confirm" =
     Modes ↑↓ Tab Enter Esc   Ctrl+Enter as typed
     smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     auto tools run without asking
-    chat a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
+    chat start a conversation; leave Chat to return to the previous mode
     Plan mode ↑↓ Tab Enter Esc   Ctrl+Enter as typed
     on read-only planning until you turn it off
     off leave plan mode

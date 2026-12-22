@@ -47,8 +47,8 @@ let%expect_test "the section: the built-ins, every control" =
     What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
     Start with From the next new session
     Mode
-    What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
-    (Ask) (Auto-edit) (Smart) (Auto) (Chat)
+    Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
+    (Smart) (Full access) (Chat)
     Chat Conversations and attachments
     Model
     The model for new conversations.
@@ -63,9 +63,6 @@ let%expect_test "the section: the built-ins, every control" =
     Thinking
     How hard new sessions think, on models that can. A model without the level takes its nearest one.
     (Off answer straight away) (Provider's default the provider picks the effort) (Minimal barely) (Low a little) (Medium some) (High more) (Xhigh a lot, for long agentic work) (Max as much as the model allows)
-    Mode
-    Smart checks risky actions. Full access runs tools without asking. Chat works without a tool host.
-    (Smart) (Full access) (Chat)
     Tool host
     New sessions you start here run their tools where the session you are on does.
     (Where you are)
@@ -79,10 +76,8 @@ let%expect_test "the section: the built-ins, every control" =
     Budget
     Sessions without their own /budget start no turn once they have cost this much, open ones too. Off: no limit.
     (Stop sessions starting turns past a cost (/default-budget))
-    [radio] button "Ask" -- New sessions start in Ask mode
-    [radio] button "Auto-edit" -- New sessions start in Auto-edit mode
     [radio] button "Smart" -- New sessions start in Smart mode
-    [radio] button "Auto" -- New sessions start in Auto mode
+    [radio] button "Full access" -- New sessions start in Full access mode
     [radio] button "Chat" -- New sessions start in Chat mode
     button "New chats' model: Auto" -- Choose the model new chats start with
     [radio] button "Off" -- New chats think at off
@@ -103,9 +98,6 @@ let%expect_test "the section: the built-ins, every control" =
     [radio] button "High" -- New sessions think at high
     [radio] button "Xhigh" -- New sessions think at xhigh
     [radio] button "Max" -- New sessions think at max
-    [radio] button "Smart" -- New sessions start in Smart mode
-    [radio] button "Full access" -- New sessions start in Full access mode
-    [radio] button "Chat" -- New sessions start in Chat mode
     button "New sessions' tool host: Where you are" -- Choose the tool host new sessions start on (/default-host)
     button "Add" -- Add a model to the end of the chain (/fallback MODEL…)
     [switch] button "Budget" -- Stop sessions starting turns past a cost (/default-budget)
@@ -234,7 +226,7 @@ let%expect_test "thinking and mode: segmented, for new sessions only" =
      (tag (Default_set (Mode (Approval Smart)))))
     (Expire_toast (id 2) (after_ms 3900))
     Mode
-    Smart checks risky actions. Full access runs tools without asking. Chat works without a tool host.
+    Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
     (Smart) (Full access) (Chat)
     (Back to the built-in: Full access)
     New sessions start in Smart mode (open sessions keep theirs)
@@ -275,7 +267,7 @@ let%expect_test "mode: chat, over the approval mode, which another mode leaves" 
      (tag (Default_set (Mode Chat))))
     (Expire_toast (id 1) (after_ms 4740))
     Mode
-    New sessions are chats without the tool host; leaving one gives Smart mode. Choose another mode to start in it.
+    New sessions start in Chat. Leaving Chat switches to Smart mode.
     (Smart) (Full access) (Chat)
     (Back to the built-in: Full access)
     New sessions start in Chat mode, leaving it for Smart (open sessions keep theirs)
@@ -302,7 +294,7 @@ let%expect_test "mode: chat, over the approval mode, which another mode leaves" 
      (tag (Default_set (Mode (Approval Auto)))))
     (Expire_toast (id 2) (after_ms 3860))
     Mode
-    Smart checks risky actions. Full access runs tools without asking. Chat works without a tool host.
+    Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
     (Smart) (Full access) (Chat)
     (Set_default (Mode Chat))
     (Rpc (method_ set_config)

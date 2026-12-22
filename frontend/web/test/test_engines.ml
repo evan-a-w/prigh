@@ -67,6 +67,23 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test "new chats and code use their own defaults from a Codex session"
+  =
+  let start narrow action =
+    let h = session () in
+    H.quiet h (fun () -> H.act h (Set_narrow narrow));
+    H.act h action
+  in
+  start true New_chat;
+  start false New_code;
+  [%expect
+    {|
+    (Rpc (method_ new_session) (params ((chat_mode true))) (tag Reload_state))
+    (Rpc (method_ new_session) (params ((chat_mode false))) (tag Reload_state))
+    (Focus editor)
+    |}]
+;;
+
 let%expect_test "/new uses the configured default unless an engine is explicit" =
   let h = session () in
   H.type_ h "/new";
@@ -269,7 +286,7 @@ let%expect_test "the modes: no plan mode where the engine has none" =
     []
     Smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     Full access tools run without asking ✓
-    Chat a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
+    Chat ask questions and discuss attachments (/chat off or Alt+M)
     ↑↓ to move, Enter to choose, Esc to close
     |}]
 ;;

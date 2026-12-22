@@ -212,6 +212,14 @@
   bottom: calc(max(12px, var(--safe-b)) + var(--vvb, 0px));
 }
 
+/* Keep notifications clear of a sheet's decision buttons. */
+.app.narrow:has(.modal-backdrop) .toasts {
+  top: calc(var(--vvt, 0px) + var(--safe-t) + 8px);
+  bottom: auto;
+  max-width: calc(100vw - var(--safe-l) - var(--safe-r) - 2 * var(--tap) - 16px);
+}
+.app.narrow .toasts .toast:not(:last-child) { display: none; }
+
 /* {1 Dialogs: full-screen pages}
 
    A phone's dialog fills the screen, its title in a bar like the strip, its
@@ -535,6 +543,7 @@
 .app.narrow .about-you-buttons { padding-bottom: max(8px, var(--safe-b)); }
 .app.narrow .about-you-line { font-size: 16px; min-height: var(--tap); }
 .app.narrow .about-you-choice .segmented { display: flex; width: 100%; }
+.app.narrow .default-mode .segment,
 .app.narrow .about-you-choice .segment { flex: 1 1 auto; min-height: var(--tap); padding: 3px 6px; white-space: nowrap; justify-content: center; }
 .app.narrow .about-you-detect { min-height: var(--tap); }
 .app.narrow .about-you-keys { display: none; }

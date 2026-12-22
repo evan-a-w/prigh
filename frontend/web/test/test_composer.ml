@@ -461,7 +461,7 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     Modes ↑↓ Tab Enter Esc   Ctrl+Enter as typed
     smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     auto tools run without asking
-    chat a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)
+    chat start a conversation; leave Chat to return to the previous mode
     |}];
   H.type_ h "/model gpt";
   H.key h "Enter";

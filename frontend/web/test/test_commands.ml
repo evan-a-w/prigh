@@ -563,7 +563,7 @@ let%expect_test "/confirm" =
     (Focus picker-input)
     Smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     Full access tools run without asking ✓
-    Chat a chat without the tool host; leaving it returns to the approval mode underneath
+    Chat start a conversation; leave Chat to return to the previous mode
     |}];
   H.act h (Picker_choose "smart");
   H.reply
@@ -622,7 +622,7 @@ let%expect_test "/confirm" =
     (Focus picker-input)
     Smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     Full access tools run without asking
-    Chat a chat without the tool host; leaving it returns to the approval mode underneath ✓
+    Chat start a conversation; leave Chat to return to the previous mode ✓
     (Focus editor)
     (Rpc (method_ set_config)
      (params ((config ((approval_mode smart) (default_chat_mode false)))))

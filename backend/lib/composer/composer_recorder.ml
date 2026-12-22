@@ -9,7 +9,6 @@ module Call = struct
     ; parent : string option (* the [Subagent] call it runs under *)
     ; order : int
     ; output : Buffer.t (* streamed so far *)
-    ; mutable last_text : string (* last subagent message *)
     ; mutable started : bool (* [Tool_start] emitted *)
     ; mutable ended : bool
     }
@@ -165,33 +164,6 @@ let rec wrap t ~parent event =
 ;;
 
 let emit_in t ~parent event = t.emit (wrap t ~parent event)
-
-let child_message t id message =
-  let parent = Some id in
-  emit_in t ~parent (Message_start message);
-  emit_in t ~parent (Message_end message)
-;;
-
-let child_assistant t id content stop_reason =
-  child_message
-    t
-    id
-    (Assistant
-       { content = [ content ]
-       ; stop_reason
-       ; usage = Usage.zero
-       ; model = t.model
-       ; account = None
-       })
-;;
-
-let child_text t (c : Call.t) text =
-  let text = String.rstrip text in
-  if not (String.is_empty text)
-  then (
-    c.last_text <- text;
-    child_assistant t c.call.id (Text text) End_turn)
-;;
 
 let delta t (o : Open_message.t) event =
   let block = Assistant_builder.apply_block o.builder event in
@@ -400,7 +372,6 @@ let tool_start t ~id ~kind ~native_name ~input ~parent =
     ; parent
     ; order = t.next_order
     ; output = Buffer.create 0
-    ; last_text = ""
     ; started = false
     ; ended = false
     }
@@ -410,7 +381,6 @@ let tool_start t ~id ~kind ~native_name ~input ~parent =
   match parent with
   | Some p ->
     Option.iter (Hashtbl.find t.calls p) ~f:(ensure_started t);
-    child_assistant t p (Tool_call call) Tool_use;
     start_call t c
   | None ->
     let o = Option.value_or_thunk t.open_ ~default:(fun () -> open_new t) in
@@ -454,12 +424,6 @@ let rec end_call t (c : Call.t) ~ok ~output ~changes ~images =
     if Call.is_subagent c
     then (
       end_pending t ~under:(Some c.call.id);
-      (* Codex repeats its last agentMessage as the call result. *)
-      if
-        not
-          (String.is_empty output
-           || String.equal c.last_text (String.rstrip output))
-      then child_text t c output;
       emit_in
         t
         ~parent:c.parent
@@ -476,9 +440,8 @@ let rec end_call t (c : Call.t) ~ok ~output ~changes ~images =
                }
            }));
     emit_in t ~parent:c.parent (Tool_end { call = c.call; result });
-    match c.parent with
-    | Some id -> child_message t id (Tool_result result)
-    | None ->
+    if Option.is_none c.parent
+    then (
       append_message t (Tool_result result);
       List.iter t.steps ~f:(fun step ->
         if List.exists step.calls ~f:(fun c' -> phys_equal c c')
@@ -497,7 +460,7 @@ let rec end_call t (c : Call.t) ~ok ~output ~changes ~images =
       if not (List.is_empty done_)
       then (
         if List.is_empty t.steps && Option.is_none t.open_ then flush_steered t;
-        waiting_again t))
+        waiting_again t)))
 
 (* Ends, as cancelled (or denied), the calls still running: those under the
    subagent call [under], or all; the latest first, so a subagent's calls
@@ -612,7 +575,6 @@ let feed t (event : Adapter_event.t) =
         if not (String.is_empty output)
         then (
           Buffer.add_string c.output output;
-          if Call.is_subagent c then child_text t c output;
           emit_in
             t
             ~parent:c.parent

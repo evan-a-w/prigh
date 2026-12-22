@@ -58,7 +58,8 @@ let covered () =
        ".modal-backdrop, dialog[open], .chrome-menu, .chip-popover, \
         .context-menu, .account-menu, .filter-menu, .review-popover, \
         .files-panel, .review-page, .terminal-panel, .code-editor-host, \
-        .context-card, [data-slot=\"drawer-content\"]")
+        .context-ring-anchor.open > .context-card, \
+        [data-slot=\"drawer-content\"]")
 ;;
 
 let sheets =

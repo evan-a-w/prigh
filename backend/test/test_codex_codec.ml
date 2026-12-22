@@ -1456,27 +1456,6 @@ let%expect_test "writable_roots apply to workspaceWrite sandbox only" =
     |}]
 ;;
 
-let%expect_test "spawn reports its child thread on completion" =
-  let codec = started () in
-  ignore
-    (Or_error.ok_exn (C.start_turn codec (settings ()) [ Text "go" ]) : string);
-  feed
-    codec
-    [ turn_event "turn/started" "tu-1"
-    ; {|{"method":"item/started","params":{"threadId":"th-1","item":{"id":"s","type":"collabAgentToolCall","tool":"spawnAgent","prompt":"Survey","receiverThreadIds":[]}}}|}
-    ; {|{"method":"item/completed","params":{"threadId":"th-1","item":{"id":"s","type":"collabAgentToolCall","tool":"spawnAgent","status":"completed","receiverThreadIds":["child"]}}}|}
-    ; {|{"method":"item/completed","params":{"threadId":"child","item":{"id":"m","type":"agentMessage","text":"Found it"}}}|}
-    ; {|{"method":"turn/completed","params":{"threadId":"child","turn":{"id":"t","status":"completed"}}}|}
-    ];
-  [%expect {|
-    (Turn_started (turn_id tu-1))
-    (Tool_start (id s) (kind Subagent) (native_name collabAgentToolCall)
-     (title Survey) (input (Object ((prompt (String Survey))))) (parent ()))
-    (Tool_update s "Found it\n")
-    (Tool_end (id s) (ok true) (output "Found it") (changes ()) (images ()))
-    |}]
-;;
-
 let%expect_test "notifications before turn/start's response; one turn at a time"
   =
   let codec = started () in

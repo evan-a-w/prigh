@@ -227,7 +227,7 @@ let%expect_test "transcript detail, default mode, providers, shortcuts" =
     {|
     (Settings_section New_sessions)
     Mode
-    Smart checks risky actions. Full access runs tools without asking. Chat works without a tool host.
+    Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
     (Smart) (Full access) (Chat)
     <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
     <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 on outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
@@ -361,10 +361,8 @@ let%expect_test "the names of the settings' controls" =
     [switch] button "Notifications" -- Turn notifications off (/notify off)
     [switch] button "Stop on mouse or keyboard input" -- Keep computer use running while you use your machine
     -- New sessions
-    [radio] button "Ask" -- New sessions start in Ask mode
-    [radio] button "Auto-edit" -- New sessions start in Auto-edit mode
     [radio] button "Smart" -- New sessions start in Smart mode
-    [radio] button "Auto" -- New sessions start in Auto mode
+    [radio] button "Full access" -- New sessions start in Full access mode
     [radio] button "Chat" -- New sessions start in Chat mode
     button "New chats' model: Auto" -- Choose the model new chats start with
     [radio] button "Off" -- New chats think at off
@@ -385,7 +383,10 @@ let%expect_test "the names of the settings' controls" =
     [radio] button "High" -- New sessions think at high
     [radio] button "Xhigh" -- New sessions think at xhigh
     [radio] button "Max" -- New sessions think at max
-
+    button "New sessions' tool host: Where you are" -- Choose the tool host new sessions start on (/default-host)
+    button "Add" -- Add a model to the end of the chain (/fallback MODEL…)
+    [switch] button "Budget" -- Stop sessions starting turns past a cost (/default-budget)
+    [radiogroup] div "New sessions' mode"
     [radio] button "Smart" -- New sessions start in Smart mode
     [radio] button "Full access" -- New sessions start in Full access mode
     [radio] button "Chat" -- New sessions start in Chat mode
@@ -407,10 +408,6 @@ let%expect_test "the names of the settings' controls" =
     [radio] button "High" -- New sessions think at high
     [radio] button "Xhigh" -- New sessions think at xhigh
     [radio] button "Max" -- New sessions think at max
-    [radiogroup] div "New sessions' mode"
-    [radio] button "Smart" -- New sessions start in Smart mode
-    [radio] button "Full access" -- New sessions start in Full access mode
-    [radio] button "Chat" -- New sessions start in Chat mode
     [group] div "Budget"
     [switch] button "Budget" -- Stop sessions starting turns past a cost (/default-budget)
     -- Models

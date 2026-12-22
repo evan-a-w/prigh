@@ -25,24 +25,7 @@ let transcript ?ui (m : Model.t) ~inject (a : Agents.Agent.t) =
       ~names:(Model.model_names m)
       (Model.message_time m)
       s.chat
-  | Some s ->
-    (match
-       a.result, Chat.find_tool m.chat ~agent_id:a.parent ~call_id:a.call_id
-     with
-     | Some _, _ -> Node.none
-     | None, Some tool when not (String.is_empty tool.output) ->
-       Markdown_view.render tool.output
-     | None, _ ->
-       let status =
-         if s.turns = 0
-         then "Starting…"
-         else
-           Option.value_map
-             a.current_tool
-             ~default:"Running…"
-             ~f:(fun (name, _) -> sprintf "Running %s…" name)
-       in
-       note [ lamp (); Node.text status ])
+  | Some _ -> note [ lamp (); Node.text "Starting…" ]
   | None ->
     let retry why =
       note
@@ -66,9 +49,8 @@ let transcript ?ui (m : Model.t) ~inject (a : Agents.Agent.t) =
 let ending (m : Model.t) (a : Agents.Agent.t) =
   match a.result, Chat.find_subagent m.chat a.id with
   | None, _ -> Node.none
-  | Some { is_error = false; _ }, Some s
-    when not (List.is_empty (Chat.entries s.chat)) -> Node.none
-  | Some { is_error = false; text }, _ ->
+  | Some { is_error = false; _ }, Some _ -> Node.none
+  | Some { is_error = false; text }, None ->
     div
       ~cls:"subagent-chat-report mt-4 border-t pt-3"
       [ div ~cls:"mb-1 text-xs text-muted-foreground" [ Node.text "Report" ]
