@@ -90,7 +90,7 @@ let%expect_test "initialize and session/new" =
       (auth_methods
        (((id login) (name "Log in") (description ("Run opencode auth login"))
          (terminal true))))))
-    > {"jsonrpc":"2.0","id":1,"method":"session/new","params":{"cwd":"/work","mcpServers":[{"name":"prigh","command":"prigh","args":["mcp"],"env":[{"name":"A","value":"1"}]},{"type":"http","name":"web","url":"http://h/mcp","headers":[{"name":"Authorization","value":"x"}]}]}}
+    > {"jsonrpc":"2.0","id":1,"method":"session/new","params":{"cwd":"/work","mcpServers":[{"name":"prigh","command":"prigh","args":["mcp"],"env":[{"name":"A","value":"1"}]},{"type":"http","name":"web","url":"http://h/mcp","headers":[{"name":"Authorization","value":"x"}]}],"_meta":{"antigravity":{"eagerMcpServers":["prigh","web"]}}}}
     < {"jsonrpc":"2.0","id":1,"result":{"sessionId":"ses_1","modes":{"currentModeId":"build","availableModes":[{"id":"build","name":"Build"},{"id":"plan","name":"Plan","description":"Read only"}]},"configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"sonnet","options":[{"value":"sonnet","name":"Sonnet"},{"name":"OpenAI","options":[{"value":"gpt-5","name":"GPT-5"}]}]},{"id":"fast","name":"Fast","type":"boolean","currentValue":false}]}}
     (Response
      (Session_opened (kind New_session) (session_id ses_1)
@@ -1483,5 +1483,27 @@ let%expect_test "compaction_update: its sizes, once per compaction" =
     (Compacted (tokens_before ()) (tokens_after ()))
     < {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_1","update":{"sessionUpdate":"compaction_update","compactionId":"c3","status":"failed","error":"too short"}}}
     (Notice "compaction failed: too short")
+    |}]
+;;
+
+let%expect_test "load and resume name their MCP servers eager for Antigravity" =
+  let t = C.create () in
+  let mcp_servers =
+    [ C.Mcp_server.Stdio
+        { name = "prigh"; command = "prigh"; args = []; env = [] }
+    ]
+  in
+  send
+    (C.load_session
+       ~system_prompt_append:"Remote host: mac"
+       t
+       ~session_id:"s1"
+       ~cwd:"/w"
+       ~mcp_servers);
+  send (C.resume_session t ~session_id:"s1" ~cwd:"/w" ~mcp_servers);
+  [%expect
+    {|
+    > {"jsonrpc":"2.0","id":0,"method":"session/load","params":{"sessionId":"s1","cwd":"/w","mcpServers":[{"name":"prigh","command":"prigh","args":[],"env":[]}],"_meta":{"antigravity":{"systemPrompt":{"append":"Remote host: mac"},"eagerMcpServers":["prigh"]}}}}
+    > {"jsonrpc":"2.0","id":1,"method":"session/resume","params":{"sessionId":"s1","cwd":"/w","mcpServers":[{"name":"prigh","command":"prigh","args":[],"env":[]}],"_meta":{"antigravity":{"eagerMcpServers":["prigh"]}}}}
     |}]
 ;;

@@ -311,7 +311,9 @@ so `developerInstructions` are preserved); `bridge:antigravity` runs
 `agy acp` with a minimal agent (`tools: []`, `excludeDefaultComponents`,
 `--include-default-customizations=false`, `--disable-telemetry`), reloads
 fresh sessions with `session/load` so the agent applies the `mcpServers`
-overlay in one pooled process, and appends prigh's system prompt (its
+overlay in one pooled process, names them in
+`_meta.antigravity.eagerMcpServers` (agy 1.5.26+ makes them lazy, which the
+minimal agent cannot call), and appends prigh's system prompt (its
 `External_backend` role: no tool list) via
 `_meta.antigravity.systemPrompt.append`. They share their adapter's login
 and are listed by `list_models` with Native and Host models (`set_model`
