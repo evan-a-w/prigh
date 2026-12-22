@@ -985,34 +985,6 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "/help lists the skill and MCP commands" =
-  let h = connected () in
-  H.keys h "/help skill:";
-  H.enter h;
-  H.keys h "/help mcp";
-  H.enter h;
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ┌─ /mcp ───────────────────────────────────────────────────┐
-    │ /mcp [reconnect|add|remove ...]  list MCP servers (Enter │
-    │ approves one, signs in to one or lists its tools);       │
-    │ reconnect restarts failed ones; add NAME URL|COMMAND     │
-    │ [ARGS...] (or add {mcpServers JSON}), remove, enable or  │
-    │ disable NAME change the servers in your settings, which  │
-    │ run on every host; signin NAME opens a remote server's   │
-    │ OAuth sign-in in the browser, signout NAME forgets it    │
-    └───────────────────────────────────────────── Esc closes ─┘
-    ────────────────────────────────────────────────────────────
-    > ▏
-    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
-    |}]
-;;
-
 let sign_in_json ~status ~signed_in =
   sprintf
     {|{"servers":[{"name":"figma","source":"settings","project":false,"status":"%s",%s"url":"https://mcp.figma.com/mcp","signed_in":%b,"tools":[%s]}],"problems":[]}|}

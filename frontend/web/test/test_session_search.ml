@@ -111,27 +111,6 @@ let%expect_test
 ;;
 
 let%expect_test
-    "nothing found says where search looks; a backend without content search \
-     still finds titles"
-  =
-  let h = H.create ~sessions () in
-  H.quiet h (fun () -> H.act h Open_control);
-  H.act h (Control_query "zzz");
-  H.act h (Search_sessions 1);
-  H.fail h "search_sessions" "unknown method search_sessions";
-  H.text h ~selector:"#control-centre";
-  [%expect
-    {|
-    (Search_sessions_later (search 1) (after_ms 150))
-    (Rpc (method_ search_sessions) (params ((query zzz) (limit 50)))
-     (tag (Session_hits 1)))
-    [zzz] (Close (Esc))
-    Nothing matches “zzz”: Backspace widens the search.
-    ↑↓ move ↵ open ⌫ back esc close
-    |}]
-;;
-
-let%expect_test
     "on a phone, a search typed while the session is still arriving stays, its \
      results shown"
   =

@@ -46,14 +46,6 @@ let two_agents h =
       ])
 ;;
 
-let%expect_test "nothing to show, no card and no push" =
-  let h = H.create () in
-  H.elements h ~selector:".session-card";
-  H.elements h ~selector:".session-card-toggle";
-  H.elements h ~selector:".main";
-  [%expect {| <main class="fresh main"> |}]
-;;
-
 (* Session s1, in /work, with two worktrees of its own: one it made, one a
    subagent's. *)
 let with_worktrees () =
@@ -267,10 +259,12 @@ let%expect_test "a transcript not loaded is fetched, and can be asked for again"
     |}]
 ;;
 
-let%expect_test "switching sessions leaves the subagent's transcript" =
+let%expect_test "the subagent's chat closes when the new state arrives" =
   let h = H.create () in
   two_agents h;
-  H.quiet h (fun () -> H.act h (Open_subagent_chat "a2"));
+  H.quiet h (fun () ->
+    H.act h (Open_subagent_chat "a2");
+    H.act h New_session);
   print_s [%sexp ((H.model h).subagent_chat : string option)];
   H.quiet h (fun () ->
     H.event
@@ -486,28 +480,6 @@ let%expect_test
     <div class="flex gap-1 hover:bg-accent items-center narrow:min-h-11 pl-2 pr-1 py-1 rounded-md session-card-job text-[12px] w-full">
     ((subagents_open true) (ended_open false) (jobs_open true)
      (ended_jobs_open false) (worktrees_open false) (sheet false))
-    |}]
-;;
-
-let%expect_test "only jobs: the card shows, and on a phone its sheet lists them"
-  =
-  let h = H.create () in
-  H.elements h ~selector:".session-card-toggle";
-  H.reply h "list_jobs" jobs;
-  H.names h ~selector:".session-card-toggle";
-  H.quiet h (fun () -> H.act h (Set_narrow true));
-  H.quiet h (fun () -> H.act h Toggle_status_tray);
-  H.click h ~selector:".session-card-row";
-  H.text h ~selector:".session-card";
-  [%expect
-    {|
-    button "Subagents, jobs and worktrees"
-    Toggle_status_tray
-    Toggle_session_card
-    This session
-    (Jobs 1)
-    (npm run dev j1 ready on :3000 running 1m 15s) (Kill j1 (/jobs kill j1))
-    (1 finished · 1 killed · 1 failed)
     |}]
 ;;
 

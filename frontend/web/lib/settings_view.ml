@@ -1887,13 +1887,28 @@ let phone_home (m : App.Model.t) ~inject =
       ~superuser:(App.superuser m)
       ()
   in
+  let summary : Section.t -> string = function
+    | Appearance -> "Theme, colour and text"
+    | Sessions -> "Sidebar and notifications"
+    | New_sessions -> "Model, mode and folder"
+    | Models -> "Providers and model choices"
+    | Engines -> "Agents on each host"
+    | Usage -> "Limits and spending"
+    | Memory -> "Saved notes"
+    | About_you -> "Your profile"
+    | Custom_instructions -> "How agents should respond"
+    | Mcp -> "Servers and tools"
+    | Git_hosting -> "Accounts and repositories"
+    | Nix_store -> "Shared packages"
+    | Account -> "Sign-in details"
+  in
   let row (section : Section.t) =
     let glyph, about =
       match section, Account_view.who m with
       | Account, Some who -> Account_view.avatar who.name, who.name
       | _ ->
         ( icon ~cls:"size-[18px] text-muted-foreground" (section_icon section)
-        , Section.about section )
+        , summary section )
     in
     Node.button
       ~attrs:
@@ -1926,13 +1941,15 @@ let phone_home (m : App.Model.t) ~inject =
           ; Node.span
               ~attrs:
                 [ Attr.class_
-                    "settings-home-about line-clamp-2 text-[13px] leading-snug \
+                    "settings-home-about break-words text-[13px] leading-snug \
                      text-muted-foreground"
                 ]
               [ Node.text about ]
           ]
       ; icon
-          ~cls:"settings-home-chevron size-4 flex-none text-muted-foreground"
+          ~cls:
+            "settings-home-chevron -rotate-90 size-4 flex-none \
+             text-muted-foreground"
           Chevron
       ]
   in

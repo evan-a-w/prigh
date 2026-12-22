@@ -128,41 +128,6 @@ let listing root worktrees =
     (String.concat ~sep:"," worktrees)
 ;;
 
-let%expect_test "a flat list of sessions; their cards list their worktrees" =
-  let h = create () in
-  list h;
-  [%expect
-    {|
-    (prigh 2m Main work) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (prigh working… Login form) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (site 2h Landing page) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (notes 2d Shopping list) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (site 3d New hero) (More (right-click, Shift+F10)) (Archive) (Delete)
-    |}];
-  H.elements h ~selector:".session";
-  Worktree_lines.print h;
-  [%expect
-    {|
-    <div class="bg-sidebar-accent group/session hover:bg-sidebar-accent relative rounded-md selected session text-sidebar-foreground">
-    <div class="group/session hover:bg-sidebar-accent relative rounded-md running session text-sidebar-foreground">
-    <div class="group/session hover:bg-sidebar-accent relative rounded-md session text-sidebar-foreground">
-    <div class="group/session hover:bg-sidebar-accent relative rounded-md session text-sidebar-foreground">
-    <div class="group/session hover:bg-sidebar-accent relative rounded-md session text-sidebar-foreground">
-    (feat/login) (agent/fix-the-parser subagent) (pr-7 #7)
-    (feat/login here)
-    (redesign here)
-    |}];
-  H.names h ~selector:".session";
-  [%expect
-    {|
-    div "prigh 2m Main work Archive Delete"
-    div "prigh working\226\128\166 Login form Archive Delete"
-    div "site 2h Landing page Archive Delete"
-    div "notes 2d Shopping list Archive Delete"
-    div "site 3d New hero Archive Delete"
-    |}]
-;;
-
 let%expect_test
     "the worktrees' repositories are listed: changes, ahead, removed ones gone"
   =

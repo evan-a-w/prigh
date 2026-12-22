@@ -18,9 +18,11 @@ the flake's pins and patches.
 
 `./test` builds and tests each project with one `dune build @default
 @runtest`, then runs prigh-web's browser smoke (`frontend/web/e2e/smoke.mjs`
-in Chromium) and the desktop's `cargo test`. It repeats nothing it already
-has a result for: dune keeps its results, the browser smoke is skipped when
-the backend, the site and the e2e scripts match its last green run, and
+in Chromium). Desktop tests run alongside the Dune builds. Worktrees with
+identical desktop sources share Cargo builds under
+`~/.cache/prigh/desktop` (or `$XDG_CACHE_HOME/prigh/desktop`).
+Dune keeps its results. The browser smoke is skipped when the backend,
+the site, the browser scripts and the core transcript match the last green run, and
 `cargo test` when its test executables do (`PRIGH_TEST_E2E=always`,
 `PRIGH_TEST_DESKTOP=always` or `SHOTS=dir` run them anyway). It works from
 any shell (it enters the dev shells through saved profiles in

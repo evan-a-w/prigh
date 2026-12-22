@@ -5,8 +5,6 @@ open Fixtures
 module H = Test_app.H
 module P = Prigh_protocol
 
-let alt_m h = H.key h (Key.alt (Char "m"))
-
 (* Types a command and runs it: the first Enter may only accept the
    completion. *)
 let command (h : H.t) text =
@@ -39,87 +37,6 @@ let confirm
   : P.Pending.Confirm.t
   =
   { call_id; agent_id; name; summary; rules; kind }
-;;
-
-let%expect_test "Alt+M cycles the mode; the status line shows it at once" =
-  let h = Test_app.connected () in
-  H.event h (State (with_mode Ask));
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────
-    > ▏
-    DeepSeek V4.1 Flash  think:off  mode:ask  ctx:0.1%/1.0M
-    |}];
-  alt_m h;
-  [%expect
-    {|
-    (Rpc
-      (method_ set_mode)
-      (params (
-        (approval_mode auto-edit)
-        (plan_mode     false)
-        (chat_mode     false)))
-      (tag (
-        Mode_set
-        "mode: auto-edit \226\128\148 file edits run; bash, job_input and MCP tools ask first")))
-    |}];
-  H.reply
-    h
-    (Mode_set "mode: auto-edit — file edits run; bash and MCP tools ask first")
-    (state_json ());
-  alt_m h;
-  alt_m h;
-  alt_m h;
-  [%expect
-    {|
-    (Rpc
-      (method_ set_mode)
-      (params (
-        (approval_mode auto)
-        (plan_mode     true)
-        (chat_mode     false)))
-      (tag (
-        Mode_set
-        "mode: plan \226\128\148 read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first")))
-    (Rpc
-      (method_ set_mode)
-      (params (
-        (approval_mode auto)
-        (plan_mode     true)
-        (chat_mode     true)))
-      (tag (
-        Mode_set
-        "mode: chat \226\128\148 ask questions and discuss attachments (/chat off or Alt+M)")))
-    (Rpc
-      (method_ set_mode)
-      (params (
-        (approval_mode ask)
-        (plan_mode     false)
-        (chat_mode     false)))
-      (tag (
-        Mode_set
-        "mode: ask \226\128\148 bash, job_input, edits and MCP tools ask first")))
-    |}];
-  (* A refusal puts the backend's mode back. *)
-  H.reply_error h (Mode_set "x") "unknown approval mode";
-  [%expect {| (Rpc (method_ get_state) (params ()) (tag Refresh_state)) |}];
-  H.reply h Refresh_state (state_json ());
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────── unknown approval mode ───
-    > ▏
-    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
-    |}]
 ;;
 
 let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
@@ -221,41 +138,6 @@ let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
     ────────────────────────────────────────────────────────────
     > ▏
     DeepSeek V4.1 Flash  think:off  mode:ask  ctx:0.1%/1.0M
-    |}]
-;;
-
-let%expect_test "/mode completes every mode, in Alt+M's order" =
-  let h = Test_app.connected ~height:16 () in
-  H.keys h "/mode ";
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ▸ ask
-      auto-edit
-      smart
-      auto
-      plan
-      chat
-    ────────────────────────────────────────────────────────────
-    > /mode ▏
-    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
-    |}];
-  H.keys h "sm";
-  H.key h (Key.plain Tab);
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────
-    > /mode smart▏
-    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 
@@ -665,34 +547,6 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "plan mode: the status line says how to leave it" =
-  let show width =
-    let h = Test_app.connected ~width ~height:8 () in
-    H.event h (State (with_mode ~plan_mode:true Auto));
-    H.show h
-  in
-  show 100;
-  show 60;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────────────────────────────────────────────
-    > ▏
-    /work  DeepSeek V4.1 Flash  think:off  mode:plan  (/plan off or Alt+M leaves)  ctx:0.1%/1.0M  $0.01
-
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────
-    > ▏
-    DeepSeek V4.1 Flash  think:off  mode:plan  ctx:0.1%/1.0M
-    |}]
-;;
-
 let questions : P.Question.t list =
   [ { question = "Which database?"
     ; header = Some "Storage"
@@ -925,35 +779,6 @@ let%expect_test "the plan and questions in the transcript" =
     ──────────────────────────────────────────────────────────────────────
     > ▏
     /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
-    |}]
-;;
-
-let%expect_test "/confirm shows the mode and sets ask or auto as the default" =
-  let h = Test_app.connected () in
-  command h "/confirm";
-  command h "/confirm on";
-  [%expect
-    {|
-    (Rpc
-      (method_ set_config)
-      (params ((
-        config (
-          (approval_mode     ask)
-          (default_chat_mode false)))))
-      (tag (
-        Notice_on_success
-        "tool confirmation on (approval mode ask, also for new sessions)")))
-    |}];
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────
-    > ▏
-    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 

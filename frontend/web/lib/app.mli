@@ -578,7 +578,6 @@ module Action : sig
     | Set_temporary of bool
     (** the new-session screen's Temporary chip: a new session of that
         kind, unless the empty one shown is already *)
-    | Pick_engine (** the new-session screen's engine chip: [/new]'s choices *)
     | New_temporary
     (** Ctrl+Shift+O: a new temporary session; on the new-session screen,
         the Temporary chip *)
@@ -845,7 +844,7 @@ module Action : sig
     | Send_confirm_reason (** deny with the reason typed *)
     | Cancel_confirm_reason (** back to the answers, nothing sent *)
     | Question of Question_dialog.Action.t (** the oldest [ask_user] dialog *)
-    | Cycle_mode (** Alt+M: ask → auto-edit → smart → auto → plan *)
+    | Cycle_mode (** Alt+M: smart → full access → chat *)
     | Add_image of Image.t
     | Remove_image of int
     | Paste_text of string

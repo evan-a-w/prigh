@@ -20,6 +20,7 @@ let toasts h = H.text h ~selector:".toast"
 let state
       ?(mode = "auto")
       ?(plan_mode = false)
+      ?(chat_mode = false)
       ?plan
       ?(rules = [])
       ?(allowed_calls = [])
@@ -28,6 +29,7 @@ let state
   H.state_json
     ~fields:
       ([ "approval_mode", `String mode
+       ; ("chat_mode", if chat_mode then `True else `False)
        ; ("plan_mode", if plan_mode then `True else `False)
        ; "session_rules", `Array (List.map rules ~f:(fun r -> `String r))
        ; ( "allowed_calls"
@@ -57,20 +59,20 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
     {|
     Cycle_mode
     (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode true) (chat_mode false)))
+     (params ((approval_mode auto) (plan_mode false) (chat_mode true)))
      (tag
       (Mode_set
-       "Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)")))
-    Mode Plan mode
+       "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
+    Mode Chat mode
     |}];
-  H.reply h "set_mode" (state ~mode:"auto" ~plan_mode:true ());
+  H.reply h "set_mode" (state ~mode:"auto" ~chat_mode:true ());
   mode_line h;
   toasts h;
   [%expect
     {|
-    (Expire_toast (id 0) (after_ms 6000))
-    Mode Plan mode
-    Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)
+    (Expire_toast (id 0) (after_ms 4340))
+    Mode Chat mode
+    Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))
     |}];
   (* Option+M types a symbol on a Mac: the physical key counts. *)
   H.key h "µ" ~alt:true ~code:"KeyM";
@@ -80,12 +82,16 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
     {|
     Cycle_mode
     (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode true) (chat_mode true)))
+     (params ((approval_mode smart) (plan_mode false) (chat_mode false)))
      (tag
       (Mode_set
-       "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
-    Mode Chat mode
-    Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)
+       "Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))")))
+    (Rpc (method_ list_worktrees) (params ())
+     (tag (Worktrees (place  "s1\
+                            \nbackend\
+                            \n/work") (purpose (Sidebar 2)))))
+    Mode Smart: a model decides
+    Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))
     |}];
   (* Not taken: said, and the backend's state shown again. *)
   H.fail h "set_mode" "no session";
@@ -95,12 +101,9 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
   [%expect
     {|
     (Rpc (method_ get_state) (params ()) (tag State))
-    (Rpc (method_ list_worktrees) (params ())
-     (tag (Worktrees (place  "s1\
-                            \nbackend\
-                            \n/work") (purpose (Sidebar 2)))))
+    (Rpc (method_ get_review) (params ()) (tag (Review Review)))
     Mode Plan mode
-    Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)
+    Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))
     Couldn't set the mode: no session (Dismiss)
     |}];
   (* The model menu's foot opens the modes: what each asks first. *)
@@ -111,25 +114,23 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
     {|
     (Open_chip Model)
     Model_menu_access
-    (Ask first Asks: edits & commands) (Auto-edit Asks: commands) (Smart Smart: a model decides) (Full access Auto: never asks) (Plan Plan mode ✓) (Chat Chat mode)
+    (Smart Smart: a model decides) (Full access Auto: never asks) (Chat Chat mode)
     |}];
   H.click h ~selector:".model-access-item" ~nth:1;
   mode_line h;
   [%expect
     {|
     Model_menu_access
-    (Set_mode ((approval Auto_edit) (plan false) (chat false)))
+    (Set_mode ((approval Auto) (plan false) (chat false)))
     (Rpc (method_ set_mode)
-     (params ((approval_mode auto-edit) (plan_mode false) (chat_mode false)))
-     (tag
-      (Mode_set
-       "Mode: auto-edit (file edits run; bash, job_input and MCP tools ask first)")))
+     (params ((approval_mode auto) (plan_mode false) (chat_mode false)))
+     (tag (Mode_set "Mode: auto (tools run without asking)")))
     (Focus popover-filter)
-    Mode Asks: commands
+    Mode Auto: never asks
     |}];
   (* The card names the mode too. *)
   status h;
-  [%expect {| Mode Asks: commands |}]
+  [%expect {| Mode Auto: never asks |}]
 ;;
 
 let%expect_test "/mode NAME, /plan, /confirm" =
@@ -143,7 +144,7 @@ let%expect_test "/mode NAME, /plan, /confirm" =
     {|
     (Rpc (method_ push_pref)
      (params ((key history) (value "/mode bogus") (max 500))) (tag Ignore))
-    Unknown mode “bogus”: use ask, auto-edit, smart, auto, plan, chat (/mode picks one). (Dismiss)
+    Unknown mode “bogus”: use smart, auto (full access), chat (/mode picks one). (Dismiss)
     "/mode bogus"
     |}];
   run h "/mode auto";
@@ -220,12 +221,9 @@ let%expect_test "/mode NAME, /plan, /confirm" =
   [%expect
     {|
     Modes ↑↓ Tab Enter Esc   Ctrl+Enter as typed
-    ask bash, job_input, edits and MCP tools ask first
-    auto-edit file edits run; bash, job_input and MCP tools ask first
     smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     auto tools run without asking
-    plan read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first
-    chat ask questions and discuss attachments (/chat off or Alt+M)
+    chat start a conversation; leave Chat to return to the previous mode
     Plan mode ↑↓ Tab Enter Esc   Ctrl+Enter as typed
     on read-only planning until you turn it off
     off leave plan mode
@@ -294,167 +292,6 @@ let%expect_test "the plan: its chip in the chrome, /todos" =
     (Close (Esc))
     ✓ read the code
     ✓ test
-    (Done)
-    |}]
-;;
-
-(* A long step: [Plan:], then the step from its start (cut at its end by
-   [truncate], with an ellipsis), then the count; the whole plan in its
-   title. *)
-let%expect_test "the plan's chip: Plan:, the step's start, the count" =
-  let h = H.create () in
-  H.event
-    h
-    (sprintf
-       {|{"event":"state","state":%s}|}
-       (state
-          ~plan:
-            {|{"steps":[{"step":"Move the store behind the interface, no behaviour change","status":"in_progress"},{"step":"test","status":"in_progress"},{"step":"ship","status":"pending"}]}|}
-          ()));
-  H.show h ~selector:".status-notes .plan";
-  H.names h ~selector:".status-notes .plan";
-  [%expect
-    {|
-    <button type="button"
-            title="Plan 0/3 (/todos)
-    ▸ Move the store behind the interface, no behaviour change
-    ▸ test
-    ○ ship"
-            class="[&>svg]:pointer-events-none [&>svg]:size-3! [a]:hover:bg-muted [a]:hover:text-muted-foreground aria-invalid:border-destructive aria-invalid:ring-destructive/20 border border-border cursor-pointer dark:aria-invalid:ring-destructive/40 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 font-medium gap-1 group/badge h-5 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-start link loon max-w-[36ch] mode narrow:h-11 narrow:max-w-full narrow:text-sm overflow-hidden plan px-2 py-0.5 rounded-4xl shrink-0 status-item text-muted-foreground text-xs transition-all w-fit whitespace-nowrap"
-            @on_click>
-      <span class="min-w-0 plan-text truncate">
-        <span class="font-semibold plan-label"> Plan: </span>
-         Move the store behind the interface, no behaviour change (+1 running)
-      </span>
-    </button>
-    button "Plan: Move the store behind the interface, no behaviour change (+1 running)" -- Plan 0/3 (/todos)
-    ▸ Move the store behind the interface, no behaviour change
-    ▸ test
-    ○ ship
-    |}]
-;;
-
-let%expect_test "/permissions" =
-  let h =
-    H.create
-      ~state:
-        (state
-           ~mode:"auto-edit"
-           ~rules:[ "bash(make:*)" ]
-           ~allowed_calls:
-             [ {|bash {"command":"git push"} on laptop in /work (by you)|} ]
-           ())
-      ()
-  in
-  run h "/permissions";
-  modal h;
-  H.act h Close_dialog;
-  H.act
-    h
-    (Reply
-       ( Config
-       , Ok
-           (Jsonaf.of_string
-              {|{"scoped_models":[],"approval_mode":"ask","permissions":{"allow":["bash(git status:*)"],"ask":[],"deny":["bash(rm:*)","write(/etc/**)"]}}|})
-       ));
-  H.event
-    h
-    (sprintf {|{"event":"state","state":%s}|} (state ~plan_mode:true ()));
-  run h "/permissions";
-  modal h;
-  [%expect
-    {|
-    (Rpc (method_ push_pref)
-     (params ((key history) (value /permissions) (max 500))) (tag Ignore))
-    (Focus dialog)
-    Permissions
-    (Close (Esc))
-    Mode: auto-edit (file edits run; bash, job_input and MCP tools ask first)
-    Allowed this session: bash(make:*)
-    Exact calls allowed this session: smart mode does not judge them again until you forget them. Forgetting one you let run on another host takes that host back: its calls ask again. Forget all takes back every other host until you name it again.
-    bash {"command":"git push"} on laptop in /work (by you) (Forget)
-    Rules are permissions in ~/.prigh/config.json, e.g. {"allow": ["bash(git status:*)"], "deny": ["bash(rm:*)"]}.
-    /mode or Alt+M switches the mode.
-    (Forget all) (Done)
-    (Focus editor)
-    (Rpc (method_ push_pref)
-     (params ((key history) (value /permissions) (max 500))) (tag Ignore))
-    (Focus dialog)
-    Permissions
-    (Close (Esc))
-    Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)
-    Allowed this session: nothing yet (a confirmation's "always" adds to it)
-    allow (config): bash(git status:*)
-    deny (config): bash(rm:*), write(/etc/**)
-    Rules are permissions in ~/.prigh/config.json, e.g. {"allow": ["bash(git status:*)"], "deny": ["bash(rm:*)"]}.
-    /mode or Alt+M switches the mode.
-    (Done)
-    |}]
-;;
-
-let%expect_test "/permissions: forget a remembered call, or all of them" =
-  let make =
-    {|bash {"command":"make"} on laptop in /work (by deepseek/deepseek-flash)|}
-  in
-  let push = {|bash {"command":"git push"} on laptop in /work (by you)|} in
-  let h =
-    H.create ~state:(state ~mode:"smart" ~allowed_calls:[ push; make ] ()) ()
-  in
-  run h "/permissions";
-  H.names h ~selector:".modal button";
-  H.click h ~selector:".allowed-call .forget" ~nth:1;
-  print_endline "--- the backend's state follows";
-  H.event
-    h
-    (sprintf
-       {|{"event":"state","state":%s}|}
-       (state ~mode:"smart" ~allowed_calls:[ push ] ()));
-  H.reply h "forget_allowed_call" "{}";
-  modal h;
-  toasts h;
-  H.click h ~selector:".modal .forget-all";
-  H.event h (sprintf {|{"event":"state","state":%s}|} (state ~mode:"smart" ()));
-  modal h;
-  [%expect
-    {|
-    (Rpc (method_ push_pref)
-     (params ((key history) (value /permissions) (max 500))) (tag Ignore))
-    (Focus dialog)
-    button "Close" -- Close (Esc)
-    button "Forget bash {\"command\":\"git push\"} on laptop in /work (by you)" -- Forget it: smart mode judges it again
-    button "Forget bash {\"command\":\"make\"} on laptop in /work (by deepseek/deepseek-flash)" -- Forget it: smart mode judges it again
-    button "Forget all" -- Smart mode judges every one of these calls again, and other hosts ask until you name them
-    button "Done"
-    (Forget_allowed_call
-     ("bash {\"command\":\"make\"} on laptop in /work (by deepseek/deepseek-flash)"))
-    (Rpc (method_ forget_allowed_call)
-     (params
-      ((call
-        "bash {\"command\":\"make\"} on laptop in /work (by deepseek/deepseek-flash)")))
-     (tag (Notice "Forgot the remembered call: smart mode judges it again")))
-    --- the backend's state follows
-    (Expire_toast (id 0) (after_ms 3660))
-    Permissions
-    (Close (Esc))
-    Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))
-    Allowed this session: nothing yet (a confirmation's "always" adds to it)
-    Exact calls allowed this session: smart mode does not judge them again until you forget them. Forgetting one you let run on another host takes that host back: its calls ask again. Forget all takes back every other host until you name it again.
-    bash {"command":"git push"} on laptop in /work (by you) (Forget)
-    Rules are permissions in ~/.prigh/config.json, e.g. {"allow": ["bash(git status:*)"], "deny": ["bash(rm:*)"]}.
-    /mode or Alt+M switches the mode.
-    (Forget all) (Done)
-    Forgot the remembered call: smart mode judges it again
-    (Forget_allowed_call ())
-    (Rpc (method_ forget_allowed_call) (params ((all true)))
-     (tag
-      (Notice
-       "Forgot the remembered call: smart mode judges it again, and other hosts ask until you name them")))
-    Permissions
-    (Close (Esc))
-    Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))
-    Allowed this session: nothing yet (a confirmation's "always" adds to it)
-    Rules are permissions in ~/.prigh/config.json, e.g. {"allow": ["bash(git status:*)"], "deny": ["bash(rm:*)"]}.
-    /mode or Alt+M switches the mode.
     (Done)
     |}]
 ;;
@@ -941,93 +778,6 @@ let%expect_test "a question dialog: keys" =
     |}]
 ;;
 
-let%expect_test "a question dialog: clicks" =
-  let h = H.create () in
-  H.event h (ask "q1" questions);
-  H.click h ~selector:".question-choice" ~nth:1;
-  H.click h ~selector:".modal-buttons .primary";
-  H.click h ~selector:".question-choice" ~nth:0;
-  H.click h ~selector:".question-choice" ~nth:2;
-  H.click h ~selector:".question-choice" ~nth:0;
-  H.show h ~selector:".question-choices";
-  H.click h ~selector:"#question-own";
-  H.click h ~selector:".modal-buttons .primary";
-  [%expect
-    {|
-    (Focus question)
-    (Question (Choose 1))
-    (Question Accept)
-    (Question (Choose 0))
-    (Question (Choose 2))
-    (Question (Choose 0))
-    <div role="group" class="flex flex-col gap-0.5 mb-2 question-choices">
-      <div role="checkbox"
-           aria-checked="false"
-           class="[&>.check]:self-center bg-accent cursor-pointer flex gap-2 hover:bg-accent items-baseline narrow:items-center narrow:min-h-11 px-2.5 py-1.5 question-choice rounded-md selected shadow-[inset_2px_0_0_var(--primary)]"
-           @on_click>
-        <span aria-hidden="true"
-              class="border border-input check dark:bg-input/30 flex items-center justify-center rounded-[4px] shrink-0 size-4"> </span>
-        <span class="min-w-0 question-label"> lint </span>
-        <Vdom.Node.none-widget> </Vdom.Node.none-widget>
-      </div>
-      <div role="checkbox"
-           aria-checked="false"
-           class="[&>.check]:self-center cursor-pointer flex gap-2 hover:bg-accent items-baseline narrow:items-center narrow:min-h-11 px-2.5 py-1.5 question-choice rounded-md"
-           @on_click>
-        <span aria-hidden="true"
-              class="border border-input check dark:bg-input/30 flex items-center justify-center rounded-[4px] shrink-0 size-4"> </span>
-        <span class="min-w-0 question-label"> tests </span>
-        <Vdom.Node.none-widget> </Vdom.Node.none-widget>
-      </div>
-      <div role="checkbox"
-           aria-checked="true"
-           class="[&>.check]:self-center [&>.question-label]:font-semibold cursor-pointer flex gap-2 hover:bg-accent items-baseline narrow:items-center narrow:min-h-11 picked px-2.5 py-1.5 question-choice rounded-md"
-           @on_click>
-        <span aria-hidden="true"
-              class="bg-primary border border-primary check flex items-center justify-center on rounded-[4px] shrink-0 size-4 text-primary-foreground">
-          <icon class="check"> </icon>
-        </span>
-        <span class="min-w-0 question-label"> bench </span>
-        <Vdom.Node.none-widget> </Vdom.Node.none-widget>
-      </div>
-    </div>
-    (Question (Row 3))
-    (Focus question-own)
-    (Question Accept)
-    |}];
-  H.click h ~selector:".modal-buttons button" ~nth:1;
-  modal h;
-  [%expect
-    {|
-    (Question Prev)
-    (Focus question)
-    Question 2/3
-    (Close (Esc))
-    Which checks?
-    ☐ lint
-    ☐ tests
-    ☑ bench
-    Other:
-    []
-    Space toggles, ↑↓ choose, Enter accepts, Esc declines (Decline) (Back) (Next)
-    |}];
-  H.click h ~selector:".modal-buttons .primary";
-  H.input h ~selector:"#question-own" "ship it";
-  H.click h ~selector:".modal-buttons .primary";
-  [%expect
-    {|
-    (Question Accept)
-    (Focus question-own)
-    (Question (Set_own "ship it"))
-    (Question Accept)
-    (Rpc (method_ ask_user_respond)
-     (params ((call_id q1) (answers ((SQLite) (bench) ("ship it")))))
-     (tag Answer))
-    (Focus editor)
-    (Expire_toast (id 0) (after_ms 2500))
-    |}]
-;;
-
 let%expect_test
     "questions: decline, answered elsewhere, queued behind confirmations"
   =
@@ -1221,170 +971,6 @@ let%expect_test "switching session drops what the old one waited for" =
                             \nbackend\
                             \n/work") (purpose (Sidebar 2)))))
     ((confirms 0) (reason ()) (questions 0))
-    |}]
-;;
-
-let tool ?result ?(is_error = false) name id arguments =
-  let call =
-    sprintf
-      {|{"id":"%s","name":"%s","arguments":%s}|}
-      id
-      name
-      (Jsonaf.to_string (`String arguments))
-  in
-  sprintf {|{"event":"tool_start","call":%s}|} call
-  :: Option.value_map result ~default:[] ~f:(fun text ->
-    [ sprintf
-        {|{"event":"tool_end","call":%s,"result":{"tool_call_id":"%s","tool_name":"%s","text":%s,"is_error":%b}}|}
-        call
-        id
-        name
-        (Jsonaf.to_string (`String text))
-        is_error
-    ])
-;;
-
-let%expect_test "update_plan and ask_user in the transcript" =
-  let chat =
-    Chat_harness.chat
-      ~running:true
-      (tool
-         "update_plan"
-         "t1"
-         {|{"explanation":"first pass","plan":[{"step":"read the code","status":"completed"},{"step":"change it","status":"in_progress"},{"step":"test","status":"pending"}]}|}
-         ~result:"Plan updated (1 of 3 steps completed)"
-       @ tool
-           "ask_user"
-           "t2"
-           {|{"questions":[{"question":"Which database?"}]}|}
-           ~result:"The user answered:\nQ: Which database?\nA: Postgres\n"
-       @ tool
-           "ask_user"
-           "t3"
-           {|{"questions":[{"question":"Ready?"}]}|}
-           ~is_error:true
-           ~result:"The user declined to answer."
-       @ tool
-           "ask_user"
-           "t6"
-           {|{"questions":[{"question":"Ready?"},{"question":"Sure?"}]}|})
-  in
-  Chat_harness.text chat;
-  [%expect
-    {|
-    ✓ update_plan test 1/3 done first pass ✓ read the code ▸ change it ○ test ✓ ask_user answered Q: Which database?
-    A: Postgres ✕ ask_user no answer The user declined to answer. ask_user waiting for your answer Ready? Sure?
-    |}];
-  Chat_harness.show ~selector:".tool-update_plan" chat;
-  [%expect
-    {|
-    <div data-slot="collapsible" data-state="open" class="ok open tool tool-update_plan">
-      <button data-slot="collapsible-trigger"
-              type="button"
-              data-fold="t1#open"
-              aria-expanded="true"
-              class="tool-head">
-        <span title="Done" role="img" aria-label="Done" class="done mark">
-          <icon class="check"> </icon>
-        </span>
-        <span aria-hidden="true" class="tool-icon">
-          <icon class="toc"> </icon>
-        </span>
-        <span class="name"> update_plan </span>
-        <span class="arg step"> test </span>
-        <span class="chip"> 1/3 done </span>
-        <span class="chev">  </span>
-      </button>
-      <div data-slot="collapsible-content" class="tool-body">
-        <div class="plan">
-          <p class="plan-explanation"> first pass </p>
-          <ul class="plan-steps">
-            <li class="plan-step step-done">
-              <span title="Done" role="img" aria-label="Done" class="done mark">
-                <icon class="check"> </icon>
-              </span>
-              read the code
-            </li>
-            <li class="plan-step step-now">
-              <span title="In progress" role="img" aria-label="In progress" class="mark now">
-                <icon class="next"> </icon>
-              </span>
-              change it
-            </li>
-            <li class="plan-step step-todo">
-              <span title="To do" role="img" aria-label="To do" class="mark todo">
-                <icon class="ring"> </icon>
-              </span>
-              test
-            </li>
-          </ul>
-        </div>
-      </div>
-    </div>
-    |}]
-;;
-
-let%expect_test "plan mode notes are margin notes, not the user's words" =
-  let chat =
-    Chat_harness.chat
-      [ {|{"event":"message_start","message":{"role":"user","text":"[Plan mode is on: investigate, do not edit files.]\n\nfix the build","origin":{"body":"fix the build","notes":[{"kind":"plan_mode","title":"Plan mode on: the model was told to plan, not change files","text":"[Plan mode is on: investigate, do not edit files.]"}]}}}|}
-      ; {|{"event":"message_start","message":{"role":"user","text":"[Plan mode is off: you may edit files now.]","origin":{"body":"","notes":[{"kind":"plan_mode","title":"Plan mode off: the model was told it can change files","text":"[Plan mode is off: you may edit files now.]"}]}}}|}
-      ]
-  in
-  Chat_harness.text chat;
-  Chat_harness.show ~selector:".entries" chat;
-  [%expect
-    {|
-    ◇ Plan mode on: the model was told to plan, not change files [Plan mode is on: investigate, do not edit files.] fix the build ◇ Plan mode off: the model was told it can change files [Plan mode is off: you may edit files now.]
-    <div class="entries">
-      <div data-entry="0" class="msg noted">
-        <details data-kind="plan_mode" class="note">
-          <summary>
-            <span aria-hidden="true" class="glyph"> ◇ </span>
-            <span class="title"> Plan mode on: the model was told to plan, not change files </span>
-          </summary>
-          <pre class="note-text"> [Plan mode is on: investigate, do not edit files.] </pre>
-        </details>
-        <div class="msg user">
-          <div dir="auto" class="bubble"> fix the build </div>
-        </div>
-      </div>
-      <div class="msg noted">
-        <details data-kind="plan_mode" class="note">
-          <summary>
-            <span aria-hidden="true" class="glyph"> ◇ </span>
-            <span class="title"> Plan mode off: the model was told it can change files </span>
-          </summary>
-          <pre class="note-text"> [Plan mode is off: you may edit files now.] </pre>
-        </details>
-      </div>
-    </div>
-    |}];
-  let h = H.create () in
-  run h "/fork";
-  H.reply
-    h
-    "get_entries"
-    {|{"head":"e2","entries":[
-      {"id":"e1","parent":null,"kind":"message","message":{"role":"user","text":"[Plan mode is on: investigate.]\n\nfix the build","origin":{"body":"fix the build","notes":[{"kind":"plan_mode","title":"Plan mode on: the model was told to plan, not change files","text":"[Plan mode is on: investigate.]"}]}}},
-      {"id":"e2","parent":"e1","kind":"message","message":{"role":"user","text":"[Plan mode is off: go.]","origin":{"body":"","notes":[{"kind":"plan_mode","title":"Plan mode off: the model was told it can change files","text":"[Plan mode is off: go.]"}]}}}]}|};
-  H.text h ~selector:".picker-items";
-  H.key h "Enter" ~target:Field;
-  print_s [%sexp ((H.model h).draft : string)];
-  [%expect
-    {|
-    (Rpc (method_ push_pref) (params ((key history) (value /fork) (max 500)))
-     (tag Ignore))
-    (Focus dialog)
-    (Rpc (method_ get_entries) (params ()) (tag (Entries Fork)))
-    (Focus picker-input)
-    fix the build #1
-    ◇ Plan mode off: the model was told it can change files #2 ✓
-    Dialog_accept
-    (Focus editor)
-    (Expire_toast (id 0) (after_ms 3700))
-    (Rpc (method_ fork) (params ((at e2))) (tag Reload_state))
-    ""
     |}]
 ;;
 

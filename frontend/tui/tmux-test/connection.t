@@ -11,7 +11,7 @@ prints the captured panes.
     faux reply
   ───────────────────────────────────────────────────────────────────── reconnected to the backend ───
   >
-  $TMP/cwd  deepseek-flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
+  $TMP/cwd  DeepSeek V4.1 Flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
   === prompt works again
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
   
@@ -23,31 +23,7 @@ prints the captured panes.
     faux reply
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   >
-  $TMP/cwd  deepseek-flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
-  $ bash ./harness.sh fallback
-  === chain and default directory set
-    prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
-  ┌─ Notice ─────────────────────────────────────────────────────────────────────────────────────────┐
-  │ default directory: $TMP/cwd (new sessions start there; /default-dir off clears │
-  │ it)                                                                                              │
-  └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
-  ────────────────────────────────────────────────────────────────────────────────────────────────────
-  >
-  $TMP/cwd  deepseek-flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
-  === handed over
-    prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
-  
-  ▢ Using prigh-tui
-  ▌ go
-    error: HTTP 429: The usage limit has been reached (usage limit reached)
-    deepseek/deepseek-flash: HTTP 429: The usage limit has been reached (usage limit reached); handing
-    over to anthropic/claude-fable-5-1
-  
-  ↪ Handed over from deepseek/deepseek-flash to anthropic/claude-fable-5-1
-    carried on
-  ────────────────────────────────────────────────────────────────────────────────────────────────────
-  >
-  $TMP/cwd  claude-fable-5-1  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
+  $TMP/cwd  DeepSeek V4.1 Flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
   $ bash ./harness.sh reconnect_dialog
   === typing the reason
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
@@ -62,7 +38,7 @@ prints the captured panes.
   └──────────────────────────────────────────────────────────────────────────────────────────────────┘
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   >
-  deepseek-flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00  Enter denies · Esc goes back
+  DeepSeek V4.1 Flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00  Enter denies · Esc goes back
   === reconnected: the dialog closed
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
   
@@ -72,7 +48,7 @@ prints the captured panes.
   … bash $ make deploy
   ───────────────────────────────────────────────────────────────────── reconnected to the backend ───
   >
-  $TMP/cwd  deepseek-flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00
+  $TMP/cwd  DeepSeek V4.1 Flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00
   $ bash ./harness.sh switch_pending
   === the picker, a confirmation waiting behind it
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
@@ -80,7 +56,7 @@ prints the captured panes.
   ▢ Using prigh-tui
   ▌ go
     waiting
-  ✓ bash $ sleep 2
+  ✓ bash $ timeout 30 bash wait-for-picker
     now
   … bash $ rm -rf build
   Sessions  (2)  Alt+A (un)archives · Alt+D deletes archived · Ctrl+N named · Alt+T (un)pins
@@ -89,7 +65,7 @@ prints the captured panes.
   ▸  (unnamed) ∣ <time> ∣ 2 msgs ∣ hello  $TMP/cwd
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   >
-  deepseek-flash  ctx:0.0%/1.0M  to answer:1  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+  DeepSeek V4.1 Flash  mode:ask  to answer:1  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
   === switched: no dialog from the other session
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
   
@@ -98,14 +74,14 @@ prints the captured panes.
     in the first session
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   >
-  $TMP/cwd  deepseek-flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00
+  $TMP/cwd  DeepSeek V4.1 Flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00
   === back: its confirmation again
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
   
   ▢ Using prigh-tui
   ▌ go
     waiting
-  ✓ bash $ sleep 2
+  ✓ bash $ timeout 30 bash wait-for-picker
     now
   … bash $ rm -rf build
   ┌─ Confirm ────────────────────────────────────────────────────────────────────────────────────────┐
@@ -117,18 +93,18 @@ prints the captured panes.
   └──────────────────────────────────────────────────────────────────────────────────────────────────┘
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   ?
-  deepseek-flash  think:default  mode:ask  view:normal  ctx:0.0%/1.0M  $0.00  confirm: y/a/n/r
+  DeepSeek V4.1 Flash  think:default  mode:ask  view:normal  ctx:0.0%/1.0M  $0.00  confirm: y/a/n/r
   === answered
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
   
   ▢ Using prigh-tui
   ▌ go
     waiting
-  ✓ bash $ sleep 2
+  ✓ bash $ timeout 30 bash wait-for-picker
     now
   ✓ bash $ rm -rf build
     allowed bash
     all done
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   >
-  $TMP/cwd  deepseek-flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00
+  $TMP/cwd  DeepSeek V4.1 Flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00

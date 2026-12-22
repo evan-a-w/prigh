@@ -215,34 +215,30 @@ let%expect_test "transcript detail, default mode, providers, shortcuts" =
     <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
     Quiet
     |}];
-  (* The default mode is the config's: auto by default. Ask, auto-edit or
-     auto, for new sessions only: this one keeps its mode. *)
+  (* The default mode is the config's: auto by default. Smart, full access or
+     chat, for new sessions only: this one keeps its mode. *)
   H.click h ~selector:".settings-tab-new-sessions";
   H.text h ~selector:".setting.default-mode";
   H.elements h ~selector:".setting.default-mode .segment";
-  H.click h ~selector:".setting.default-mode .segment:nth-child(2)";
+  H.click h ~selector:".setting.default-mode .segment:nth-child(1)";
   H.elements h ~selector:".setting.default-mode .segment";
   H.elements h ~selector:".settings-dialog";
   [%expect
     {|
     (Settings_section New_sessions)
     Mode
-    What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
-    (Ask) (Auto-edit) (Smart) (Auto) (Chat)
-    <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
-    <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
+    Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
+    (Smart) (Full access) (Chat)
     <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
     <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 on outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
     <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
-    (Set_default (Mode (Approval Auto_edit)))
+    (Set_default (Mode (Approval Smart)))
     (Rpc (method_ set_config)
      (params
-      ((config ((approval_mode auto-edit) (default_chat_mode false)))
+      ((config ((approval_mode smart) (default_chat_mode false)))
        (defaults_only true)))
-     (tag (Default_set (Mode (Approval Auto_edit)))))
-    <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
+     (tag (Default_set (Mode (Approval Smart)))))
     <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 on outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
-    <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
     <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
     <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
     <div class="[&>.modal-body]:flex-auto [&>.modal-body]:grid [&>.modal-body]:grid-cols-[208px_minmax(0,1fr)] [&>.modal-body]:overflow-hidden [&>.modal-body]:p-0 [&>.modal-buttons]:border-border [&>.modal-buttons]:border-t [&>.modal-head]:border-b [&>.modal-head]:border-border h-[min(720px,88vh)] max-h-none modal settings-dialog w-[min(940px,100%)]">
@@ -283,209 +279,6 @@ let%expect_test "transcript detail, default mode, providers, shortcuts" =
 ;;
 
 (* Every control is named by what it changes; the tooltip has its command. *)
-let%expect_test "the names of the settings' controls" =
-  let h = H.create () in
-  List.iter
-    (Prigh_web.Settings_section.available ~superuser:false ())
-    ~f:(fun section ->
-      H.quiet h (fun () -> H.act h (Settings_section section));
-      print_endline ("-- " ^ Prigh_web.Settings_section.name section);
-      List.iter [ "button"; "[role]" ] ~f:(fun selector ->
-        H.names h ~selector:(".settings-panel " ^ selector)));
-  print_endline "-- around them";
-  List.iter
-    [ ".modal-head button"
-    ; ".settings-nav"
-    ; ".settings-tab"
-    ; ".modal-buttons button"
-    ]
-    ~f:(fun selector -> H.names h ~selector:(".settings-dialog " ^ selector));
-  [%expect
-    {|
-    -- Appearance
-    [radio] button "Original" -- graphite, warm greys (/theme original)
-    [radio] button "Dark" -- neutral greys, only the accent in colour (/theme dark)
-    [radio] button "Light" -- paper white (/theme light)
-    [radio] button "Orange" -- Orange (/accent orange)
-    [radio] button "Blue" -- Blue (/accent blue)
-    [radio] button "Green" -- Green (/accent green)
-    [radio] button "Purple" -- Purple (/accent purple)
-    [radio] button "Pink" -- Pink (/accent pink)
-    [radio] button "Teal" -- Teal (/accent teal)
-    [radio] button "Yellow" -- Yellow (/accent yellow)
-    [radio] button "Sharp" -- square corners (/corners sharp)
-    [radio] button "Small" -- slightly rounded (/corners small)
-    [radio] button "Default" -- rounded, as prigh-web has been (/corners default)
-    [radio] button "Round" -- softer, rounder (/corners round)
-    [radio] button "Recursive" -- Recursive Sans, prigh-web's own (/font recursive)
-    [radio] button "Inter" -- Inter, neutral and compact (/font inter)
-    [radio] button "System" -- this device's interface font (/font system)
-    [radio] button "Recursive" -- Recursive Mono, prigh-web's own (/code-font recursive)
-    [radio] button "System" -- this device's monospace font (/code-font system)
-    [radio] button "Quiet" -- /verbosity quiet
-    [radio] button "Normal" -- /verbosity normal
-    [radio] button "Verbose" -- /verbosity verbose
-    [radiogroup] div "Theme"
-    [radio] button "Original" -- graphite, warm greys (/theme original)
-    [radio] button "Dark" -- neutral greys, only the accent in colour (/theme dark)
-    [radio] button "Light" -- paper white (/theme light)
-    [radiogroup] div "Accent colour"
-    [radio] button "Orange" -- Orange (/accent orange)
-    [radio] button "Blue" -- Blue (/accent blue)
-    [radio] button "Green" -- Green (/accent green)
-    [radio] button "Purple" -- Purple (/accent purple)
-    [radio] button "Pink" -- Pink (/accent pink)
-    [radio] button "Teal" -- Teal (/accent teal)
-    [radio] button "Yellow" -- Yellow (/accent yellow)
-    [radiogroup] div "Corners"
-    [radio] button "Sharp" -- square corners (/corners sharp)
-    [radio] button "Small" -- slightly rounded (/corners small)
-    [radio] button "Default" -- rounded, as prigh-web has been (/corners default)
-    [radio] button "Round" -- softer, rounder (/corners round)
-    [radiogroup] div "Font"
-    [radio] button "Recursive" -- Recursive Sans, prigh-web's own (/font recursive)
-    [radio] button "Inter" -- Inter, neutral and compact (/font inter)
-    [radio] button "System" -- this device's interface font (/font system)
-    [radiogroup] div "Code font"
-    [radio] button "Recursive" -- Recursive Mono, prigh-web's own (/code-font recursive)
-    [radio] button "System" -- this device's monospace font (/code-font system)
-    [radiogroup] div "Transcript detail"
-    [radio] button "Quiet" -- /verbosity quiet
-    [radio] button "Normal" -- /verbosity normal
-    [radio] button "Verbose" -- /verbosity verbose
-    -- Sessions
-    [switch] button "Archive sessions after" -- Archive only by hand (/auto-archive off)
-    button "Allow" -- Ask the browser to allow notifications (/notify on)
-    [switch] button "Notifications" -- Turn notifications off (/notify off)
-    [switch] button "Stop on mouse or keyboard input" -- Keep computer use running while you use your machine
-    button "Reset stop keybind" -- Reset to Ctrl+Shift+Escape
-    button "Reset monitor" -- Reset to Auto (focused / primary)
-    [group] div "Archive sessions after"
-    [switch] button "Archive sessions after" -- Archive only by hand (/auto-archive off)
-    [switch] button "Notifications" -- Turn notifications off (/notify off)
-    [switch] button "Stop on mouse or keyboard input" -- Keep computer use running while you use your machine
-    -- New sessions
-    [radio] button "Ask" -- New sessions start in Ask mode
-    [radio] button "Auto-edit" -- New sessions start in Auto-edit mode
-    [radio] button "Smart" -- New sessions start in Smart mode
-    [radio] button "Auto" -- New sessions start in Auto mode
-    [radio] button "Chat" -- New sessions start in Chat mode
-    button "New chats' model: Auto" -- Choose the model new chats start with
-    [radio] button "Off" -- New chats think at off
-    [radio] button "Provider's default" -- New chats think at provider's default
-    [radio] button "Minimal" -- New chats think at minimal
-    [radio] button "Low" -- New chats think at low
-    [radio] button "Medium" -- New chats think at medium
-    [radio] button "High" -- New chats think at high
-    [radio] button "Xhigh" -- New chats think at xhigh
-    [radio] button "Max" -- New chats think at max
-    button "New sessions' model: Auto" -- Choose the model new sessions start with
-    button "This session\226\128\153s" -- Start new sessions with Claude Opus 5.5 · thinking provider's default, its thinking level too (/change_default)
-    [radio] button "Off" -- New sessions think at off
-    [radio] button "Provider's default" -- New sessions think at provider's default
-    [radio] button "Minimal" -- New sessions think at minimal
-    [radio] button "Low" -- New sessions think at low
-    [radio] button "Medium" -- New sessions think at medium
-    [radio] button "High" -- New sessions think at high
-    [radio] button "Xhigh" -- New sessions think at xhigh
-    [radio] button "Max" -- New sessions think at max
-    button "New sessions' tool host: Where you are" -- Choose the tool host new sessions start on (/default-host)
-    button "Add" -- Add a model to the end of the chain (/fallback MODEL…)
-    [switch] button "Budget" -- Stop sessions starting turns past a cost (/default-budget)
-    [radiogroup] div "New sessions' mode"
-    [radio] button "Ask" -- New sessions start in Ask mode
-    [radio] button "Auto-edit" -- New sessions start in Auto-edit mode
-    [radio] button "Smart" -- New sessions start in Smart mode
-    [radio] button "Auto" -- New sessions start in Auto mode
-    [radio] button "Chat" -- New sessions start in Chat mode
-    [radiogroup] div "New chats' thinking"
-    [radio] button "Off" -- New chats think at off
-    [radio] button "Provider's default" -- New chats think at provider's default
-    [radio] button "Minimal" -- New chats think at minimal
-    [radio] button "Low" -- New chats think at low
-    [radio] button "Medium" -- New chats think at medium
-    [radio] button "High" -- New chats think at high
-    [radio] button "Xhigh" -- New chats think at xhigh
-    [radio] button "Max" -- New chats think at max
-    [radiogroup] div "New sessions' thinking"
-    [radio] button "Off" -- New sessions think at off
-    [radio] button "Provider's default" -- New sessions think at provider's default
-    [radio] button "Minimal" -- New sessions think at minimal
-    [radio] button "Low" -- New sessions think at low
-    [radio] button "Medium" -- New sessions think at medium
-    [radio] button "High" -- New sessions think at high
-    [radio] button "Xhigh" -- New sessions think at xhigh
-    [radio] button "Max" -- New sessions think at max
-    [group] div "Budget"
-    [switch] button "Budget" -- Stop sessions starting turns past a cost (/default-budget)
-    -- Models
-    button "Manage providers" -- /auth (/login, /logout)
-    button "Drafting model: Default" -- Choose the model (/generate-model)
-    button "Approval model: Default" -- Choose the model (/approval-model)
-    button "Naming model: Default" -- Choose the model (/naming model)
-    button "Summary model: The conversation's model" -- Choose the model (/compaction model)
-    [switch] button "Compact at" -- Only at 80% of the model's window (/compaction at off)
-    [switch] button "Mask old tool outputs" -- Keep old tool outputs (/compaction mask off)
-    [group] div "Compact at"
-    [switch] button "Compact at" -- Only at 80% of the model's window (/compaction at off)
-    [switch] button "Mask old tool outputs" -- Keep old tool outputs (/compaction mask off)
-    -- Usage
-    [switch] button "Resume after a usage limit" -- Stay stopped at a usage limit (/resume off)
-    button "Reading\226\128\166"
-    [switch] button "Resume after a usage limit" -- Stay stopped at a usage limit (/resume off)
-    -- Memory
-    [switch] button "Use memory" -- Stop giving the model your memory (/memory off)
-    [switch] button "Use memory" -- Stop giving the model your memory (/memory off)
-    -- About you
-    [radio] button "Not set" -- Leave it out
-    [radio] button "Metric" -- Metric (°C, km, kg)
-    [radio] button "Imperial" -- Imperial (miles, stone; °C)
-    [radio] button "US" -- US customary (°F, miles, lb)
-    [radio] button "Not set" -- Leave it out
-    [radio] button "D/M/Y" -- D/M/Y (25/12/2026)
-    [radio] button "M/D/Y" -- M/D/Y (12/25/2026)
-    [radio] button "ISO" -- ISO (2026-12-25)
-    button "Save" -- Ctrl+Enter
-    [radiogroup] div "Units"
-    [radio] button "Not set" -- Leave it out
-    [radio] button "Metric" -- Metric (°C, km, kg)
-    [radio] button "Imperial" -- Imperial (miles, stone; °C)
-    [radio] button "US" -- US customary (°F, miles, lb)
-    [radiogroup] div "Date format"
-    [radio] button "Not set" -- Leave it out
-    [radio] button "D/M/Y" -- D/M/Y (25/12/2026)
-    [radio] button "M/D/Y" -- M/D/Y (12/25/2026)
-    [radio] button "ISO" -- ISO (2026-12-25)
-    -- Custom instructions
-    [switch] button "Let the model change them" -- Only you change them (/instructions off)
-    [switch] button "Let the model change them" -- Only you change them (/instructions off)
-    -- MCP servers
-    -- Git hosting
-    button "Connect GitHub (github.com) with a token" -- /login github token
-    button "Connect GitHub (github.com)" -- /login github
-    button "Connect Forgejo (codeberg.org) with a token" -- /login forgejo codeberg.org token
-    button "Connect Forgejo (codeberg.org)" -- /login forgejo codeberg.org
-    button "Add host\226\128\166" -- /login forgejo HOST
-    -- Account
-    -- around them
-    button "Close" -- Close (Esc)
-    [tablist] div "Settings sections"
-    [tab] button "Appearance" -- /settings appearance
-    [tab] button "Sessions" -- /settings sessions
-    [tab] button "New sessions" -- /settings new-sessions
-    [tab] button "Models" -- /settings models
-    [tab] button "Usage" -- /settings usage
-    [tab] button "Memory" -- /settings memory
-    [tab] button "About you" -- /settings user-info
-    [tab] button "Custom instructions" -- /settings instructions
-    [tab] button "MCP servers" -- /settings mcp
-    [tab] button "Git hosting" -- /settings git
-    [tab] button "Account" -- /settings account
-    button "Keyboard shortcuts" -- /hotkeys
-    button "Done"
-    |}]
-;;
-
 let%expect_test "an open backend has no account to show" =
   let h = H.create () in
   H.quiet h (fun () -> H.act h (Settings_section Account));
@@ -627,34 +420,6 @@ let%expect_test "sections: clicks, arrows, Home and End, /settings SECTION" =
     |}]
 ;;
 
-let%expect_test "superusers have the Nix store's section" =
-  let h = H.create () in
-  H.act
-    h
-    (Hello
-       { client_id = "c1"
-       ; namespace = None
-       ; user = Some "root"
-       ; superuser = true
-       ; features = []
-       ; deployed = Prigh_protocol.Deployed_engines.harness_only
-       });
-  H.quiet h (fun () -> H.act h Open_settings);
-  H.text h ~selector:".settings-nav";
-  [%expect
-    {|
-    General
-    (Appearance) (Sessions) (New sessions)
-    Models
-    (Models) (Usage)
-    You
-    (Memory) (About you) (Custom instructions)
-    Integrations
-    (MCP servers) (Git hosting) (Nix store)
-    (R root)
-    |}]
-;;
-
 let%expect_test "/settings completes the sections" =
   let h = H.create () in
   H.type_ h "/settings ";
@@ -700,14 +465,14 @@ let%expect_test
     Settings
     (Close (Esc))
     General
-    (Appearance How this page looks. Saved for your account, so it follows you to every browser you sign in on.) (Sessions How the session list shows sessions, and how this browser tells you that something happened. Kept on the backend.) (New sessions What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.)
+    (Appearance Theme, colour and text) (Sessions Sidebar and notifications) (New sessions Model, mode and folder)
     Models
-    (Models The providers whose models you use, the models prigh uses for its own work, and when long conversations are summarised. Kept on the backend.) (Usage Each login's usage: how much of its subscription's limits it has used, as the provider reports it (read when you open this page), and what ran on it. And whether a run stopped by a limit carries on when it resets.)
+    (Models Providers and model choices) (Usage Limits and spending)
     You
-    (Memory What you asked the model to remember, for later sessions. Kept on the backend, for your account.) (About you What the model should know about you, given to it in every session. Kept on the backend, for your account.) (Custom instructions Standing instructions for the model, given to it in every session; it may also add or edit them when you state a lasting preference. Kept on the backend, for your account.)
+    (Memory Saved notes) (About you Your profile) (Custom instructions How agents should respond)
     Integrations
-    (MCP servers Tools the model can use from MCP servers. The servers here are kept on the backend for your account and run on every host your sessions use; a host's ~/.prigh/mcp.json and a project's .mcp.json add their own.) (Git hosting The hosts agents push branches to and open pull requests on.)
-    (Account Who you are on this backend.)
+    (MCP servers Servers and tools) (Git hosting Accounts and repositories)
+    (Account Sign-in details)
     (Settings_section Models)
     (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
     (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))

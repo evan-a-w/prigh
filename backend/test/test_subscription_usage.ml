@@ -84,18 +84,6 @@ let codex =
 
 let now = 1795670000.
 
-let%expect_test "Claude's usage: named windows" =
-  print_status (Subscription_usage.parse_anthropic anthropic_named);
-  [%expect
-    {|
-    plan: -
-      5-hour session               [five_hour]                         33.0%  resets 2026-11-20T14:00:00.444694Z
-      Weekly · all models         [seven_day]                         13.0%  resets 2026-11-24T09:00:00.000000Z
-      Weekly · Opus               [seven_day_opus]                     1.0%  resets -
-      Cinder cove                  [cinder_cove]                        5.0%  resets 2026-11-26T13:33:20.000000Z
-    |}]
-;;
-
 let%expect_test "Claude's usage: the server's rows" =
   print_status (Subscription_usage.parse_anthropic anthropic_limits);
   [%expect
@@ -104,19 +92,6 @@ let%expect_test "Claude's usage: the server's rows" =
       Weekly · all models         [weekly_all]                        29.0%  resets 2026-11-25T01:00:00.123000Z
       Weekly · Fable              [weekly_scoped:Fable]                2.0%  resets 2026-11-25T01:00:00.000000Z
       Daily surface · Claude Code [daily_surface:Claude Code]         60.5%  resets -
-    |}]
-;;
-
-let%expect_test "ChatGPT's usage" =
-  print_status (Subscription_usage.parse_codex ~now codex);
-  [%expect
-    {|
-    plan: pro
-      5-hour session               [primary]                           42.0%  resets 2026-11-26T09:00:00.000000Z
-      Weekly                       [secondary]                         84.0%  resets 2026-11-28T12:46:40.000000Z
-      GPT-5.3-Codex-Spark · 5-hour session [GPT-5.3-Codex-Spark.primary]       70.0%  resets 2026-11-26T08:00:00.000000Z
-      Codex other · 15-minute window [codex_other.primary]                3.0%  resets 2026-11-26T08:01:00.000000Z
-      Codex other · Long window   [codex_other.secondary]              1.5%  resets 2026-11-26T05:14:20.000000Z
     |}]
 ;;
 

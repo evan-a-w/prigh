@@ -370,7 +370,12 @@ let%expect_test
        { Config.default with
          default_model = Some "backend:acp:antigravity/flash-3.8"
        }
-   @@ fun ~call:_ ~call_ok ~show_state ~model_summary:_ ~next_change:_ ->
+   @@ fun ~call ~call_ok ~show_state ~model_summary:_ ~next_change:_ ->
+   let missing = call ~params:{|{"session":"expired"}|} "hello" in
+   assert (
+     match Json.member "ok" missing with
+     | Some `False -> true
+     | _ -> false);
    ignore (call_ok "hello" : Json.t);
    show_state "bridge hello";
    ignore (call_ok "new_session" : Json.t);
@@ -394,7 +399,7 @@ let%expect_test
     native new_session: engine=harness adapter=- model=anthropic/claude-sonnet-4-6 host=backend
     bridge hello: engine=composer adapter=backend:acp:antigravity model=backend:acp:antigravity/flash-3.8 host=backend
     bridge new_session: engine=composer adapter=backend:acp:antigravity model=backend:acp:antigravity/flash-3.8 host=backend
-    host hello: engine=composer adapter=codex model=codex/gpt-6.2-mini host=backend
+    host hello: engine=composer adapter=codex model=codex/gpt-6.2-mini host=host-laptop
     host new_session: engine=composer adapter=codex model=codex/gpt-6.2-mini host=host-laptop
     |}]
 ;;

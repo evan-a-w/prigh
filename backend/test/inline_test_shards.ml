@@ -1,19 +1,19 @@
 (* Wall seconds of the slowest files (their tests mostly wait on processes
    and timers); every other file counts as [default_cost]. *)
 let costs =
-  [ "test_agent", 2.6
-  ; "test_connection", 1.6
-  ; "test_http", 1.5
+  [ "test_agent", 0.4
+  ; "test_connection", 0.8
+  ; "test_http", 1.0
   ; "test_cli", 1.4
   ; "test_acp", 1.4
-  ; "test_rpc", 1.2
-  ; "test_ask_user_timeout", 0.9
-  ; "test_process", 0.8
-  ; "test_loop_features", 0.8
+  ; "test_rpc", 0.2
+  ; "test_ask_user_timeout", 0.1
+  ; "test_process", 0.6
+  ; "test_loop_features", 0.5
   ; "test_composer_runner", 0.7
   ; "test_job_input", 0.8
   ; "test_acp_interaction", 0.7
-  ; "test_reminders", 0.7
+  ; "test_reminders", 0.4
   ; "test_tool_host", 0.7
   ; "test_auto_background", 0.7
   ; "test_subagent", 0.6
@@ -27,10 +27,10 @@ let costs =
   ; "test_tools", 0.4
   ; "test_acp_adapter", 0.3
   ; "test_host_process", 0.3
-  ; "test_git_review", 0.4
+  ; "test_git_review", 0.2
   ; "test_forge_tools", 0.4
   ; "test_lock_dir", 0.4
-  ; "test_agent_loop", 0.3
+  ; "test_agent_loop", 0.1
   ; "test_mcp_client", 0.3
   ; "test_host_heartbeat", 0.3
   ; "test_computer_consent", 0.3

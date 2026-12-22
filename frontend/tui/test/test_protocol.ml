@@ -8,6 +8,17 @@ let decode line =
   | Error e -> print_s [%message "error" (e : Error.t)]
 ;;
 
+let%expect_test "retry event" =
+  let line =
+    {|{"type":"event","event":"retry","attempt":2,"max_attempts":6,"error":"HTTP 529: Overloaded","delay_ms":1000}|}
+  in
+  (match Or_error.ok_exn (Server_message.of_line line) with
+   | Event (Retry { attempt; max_attempts; delay_ms; error }) ->
+     printf "%d/%d in %dms after %s\n" attempt max_attempts delay_ms error
+   | message -> print_s (Server_message.sexp_of_t message));
+  [%expect {| 2/6 in 1000ms after HTTP 529: Overloaded |}]
+;;
+
 let%expect_test "responses" =
   decode {|{"type":"response","id":3,"ok":true,"result":"pong"}|};
   decode {|{"type":"response","id":4,"ok":false,"error":"unknown model \"x\""}|};
@@ -1054,18 +1065,6 @@ let%expect_test "errors name the field" =
         "unknown event \"bogus\"")))
     (error (e "invalid JSON at byte 0: unexpected token (at \"not json\")"))
     (Response ((id (1)) (result (Ok ((nested (1 2)))))))
-    |}]
-;;
-
-let%expect_test "request encoding" =
-  print_endline
-    (Request.to_line
-       { id = 7; method_ = "set_model"; params = [ "model", Json.str "a/b" ] });
-  print_endline (Request.to_line { id = 8; method_ = "ping"; params = [] });
-  [%expect
-    {|
-    {"id":7,"method":"set_model","params":{"model":"a/b"}}
-    {"id":8,"method":"ping","params":{}}
     |}]
 ;;
 

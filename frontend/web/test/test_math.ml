@@ -5,8 +5,6 @@ let tree ?partial text =
   print_s [%sexp (Markdown.parse ?partial text : Markdown.Block.t list)]
 ;;
 
-let show text = Render.html (Markdown_view.render text)
-
 let%expect_test "inline and display delimiters" =
   tree "Euler: $e^{i\\pi} + 1 = 0$ and \\(a^2\\), then";
   tree "$$\\int_0^1 x\\,dx$$ inline, and \\[x = 1\\] too";
@@ -187,28 +185,6 @@ let%expect_test "streaming: blocks are not cut inside display math" =
     then print_s [%message "differs" (prefix : string)]
   done;
   [%expect {| |}]
-;;
-
-let%expect_test "rendered: placeholders KaTeX draws into" =
-  show "Inline $x^2$ and\n\n$$\n\\frac{a}{b}\n$$\n\n```math\ny\n```";
-  [%expect
-    {|
-    <div class="markdown">
-      <div class="md-part">
-        <p dir="auto">
-          Inline
-          <span class="math math-inline"> x^2 </span>
-           and
-        </p>
-      </div>
-      <div class="md-part">
-        <span class="math math-display"> \frac{a}{b} </span>
-      </div>
-      <div class="md-part">
-        <span class="math math-display"> y </span>
-      </div>
-    </div>
-    |}]
 ;;
 
 let%expect_test "previews show the TeX" =

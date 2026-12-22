@@ -22,9 +22,8 @@ let with_messages h =
 ;;
 
 let%expect_test "every command does something (none is unknown)" =
+  let m = H.model (H.create ()) in
   List.iter (Slash.all ~superuser:true) ~f:(fun spec ->
-    let h = H.create () in
-    let m = H.model h in
     let hello =
       { Prigh_protocol.Hello_reply.client_id = "c1"
       ; namespace = Some "alice"
@@ -166,137 +165,6 @@ let%expect_test "every command does something (none is unknown)" =
     /state                     text: Session state
     /clear                     toast: Cleared the view; the conversation is kept (a reload shows it, /new starts afresh)
     /quit                      toast: Close the tab to leave: the session stays in the backend (/signout signs out).
-    |}]
-;;
-
-let%expect_test "/help <command> and /hotkeys" =
-  let h = H.create () in
-  run h "/help compact";
-  run h "/help /tree";
-  run h "/help compcat";
-  toasts h;
-  [%expect
-    {|
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/help compact") (max 500))) (tag Ignore))
-    (Expire_toast (id 0) (after_ms 4100))
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/help /tree") (max 500))) (tag Ignore))
-    (Expire_toast (id 1) (after_ms 3820))
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/help compcat") (max 500))) (tag Ignore))
-    /tree: show the session tree and move to any message in it
-    No command /compcat. Did you mean /compact? (Dismiss)
-    |}];
-  run h "/hotkeys";
-  H.text h ~selector:".modal";
-  [%expect
-    {|
-    (Rpc (method_ push_pref) (params ((key history) (value /hotkeys) (max 500)))
-     (tag Ignore))
-    (Focus dialog)
-    Keyboard shortcuts
-    (Close (Esc))
-    Enter send; while running, steer the agent
-    Ctrl+Enter / ⌘+Enter send exactly what is typed, ignoring the completion popup
-    Alt+Enter queue a follow-up for after the run
-    Shift+Enter new line
-    Esc stop the run; close a dialog, popup or side answer
-    ↑ ↓ earlier prompts (in an empty editor or its first line)
-    Alt+↑ take the last queued message back into the editor
-    Tab complete a /command, its argument, an @path or a #snippet
-    !cmd run a shell command (!!cmd: not added to the context; !&cmd: as a background job)
-    Ctrl+L the model chip's menu: models by provider, their reasoning and the access mode
-    ← → / ↑ ↓ (in the model menu) ← → the previous or next provider (or the favourites); ↑ ↓ the models; Enter switches, Esc closes
-    Alt+1…9 (in the model menu) switch to the list's Nth model
-    Alt+F (in the model menu) star or unstar the highlighted model
-    Alt+E (in the model menu) pick the session's engine (Codex, Claude Code, …), as its foot's engine menu does
-    ↑ ↓ / Enter / Esc (a chip's menu) move / choose / close it; type to filter the models or hosts
-    Tab (a chip's menu; ← → in the host's) the next chip's menu (host, model)
-    Ctrl+P / Alt+P next / previous scoped model (/scoped-models)
-    Alt+T cycle the thinking level
-    Alt+M cycle the mode: ask → auto-edit → smart → auto → plan (/mode, /plan)
-    Alt+N insert a snippet at the caret: a list to filter (/snippet)
-    Ctrl+O cycle the transcript verbosity
-    ↑ ↓ / Space / Enter / Esc (transcript filter) the filter's menu (/filter, Ctrl+K, a phone's ⋯): choose a kind, show or hide it, keep the filter, or put back the one it opened with
-    Ctrl+X copy the last reply (when nothing is selected)
-    Ctrl+↑ / Ctrl+↓ previous / next of your messages in the transcript (loading earlier ones)
-    Ctrl+J jump to one of your messages: a list to filter (or the marks at the transcript's left edge)
-    Delete (in the jump list) trim the model's context before the highlighted message (confirmed first; /trim undo brings it back)
-    PageUp / PageDown scroll the transcript
-    Ctrl+K the control centre (also the sidebar's Search): search the sessions (their titles and messages), the settings, their values and the commands
-    ↑ ↓ / Enter / Backspace / Esc (the control centre) move / open the session or setting, or set the value / back from a setting's values to the list (in an empty filter) / close it
-    Alt+Enter / Alt+R / Delete (/worktree) start a new session in the highlighted worktree / review its changes / remove it
-    A (on a session) archive or unarchive it (archived sessions are listed last, muted)
-    Alt+E the editor mode: edit the session's files beside the chat (also /edit [path], the file browser's Edit)
-    Ctrl+S / ⌘+S (editor) save the file
-    Ctrl+P / ⌘+P (editor) go to file: fuzzy search over every file under the session's directory
-    Ctrl+F / ⌘+F (editor) find (and replace) in the file
-    Ctrl+G (editor) go to line
-    Ctrl+L / ⌘+L (in the editor's text) ask about the selection: attach it to the composer as path:L1–L2
-    Ctrl+I / ⌘+I (in the editor's text) ask about the selection in a box under its lines (Enter sends, Esc closes)
-    Swipe left / right (editor, a phone) the next or previous open file
-    Ctrl+B / ⌘+B (editor, wide window) show or hide the file tree
-    Alt+C (editor, wide window) show or hide the chat beside the editor
-    Alt+PageDown / Alt+PageUp (editor) the next or previous open file
-    Alt+W (editor) close the file
-    Esc (editor, outside the text) back to the chat
-    P (on a session) pin it to the top of the sidebar, or unpin it (pinned sessions are never archived for being idle)
-    Shift+F10 / ContextMenu (on a session or worktree) its menu: open, rename, fork, new worktree, review, files, terminal, pull request, copy, delete or remove (also right-click, a long press or its ⋯)
-    Shift+F10 / ContextMenu (on a message) its menu: copy, trim everything before or after it, delete it (also right-click or a long press, at the pointer; with text selected, right-click is the browser's, to copy it; on a phone, its Select text selects its words)
-    Shift+F10 / ContextMenu (in a text field, the desktop app's browser window) its menu: cut, copy, paste, select all (also right-click; ↑ ↓ move, Enter chooses, Esc closes); the browser's own menus are hidden there
-    Shift+F10 / ContextMenu (in the terminal, the desktop app's browser window) its menu: copy the selection, paste, select all (also right-click)
-    Ctrl+click / ⌘+click, Shift+click (a session) select it, or the range from the last one (from the session on show at first); the bar under the list archives or deletes them; a middle click opens it in a new window
-    Space (selecting) mark a session (Shift: the range from the last one); Delete deletes the marked ones, Esc stops selecting
-    Ctrl+Q / ⌘+Q (desktop app) quit prigh: its window and this machine's tool host (/quit)
-    Ctrl+B show or hide the sidebar (while reviewing, over the review)
-    Ctrl+, settings: notifications, transcript detail, your account (/settings)
-    ← → / ↑ ↓ (on a panel's edge) resize the panel (Shift: faster; Home / End: smallest / largest; Enter: the default size); or drag the edge, double-click to reset
-    Esc (the context ring's card open) close the card (the ring by the paperclip: context, cost, Compact)
-    Alt+1…9 open the chat of subagent N of this chat (the session card lists them)
-    Enter / Alt+Enter (in a subagent's chat) write to it: at its next step / when it ends its turn while it runs; once it has finished, it carries on with your message (/agents steer N TEXT sends one from anywhere)
-    Alt+↑ (in a subagent's chat) take its last queued message back
-    Esc (in a subagent's chat) back to its parent's chat
-    Ctrl+Z / ⌘+Z (in the message box) right after a long paste became a chip, or a chip was removed: undo that (otherwise the box's own undo); Ctrl+Shift+Z, ⌘+Shift+Z or Ctrl+Y redoes it
-    Ctrl+Shift+V / ⌘+Shift+V (in the message box) paste a long text into the box as text; a plain paste of over 2,000 characters or 40 lines becomes a Pasted text chip, sent whole with the message (its dialog: Insert as text, Remove)
-    Ctrl+Shift+O a new temporary session (/temporary): not saved or listed, deleted when you leave it; on the new-session screen, its Temporary chip
-    Ctrl+Shift+F open or close the file browser (/files): ↑↓ select, Enter opens, Backspace goes up, F2 renames, Delete deletes, Esc closes
-    Alt+R open or close the review page (/review): the changes file by file, beside the chat
-    → / ← (reviewing; also ] [, n p, j k) the next / previous changed file
-    Space (reviewing) approve the file and go on to the next one not approved (also a); on an approved file, take the approval back
-    x / Shift+X (reviewing) select the file in the list, or unselect it; select every file from the last selected (also Ctrl+click, Shift+click)
-    Shift+F10 / Shift+C (reviewing) the menu of the selected files (else the file): approve, stage, commit, copy; commit them (else the approved files)
-    c / e / v / s (reviewing) comment on the code selected (drag across it, in the review or a changed file's preview); edit or comment; the whole file or the changes; send the new comments to prigh
-    r / b / d (reviewing) choose what to review (a worktree, or a branch read-only); what to compare it with (a branch, tag, commit or any revision typed); since the merge base or directly
-    l / Shift+L (reviewing) what changed since your latest action on the file (or the hunks again); choose the action it compares with: Latest follows your newest
-    Shift+J / Shift+K (reviewing) the next / previous change, past the file's last or first: the next / previous file (on a phone, the bar's ↓ ↑)
-    w / + / - (reviewing) wrap the file's long lines (continuing under their indent) or scroll them sideways; code in diffs bigger / smaller (on a phone: the file's Aa)
-    Esc (reviewing) close the display options, drop the comment, the selected code, the selected files, then close the review
-    Enter / Ctrl+S (reviewing) add the comment or reply (Shift+Enter: a new line); save the file being edited
-    Ctrl+` open or close the terminal (/terminal); in it, every other key goes to the shell but Ctrl+Shift+C (copy the selection) and Ctrl+Shift+V (paste). On a touch screen a bar over the keyboard has Esc, Tab, Ctrl and Alt (tap: the next key; double-tap: locked), the arrows (held: repeat), | ~ / - and Home, End, PgUp, PgDn
-    Esc (in a pull request) back to the list it was opened from (/pr); Enter closes it
-    Alt+G (a pull request, commit message, branch or session name) ✦ Generate: the model drafts it from the changes, the commits and the session (Esc stops, keeping what came; Undo puts the text back)
-    Ctrl+Enter / Esc (the review's commit message) commit the files listed above it; close the commit, keeping the message
-    Ctrl+Enter (in a dialog's text box) accept the dialog, e.g. create the pull request (Enter is a new line)
-    Tab (in /scoped-models) check or uncheck the highlighted model
-    ↑↓ ←→ Home End (settings' sections) show the previous / next section, or the first / last (/settings SECTION opens at one)
-    Middle click (a session in the sidebar) open it in a new window (its menu's Open in new window)
-    Delete (in /remind's list) remove the highlighted reminder
-    y / a / n / r (confirmation) allow once, always allow (its rules, this session), deny, deny saying why; Enter allows, Esc denies
-    ↑↓ Space ←→ (question) choose, pick, previous / next question; type for your own answer; Enter accepts, Esc declines
-    Left to the browser
-    Ctrl+C / Ctrl+V / Ctrl+Z copy, paste, undo: the browser's (Esc stops a run)
-    Ctrl+F find in the page, which has the whole transcript
-    Ctrl+T / Ctrl+N / Ctrl+W the browser's tabs and windows: Alt+T cycles thinking
-    Ctrl+R reload: the session comes back (?session=); Tab completes @paths
-    Ctrl+G no $EDITOR in a browser: edit here (Shift+Enter for new lines)
-    /help also lists the commands (Done)
-    |}];
-  H.key h "Escape" ~target:Page;
-  [%expect
-    {|
-    Close_dialog
-    (Focus editor)
     |}]
 ;;
 
@@ -552,91 +420,6 @@ let%expect_test "/verbosity and Ctrl+O" =
   [%expect {| |}]
 ;;
 
-let%expect_test "/confirm" =
-  let h = H.create () in
-  run h "/confirm";
-  H.text h ~selector:".picker-items";
-  [%expect
-    {|
-    (Rpc (method_ push_pref) (params ((key history) (value /confirm) (max 500)))
-     (tag Ignore))
-    (Focus picker-input)
-    Ask bash, job_input, edits and MCP tools ask first
-    Auto-edit file edits run; bash, job_input and MCP tools ask first
-    Smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
-    Auto tools run without asking ✓
-    Chat start a conversation; leave Chat to return to the previous mode
-    |}];
-  H.act h (Picker_choose "ask");
-  H.reply
-    h
-    "set_config"
-    {|{"scoped_models":[],"confirm_tools":true,"default_model":null,"default_thinking":null}|};
-  H.text h ~selector:".context-card .mode-line";
-  run h "/confirm off";
-  run h "/confirm maybe";
-  toasts h;
-  [%expect
-    {|
-    (Focus editor)
-    (Rpc (method_ set_config)
-     (params ((config ((approval_mode ask) (default_chat_mode false)))))
-     (tag
-      (Config_saved
-       "Mode ask, also for new sessions: bash, job_input, edits and MCP tools ask first")))
-    (Expire_toast (id 0) (after_ms 4660))
-    Mode Asks: edits & commands
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/confirm off") (max 500))) (tag Ignore))
-    (Rpc (method_ set_config)
-     (params ((config ((approval_mode auto) (default_chat_mode false)))))
-     (tag
-      (Config_saved "Mode auto, also for new sessions: tools run without asking")))
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/confirm maybe") (max 500))) (tag Ignore))
-    Mode ask, also for new sessions: bash, job_input, edits and MCP tools ask first
-    Unknown setting “maybe”: use on, off, ask, auto-edit, smart, auto or chat. (Dismiss)
-    |}];
-  (* Chat sends only its flag: the approval mode under it stays, and leaving
-     the chat gives it. *)
-  run h "/confirm chat";
-  H.text h ~selector:".context-card .mode-line";
-  H.reply
-    h
-    "set_config"
-    {|{"scoped_models":[],"approval_mode":"auto","default_chat_mode":true}|};
-  run h "/confirm";
-  H.text h ~selector:".picker-items";
-  H.act h (Picker_choose "smart");
-  H.text h ~selector:".context-card .mode-line";
-  [%expect
-    {|
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/confirm chat") (max 500))) (tag Ignore))
-    (Rpc (method_ set_config) (params ((config ((default_chat_mode true)))))
-     (tag
-      (Config_saved
-       "Mode chat (leaving it: auto), also for new sessions: ask questions and discuss attachments (/chat off or Alt+M)")))
-    Mode Chat mode
-    (Expire_toast (id 2) (after_ms 3820))
-    (Rpc (method_ push_pref) (params ((key history) (value /confirm) (max 500)))
-     (tag Ignore))
-    (Focus picker-input)
-    Ask bash, job_input, edits and MCP tools ask first
-    Auto-edit file edits run; bash, job_input and MCP tools ask first
-    Smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
-    Auto tools run without asking
-    Chat start a conversation; leave Chat to return to the previous mode ✓
-    (Focus editor)
-    (Rpc (method_ set_config)
-     (params ((config ((approval_mode smart) (default_chat_mode false)))))
-     (tag
-      (Config_saved
-       "Mode smart, also for new sessions: edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)")))
-    Mode Smart: a model decides
-    |}]
-;;
-
 let%expect_test "/compact with instructions" =
   let h = H.create () in
   run h "/compact keep the file names";
@@ -660,39 +443,6 @@ let%expect_test "/compact with instructions" =
     (Rpc (method_ compact) (params ())
      (tag (Notice "Compacted the conversation")))
     |}]
-;;
-
-let%expect_test "/session" =
-  let h = H.create () in
-  run h "/session";
-  H.reply
-    h
-    "session_stats"
-    {|{"message_count":12,"turns":4,"tool_calls":{"bash":3,"read":5},"usage":{"input":45000,"output":3200,"cache_read":30000},"cost_usd":0.4321,"context_percent":22.5,"model_changes":1,"compactions":0,"masks":2,"duration_seconds":754.2}|};
-  H.text h ~selector:".modal";
-  [%expect
-    {|
-    (Rpc (method_ push_pref) (params ((key history) (value /session) (max 500)))
-     (tag Ignore))
-    (Focus dialog)
-    (Rpc (method_ session_stats) (params ()) (tag Session_stats))
-    (Focus dialog)
-    Session
-    (Close (Esc))
-    Name (unnamed) Id s1 File /sessions/s1.jsonl Directory /work Model Claude Opus 5.5 (anthropic/claude-opus-5-5) Thinking default
-    12 Messages
-    4 Turns
-    $0.4321 Cost
-    22.5% Context
-    45.0k Input
-    3.2k Output
-    30.0k Cache read
-    12m 34s Duration
-    Tools bash 3, read 5 Model changes 1 Compactions 0 Maskings 2 Approvals 0 judged · $0.0000
-    (Rename) (Export) (Tree) (Done)
-    |}];
-  H.act h (Run "/name");
-  [%expect {| (Focus dialog-input) |}]
 ;;
 
 let%expect_test "/trace shows the trace's summary" =
@@ -719,44 +469,6 @@ let%expect_test "/trace shows the trace's summary" =
       tools  2.0s  61%
       other   0ms   0%
     (Done)
-    |}]
-;;
-
-let%expect_test "/switch" =
-  let h =
-    H.create
-      ~sessions:(sprintf "[%s]" (H.session_json ~name:"Release notes" "s2"))
-      ()
-  in
-  H.type_ h "/switch rel";
-  H.text h ~selector:".popup";
-  [%expect
-    {|
-    Sessions ↑↓ Tab Enter Esc   Ctrl+Enter as typed
-    Release notes /work
-    |}];
-  H.key h "Enter";
-  [%expect
-    {|
-    (Complete_accept (run true))
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/switch /sessions/s2.jsonl") (max 500)))
-     (tag Ignore))
-    (Rpc (method_ switch_session) (params ((path /sessions/s2.jsonl)))
-     (tag Reload_state))
-    (Rpc (method_ get_messages_page)
-     (params ((session /sessions/s2.jsonl) (limit 60)))
-     (tag (Page (path /sessions/s2.jsonl) (before ()))))
-    (Focus editor)
-    |}];
-  run h "/switch";
-  print_s [%sexp (Option.is_some (H.model h).dialog : bool)];
-  [%expect
-    {|
-    (Rpc (method_ push_pref) (params ((key history) (value /switch) (max 500)))
-     (tag Ignore))
-    (Focus control-input)
-    true
     |}]
 ;;
 

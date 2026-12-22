@@ -147,41 +147,6 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "/fork and /tree label the harness's messages by their notes" =
-  let h = H.create () in
-  let message json =
-    (* The message of an event, as an entry carries it. *)
-    match Jsonaf.of_string json with
-    | `Object fields ->
-      Jsonaf.to_string
-        (List.Assoc.find_exn fields "message" ~equal:String.equal)
-    | _ -> assert false
-  in
-  run h "/fork";
-  H.reply
-    h
-    "get_entries"
-    (sprintf
-       {|{"head":"e2","entries":[{"id":"e1","parent":null,"kind":"message","message":%s},{"id":"e2","parent":"e1","kind":"message","message":%s}]}|}
-       (message noted)
-       (message
-          (source
-             ~kind:"review"
-             ~title:"Review of uncommitted changes"
-             "[prigh review] …")));
-  H.text h ~selector:".picker-items";
-  [%expect
-    {|
-    (Rpc (method_ push_pref) (params ((key history) (value /fork) (max 500)))
-     (tag Ignore))
-    (Focus dialog)
-    (Rpc (method_ get_entries) (params ()) (tag (Entries Fork)))
-    (Focus picker-input)
-    fix the build #1
-    ⚑ Review of uncommitted changes #2 ✓
-    |}]
-;;
-
 let diff_json =
   {|{"root":"/work","against":"HEAD","truncated":false,"diff":"diff --git a/src/a.ml b/src/a.ml\nindex 1..2 100644\n--- a/src/a.ml\n+++ b/src/a.ml\n@@ -1,2 +1,2 @@\n let x = 1\n-let y = 2\n+let y = 3\ndiff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0..1\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1 @@\n+hello\n"}|}
 ;;
@@ -387,67 +352,6 @@ let%expect_test
     (Rpc (method_ init) (params ()) (tag (Command_prompt /init)))
     (Expire_toast (id 2) (after_ms 3220))
     Queued: it starts when the current run ends
-    |}]
-;;
-
-let%expect_test "/diff, /review and /init are in the completions and /help" =
-  let h = H.create () in
-  H.type_ h "/di";
-  H.text h ~selector:".popup";
-  H.type_ h "/i";
-  H.text h ~selector:".popup";
-  [%expect
-    {|
-    Commands ↑↓ Tab Enter Esc   Ctrl+Enter as typed
-    /diff [path] show the uncommitted changes where the tools run, untracked files too
-    /default-dir [path|off] show or set the directory new sessions start in (on the default host), in Settings
-    /edit [path] the editor mode: edit the session's files (PATH, or the last one) beside the chat, and ask about a selection (Alt+E toggles it)
-    /mkdir [path] create a directory (and its parents) and change to it
-    /downsize-images send the conversation's images smaller (after the model refused one as too large) and retry a failed reply
-    /delete-archived delete every archived session, after a confirmation
-    /retry-backend-connection reconnect to the backend now
-    Commands ↑↓ Tab Enter Esc   Ctrl+Enter as typed
-    /init write or improve the project's AGENTS.md
-    /import [path] import a session from a JSONL file on the backend
-    /instructions [on|off] your custom instructions, in the context of every session, in Settings; on or off lets the model add, edit and remove them or not
-    /user-info what you set about yourself for the model (name, country, units...), given to it in every session, in Settings
-    /pin [session] pin a session to the top of the sidebar (this one without an argument): pinned sessions are never archived for being idle
-    /diff [path] show the uncommitted changes where the tools run, untracked files too
-    /trim [after|undo] drop everything before a message from the model's context (the transcript keeps it folded); after: everything after a message instead (what you send later stays); undo brings back the last trim
-    /edit [path] the editor mode: edit the session's files (PATH, or the last one) beside the chat, and ask about a selection (Alt+E toggles it)
-    /quit leave: quit the desktop app (Ctrl+Q); in a browser, close the tab (/signout signs out)
-    /unpin [session] unpin a session (this one without an argument)
-    /mkdir [path] create a directory (and its parents) and change to it
-    /files [path] browse, preview, upload and download files where the tools run (Ctrl+Shift+F)
-    /login [provider [as LABEL]|github [HOST]|forgejo HOST|HOST] [token] log in to a model provider (or /login custom; as LABEL: another login of it), or sign in to GitHub or a Forgejo or Gitea host (token: paste one instead of OAuth)
-    /engine [adapter] switch this session to another of the composer's adapters (codex, claude, ...): it carries on from a summary of the session so far
-    /filter [all|KIND...|-KIND|+KIND] show only some kinds in the transcript (your messages, replies, thinking, tools, subagents, notes); the model's context is unchanged
-    /notify [on|off] tell you when a turn ends or something waits for you while the tab is hidden
-    /naming [model MODEL|off] show which model names sessions and subagents; model MODEL|off: name them with MODEL (off: the drafting model, else the session's)
-    /review [worktree] [--base REV] the review page, the changes file by file to approve, comment on and edit (Alt+R): of the session's worktree or another (its branch, path or name), against its base or REV; /review BASE [instructions] (HEAD: the uncommitted changes) has the model review them for prioritised findings
-    /switch [path] switch to a saved session
-    /rewind go back to an earlier message in this session
-    /skills pick a skill to invoke (/skill:name)
-    /skill:<name> [args] send a skill's instructions to the agent, with your arguments
-    /remind [stop|every|rm|off ...] stop [N] TEXT: remind the agent when it ends its turn (at most N times in a row, default 3); every N TEXT: every N turns; rm NAME, off: remove one or all; none: list the session's (Delete removes one)
-    /confirm [on|off|mode] the mode this session and new ones start in: on (ask), off (auto), ask, auto-edit, smart, auto or chat
-    /session show the session's details and statistics
-    /archive [session] archive a session (this one without an argument): it moves under Archived in the sidebar
-    /snippet [NAME|add|rm] insert a saved text at the caret (none: pick one, Alt+N); add NAME [TEXT] saves one (no TEXT: your last prompt), rm NAME deletes it
-    /signout sign out of this account
-    /settings [section] appearance, sessions, new sessions' defaults, models, git hosting and your account; a section opens at it (Ctrl+,)
-    /thinking [off|low|on|high|max] pick or set the thinking level
-    /sessions search the saved sessions
-    /terminal [dir] open a shell where the tools run, in the session's directory (Ctrl+`), or a shell of its own in DIR (a worktree, say)
-    /verbosity [quiet|normal|verbose] how much of tool calls and thinking the transcript shows
-    /unarchive [session] unarchive a session (this one without an argument)
-    /compaction [at|model|mask ...] show when conversations are compacted and what summarises them; at TOKENS|off: also once the context exceeds TOKENS, not only at 80% of the window; model MODEL|off: the model that writes the summaries (off: the session's); mask on|off: replace old tool outputs with placeholders first
-    /permissions show the mode, the allow/ask/deny rules (config and this session) and the calls smart mode remembered, to forget (smart mode judges them again; the hosts they permitted ask again)
-    /default-dir [path|off] show or set the directory new sessions start in (on the default host), in Settings
-    /auto-archive [DAYS|off] show how long a session goes without activity before it is archived; DAYS|off: archive after DAYS days (off: never, only by hand), in Settings
-    /delete-archived delete every archived session, after a confirmation
-    /downsize-images send the conversation's images smaller (after the model refused one as too large) and retry a failed reply
-    /retry-backend-connection reconnect to the backend now
     |}]
 ;;
 

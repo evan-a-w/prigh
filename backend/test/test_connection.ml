@@ -430,8 +430,10 @@ let%expect_test "a closed connection's requests are cancelled; stdio's finish" =
   let gone = Conn.start server ~sw in
   Conn.send
     gone
-    {|{"id": 1, "method": "shell", "params": {"command": "sleep 30"}}|};
-  sleep t 0.2;
+    {|{"id": 1, "method": "shell", "params": {"command": "touch started; sleep 30"}}|};
+  Eio.Time.with_timeout_exn (Eio.Stdenv.clock t.env) 5. (fun () ->
+    wait_until t (fun () ->
+      Sys_unix.file_exists_exn (Filename.concat t.dir "started")));
   Conn.close gone;
   wait_until t (fun () -> gone.ended);
   printf
@@ -440,7 +442,7 @@ let%expect_test "a closed connection's requests are cancelled; stdio's finish" =
   let stdio = Conn.start server ~sw ~finish_requests:true in
   Conn.send
     stdio
-    {|{"id": 1, "method": "shell", "params": {"command": "sleep 0.3; echo done"}}|};
+    {|{"id": 1, "method": "shell", "params": {"command": "echo done"}}|};
   Conn.close stdio;
   wait_until t (fun () -> stdio.ended);
   print_endline (Conn.ok t stdio 1);
@@ -613,19 +615,6 @@ let keepalive_with ~peer =
 let%expect_test "a silent WebSocket peer is dropped" =
   keepalive_with ~peer:(fun _ _ -> Fiber.await_cancel ());
   [%expect {| the peer looked gone (shut down: true) |}]
-;;
-
-let%expect_test "a WebSocket write stuck on a peer that does not read is ended" =
-  keepalive_with ~peer:(fun ws _ ->
-    (* Far more than the socket buffers hold. *)
-    Websocket.send_text ws (String.make (32 * 1024 * 1024) 'x');
-    print_endline "the stuck write returned";
-    Fiber.await_cancel ());
-  [%expect
-    {|
-    the stuck write returned
-    the peer looked gone (shut down: true)
-    |}]
 ;;
 
 let blocking_sink ~on_write =

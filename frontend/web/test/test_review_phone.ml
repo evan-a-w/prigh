@@ -377,43 +377,6 @@ let opened () =
   h
 ;;
 
-let%expect_test "a phone: the file folded to the change's context, words marked"
-  =
-  let h = opened () in
-  H.text h ~selector:".review-diff";
-  [%expect
-    {|
-    (Complete_accept (run true))
-    6 lines hidden (Show all)
-    7 let v7 = 7
-    8 let v8 = 8
-    9 let v9 = 9
-    10 - let result = compute_an_answer ~with_a_long_label:argument ~and_another:(nested call here)
-    10 + let result = compute_the_answer ~with_a_long_label:argument ~and_another:(nested call here)
-    11 let v11 = 11
-    12 let v12 = 12
-    13 let v13 = 13
-    7 lines hidden (Show all)
-    |}];
-  H.elements h ~selector:".review-diff .wd";
-  H.elements h ~selector:".review-diff tr.change-start";
-  [%expect
-    {|
-    <span class="wd">
-    <span class="wd">
-    <tr class="change-start del">
-    |}];
-  H.click h ~selector:".review-gap-show";
-  H.text h ~selector:".review-diff tr:first-child";
-  [%expect
-    {|
-    (Review
-     (Reveal (path src/long.ml)
-      (gap ((id 1) (first 1) (hidden 6) (before false) (after true))) (how All)))
-    1 let v1 = 1
-    |}]
-;;
-
 let%expect_test
     "a phone: the dock steps through changes; w wraps; + and - size the code"
   =

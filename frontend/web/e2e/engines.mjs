@@ -3,7 +3,7 @@
 // (`prigh fake-cli`, replaying a script: Codex installed and logged in,
 // Claude Code not installed). The new-session tray naming no engine for
 // prigh's own harness, a new session on Codex (the CLI started on the
-// backend's own tool host) and its engine chip's picker, a turn streaming
+// backend's own tool host) and its model menu's engine picker, a turn streaming
 // text, the model chip naming the model, a command Codex asks to run
 // answered in the approval dialog, a
 // control Codex sessions do not have (/btw) refused with the reason, and
@@ -178,14 +178,13 @@ try {
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
   }
 
-  // 1. The new-session tray names no engine for prigh's own harness; a new
-  //    session on Codex shows it, and the chip still offers the others.
+  // The model menu owns engine selection even on a fresh session.
   section("the new-session tray");
   console.log(`engine chip: ${await page.locator(".tray-engine").count()}`);
   await send("/new codex");
-  await page.locator(".tray-engine-name", { hasText: "Codex" }).waitFor();
-  const chip = page.locator(".tray-engine");
-  await tap(chip);
+  await tap(page.locator('.composer .model-chip[aria-label*="Codex"]'));
+  await page.locator("#chip-popover.model-menu").waitFor();
+  await page.keyboard.press("Alt+e");
   const picker = page.locator(".picker-dialog");
   await pickerItem("Claude Code").waitFor();
   await settled(picker);
@@ -196,7 +195,7 @@ try {
   await page.keyboard.press("Escape");
   await picker.waitFor({ state: "detached" });
   section("chosen");
-  console.log(`chip: ${flat(await chip.innerText())}`);
+  console.log(`engine chip: ${await page.locator(".tray-engine").count()}`);
 
   // 2. A turn on Codex: the CLI starts on the tool host and streams.
   await send("Hello");

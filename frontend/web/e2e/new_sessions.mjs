@@ -200,8 +200,8 @@ try {
   await toast(page, "New sessions start with");
   await page.locator(".setting.default-thinking").getByRole("radio", { name: "High", exact: true }).click();
   await toast(page, "think at high");
-  await page.locator(".setting.default-mode .segment", { hasText: "Ask" }).click();
-  await toast(page, "Ask mode");
+  await page.locator(".setting.default-mode .segment", { hasText: "Smart" }).click();
+  await toast(page, "Smart mode");
   await pick(page, ".default-host-choice", "lap", "laptop");
   await toast(page, "start on laptop");
   await page.locator("#default-dir").fill("~/proj");
@@ -241,6 +241,10 @@ try {
   console.log(normalise(await chips(page)));
   await page.locator(".new-code").click();
   await page.waitForFunction(() => !document.querySelector(".new-session.opening"));
+  const freshModel = page.locator(".main.fresh .model-chip", { hasText: "Fable" });
+  await freshModel.waitFor();
+  await page.reload();
+  await freshModel.waitFor();
   await run(page, "second");
   await page.locator(".session-item .session-title", { hasText: "second" }).waitFor();
   await page.locator(".host-chip .chip-label", { hasText: laptopName }).waitFor();
@@ -255,7 +259,7 @@ try {
   console.log(normalise(await page.locator(".toast", { hasText: "Fallback:" }).last().innerText()));
   await screenshot(page, "new-session");
 
-  // Chat by default: over the approval mode (Ask), which leaving it gives.
+  // Chat by default: over the approval mode (Smart), which leaving it gives.
   await openSection(page);
   await page.locator(".setting.default-mode .segment", { hasText: exactly("Chat") }).click();
   await toast(page, "Chat mode");

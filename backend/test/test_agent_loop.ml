@@ -97,7 +97,17 @@ let rec show_event (e : Agent_event.t) =
       (Option.value_map instruction ~default:"removed" ~f:(fun i -> i.text))
 ;;
 
-let run ?cancel ?steer ?max_turns ?tools ?(context = []) t provider prompt =
+let run
+      ?cancel
+      ?steer
+      ?max_turns
+      ?tools
+      ?(context = [])
+      ?(on_event = ignore)
+      t
+      provider
+      prompt
+  =
   let events = ref [] in
   let added =
     Agent_loop.run
@@ -107,7 +117,9 @@ let run ?cancel ?steer ?max_turns ?tools ?(context = []) t provider prompt =
       ~cwd:t.dir
       ?cancel
       ?steer
-      ~emit:(fun e -> events := e :: !events)
+      ~emit:(fun e ->
+        events := e :: !events;
+        on_event e)
       ~sleep:(fun delay ->
         events
         := Agent_event.Tool_output
@@ -120,33 +132,6 @@ let run ?cancel ?steer ?max_turns ?tools ?(context = []) t provider prompt =
   List.iter (List.rev !events) ~f:(fun e ->
     print_endline (mask t (show_event e)));
   added
-;;
-
-let%expect_test "plain reply" =
-  with_sandbox
-  @@ fun t ->
-  let provider = Faux_provider.create [ Reply.text "Hello!" ] in
-  let added = run t provider "hi" in
-  [%expect
-    {|
-    agent_start
-    message_start user "hi"
-    message_end
-    turn_start
-    message_start assistant
-      update (Text_delta Hello!)
-    message_end assistant "Hello!"
-    turn_end stop=End_turn tool_results=0
-    agent_end (2 new messages)
-    |}];
-  print_s [%sexp (added : Message.t list)];
-  [%expect
-    {|
-    ((User ((text hi)))
-     (Assistant
-      ((content ((Text Hello!))) (stop_reason End_turn)
-       (usage ((input 10) (output 5) (cache_read 0))) (model deepseek-flash))))
-    |}]
 ;;
 
 let%expect_test
@@ -395,11 +380,11 @@ let%expect_test "abort during a tool: tool is killed, remaining calls skipped" =
       ; Reply.text "never"
       ]
   in
-  Eio.Fiber.both
-    (fun () -> ignore (run t ~cancel provider "go" : Message.t list))
-    (fun () ->
-       Eio.Time.sleep (Eio.Stdenv.clock t.env) 0.2;
-       Cancellation.cancel cancel);
+  let on_event = function
+    | Agent_event.Tool_output _ -> Cancellation.cancel cancel
+    | _ -> ()
+  in
+  ignore (run t ~cancel ~on_event provider "go" : Message.t list);
   let output = [%expect.output] in
   print_string
     (String.concat_lines

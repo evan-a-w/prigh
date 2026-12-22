@@ -403,7 +403,7 @@ ask_user
 answered
 SQLite it is.
 <TIME>
-=== webkit: plan mode (Alt+M) ===
+=== webkit: plan mode (/plan) ===
 Context 0% full, $<COST>: details
 mode: Plan mode
 <HOSTNAME>
@@ -457,7 +457,7 @@ also check the docs
 Edit
 Remove from the queue
 === webkit: the steer delivered ===
-Steer delivered: also check the docs
+delivery toasts: 0
 === webkit: the steer in the transcript ===
 also check the docs
 <TIME>
@@ -826,7 +826,7 @@ heading: What are we building? | / for commands, @ for files
 tray: cwd | Temporary
 chip: false
 composer under the heading: true
-tray: over the composer
+tray: under the composer
 composer at the foot: true
 controls: all in view
 === webkit: temporary: 390x844: a chip's menu ===
@@ -867,7 +867,7 @@ heading: What are we building? | / for commands, @ for files
 tray: cwd | Temporary
 chip: false
 composer under the heading: true
-tray: over the composer
+tray: under the composer
 composer at the foot: true
 controls: all in view
 === webkit: temporary: 320x640: a chip's menu ===
@@ -3308,11 +3308,11 @@ mode: Auto: never asks; over the chat: nothing
 fits
 === webkit: card: idle, a mode on ===
 ring: Context 0% full, $<COST>: details; Ready; calm
-mode: Plan mode; over the chat: nothing
+mode: Smart: a model decides; over the chat: nothing
 fits
 === webkit: card: the sidebar at its narrowest ===
 ring: Context 0% full, $<COST>: details; Ready; calm
-mode: Plan mode; over the chat: nothing
+mode: Smart: a model decides; over the chat: nothing
 fits
 === webkit: card: the composer's chips ===
 chips 1: <HOSTNAME> | V4.1 Flash
@@ -3322,7 +3322,7 @@ chip problems: none
 build-runner-eu-west-a-long-hostname (in <SESSION>)
 === webkit: card: on a host with a long name ===
 ring: Context 0% full, $<COST>: details; Ready; calm
-mode: Plan mode; over the chat: nothing
+mode: Smart: a model decides; over the chat: nothing
 fits
 chips 1: build-runner-eu-west-a-long-hostname | V4.1 Flash
 chip problems: none (host name truncated)
@@ -3330,11 +3330,11 @@ chip problems: none (host name truncated)
 Session
 === webkit: card: the sidebar closed ===
 ring: Context 0% full, $<COST>: details; Ready; calm
-mode: Plan mode; over the chat: nothing
+mode: Smart: a model decides; over the chat: nothing
 fits
 === webkit: card: a phone ===
 ring: Context 0% full, $<COST>: details; Ready; calm
-mode: Plan mode; over the chat: nothing
+mode: Smart: a model decides; over the chat: nothing
 fits
 chips 1: icon | V4.1 Flash
 chip problems: none
@@ -3357,16 +3357,16 @@ opacity as it appears: 1
 the reasoning column: true; the access mode: Full access
 === webkit: status: desktop: the model's menu acts ===
 reasoning by mouse: the chip: V4.1 Flash; the card: Low; menu closed: true
-mode by mouse: the chip: V4.1 Flash; the card: Asks: edits & commands; menu closed: true
+mode by mouse: the chip: V4.1 Flash; the card: Smart: a model decides; menu closed: true
 reasoning by keyboard: the chip: V4.1 Flash; the card: High; menu closed: true
-mode by keyboard: the chip: V4.1 Flash; the card: Asks: commands; menu closed: true
+mode by keyboard: the chip: V4.1 Flash; the card: Auto: never asks; menu closed: true
 === webkit: status: desktop: a click outside closes, and goes no further ===
 model: closed: true; the files opened: false
 host: closed: true; the files opened: false
 +: closed: true; the files opened: false
 === webkit: status: desktop: the ring's card ===
 on hover: true; it says: 36% used · compacts at 200k (20%)
-status: Ready; reasoning: High; mode: Asks: commands
+status: Ready; reasoning: High; mode: Auto: never asks
 on keyboard focus (Context 36% full, $0.03): true
 a click keeps it open: true
 its Details open: Session
@@ -3377,10 +3377,10 @@ the model: V4.1 Flash; whole: true
 under 40px: none
 === webkit: status: 390x844: the sheets' choices act ===
 Reasoning: reopened: Low; the chip: V4.1 Flash
-Access: reopened: Auto-edit; the chip: V4.1 Flash
+Access: reopened: Smart; the chip: V4.1 Flash
 Transcript: reopened: verbose
 === webkit: status: 390x844: the ring's card ===
-a sheet at the foot, the screen's width: true; mode: Asks: commands
+a sheet at the foot, the screen's width: true; mode: Smart: a model decides
 a tap outside closes it: true
 === webkit: status: 390x844: a tap outside closes, and goes no further ===
 model: closed: true; the drawer opened: false
@@ -3404,10 +3404,10 @@ the model: V4.1 Flash; whole: true
 under 40px: none
 === webkit: status: 320x640: the sheets' choices act ===
 Reasoning: reopened: Low; the chip: V4.1 Flash
-Access: reopened: Auto-edit; the chip: V4.1 Flash
+Access: reopened: Smart; the chip: V4.1 Flash
 Transcript: reopened: verbose
 === webkit: status: 320x640: the ring's card ===
-a sheet at the foot, the screen's width: true; mode: Asks: commands
+a sheet at the foot, the screen's width: true; mode: Smart: a model decides
 a tap outside closes it: true
 === webkit: status: 320x640: a tap outside closes, and goes no further ===
 model: closed: true; the drawer opened: false
@@ -3432,13 +3432,13 @@ branch: main
 one line: true; inside the composer: true; mono: true
 placeholder: Ask prigh…  / commands
 === webkit: mobile: 390x844: the chrome ===
-strip: 0 to 48; its pieces overlap: false
+strip: 0 to 52; its pieces overlap: false
 the transcript starts under it: true
 the composer ends at 0px from the bottom
 === webkit: mobile: 390x844: the ⋯ sheet ===
 ok
 === webkit: mobile: 390x844: the sheet's rows ===
-Jump to a message, Filter the transcript, Files, Terminal, Review changes, Settings
+Switch to Chat, Jump to a message, Filter the transcript, Files, Terminal, Review changes, Subagents, jobs and worktrees, Settings
 === webkit: mobile: 390x844: the settings' list ===
 ok
 === webkit: mobile: 390x844: the settings ===
@@ -3487,13 +3487,13 @@ branch: main
 one line: true; inside the composer: true; mono: true
 placeholder: Ask prigh…  / commands
 === webkit: mobile: 320x640: the chrome ===
-strip: 0 to 48; its pieces overlap: false
+strip: 0 to 52; its pieces overlap: false
 the transcript starts under it: true
 the composer ends at 0px from the bottom
 === webkit: mobile: 320x640: the ⋯ sheet ===
 ok
 === webkit: mobile: 320x640: the sheet's rows ===
-Jump to a message, Filter the transcript, Files, Terminal, Review changes, Settings
+Switch to Chat, Jump to a message, Filter the transcript, Files, Terminal, Review changes, Subagents, jobs and worktrees, Settings
 === webkit: mobile: 320x640: the settings' list ===
 ok
 === webkit: mobile: 320x640: the settings ===
@@ -3877,11 +3877,9 @@ What a new session starts with. A change applies from the next new session: open
 Start with
 From the next new session
 Mode
-What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
-Ask
-Auto-edit
+Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
 Smart
-Auto
+Full access
 Chat
 Chat
 Conversations and attachments
@@ -3934,11 +3932,9 @@ What a new session starts with. A change applies from the next new session: open
 Start with
 From the next new session
 Mode
-What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
-Ask
-Auto-edit
+Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
 Smart
-Auto
+Full access
 Chat
 Chat
 Conversations and attachments
@@ -3986,18 +3982,16 @@ Add
 Budget
 Sessions without their own /budget start no turn once they have cost this much, open ones too.
 USD
-default_model="anthropic/claude-fable-5" default_thinking="high" approval_mode="ask" default_chat_mode=false default_host="host-laptop" default_cwd="~/proj" fallback_models=["deepseek/deepseek-flash"] max_budget_usd=2.5
+default_model="anthropic/claude-fable-5" default_thinking="high" approval_mode="smart" default_chat_mode=false default_host="host-laptop" default_cwd="~/proj" fallback_models=["deepseek/deepseek-flash"] max_budget_usd=2.5
 === webkit: new sessions: the other browser ===
 New sessions
 What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
 Start with
 From the next new session
 Mode
-What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
-Ask
-Auto-edit
+Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
 Smart
-Auto
+Full access
 Chat
 Chat
 Conversations and attachments
@@ -4058,48 +4052,44 @@ host: Tools run on <host>, in <cwd> (/host switches)
 === webkit: new sessions: a new session ===
 model: Claude Fable 5, reasoning High: models, reasoning and access (Ctrl+L)
 thinking: High
-mode: Asks: edits & commands
+mode: Smart: a model decides
 host: Tools run on laptop, in <dir>/laptop-home/proj (/host switches)
 Budget $2.50, $0.00 spent: /budget DOLLARS changes it, /budget off removes it
 Fallback: deepseek/deepseek-flash (now on anthropic/claude-fable-5)
 === webkit: new sessions: chat by default ===
 Mode
-New sessions start in Chat. Leaving Chat switches to Ask mode.
-Ask
-Auto-edit
+New sessions start in Chat. Leaving Chat switches to Smart mode.
 Smart
-Auto
+Full access
 Chat
-default_model="anthropic/claude-fable-5" default_thinking="high" approval_mode="ask" default_chat_mode=true default_host="host-laptop" default_cwd="~/proj" fallback_models=["deepseek/deepseek-flash"] max_budget_usd=2.5
+default_model="anthropic/claude-fable-5" default_thinking="high" approval_mode="smart" default_chat_mode=true default_host="host-laptop" default_cwd="~/proj" fallback_models=["deepseek/deepseek-flash"] max_budget_usd=2.5
 === webkit: new sessions: a new session, a chat ===
-model: Claude Fable 5, reasoning High: models, reasoning and access (Ctrl+L)
+model: DeepSeek V4.1 Flash, reasoning High: models, reasoning and access (Ctrl+L)
 thinking: High
 mode: Chat mode
-host: Chat mode uses no tool host (/chat off or Alt+M to work on one)
+host: -
 === webkit: new sessions: leaving the chat ===
-model: Claude Fable 5, reasoning High: models, reasoning and access (Ctrl+L)
+model: DeepSeek V4.1 Flash, reasoning High: models, reasoning and access (Ctrl+L)
 thinking: High
-mode: Asks: edits & commands
+mode: Smart: a model decides
 host: Tools run on laptop, in <dir>/laptop-home/proj (/host switches)
 === webkit: new sessions: phone 390x844 ===
 fits: yes; targets: all ok
 after the picker: back on the settings
-back: New sessions | What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
+back: New sessions | Model, mode and folder
 === webkit: new sessions: phone 320x640 ===
 fits: yes; targets: all ok
 after the picker: back on the settings
-back: New sessions | What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
+back: New sessions | Model, mode and folder
 === webkit: new sessions: reset ===
 New sessions
 What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
 Start with
 From the next new session
 Mode
-What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
-Ask
-Auto-edit
+Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
 Smart
-Auto
+Full access
 Chat
 Chat
 Conversations and attachments
@@ -4874,11 +4864,8 @@ banner: 0
 === webkit: computer (small): errors ===
 none
 === webkit: smart (desktop): the model menu's access ===
-Ask first Asks: edits & commands bash, job_input, edits and MCP tools ask first
-Auto-edit Asks: commands file edits run; bash, job_input and MCP tools ask first
 Smart Smart: a model decides edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
 Full access Auto: never asks tools run without asking
-Plan Plan mode read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first
 Chat Chat mode ask questions and discuss attachments (/chat off or Alt+M)
 === webkit: smart (desktop): the access mode ===
 Smart: Edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model) (Alt+M cycles, /mode picks)
@@ -5026,19 +5013,16 @@ page fits: true; overflowing: 0
 none
 === webkit: chat: a new session with no tool host ===
 mode: Chat mode
-host chip: no host
+host chip: (hidden)
 placeholder: Ask anything…
 strip: (none)
 === webkit: chat: a reply, with no tool host ===
 you: what is a monad? (time)
-prigh: faux reply deepseek-flash 10 in 5 out (time)
+prigh: faux reply DeepSeek V4.1 Flash 10 in 5 out (time)
 === webkit: chat: the model menu's access ===
 Ask questions and discuss attachments (/chat off or Alt+M) (Alt+M cycles, /mode picks)
-Ask first Asks: edits & commands: bash, job_input, edits and MCP tools ask first
-Auto-edit Asks: commands: file edits run; bash, job_input and MCP tools ask first
 Smart Smart: a model decides: edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
 Full access Auto: never asks: tools run without asking
-Plan Plan mode: read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first
 ✓ Chat Chat mode: ask questions and discuss attachments (/chat off or Alt+M)
 === webkit: chat: mode ask, no tool host ===
 mode: Asks: edits & commands
@@ -5050,7 +5034,7 @@ draft: and a functor?
 messages: 1
 === webkit: chat: chat without a host: sent ===
 mode: Chat mode
-host chip: no host
+host chip: (hidden)
 placeholder: Ask anything…
 strip: (none)
 draft: ""
@@ -5058,15 +5042,15 @@ you: what is a monad? (time) | and a functor? (time)
 replies: 2
 === webkit: chat: phone 390x844: chat ===
 mode: Chat mode
-host chip: no host
+host chip: (hidden)
 placeholder: Ask anything…
 strip: (none)
 audit: ok
 === webkit: chat: phone 390x844: the model sheet's access ===
-Ask first | Auto-edit | Smart | Full access | Plan | [Chat]
+Smart | Full access | [Chat]
 audit: ok
-=== webkit: chat: phone 390x844: mode ask, no tool host ===
-mode: Asks: edits & commands
+=== webkit: chat: phone 390x844: mode smart, no tool host ===
+mode: Smart: a model decides
 host chip: no host
 placeholder: Ask prigh…  / commands
 strip: No tool host connected Chat without a host
@@ -5074,15 +5058,15 @@ audit: ok
 after Chat without a host: strip (none)
 === webkit: chat: phone 320x640: chat ===
 mode: Chat mode
-host chip: no host
+host chip: (hidden)
 placeholder: Ask anything…
 strip: (none)
 audit: ok
 === webkit: chat: phone 320x640: the model sheet's access ===
-Ask first | Auto-edit | Smart | Full access | Plan | [Chat]
+Smart | Full access | [Chat]
 audit: ok
-=== webkit: chat: phone 320x640: mode ask, no tool host ===
-mode: Asks: edits & commands
+=== webkit: chat: phone 320x640: mode smart, no tool host ===
+mode: Smart: a model decides
 host chip: no host
 placeholder: Ask prigh…  / commands
 strip: No tool host connected Chat anyway
@@ -5359,7 +5343,7 @@ Codex OpenAI's Codex CLI on the session's tool host
 prigh harness prigh's own agent, calling the model directly
 Claude Code Anthropic's Claude Code CLI on the session's tool host
 === webkit: engines (desktop): chosen ===
-chip: Codex
+engine chip: 0
 === webkit: engines (desktop): the first turn ===
 Hello from Codex: ask me to look at the project. GPT 5.2 Codex 2.3k in 100 out <TIME>
 model chip: GPT 5.2 Codex
@@ -5393,7 +5377,7 @@ prigh harness prigh's own agent, calling the model directly
 Claude Code Anthropic's Claude Code CLI on the session's tool host
 phone: ok
 === webkit: engines (phone): chosen ===
-chip: Codex
+engine chip: 0
 === webkit: engines (phone): the first turn ===
 Hello from Codex: ask me to look at the project. GPT 5.2 Codex 2.3k in 100 out <TIME>
 model chip: GPT 5.2 Codex
@@ -5431,7 +5415,7 @@ prigh harness prigh's own agent, calling the model directly
 Claude Code Anthropic's Claude Code CLI on the session's tool host
 phone: ok
 === webkit: engines (small): chosen ===
-chip: Codex
+engine chip: 0
 === webkit: engines (small): the first turn ===
 Hello from Codex: ask me to look at the project. GPT 5.2 Codex 2.3k in 100 out <TIME>
 model chip: GPT 5.2 Codex

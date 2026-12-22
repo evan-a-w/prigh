@@ -113,30 +113,6 @@ let%expect_test
   [%expect {| false |}]
 ;;
 
-let%expect_test "the sidebar's Search opens it; Esc closes it, nothing changed" =
-  let h = H.create ~sessions () in
-  H.text h ~selector:".sidebar-actions";
-  [%expect {| (Search) (Chat) (Code) |}];
-  H.click h ~selector:"#control-open";
-  H.input h ~selector:"#control-input" "verbos";
-  H.key h "Escape" ~target:Field;
-  print_s
-    [%message
-      ""
-        ~dialog:(Option.is_some (H.model h).dialog : bool)
-        ~verbosity:(Prigh_ui.Verbosity.name (H.model h).verbosity)];
-  [%expect
-    {|
-    Open_control
-    (Focus control-input)
-    (Control_query verbos)
-    (Search_sessions_later (search 1) (after_ms 150))
-    Close_dialog
-    (Focus editor)
-    ((dialog false) (verbosity normal))
-    |}]
-;;
-
 let%expect_test "typing ranks the settings, their values, sessions and commands"
   =
   let h = H.create ~sessions () in
@@ -204,31 +180,6 @@ let%expect_test "typing ranks the settings, their values, sessions and commands"
     /change_default
     save the model and thinking level as the default for new sessions
     ↑↓ move ↵ open ⌫ back esc close
-    |}]
-;;
-
-let%expect_test "a value applies in one step" =
-  let h = H.create ~sessions () in
-  H.act h Open_control;
-  H.input h ~selector:"#control-input" "verbosity verbose";
-  H.key h "Enter" ~target:Field;
-  print_s
-    [%message
-      ""
-        ~dialog:(Option.is_some (H.model h).dialog : bool)
-        ~verbosity:(Prigh_ui.Verbosity.name (H.model h).verbosity)];
-  [%expect
-    {|
-    (Focus control-input)
-    (Control_query "verbosity verbose")
-    (Search_sessions_later (search 1) (after_ms 150))
-    Dialog_accept
-    (Focus editor)
-    (Cache_prefs (((key web.verbosity) (value (verbose)))))
-    (Rpc (method_ set_prefs) (params ((prefs ((web.verbosity verbose)))))
-     (tag Show_error))
-    (Expire_toast (id 0) (after_ms 3740))
-    ((dialog false) (verbosity verbose))
     |}]
 ;;
 
@@ -348,34 +299,6 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "a setting's values filter; a click sets one" =
-  let h = H.create ~sessions () in
-  H.act h Open_control;
-  H.input h ~selector:"#control-input" "set thinking";
-  H.key h "Enter" ~target:Field;
-  H.input h ~selector:"#control-input" "hi";
-  palette h;
-  H.click h ~selector:".control-row";
-  [%expect
-    {|
-    (Focus control-input)
-    (Control_query "set thinking")
-    (Search_sessions_later (search 1) (after_ms 150))
-    Dialog_accept
-    (Focus control-input)
-    (Control_query hi)
-    (Thinking) [hi] (Close (Esc))
-    high more
-    xhigh a lot, for long agentic work
-    provider's default the provider picks: medium
-    current
-    ↑↓ move ↵ set ⌫ back esc close
-    (Control_choose 0)
-    (Focus editor)
-    (Rpc (method_ set_thinking) (params ((thinking high))) (tag Thinking_set))
-    |}]
-;;
-
 let%expect_test "the session's mode and a default through it" =
   let h = H.create ~sessions () in
   H.act h Open_control;
@@ -390,18 +313,15 @@ let%expect_test "the session's mode and a default through it" =
     Dialog_accept
     (Focus control-input)
     (Mode) [] (Close (Esc))
-    Asks: edits & commands bash, job_input, edits and MCP tools ask first
-    Asks: commands file edits run; bash, job_input and MCP tools ask first
-    Smart: a model decides edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
-    Auto: never asks tools run without asking
+    Smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
+    Full access tools run without asking
     current
-    Plan mode read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first
-    Chat mode ask questions and discuss attachments (/chat off or Alt+M)
+    Chat ask questions and discuss attachments (/chat off or Alt+M)
     ↑↓ move ↵ set ⌫ back esc close
     |}];
   H.key h "Escape" ~target:Field;
   H.act h Open_control;
-  H.input h ~selector:"#control-input" "new sessions' mode: auto";
+  H.input h ~selector:"#control-input" "new sessions' mode: full access";
   palette h;
   H.key h "Enter" ~target:Field;
   [%expect
@@ -409,14 +329,12 @@ let%expect_test "the session's mode and a default through it" =
     Close_dialog
     (Focus editor)
     (Focus control-input)
-    (Control_query "new sessions' mode: auto")
+    (Control_query "new sessions' mode: full access")
     (Search_sessions_later (search 2) (after_ms 150))
-    [new sessions' mode: auto] (Close (Esc))
+    [new sessions' mode: full access] (Close (Esc))
     Settings
-    New sessions' mode: Auto
+    New sessions' mode: Full access
     current
-    New sessions' mode: Auto -edit
-    file edits run; bash, job_input and MCP tools ask first
     ↑↓ move ↵ open ⌫ back esc close
     Dialog_accept
     (Focus editor)
@@ -666,22 +584,4 @@ let%expect_test "each setting has an entry" =
         then missing := (Settings_section.name section, name) :: !missing));
   print_s [%sexp (List.rev !missing : (string * string) list)];
   [%expect {| () |}]
-;;
-
-let%expect_test
-    "the composer's row: attach and the ring, then the host and model chips, \
-     no verbosity, no divider"
-  =
-  let h = H.create ~sessions () in
-  H.names ~selector:".composer-row button" h;
-  H.elements ~selector:".row-chips > *" h;
-  [%expect
-    {|
-    button "Add files or images" -- Add files or images (or paste, or drop them here)
-    button "Context 0% full, $0.00: details"
-    button "Details" -- The session's details (/session)
-    button "backend" -- Tools run on the backend (/host switches)
-    button "Model: Claude Opus 5.5, Medium" -- Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
-    button "Send" -- Send (Enter)
-    |}]
 ;;

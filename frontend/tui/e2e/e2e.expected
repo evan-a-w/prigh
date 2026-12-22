@@ -179,13 +179,13 @@ subagent backend exited
   event assistant_end End_turn
   event state running=false jobs=[j1:running]
   event state running=true jobs=[]
-  event user "[job j1 exited 0] sleep 0.5; echo built\nbuilt"
+  event user "[job j1 exited 0] timeout 30 bash wait-for built && echo built\nbuilt"
   event message_end
   event message_start
   event text_delta "the build passed"
   event assistant_end End_turn
   event state running=false jobs=[]
-<- job_output: {"text":"[job j1 exited 0 after Ns, 6 bytes; lines 1-1 of 1] sleep 0.5; echo built\nbuilt"}
+<- job_output: {"text":"[job j1 exited 0 after Ns, 6 bytes; lines 1-1 of 1] timeout 30 bash wait-for built && echo built\nbuilt"}
 jobs backend exited
 <- prompt: ()
   event state running=true model=deepseek/deepseek-flash
@@ -209,17 +209,6 @@ jobs backend exited
   event state running=false model=deepseek/deepseek-flash
 <- get_messages: 4 message(s)
 btw backend exited
-<- prompt: ()
-  event state running=true model=deepseek/deepseek-flash
-  event user "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\ntry"
-  event message_end
-  event message_start
-  event retry 2/6 in 1000ms after "HTTP 529: Overloaded"
-  event message_start
-  event text_delta "recovered"
-  event assistant_end End_turn
-  event state running=false model=deepseek/deepseek-flash
-retry backend exited
 <- set_config: (Ok
  ((scoped_models ()) (approval_mode Auto) (default_chat_mode false)
   (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())

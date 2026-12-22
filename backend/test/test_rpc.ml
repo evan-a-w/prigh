@@ -617,6 +617,7 @@ let%expect_test
   let in_r, in_w = Eio_unix.pipe sw in
   let out_r, out_w = Eio_unix.pipe sw in
   let output = Buffer.create 4096 in
+  let started, notify = Eio.Promise.create () in
   Eio.Fiber.all
     [ (fun () ->
         Rpc_router.serve_connection
@@ -631,13 +632,17 @@ let%expect_test
            not json\n\n\
            {\"id\":2,\"method\":\"prompt\",\"params\":{\"text\":\"go\"}}\n"
           in_w;
-        Eio.Time.sleep (Eio.Stdenv.clock t.env) 0.3;
+        Eio.Promise.await started;
         Eio.Flow.close in_w)
     ; (fun () ->
         let reader = Eio.Buf_read.of_flow out_r ~max_size:(1024 * 1024) in
         try
           while true do
-            Buffer.add_string output (Eio.Buf_read.line reader ^ "\n")
+            let line = Eio.Buf_read.line reader in
+            Buffer.add_string output (line ^ "\n");
+            match Json.member "event" (Json.of_string line) with
+            | Some (`String "tool_start") -> Eio.Promise.resolve notify ()
+            | _ -> ()
           done
         with
         | End_of_file -> ())
@@ -1081,14 +1086,7 @@ let%expect_test "shell without add_to_context leaves messages unchanged" =
 ;;
 
 let%expect_test "shell refuses while a run is in progress" =
-  with_agent
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"sleep 0.3"}|}
-        ()
-    ; Reply.text "done"
-    ]
+  with_agent [ Reply.text "done" ]
   @@ fun t agent h ->
   call t h ~params:{|{"text": "go"}|} "prompt";
   call t h ~params:{|{"command": "echo hi", "add_to_context": false}|} "shell";
@@ -1101,14 +1099,7 @@ let%expect_test "shell refuses while a run is in progress" =
 ;;
 
 let%expect_test "dequeue returns queued messages and null when empty" =
-  with_agent
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"sleep 0.2"}|}
-        ()
-    ; Reply.text "done"
-    ]
+  with_agent [ Reply.text "done" ]
   @@ fun t agent h ->
   call t h ~params:{|{"text": "go"}|} "prompt";
   call t h ~params:{|{"text": "steer one"}|} "steer";
@@ -1129,15 +1120,7 @@ let%expect_test "dequeue returns queued messages and null when empty" =
 ;;
 
 let%expect_test "remove_queued removes a queued message by queue and index" =
-  with_agent
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"sleep 0.2"}|}
-        ()
-    ; Reply.text "done"
-    ; Reply.text "after"
-    ]
+  with_agent [ Reply.text "done"; Reply.text "after" ]
   @@ fun t agent h ->
   call t h ~params:{|{"text": "go"}|} "prompt";
   call t h ~params:{|{"text": "steer one"}|} "steer";

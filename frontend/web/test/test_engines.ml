@@ -51,25 +51,24 @@ let session ?deployed ?unavailable ?(fields = []) () =
 
 let toasts h = H.text h ~selector:".toast"
 
-let%expect_test
-    "the model chip's title names the adapter; its text shows just the model"
+let%expect_test "new chats and code use their own defaults from a Codex session"
   =
-  let h = session () in
-  H.names h ~selector:".model-chip";
-  H.text h ~selector:".model-chip";
-  let h = H.create () in
-  H.names h ~selector:".model-chip";
+  let start narrow action =
+    let h = session () in
+    H.quiet h (fun () -> H.act h (Set_narrow narrow));
+    H.act h action
+  in
+  start true New_chat;
+  start false New_code;
   [%expect
     {|
-    button "Model: Codex \194\183 Claude Opus 5.5, Medium" -- Codex · Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
-    (Opus 5.5)
-    button "Model: Claude Opus 5.5, Medium" -- Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
+    (Rpc (method_ new_session) (params ((chat_mode true))) (tag Reload_state))
+    (Rpc (method_ new_session) (params ((chat_mode false))) (tag Reload_state))
+    (Focus editor)
     |}]
 ;;
 
-let%expect_test
-    "/new starts a session on this one's engine; /new ENGINE on another"
-  =
+let%expect_test "/new uses the configured default unless an engine is explicit" =
   let h = session () in
   H.type_ h "/new";
   H.act h Send;
@@ -84,8 +83,7 @@ let%expect_test
     {|
     (Rpc (method_ push_pref) (params ((key history) (value /new) (max 500)))
      (tag Ignore))
-    (Rpc (method_ new_session) (params ((engine composer) (adapter codex)))
-     (tag Reload_state))
+    (Rpc (method_ new_session) (params ()) (tag Reload_state))
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new claude") (max 500))) (tag Ignore))
     (Rpc (method_ new_session)
@@ -127,17 +125,15 @@ let%expect_test "/new on a harness-only backend: as before" =
     |}]
 ;;
 
-let%expect_test "the new-session screen's engine chip picks the engine" =
+let%expect_test "the model menu still picks an engine on a fresh session" =
   let h = session ~fields:[ "message_count", `Number "0" ] () in
   H.names h ~selector:".tray-engine";
-  H.click h ~selector:".tray-engine";
+  H.act h Model_menu_engine_picker;
   H.text h ~selector:".modal";
   H.act h (Picker_query "claude");
   H.act h Dialog_accept;
   [%expect
     {|
-    button "Engine: Codex. Change it" -- Runs on Codex: start it on another engine (/new ENGINE)
-    Pick_engine
     (Focus picker-input)
     New session on
     (Close (Esc))
@@ -149,31 +145,6 @@ let%expect_test "the new-session screen's engine chip picks the engine" =
     (Focus editor)
     (Rpc (method_ new_session)
      (params ((engine composer) (adapter claude) (chat_mode false)))
-     (tag Reload_state))
-    (Focus editor)
-    |}]
-;;
-
-let%expect_test "the new-session screen's tray does not name prigh's own" =
-  let h =
-    H.create
-      ~state:(H.state_json ~fields:[ "message_count", `Number "0" ] ())
-      ()
-  in
-  H.quiet h (fun () -> hello h);
-  H.elements h ~selector:".tray-engine";
-  H.text h ~selector:".tray";
-  (* A new session still starts on any engine by name, and the model
-     menu's modes pick one through its models. *)
-  H.type_ h "/new codex";
-  H.act h Send;
-  [%expect
-    {|
-    (/work work) (main) (Temporary)
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/new codex") (max 500))) (tag Ignore))
-    (Rpc (method_ new_session)
-     (params ((engine composer) (adapter codex) (chat_mode false)))
      (tag Reload_state))
     (Focus editor)
     |}]
@@ -272,11 +243,9 @@ let%expect_test "the modes: no plan mode where the engine has none" =
     When tools ask first (Alt+M cycles)
     (Close (Esc))
     []
-    Asks: edits & commands bash, job_input, edits and MCP tools ask first
-    Asks: commands file edits run; bash, job_input and MCP tools ask first
-    Smart: a model decides edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
-    Auto: never asks tools run without asking ✓
-    Chat mode ask questions and discuss attachments (/chat off or Alt+M)
+    Smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
+    Full access tools run without asking ✓
+    Chat ask questions and discuss attachments (/chat off or Alt+M)
     ↑↓ to move, Enter to choose, Esc to close
     |}]
 ;;
@@ -465,10 +434,10 @@ let%expect_test
     Antigravity chooses how much it reasons.
     Close_dialog
     |}];
-  (* The engine chip starts a new session on Codex: none of Antigravity's
+  (* The model menu starts a new session on Codex: none of Antigravity's
      models are offered meanwhile, and Codex's are asked. *)
   H.quiet h (fun () ->
-    H.click h ~selector:".tray-engine";
+    H.act h Model_menu_engine_picker;
     H.act h (Picker_query "codex");
     H.act h Dialog_accept);
   H.reply
@@ -500,7 +469,6 @@ let%expect_test
   picker ();
   [%expect
     {|
-    Pick_engine
     (Set_url_session s2)
     (Rpc (method_ get_messages_page)
      (params ((session /sessions/s2.jsonl) (limit 60)))
@@ -527,76 +495,6 @@ let%expect_test
     Reasoning GPT-6.2-Sol
     (Off) (Default Default ✓) (Minimal) (Low) (Medium) (High) (Extra High) (Max)
     Close_dialog
-    |}]
-;;
-
-let%expect_test "the model menu's foot switches the browsed mode" =
-  let deployed : Prigh_protocol.Deployed_engines.t =
-    { engines = [ "harness"; "composer" ]
-    ; adapters = [ "codex"; "acp:antigravity" ]
-    }
-  in
-  let h = session ~deployed ~fields:[ "message_count", `Number "4" ] () in
-  H.quiet h (fun () -> H.key h "l" ~ctrl:true);
-  H.text h ~selector:".model-menu-foot";
-  H.names h ~selector:".model-engine";
-  [%expect
-    {|
-    (Open_chip Model)
-    ↑ ↓ models · ← → providers · Enter switches · Esc closes
-    (Full access)
-    (Host)
-    div "Host"
-    |}];
-  (* Opened, it lists deployed modes and asks the adapters' health. *)
-  H.click h ~selector:".model-engine .model-access-button";
-  H.quiet h (fun () ->
-    H.reply
-      h
-      "list_adapters"
-      {|{"adapters":[
-        {"adapter":"codex","label":"Codex","host":"backend","host_name":"desktop","installed":true,"auth":"logged_in","account":"ChatGPT","version":"0.166.0","checked_at":1791194400},
-        {"adapter":"acp:antigravity","label":"Antigravity","host":"backend","host_name":"desktop","installed":true,"auth":"unknown","version":"1.5.13","checked_at":1791194400}]}|});
-  H.text h ~selector:".model-engine .model-access-menu";
-  [%expect
-    {|
-    Model_menu_engine
-    (Rpc (method_ list_adapters) (params ()) (tag Adapters_loaded))
-    (Native prigh's built-in harness, calling the model directly) (Host external agent running directly on the active tool host ✓)
-    |}];
-  (* Choosing Native switches the browsed mode without closing the model menu;
-     reopening the mode selector marks Host as Active while Native is checked. *)
-  H.click h ~nth:0 ~selector:".model-engine .model-access-item";
-  H.names h ~selector:".model-engine .model-access-button";
-  H.click h ~selector:".model-engine .model-access-button";
-  H.text h ~selector:".model-engine .model-access-menu";
-  [%expect
-    {|
-    (Model_menu_mode_pick Native)
-    (Focus popover-filter)
-    button "Mode: Native" -- Mode: Native — prigh's built-in harness, calling the model directly
-    Model_menu_engine
-    (Native prigh's built-in harness, calling the model directly ✓) (Host Active external agent running directly on the active tool host)
-    |}];
-  (* Esc closes its menu first; Alt+E is the keyboard's engine picker. *)
-  H.key h "Escape";
-  H.elements h ~selector:".model-engine .model-access-menu";
-  H.names h ~selector:"#chip-popover";
-  H.key h "e" ~alt:true;
-  H.text h ~selector:".modal";
-  [%expect
-    {|
-    Close_dialog
-    [dialog] div "Model"
-    Model_menu_engine_picker
-    (Focus picker-input)
-    Switch this session to
-    (Close (Esc))
-    []
-    Codex OpenAI's Codex CLI on the session's tool host ✓
-    prigh harness prigh's own agent, calling the model directly
-    Antigravity an ACP agent on the session's tool host
-    ↑↓ to move, Enter to choose, Esc to close
     |}]
 ;;
 

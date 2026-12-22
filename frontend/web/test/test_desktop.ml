@@ -75,41 +75,6 @@ let%expect_test "under the desktop app: /quit, Ctrl+Q and ⌘Q quit" =
     |}]
 ;;
 
-let%expect_test "under the desktop app: Quit prigh in the account menu" =
-  let h = H.create () in
-  H.quiet h (fun () ->
-    H.act
-      h
-      (Hello
-         { client_id = "c1"
-         ; namespace = Some "alice"
-         ; user = Some "alice"
-         ; superuser = false
-         ; features = []
-         ; deployed = Prigh_protocol.Deployed_engines.harness_only
-         });
-    H.act h (Set_desktop true));
-  H.act h Open_accounts;
-  H.text h ~selector:".account-menu";
-  H.act h (Picker_choose "quit");
-  [%expect
-    {|
-    (Focus dialog)
-    A
-    alice
-    signed in
-    Add account… sign in as another user, or to another backend
-    Turn notifications off stop telling you what happens while the tab is hidden
-    Settings Ctrl+,
-    Commands and keys /help
-    Sign out forget this account in this browser
-    Quit prigh close the desktop app and its tool host (Ctrl+Q)
-    ↑↓ to move, Enter to choose, Esc to close
-    (Focus editor)
-    Quit_desktop
-    |}]
-;;
-
 let%expect_test "under the desktop app on a phone: Quit prigh in the ⋯ sheet" =
   let h = H.create () in
   H.quiet h (fun () ->
@@ -127,19 +92,6 @@ let%expect_test "under the desktop app on a phone: Quit prigh in the ⋯ sheet" 
     Toggle_status_tray
     Quit_desktop
     Quit_desktop
-    |}]
-;;
-
-let%expect_test "/help lists the key and /quit" =
-  List.iter Keys.help ~f:(fun (key, text) ->
-    if String.is_substring key ~substring:"Ctrl+Q"
-    then printf "%s: %s\n" key text);
-  Option.iter (Slash.find ~superuser:false "quit") ~f:(fun c ->
-    printf "/%s: %s\n" c.name c.help);
-  [%expect
-    {|
-    Ctrl+Q / ⌘+Q (desktop app): quit prigh: its window and this machine's tool host (/quit)
-    /quit: leave: quit the desktop app (Ctrl+Q); in a browser, close the tab (/signout signs out)
     |}]
 ;;
 

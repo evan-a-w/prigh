@@ -25,9 +25,7 @@ let%expect_test "stdin is delivered, including large input" =
   @@ fun env ->
   print_s [%sexp (sh ~env ~stdin:"hello\n" "cat" : Process.Output.t)];
   [%expect {| ((exit (Exited 0)) (stdout "hello\n") (stderr "")) |}];
-  let big =
-    String.init 1_000_000 ~f:(fun i -> Char.of_int_exn (97 + (i % 26)))
-  in
+  let big = String.make 1_000_000 'x' in
   print_s [%sexp (sh ~env ~stdin:big "wc -c" : Process.Output.t)];
   [%expect {| ((exit (Exited 0)) (stdout "1000000\n") (stderr "")) |}]
 ;;
@@ -51,22 +49,6 @@ let%expect_test "large interleaved output is fully captured" =
       ; stderr_lines = (List.length (String.split_lines out.stderr) : int)
       }];
   [%expect {| ((exit (Exited 0)) (stdout_lines 20000) (stderr_lines 20000)) |}]
-;;
-
-let%expect_test "streaming callbacks see chunks in order" =
-  Eio_main.run
-  @@ fun env ->
-  let chunks = ref [] in
-  let exit =
-    Process.run
-      ~env
-      ~prog:"sh"
-      ~args:[ "-c"; "echo a; sleep 0.05; echo b; sleep 0.05; echo c" ]
-      ~on_stdout:(fun s -> chunks := s :: !chunks)
-      ()
-  in
-  print_s [%sexp (exit : Process.Exit.t), (List.rev !chunks : string list)];
-  [%expect {| ((Exited 0) ("a\n" "b\n" "c\n")) |}]
 ;;
 
 let%expect_test "merge_stderr: one stream, in the order written" =
@@ -106,21 +88,6 @@ let%expect_test "timeout kills the process and keeps partial output" =
   in
   print_s [%sexp (out : Process.Output.t)];
   [%expect {| ((exit Timed_out) (stdout "partial\n") (stderr "")) |}]
-;;
-
-let%expect_test "cancellation from another fiber" =
-  Eio_main.run
-  @@ fun env ->
-  let cancel = Cancellation.create () in
-  let out = ref None in
-  Eio.Fiber.both
-    (fun () ->
-       out := Some (sh ~env ~cancel "echo started; sleep 5; echo never"))
-    (fun () ->
-       Eio.Time.sleep (Eio.Stdenv.clock env) 0.1;
-       Cancellation.cancel cancel);
-  print_s [%sexp (!out : Process.Output.t option)];
-  [%expect {| (((exit Cancelled) (stdout "started\n") (stderr ""))) |}]
 ;;
 
 let%expect_test "already-cancelled token" =

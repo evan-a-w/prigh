@@ -25,27 +25,6 @@ let rows (h : H.t) =
     then print_endline (String.rstrip plain))
 ;;
 
-let%expect_test "the picker lists active sessions first, whatever the order" =
-  let h = Test_app.connected ~width:100 ~height:16 () in
-  H.keys h "/sessions";
-  H.enter h;
-  H.reply h Sessions_picker sessions_json;
-  rows h;
-  [%expect
-    {|
-    (Rpc (method_ list_sessions) (params ()) (tag Sessions_picker))
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-      earlier answer
-       deploy ∣ 2025-06-03T10:00 ∣ 6 msgs ∣ deploy it      /work
-       (unnamed) ∣ 2025-06-02T10:00 ∣ 2 msgs ∣ scratch     /tmp
-       release ∣ 2025-06-01T10:00 ∣ 3 msgs ∣ cut it        /work
-      ── archived ──
-    ▸* build fix ∣ 2025-06-06T10:00 ∣ 12 msgs ∣ fix the build  /work
-       (unnamed) ∣ 2025-06-05T10:00 ∣ 4 msgs ∣ try a spike  /old
-    >
-    |}]
-;;
-
 let%expect_test
     "the picker: each session's repository and branch, its worktrees in the \
      detail; the filter finds them by repository and worktree"

@@ -149,7 +149,7 @@ let thinking (config : Config.t option) ~chat ~inject =
     ]
 ;;
 
-let mode_label mode = String.capitalize (Default_mode.to_string mode)
+let mode_label mode = Web_mode.label mode
 
 (* The mode changes only for new sessions here; /confirm changes this
    session's too. Plan is a session's, not a default: the composer's chip.
@@ -166,14 +166,13 @@ let mode (config : Config.t option) ~inject =
            "New sessions start in Chat. Leaving Chat switches to %s mode."
            (String.capitalize (Approval_mode.to_string c.approval_mode))
        | Some _ | None ->
-         "What asks before it runs: everything (Ask), all but file edits \
-          (Auto-edit), what the approval model leaves to you (Smart) or \
-          nothing (Auto). For conversations, choose Chat.")
+         "Smart checks risky actions. Full access runs tools without asking. \
+          Chat starts a conversation.")
     ?note:(Option.value_map current ~default:(Some waiting) ~f:(fun _ -> None))
     [ segmented
         ~disabled:(Option.is_none current)
         ~label:"New sessions' mode"
-        (List.map Default_mode.all ~f:(fun mode ->
+        (List.map Web_mode.defaults ~f:(fun mode ->
            ( mode_label mode
            , sprintf "New sessions start in %s mode" (mode_label mode)
            , Option.equal Default_mode.equal current (Some mode)

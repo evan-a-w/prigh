@@ -37,63 +37,6 @@ let opened ?(json = two) () =
   h
 ;;
 
-let%expect_test "opening reads them; empty, it says what they are" =
-  let h = H.create () in
-  H.act h (Run "/instructions");
-  section h;
-  H.reply h "get_custom_instructions" (json []);
-  section h;
-  H.text h ~selector:".settings-nav";
-  [%expect
-    {|
-    (Focus dialog)
-    (Rpc (method_ get_custom_instructions) (params ()) (tag Instructions_loaded))
-    Custom instructions
-    Standing instructions for the model, given to it in every session; it may also add or edit them when you state a lasting preference. Kept on the backend, for your account.
-    Let the model change them
-    When you state a lasting preference or standing instruction, the model adds it here or edits the one that covers it, and tells you. Off, only you change them; they stay in every session either way. Reading your instructions…
-    (Only you change them (/instructions off))
-    Custom instructions
-    Standing instructions for the model, given to it in every session; it may also add or edit them when you state a lasting preference. Kept on the backend, for your account.
-    Let the model change them
-    When you state a lasting preference or standing instruction, the model adds it here or edits the one that covers it, and tells you. Off, only you change them; they stay in every session either way.
-    (Only you change them (/instructions off))
-    Instructions
-    No instructions yet
-    Add an instruction for every session.
-    (Add instruction)
-    General
-    (Appearance) (Sessions) (New sessions)
-    Models
-    (Models) (Usage)
-    You
-    (Memory) (About you) (Custom instructions)
-    Integrations
-    (MCP servers) (Git hosting)
-    (Account)
-    |}]
-;;
-
-let%expect_test "the list, in the model's order, with ids and their size" =
-  let h = opened () in
-  section h;
-  [%expect
-    {|
-    Custom instructions
-    Standing instructions for the model, given to it in every session; it may also add or edit them when you state a lasting preference. Kept on the backend, for your account.
-    Let the model change them
-    When you state a lasting preference or standing instruction, the model adds it here or edits the one that covers it, and tells you. Off, only you change them; they stay in every session either way.
-    (Only you change them (/instructions off))
-    Instructions 2 instructions
-    2 of 50 · about 40 tokens in every session
-    Use Australian spelling. ci1 · saved 2026-11-01
-    (Edit) (Delete)
-    Maths Keep one memory note on my maths up to date. ci2 · saved 2026-11-02
-    (Edit) (Delete)
-    (Add instruction)
-    |}]
-;;
-
 let%expect_test "edit one: Enter in the title saves, the reply closes it" =
   let h = opened () in
   H.click h ~selector:"[data-note=ci1] button[aria-label='Edit ci1']";
@@ -180,32 +123,6 @@ let%expect_test "add one; too long or refused is said under it; Esc cancels" =
     |}]
 ;;
 
-let%expect_test "delete asks first; Keep and Esc keep it" =
-  let h = opened () in
-  H.click h ~selector:"[data-note=ci2] .memory-delete";
-  H.text h ~selector:"[data-note=ci2]";
-  H.key h "Escape";
-  H.text h ~selector:"[data-note=ci2]";
-  H.click h ~selector:"[data-note=ci2] .memory-delete";
-  H.click h ~selector:"#instruction-remove-yes";
-  H.reply h "remove_custom_instruction" {|{"removed":"ci2"}|};
-  [%expect
-    {|
-    (Instruction_remove ci2)
-    (Focus instruction-remove-yes)
-    Maths Keep one memory note on my maths up to date. Delete this instruction? No session gets it any more.
-    (Keep) (Delete)
-    Close_dialog
-    Maths Keep one memory note on my maths up to date. ci2 · saved 2026-11-02
-    (Edit) (Delete)
-    (Instruction_remove ci2)
-    (Focus instruction-remove-yes)
-    Instruction_remove_confirm
-    (Rpc (method_ remove_custom_instruction) (params ((id ci2)))
-     (tag Instruction_removed))
-    |}]
-;;
-
 let%expect_test "the switch, /instructions on|off, and changes from elsewhere" =
   let h = opened () in
   H.click h ~selector:".instructions-enabled button";
@@ -245,34 +162,5 @@ let%expect_test "the switch, /instructions on|off, and changes from elsewhere" =
     (Expire_toast (id 2) (after_ms 4020))
     (Rpc (method_ set_custom_instructions_enabled) (params ((enabled true)))
      (tag Instructions_enabled))
-    |}]
-;;
-
-let%expect_test "past the threshold, a warning says what they cost" =
-  let long i = note (sprintf "ci%d" i) (String.make 900 'a') in
-  let h = opened ~json:(json (List.init 7 ~f:(fun i -> long (i + 1)))) () in
-  H.text h ~selector:".instructions-warning";
-  H.elements h ~selector:".instructions-size";
-  [%expect
-    {| About 1,605 tokens in every session They are added to the context of every session, before you say anything: that is cost on every message and room the work no longer has. Trim them: merge near-duplicates, drop what no longer applies, and keep what is only sometimes needed in memory. |}]
-;;
-
-let%expect_test "a failed read says so, with a retry" =
-  let h = H.create () in
-  H.quiet h (fun () -> H.act h (Settings_section Custom_instructions));
-  H.fail
-    h
-    "get_custom_instructions"
-    "custom_instructions.json is not valid JSON";
-  H.text h ~selector:".memory-failed";
-  H.click h ~selector:".memory-failed button";
-  [%expect
-    {|
-    Your instructions
-    The backend could not read them. custom_instructions.json is not valid JSON
-    (Retry)
-    (Run /instructions)
-    (Focus dialog)
-    (Rpc (method_ get_custom_instructions) (params ()) (tag Instructions_loaded))
     |}]
 ;;

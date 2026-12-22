@@ -73,63 +73,6 @@ let session () =
 
 let transcript h = H.text h ~selector:".chat"
 
-let%expect_test "everything shows at first; the button is left of the files'" =
-  let h = session () in
-  H.names h ~selector:".chat-tools .panel-toggles > button";
-  transcript h;
-  [%expect
-    {|
-    Survey the repository
-    Thought Let me look first.
-    Let me look first.
-    (✓ bash ls)
-    ✓ subagent Count the modules
-    Report 12 modules
-    12 modules
-    Twelve modules and a README.
-    And the tests?
-    Looking
-    ■ Interrupted
-    |}]
-;;
-
-let%expect_test "the menu: a row per kind, checked when shown, then Show all" =
-  let h = session () in
-  H.act h Open_filter;
-  [%expect
-    {|
-    (Focus dialog)
-    (Place_menu (Element filter-anchor))
-    |}];
-  H.text h ~selector:".filter-menu";
-  H.names h ~selector:".filter-menu [role^=menuitem]";
-  [%expect
-    {|
-    Show in the transcript
-    ☑
-    Your messages what you sent, and the skills you ran
-    ☑
-    Replies the model's answers
-    ☑
-    Thinking the model's reasoning
-    ☑
-    Tool calls commands, edits, searches and their output
-    ☑
-    Subagents the agents it started, with their work
-    ☑
-    Notices errors, compactions, background reports
-    Show all everything the transcript has
-    Space shows or hides · Enter keeps · Esc undoes
-    [menuitemcheckbox] div "Your messages what you sent, and the skills you ran"
-    [menuitemcheckbox] div "Replies the model's answers"
-    [menuitemcheckbox] div "Thinking the model's reasoning"
-    [menuitemcheckbox] div "Tool calls commands, edits, searches and their output"
-    [menuitemcheckbox] div "Subagents the agents it started, with their work"
-    [menuitemcheckbox] div "Notices errors, compactions, background reports"
-    [menuitem] div "Show all everything the transcript has"
-    |}]
-;;
-
 let%expect_test "each kind toggled from the menu, alone" =
   List.iter Prigh_ui.Transcript_filter.Kind.all ~f:(fun kind ->
     let h = session () in

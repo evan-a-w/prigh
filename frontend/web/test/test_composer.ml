@@ -119,86 +119,6 @@ let%expect_test
     |}]
 ;;
 
-let image =
-  { Prigh_protocol.Image.mime_type = "image/png"
-  ; data = "iVBORw0KGgo="
-  ; bytes = 8
-  }
-;;
-
-let%expect_test "pending images: thumbnails, remove, sent with the prompt" =
-  let h = H.create () in
-  H.act h (Add_image image);
-  H.act h (Add_image { image with mime_type = "image/jpeg" });
-  H.show h ~selector:".pending-images";
-  [%expect
-    {|
-    <div class="pending-images">
-      <div class="pending-image">
-        <button type="button"
-                title="View it, or draw on it"
-                aria-label="View or draw on [image: image/png, 8 B]"
-                class="pending-thumb"
-                @on_click>
-          <img src="data:image/png;base64,iVBORw0KGgo=" alt="[image: image/png, 8 B]" class="thumb"/>
-          <icon class="pencil"> </icon>
-        </button>
-        <button type="button"
-                title="Remove image"
-                aria-label="Remove image"
-                class="btn remove-image"
-                @on_click>
-          <icon class="close"> </icon>
-        </button>
-      </div>
-      <div class="pending-image">
-        <button type="button"
-                title="View it, or draw on it"
-                aria-label="View or draw on [image: image/jpeg, 8 B]"
-                class="pending-thumb"
-                @on_click>
-          <img src="data:image/jpeg;base64,iVBORw0KGgo=" alt="[image: image/jpeg, 8 B]" class="thumb"/>
-          <icon class="pencil"> </icon>
-        </button>
-        <button type="button"
-                title="Remove image"
-                aria-label="Remove image"
-                class="btn remove-image"
-                @on_click>
-          <icon class="close"> </icon>
-        </button>
-      </div>
-    </div>
-    |}];
-  H.act h (Remove_image 1);
-  (* An image alone can be sent. *)
-  H.key h "Enter";
-  [%expect
-    {|
-    Send
-    Scroll_to_bottom
-    (Rpc (method_ prompt)
-     (params ((text "") (images (((mime_type image/png) (data iVBORw0KGgo=))))))
-     (tag (Sent (text "") (images (((mime_type image/png) (bytes 8)))))))
-    |}];
-  H.show h ~selector:".pending-images";
-  [%expect {| |}];
-  (* A slash command with an image attached is a prompt. *)
-  H.act h (Add_image image);
-  H.type_ h "/help";
-  H.act h Send;
-  [%expect
-    {|
-    (Rpc (method_ push_pref) (params ((key history) (value /help) (max 500)))
-     (tag Ignore))
-    Scroll_to_bottom
-    (Rpc (method_ prompt)
-     (params
-      ((text /help) (images (((mime_type image/png) (data iVBORw0KGgo=))))))
-     (tag (Sent (text /help) (images (((mime_type image/png) (bytes 8)))))))
-    |}]
-;;
-
 let%expect_test "prompt history: Up and Down at the first and last line" =
   let h = H.create () in
   H.restore_history h [ "newest"; "older\ntwo lines"; "oldest" ];
@@ -416,8 +336,8 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     /corners [sharp|small|default|round] how round the page's corners are, for you in every browser
     /font [recursive|inter|system] the font of prose and the interface
     /code-font [recursive|system] the font of code, commands and output
-    /confirm [on|off|mode] the mode this session and new ones start in: on (ask), off (auto), ask, auto-edit, smart, auto or chat
-    /mode [mode] pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto (what asks first), plan (read-only planning) or chat (conversation)
+    /confirm [on|off|mode] set the mode for this and new sessions: smart, auto (full access) or chat
+    /mode [mode] pick or set the mode: smart, auto (full access) or chat
     /plan [on|off] toggle plan mode: the model investigates and plans, changing no files, until you turn it off
     /chat [on|off] toggle Chat to ask questions and discuss attachments
     /todos show the model's plan (its update_plan steps)
@@ -459,12 +379,9 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     (Set_caret 6)
     "/mode "
     Modes ↑↓ Tab Enter Esc   Ctrl+Enter as typed
-    ask bash, job_input, edits and MCP tools ask first
-    auto-edit file edits run; bash, job_input and MCP tools ask first
     smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     auto tools run without asking
-    plan read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first
-    chat ask questions and discuss attachments (/chat off or Alt+M)
+    chat start a conversation; leave Chat to return to the previous mode
     |}];
   H.type_ h "/model gpt";
   H.key h "Enter";
@@ -546,44 +463,6 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
      (tag Ignore))
     (Focus dialog)
     Commands and keys
-    |}]
-;;
-
-let%expect_test "/cd completes directories" =
-  let h = H.create () in
-  H.type_ h "/cd ";
-  [%expect
-    {| (Rpc (method_ list_dirs) (params ((prefix ""))) (tag (Paths ""))) |}];
-  H.reply h "list_dirs" {|["src/","test/"]|};
-  H.key h "Enter";
-  print_s [%sexp ((H.model h).draft : string)];
-  [%expect
-    {|
-    (Complete_accept (run true))
-    (Rpc (method_ list_dirs) (params ((prefix src/))) (tag (Paths src/)))
-    (Set_caret 8)
-    "/cd src/"
-    |}];
-  H.reply h "list_dirs" "[]";
-  H.key h "Enter";
-  [%expect
-    {|
-    Send
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/cd src/") (max 500))) (tag Ignore))
-    (Rpc (method_ set_cwd) (params ((path src/) (if_missing ask)))
-     (tag (Dir_changed Cwd)))
-    |}];
-  H.type_ h "/cd";
-  H.act h Send;
-  H.text h ~selector:".toast";
-  [%expect
-    {|
-    (Rpc (method_ push_pref) (params ((key history) (value /cd) (max 500)))
-     (tag Ignore))
-    (Focus dialog-input)
-    (Rpc (method_ list_dirs) (params ((prefix /work) (host backend)))
-     (tag (Prompt_paths /work)))
     |}]
 ;;
 

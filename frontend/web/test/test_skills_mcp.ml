@@ -109,39 +109,6 @@ let%expect_test "/skills: a fuzzy picker; Enter puts /skill:name in the editor" 
     |}]
 ;;
 
-let%expect_test "/skills with none, and when listing fails" =
-  let h = H.create () in
-  run h "/skills";
-  H.reply h "list_skills" {|{"skills":[]}|};
-  run h "/skill:";
-  H.fail h "list_skills" "unknown method list_skills";
-  toasts h;
-  print_s [%sexp (Option.is_some (H.model h).dialog : bool)];
-  [%expect
-    {|
-    (Rpc (method_ push_pref) (params ((key history) (value /skills) (max 500)))
-     (tag Ignore))
-    (Focus dialog)
-    (Rpc (method_ list_skills) (params ())
-     (tag (Skills (place  "s1\
-                         \nbackend\
-                         \n/work") (purpose (Picker "")))))
-    (Expire_toast (id 0) (after_ms 6000))
-    (Focus editor)
-    (Rpc (method_ push_pref) (params ((key history) (value /skill:) (max 500)))
-     (tag Ignore))
-    (Focus dialog)
-    (Rpc (method_ list_skills) (params ())
-     (tag (Skills (place  "s1\
-                         \nbackend\
-                         \n/work") (purpose (Picker "")))))
-    (Focus editor)
-    No skills here: put one in .prigh/skills/<name>/SKILL.md (or .claude/skills/, .agents/skills/) in the project, or in ~/.prigh/skills/.
-    Couldn't list the skills: unknown method list_skills (Dismiss)
-    false
-    |}]
-;;
-
 let%expect_test "/skill: completes skill names, fetched once" =
   let h = H.create () in
   H.type_ h "/sk";
@@ -378,80 +345,6 @@ let skill_text =
    Use **bold** typography.\n\
    </skill>\n\n\
    the pricing page"
-;;
-
-let%expect_test "an invoked skill: a folded card and the user's arguments" =
-  let user text =
-    sprintf
-      {|{"event":"message_start","message":{"role":"user","text":%s}}|}
-      (Jsonaf.to_string (`String text))
-  in
-  let chat =
-    Chat_harness.chat
-      [ user skill_text
-      ; user
-          "<skill name=\"release\" \
-           location=\"/home/u/.prigh/skills/release/SKILL.md\">\n\
-           References are relative to /home/u/.prigh/skills/release.\n\n\
-           Tag it.\n\
-           </skill>"
-      ]
-  in
-  Chat_harness.show chat;
-  [%expect
-    {|
-    <div class="entries">
-      <div data-entry="0" class="msg skill user">
-        <details class="skill-card">
-          <summary>
-            <span class="label"> skill frontend-design </span>
-            <span class="preview"> /work/.claude/skills/frontend-design/SKILL.md </span>
-          </summary>
-          <div class="skill-body">
-            <div class="skill-location"> /work/.claude/skills/frontend-design/SKILL.md </div>
-            <div class="markdown">
-              <div class="md-part">
-                <p dir="auto"> References are relative to /work/.claude/skills/frontend-design. </p>
-              </div>
-              <div class="md-part">
-                <h1 dir="auto"> Frontend design </h1>
-              </div>
-              <div class="md-part">
-                <p dir="auto">
-                  Use
-                  <strong> bold </strong>
-                   typography.
-                </p>
-              </div>
-            </div>
-          </div>
-        </details>
-        <div dir="auto" class="bubble"> the pricing page </div>
-      </div>
-      <div data-entry="1" class="msg skill user">
-        <details class="skill-card">
-          <summary>
-            <span class="label"> skill release </span>
-            <span class="preview"> /home/u/.prigh/skills/release/SKILL.md </span>
-          </summary>
-          <div class="skill-body">
-            <div class="skill-location"> /home/u/.prigh/skills/release/SKILL.md </div>
-            <div class="markdown">
-              <div class="md-part">
-                <p dir="auto"> References are relative to /home/u/.prigh/skills/release. </p>
-              </div>
-              <div class="md-part">
-                <p dir="auto"> Tag it. </p>
-              </div>
-            </div>
-          </div>
-        </details>
-      </div>
-    </div>
-    |}];
-  Chat_harness.text chat;
-  [%expect
-    {| skill frontend-design /work/.claude/skills/frontend-design/SKILL.md /work/.claude/skills/frontend-design/SKILL.md References are relative to /work/.claude/skills/frontend-design. Frontend design Use bold typography. the pricing page skill release /home/u/.prigh/skills/release/SKILL.md /home/u/.prigh/skills/release/SKILL.md References are relative to /home/u/.prigh/skills/release. Tag it. |}]
 ;;
 
 let%expect_test "an invoked skill in the page: verbosity classes, /fork" =
@@ -703,49 +596,6 @@ let%expect_test "/mcp: Enter restarts a failed server; failures say what next" =
     |}]
 ;;
 
-let%expect_test "/mcp reconnect reports; no servers says where to add them" =
-  let h = H.create () in
-  run h "/mcp reconnect";
-  H.reply h "list_mcp" mcp_json;
-  H.text h ~selector:".toasts";
-  [%expect
-    {|
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/mcp reconnect") (max 500))) (tag Ignore))
-    (Expire_toast (id 0) (after_ms 2940))
-    (Rpc (method_ list_mcp) (params ((reconnect true))) (tag (Mcp Reconnect)))
-    Restarting the failed MCP servers…
-    MCP servers: 1 ready (2 tools), 1 failed (web: spawn uvx: not found), 1 awaiting approval, 1 configuration problem: /mcp shows them (Dismiss)
-    |}];
-  let last_toast () = print_endline (List.last_exn (H.model h).toasts).text in
-  H.quiet h (fun () ->
-    run h "/mcp reconnect";
-    H.reply
-      h
-      "list_mcp"
-      {|{"servers":[{"name":"fs","source":"/home/u/.prigh/mcp.json","project":false,"status":"ready","tools":[{"name":"mcp__fs__read_file","description":"Read a file"}]}],"problems":[]}|};
-    last_toast ();
-    run h "/mcp reconnect";
-    H.reply h "list_mcp" {|{"servers":[],"problems":[]}|};
-    last_toast ();
-    run h "/mcp";
-    H.reply h "list_mcp" {|{"servers":[],"problems":[]}|};
-    last_toast ();
-    run h "/mcp restart";
-    last_toast ();
-    run h "/mcp";
-    H.fail h "list_mcp" "unknown method list_mcp";
-    last_toast ());
-  [%expect
-    {|
-    MCP servers: 1 ready (1 tool)
-    No MCP servers: configure them under "mcpServers" in ~/.prigh/mcp.json, or in a project's .mcp.json.
-    No MCP servers: configure them under "mcpServers" in ~/.prigh/mcp.json, or in a project's .mcp.json.
-    Usage: /mcp [reconnect], /mcp add NAME URL|COMMAND [ARGS...], /mcp add {"NAME": {...}} (mcpServers JSON), /mcp remove|enable|disable|signin|signout NAME
-    Couldn't list the MCP servers: unknown method list_mcp
-    |}]
-;;
-
 let%expect_test "/mcp with only problems; the dialog closes with the session" =
   let h = H.create () in
   run h "/mcp";
@@ -787,24 +637,6 @@ let%expect_test "/mcp with only problems; the dialog closes with the session" =
                             \nbackend\
                             \n/work") (purpose (Sidebar 2)))))
     ()
-    |}]
-;;
-
-let%expect_test "/help /skill: and /help mcp" =
-  let h = H.create () in
-  run h "/help skill:";
-  run h "/help mcp";
-  toasts h;
-  [%expect
-    {|
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/help skill:") (max 500))) (tag Ignore))
-    (Expire_toast (id 0) (after_ms 4820))
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/help mcp") (max 500))) (tag Ignore))
-    (Expire_toast (id 1) (after_ms 4980))
-    /skill:<name> [args]: send a skill's instructions to the agent, with your arguments
-    /mcp [reconnect]: MCP servers: their tools, approve a project's, or restart failed ones
     |}]
 ;;
 

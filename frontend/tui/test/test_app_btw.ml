@@ -229,25 +229,3 @@ let%expect_test "/btw: a long answer shows its tail within half the screen" =
     DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Esc dismisses btw
     |}]
 ;;
-
-let%expect_test "/bt autocompletes to /btw" =
-  let h = Test_app.connected ~height:16 () in
-  H.keys h "/bt";
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ▸ /btw <question>                 ask a side question witho…
-      /budget [dollars|off]           show or set the session's…
-      /abort                          abort the current run
-      /default-budget [off|dollars]   show or set the cost budg…
-      /verbosity [quiet|normal|verbose]  set the transcript ver…
-      /retry-backend-connection       reconnect to the backend …
-    ────────────────────────────────────────────────────────────
-    > /bt▏
-    DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
-    |}]
-;;

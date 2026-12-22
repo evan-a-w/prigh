@@ -259,7 +259,7 @@ const desktop = async () => {
 
   section("desktop: the model's menu acts");
   await pick("reasoning", "low", "mouse");
-  await pick("mode", "Ask first", "mouse");
+  await pick("mode", "Smart", "mouse");
   await pick("reasoning", "", "keyboard");
   await pick("mode", "", "keyboard");
   await shoot("desktop-chips");
@@ -353,7 +353,7 @@ const phone = async (w, h, { pwa = false } = {}) => {
   await shoot(`${tag}-composer`);
 
   section(`${tag}: the sheets' choices act`);
-  for (const [name, option] of [["Reasoning", "low"], ["Access", "Auto-edit"]]) {
+  for (const [name, option] of [["Reasoning", "low"], ["Access", "Smart"]]) {
     await page.locator(".composer .model-chip").tap();
     await page.locator("#chip-popover.model-menu").waitFor();
     if (name === "Reasoning") {

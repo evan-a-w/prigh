@@ -11,6 +11,9 @@ open! Import
 (** It has subagents, jobs, automations or worktrees to show. *)
 val something : App.Model.t -> bool
 
+(** The elapsed times shown in the card need updating. *)
+val has_running_job : App.Model.t -> bool
+
 (** Shown beside the chat: open, not a phone, something to show. *)
 val inline : App.Model.t -> bool
 

@@ -32,7 +32,12 @@ let%expect_test "basic events, byte-at-a-time and all-at-once agree" =
 let%expect_test "crlf, comments, event and id fields, no-space-after-colon" =
   let t = Sse.create () in
   feed t ": keepalive\r\nevent: ping\r\nid: 7\r\ndata:x\r\n\r\n";
-  [%expect {| (((event (ping)) (data x) (id (7)))) |}]
+  [%expect {| (((event (ping)) (data x) (id (7)))) |}];
+  feed t "data:\n\ndata:  a:b\n\n";
+  [%expect
+    {|
+    (((event ()) (data "") (id ())) ((event ()) (data " a:b") (id ())))
+    |}]
 ;;
 
 let%expect_test "bare CR dispatches immediately; split CRLF ends just one line" =
@@ -47,21 +52,6 @@ let%expect_test "bare CR dispatches immediately; split CRLF ends just one line" 
     ()
     ()
     (((event (ping)) (data second) (id ())))
-    |}]
-;;
-
-let%expect_test "chunk boundaries inside a line" =
-  let t = Sse.create () in
-  feed t "da";
-  feed t "ta: par";
-  feed t "tial\n";
-  feed t "\n";
-  [%expect
-    {|
-    ()
-    ()
-    ()
-    (((event ()) (data partial) (id ())))
     |}]
 ;;
 
@@ -80,15 +70,17 @@ let%expect_test "blank lines without fields produce nothing; finish flushes" =
     |}]
 ;;
 
-let%expect_test "deepseek-style stream" =
+let%expect_test "a split CRLF, complete event and unfinished tail in one read" =
   let t = Sse.create () in
-  feed
-    t
-    "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n\n";
+  feed t "data: first\r";
+  feed t "";
+  feed t "\n\r\ndata: second\n\ndata: th";
+  feed t "ird\n\n";
   [%expect
     {|
-    (((event ()) (data "{\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}")
-      (id ()))
-     ((event ()) (data [DONE]) (id ())))
+    ()
+    ()
+    (((event ()) (data first) (id ())) ((event ()) (data second) (id ())))
+    (((event ()) (data third) (id ())))
     |}]
 ;;

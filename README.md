@@ -339,9 +339,9 @@ so one backend can run both or you can run one of each. When more than one
 mode is deployed, prigh-web's model menu has a **Native / Bridge / Host**
 mode selector, flat model pickers (and the TUI's `/model`) tag models as
 `<name> @ native`, `<name> @ bridge`, or `<name> @ host`, and picking a
-model switches modes transparently. prigh-web's new-session screen also has
-an engine chip, `/new codex` (or `/new native`, `/new bridge`, `/new host`,
-or `/new` for a picker) starts a session on an engine, and `/engine`
+model switches modes transparently. New sessions use the configured
+default model. `/new codex` (or `/new native`, `/new bridge`, `/new host`,
+or another deployed adapter) starts a session on an engine, and `/engine`
 switches a session to another agent (or back to `native`), which gets the
 conversation so far quoted in a handoff ahead of your next message, as does
 an agent taking over on another tool host. The model chip and status line
@@ -553,7 +553,7 @@ each frontend.
 | Ctrl+L | pick a model | model menu |
 | Ctrl+P / Alt+P | next / previous scoped model | same |
 | Ctrl+T (web: Alt+T) | cycle thinking level | same |
-| Alt+M | cycle mode: ask → auto-edit → smart → auto → plan → chat | same |
+| Alt+M | cycle mode: ask → auto-edit → smart → auto → plan → chat | cycle Smart → Full access → Chat |
 | Ctrl+O | cycle transcript verbosity | same |
 | Ctrl+F | search the transcript | the browser's find (the page holds the whole transcript) |
 | Ctrl+↑ / Ctrl+↓ | previous / next of your messages | same |

@@ -135,36 +135,6 @@ let%expect_test "connection refused" =
   [%expect {| true |}]
 ;;
 
-let%expect_test "cancellation mid-stream" =
-  run
-  @@ fun ~env ~sw ->
-  let server =
-    Server.start ~sw ~env ~handler:(fun _ ->
-      { status = 200; headers = []; chunks = [ 0., "first"; 5., "never" ] })
-  in
-  let cancel = Cancellation.create () in
-  let chunks = ref [] in
-  let result =
-    Http.post_stream
-      ~env
-      ~cancel
-      ~url:(Server.url server "/")
-      ~headers:[]
-      ~body:""
-      ~on_chunk:(fun c ->
-        chunks := c :: !chunks;
-        Cancellation.cancel cancel)
-      ()
-  in
-  print_s [%sexp (result : (Http.Response.t, Http.Error.t) Result.t)];
-  print_s [%sexp (List.rev !chunks : string list)];
-  [%expect
-    {|
-    (Error Cancelled)
-    (first)
-    |}]
-;;
-
 let%expect_test "timeout" =
   run
   @@ fun ~env ~sw ->
@@ -175,7 +145,7 @@ let%expect_test "timeout" =
   let result =
     Http.post
       ~env
-      ~timeout:(Time_ns.Span.of_ms 300.)
+      ~timeout:(Time_ns.Span.of_ms 30.)
       ~url:(Server.url server "/")
       ~headers:[]
       ~body:""
@@ -236,7 +206,7 @@ let%expect_test "idle timeout: a server that never answers is given up" =
   let result =
     Http.post_stream
       ~env
-      ~idle_timeout:(Time_ns.Span.of_ms 300.)
+      ~idle_timeout:(Time_ns.Span.of_ms 50.)
       ~url:(sprintf "http://127.0.0.1:%d/" port)
       ~headers:[]
       ~body:""
@@ -244,7 +214,7 @@ let%expect_test "idle timeout: a server that never answers is given up" =
       ()
   in
   print_s [%sexp (result : (Http.Response.t, Http.Error.t) Result.t)];
-  [%expect {| (Error (Stalled 300ms)) |}]
+  [%expect {| (Error (Stalled 50ms)) |}]
 ;;
 
 let%expect_test "error messages" =

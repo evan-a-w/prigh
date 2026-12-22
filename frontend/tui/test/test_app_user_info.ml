@@ -166,32 +166,6 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "/user-info completes the fields" =
-  let h = Test_app.connected ~width:80 ~height:24 () in
-  String.iter "/user-info " ~f:(fun c ->
-    H.step ~quiet:true h (Key (Key.char c)));
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ▸ name         what to call you
-      country      country or region
-      time_zone    IANA time zone (Area/City)
-      language     language and spelling
-      units        metric, imperial or us_customary
-      date_format  dmy, mdy or iso
-      occupation   occupation or role
-      background   background and expertise
-      ↕ 1–8 of 10
-    ────────────────────────────────────────────────────────────────────────────────
-    > /user-info ▏
-    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts · Enter as typed · Esc hides
-    |}]
-;;
-
 let%expect_test "/user-info clear asks first" =
   let h = Test_app.connected ~width:80 ~height:14 () in
   run h "/user-info clear";

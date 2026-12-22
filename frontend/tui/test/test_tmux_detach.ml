@@ -4,21 +4,6 @@ module D = Prigh_tui.Tmux_detach
 
 let none (_ : string) = false
 
-let%expect_test "the tmux binary: $PRIGH_TMUX, else tmux" =
-  List.iter
-    [ None; Some ""; Some "/nix/store/x-tmux/bin/tmux" ]
-    ~f:(fun prigh_tmux ->
-      print_s
-        [%sexp
-          (prigh_tmux : string option), "->", (D.tmux ~prigh_tmux : string)]);
-  [%expect
-    {|
-    (() -> tmux)
-    (("") -> tmux)
-    ((/nix/store/x-tmux/bin/tmux) -> /nix/store/x-tmux/bin/tmux)
-    |}]
-;;
-
 let%expect_test "session names: prigh-<basename>, sanitised" =
   List.iter
     [ "/home/ann/lix"

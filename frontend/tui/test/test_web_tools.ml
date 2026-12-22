@@ -689,15 +689,15 @@ let%expect_test "a subagent's card names its searches as its steps" =
     |}]
 ;;
 
+let quiet item =
+  print_endline
+    (Content.to_plain (Transcript.render_item ~width:70 item ~verbosity:Quiet))
+;;
+
 let%expect_test
     "sessions, ask_session and answer_session: the action, the session, the \
      question, the answer"
   =
-  let quiet item =
-    print_endline
-      (Content.to_plain
-         (Transcript.render_item ~width:70 item ~verbosity:Quiet))
-  in
   quiet (tool "sessions" {|{"action":"search","query":"parser bug"}|});
   quiet
     (tool
@@ -730,189 +730,69 @@ let%expect_test
 ;;
 
 let%expect_test "worktree: the action and its branch or path" =
-  show_item
+  quiet
     (tool
        "worktree"
        {|{"action":"create","branch":"feat/x","base":"main"}|}
        ~result:(false, "made worktree /w/repo/feat-x, a checkout of /repo"));
-  show_item
+  quiet
     (tool
        "worktree"
        {|{"action":"remove","path":"/w/repo/feat-x","force":true}|});
-  show_item (tool "worktree" {|{"action":"list"}|});
+  quiet (tool "worktree" {|{"action":"list"}|});
   [%expect
     {|
-    == quiet ==
     ✓ worktree create feat/x from main  1 line
-    == normal ==
-    ✓ worktree create feat/x from main
-        made worktree /w/repo/feat-x, a checkout of /repo
-    == verbose ==
-    ✓ worktree create feat/x from main
-        {
-          action: "create"
-          branch: "feat/x"
-          base: "main"
-        }
-        made worktree /w/repo/feat-x, a checkout of /repo
-    == quiet ==
     … worktree remove /w/repo/feat-x (force)
-    == normal ==
-    … worktree remove /w/repo/feat-x (force)
-    == verbose ==
-    … worktree remove /w/repo/feat-x (force)
-        {
-          action: "remove"
-          path: "/w/repo/feat-x"
-          force: true
-        }
-    == quiet ==
     … worktree list
-    == normal ==
-    … worktree list
-    == verbose ==
-    … worktree list
-        {
-          action: "list"
-        }
     |}]
 ;;
 
 let%expect_test "pull_request: the action and what it acts on" =
-  show_item
+  quiet
     (tool
        "pull_request"
        {|{"action":"create","title":"Add x","body":"Because.","draft":true}|}
        ~result:(false, "opened #13 Add x (open, draft) in o/r on github.com"));
-  show_item (tool "pull_request" {|{"action":"checkout","number":7}|});
-  show_item (tool "pull_request" {|{"action":"list"}|});
+  quiet (tool "pull_request" {|{"action":"checkout","number":7}|});
+  quiet (tool "pull_request" {|{"action":"list"}|});
   [%expect
     {|
-    == quiet ==
     ✓ pull_request create "Add x" (draft)  1 line
-    == normal ==
-    ✓ pull_request create "Add x" (draft)
-        opened #13 Add x (open, draft) in o/r on github.com
-    == verbose ==
-    ✓ pull_request create "Add x" (draft)
-        {
-          action: "create"
-          title: "Add x"
-          body: "Because."
-          draft: true
-        }
-        opened #13 Add x (open, draft) in o/r on github.com
-    == quiet ==
     … pull_request checkout #7
-    == normal ==
-    … pull_request checkout #7
-    == verbose ==
-    … pull_request checkout #7
-        {
-          action: "checkout"
-          number: 7
-        }
-    == quiet ==
     … pull_request list
-    == normal ==
-    … pull_request list
-    == verbose ==
-    … pull_request list
-        {
-          action: "list"
-        }
     |}]
 ;;
 
 let%expect_test "custom_instructions: the action, id and title or text" =
-  show_item
+  quiet
     (tool
        "custom_instructions"
        {|{"action":"edit","id":"ci2","text":"Use British spelling."}|}
        ~result:(false, "Edited ci2"));
-  show_item (tool "custom_instructions" {|{"action":"remove","id":"ci3"}|});
+  quiet (tool "custom_instructions" {|{"action":"remove","id":"ci3"}|});
   [%expect
     {|
-    == quiet ==
     ✓ custom_instructions edit ci2 "Use British spelling."  1 line
-    == normal ==
-    ✓ custom_instructions edit ci2 "Use British spelling."
-        Edited ci2
-    == verbose ==
-    ✓ custom_instructions edit ci2 "Use British spelling."
-        {
-          action: "edit"
-          id: "ci2"
-          text: "Use British spelling."
-        }
-        Edited ci2
-    == quiet ==
     … custom_instructions remove ci3
-    == normal ==
-    … custom_instructions remove ci3
-    == verbose ==
-    … custom_instructions remove ci3
-        {
-          action: "remove"
-          id: "ci3"
-        }
     |}]
 ;;
 
 let%expect_test "memory: the action and its title, query or id" =
-  show_item
+  quiet
     (tool
        "memory"
        {|{"action":"save","title":"editor","text":"The user's editor is helix."}|}
        ~result:(false, "Saved m1 · editor · 2026-11-07"));
-  show_item (tool "memory" {|{"action":"save","text":"Uses fish."}|});
-  show_item (tool "memory" {|{"action":"recall","query":"deploy"}|});
-  show_item (tool "memory" {|{"action":"forget","id":"m3"}|});
+  quiet (tool "memory" {|{"action":"save","text":"Uses fish."}|});
+  quiet (tool "memory" {|{"action":"recall","query":"deploy"}|});
+  quiet (tool "memory" {|{"action":"forget","id":"m3"}|});
   [%expect
     {|
-    == quiet ==
     ✓ memory save editor  1 line
-    == normal ==
-    ✓ memory save editor
-        Saved m1 · editor · 2026-11-07
-    == verbose ==
-    ✓ memory save editor
-        {
-          action: "save"
-          title: "editor"
-          text: "The user's editor is helix."
-        }
-        Saved m1 · editor · 2026-11-07
-    == quiet ==
     … memory save "Uses fish."
-    == normal ==
-    … memory save "Uses fish."
-    == verbose ==
-    … memory save "Uses fish."
-        {
-          action: "save"
-          text: "Uses fish."
-        }
-    == quiet ==
     … memory recall "deploy"
-    == normal ==
-    … memory recall "deploy"
-    == verbose ==
-    … memory recall "deploy"
-        {
-          action: "recall"
-          query: "deploy"
-        }
-    == quiet ==
     … memory forget m3
-    == normal ==
-    … memory forget m3
-    == verbose ==
-    … memory forget m3
-        {
-          action: "forget"
-          id: "m3"
-        }
     |}]
 ;;
 

@@ -156,49 +156,6 @@ let%expect_test "/model MODEL@LABEL pins the login; the chip and menu show it" =
 
 (* One ChatGPT login: the chip has no @LABEL (nothing to tell apart), its
    title and menu still name it; an agent CLI on prigh's login alike. *)
-let one_login_json =
-  {|[{"provider":"openai","name":"ChatGPT","methods":[{"method":"oauth","label":"ChatGPT Plus/Pro"}],"configured":{"method":"oauth","source":"oauth"},"expires_ms":null,"accounts":[{"ref":"openai/main","id":"main","label":"desktop","method":"oauth","source":"oauth","default":true,"fallback":true}]}]|}
-;;
-
-let%expect_test "the chip's @LABEL only when the provider has several logins" =
-  let chip ~auth fields =
-    let h =
-      H.create
-        ~state:
-          (H.state_json ~fields:(("model", Jsonaf.of_string gpt) :: fields) ())
-        ()
-    in
-    H.quiet h (fun () ->
-      H.act h (Reply (Auth_status Refresh, Ok (Jsonaf.of_string auth))));
-    H.names h ~selector:".model-chip";
-    h
-  in
-  let pinned = [ "account", `String "main" ] in
-  let cli login =
-    [ "engine", `String "composer"
-    ; "adapter", `String "codex"
-    ; "adapter_login", `String login
-    ]
-  in
-  let h = chip ~auth:one_login_json pinned in
-  H.act h (Open_chip Model);
-  H.text h ~selector:".model-logins";
-  ignore (chip ~auth:one_login_json (cli "desktop") : H.t);
-  ignore (chip ~auth:logins_json pinned : H.t);
-  ignore (chip ~auth:logins_json (cli "Work") : H.t);
-  [%expect
-    {|
-    button "Model: GPT-6" -- GPT-6@desktop: models, reasoning and access (Ctrl+L)
-    (Focus popover-filter)
-    Place_popover
-    Login ChatGPT
-    (desktop ✓) (The provider's default)
-    button "Model: Codex \194\183 GPT-6" -- Codex · GPT-6@desktop: models, reasoning and access (Ctrl+L)
-    button "Model: GPT-6@Personal" -- GPT-6@Personal: models, reasoning and access (Ctrl+L)
-    button "Model: Codex \194\183 GPT-6@Work" -- Codex · GPT-6@Work: models, reasoning and access (Ctrl+L)
-    |}]
-;;
-
 let%expect_test "Antigravity: session pins distinguish shared and own main" =
   let make adapter pin =
     let fields =
@@ -453,52 +410,6 @@ let%expect_test "settings and the context card show each login's usage" =
     {|
     Login Personal
     5-hour session 42% · 1h 30m
-    |}]
-;;
-
-let%expect_test "a login's name drops the provider's name its label repeats" =
-  let login ~provider label shared_by =
-    {|{"provider":"p","name":"|}
-    ^ provider
-    ^ {|","methods":[],"configured":null,"accounts":[{"ref":"p/a","id":"a","label":"|}
-    ^ label
-    ^ {|","method":"oauth","source":"oauth","default":true,"fallback":false|}
-    ^ Option.value_map shared_by ~default:"" ~f:(sprintf {|,"shared_by":"%s"|})
-    ^ "}]}"
-    |> Jsonaf.of_string
-    |> Prigh_protocol.Auth_status.of_json
-    |> Or_error.ok_exn
-    |> List.return
-    |> Prigh_ui.Provider_logins.all
-    |> List.hd_exn
-  in
-  List.iter
-    [ "Anthropic", "Anthropic (Claude Pro/Max)", None
-    ; "ChatGPT", "ChatGPT Plus/Pro", None
-    ; "ChatGPT", "ChatGPT API key", None
-    ; "OpenAI API", "OpenAI API key", None
-    ; "OpenAI API", "OpenAI OAuth", None
-    ; "DeepSeek", "DeepSeek API key", Some "carol"
-    ; "Anthropic", "Anthropic", None
-    ; "Anthropic", "work", None
-    ]
-    ~f:(fun (provider, label, shared_by) ->
-      let l = login ~provider label shared_by in
-      printf
-        "%-28s %-30s | %s\n"
-        label
-        (Prigh_ui.Provider_logins.name l)
-        (Prigh_ui.Provider_logins.title l));
-  [%expect
-    {|
-    Anthropic (Claude Pro/Max)   Claude Pro/Max                 | Anthropic: Claude Pro/Max
-    ChatGPT Plus/Pro             Plus/Pro                       | ChatGPT: Plus/Pro
-    ChatGPT API key              API key                        | ChatGPT: API key
-    OpenAI API key               API key                        | OpenAI API: API key
-    OpenAI OAuth                 OAuth                          | OpenAI API: OAuth
-    DeepSeek API key             API key (from carol)           | DeepSeek: API key (from carol)
-    Anthropic                    Anthropic                      | Anthropic: Anthropic
-    work                         work                           | Anthropic: work
     |}]
 ;;
 

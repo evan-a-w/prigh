@@ -30,16 +30,8 @@ let state ?(mode = "auto") ?(plan_mode = false) ?(chat_mode = false) ?no_host ()
     ()
 ;;
 
-let placeholder h = H.show h ~selector:"#editor"
-
 (* The mode, as the context card names it (the pending one at once). *)
 let mode_line h = H.text h ~selector:".context-card .mode-line"
-
-let chrome h =
-  mode_line h;
-  H.text h ~selector:".host-chip";
-  placeholder h
-;;
 
 let%expect_test "the two starts send explicit modes directly" =
   let start selector =
@@ -57,31 +49,6 @@ let%expect_test "the two starts send explicit modes directly" =
     (Rpc (method_ new_session) (params ((chat_mode false))) (tag Reload_state))
     (Focus editor)
     |}]
-;;
-
-let%expect_test "Chat omits host controls on desktop and phone" =
-  let sessions = "[" ^ H.session_json ~first_prompt:"hello" "s1" ^ "]" in
-  let h = H.create ~sessions ~state:(state ~chat_mode:true ()) () in
-  let hidden () =
-    List.iter
-      [ ".host-chip"
-      ; ".branch-line"
-      ; ".files-toggle"
-      ; ".terminal-toggle"
-      ; ".review-toggle"
-      ; ".tray-where"
-      ]
-      ~f:(fun selector -> H.show h ~selector)
-  in
-  H.text h ~selector:".session-project";
-  [%expect {| work |}];
-  hidden ();
-  H.quiet h (fun () ->
-    H.act h (Set_narrow true);
-    H.act h Toggle_status_tray);
-  hidden ();
-  H.type_ h "@";
-  [%expect {| |}]
 ;;
 
 let%expect_test "switching in the phone menu keeps this conversation and draft" =
@@ -104,53 +71,6 @@ let%expect_test "switching in the phone menu keeps this conversation and draft" 
     Toggle_status_tray
     (Run /chat)
     true false unsent
-    |}]
-;;
-
-let%expect_test "in chat mode: the model chip and the placeholder" =
-  let h = H.create ~state:(state ~chat_mode:true ()) () in
-  chrome h;
-  [%expect
-    {|
-    Mode Chat mode
-    <textarea id="editor"
-              data-slot="input-group-control"
-              placeholder="Ask anything…"
-              aria-label="Message"
-              dir="auto"
-              rows="1"
-              autocomplete="off"
-              enterkeyhint="send"
-              class="editor"
-              #value=""
-              @on_input> </textarea>
-    |}];
-  H.quiet h (fun () -> H.click h ~selector:".model-chip");
-  H.click h ~selector:".model-access-button";
-  H.text h ~selector:".model-access-menu";
-  [%expect
-    {|
-    (Open_chip Model)
-    Model_menu_access
-    (Ask first Asks: edits & commands) (Auto-edit Asks: commands) (Smart Smart: a model decides) (Full access Auto: never asks) (Plan Plan mode) (Chat Chat mode ✓)
-    |}];
-  H.key h "Escape" ~target:Field;
-  H.quiet h (fun () -> H.act h (Set_narrow true));
-  placeholder h;
-  [%expect
-    {|
-    Close_dialog
-    <textarea id="editor"
-              data-slot="input-group-control"
-              placeholder="Ask anything…"
-              aria-label="Message"
-              dir="auto"
-              rows="1"
-              autocomplete="off"
-              enterkeyhint="send"
-              class="editor"
-              #value=""
-              @on_input> </textarea>
     |}]
 ;;
 
@@ -194,28 +114,32 @@ let%expect_test "/chat toggles; leaving returns to the mode before; Alt+M" =
     Mode: auto-edit (file edits run; bash, job_input and MCP tools ask first)
     Unknown argument “maybe”: use /chat on, /chat off, or /chat to toggle. (Dismiss)
     |}];
-  (* Alt+M: plan, then chat, then round to ask. *)
+  (* Alt+M: full access to chat, then smart. *)
   let h = H.create ~state:(state ~mode:"auto" ()) () in
   H.key h "m" ~alt:true;
-  H.reply h "set_mode" (state ~mode:"auto" ~plan_mode:true ());
+  H.reply h "set_mode" (state ~mode:"auto" ~chat_mode:true ());
   H.key h "m" ~alt:true;
   mode_line h;
   [%expect
     {|
     Cycle_mode
     (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode true) (chat_mode false)))
-     (tag
-      (Mode_set
-       "Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)")))
-    (Expire_toast (id 0) (after_ms 6000))
-    Cycle_mode
-    (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode true) (chat_mode true)))
+     (params ((approval_mode auto) (plan_mode false) (chat_mode true)))
      (tag
       (Mode_set
        "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
-    Mode Chat mode
+    (Expire_toast (id 0) (after_ms 4340))
+    Cycle_mode
+    (Rpc (method_ set_mode)
+     (params ((approval_mode smart) (plan_mode false) (chat_mode false)))
+     (tag
+      (Mode_set
+       "Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))")))
+    (Rpc (method_ list_worktrees) (params ())
+     (tag (Worktrees (place  "s1\
+                            \nbackend\
+                            \n/work") (purpose (Sidebar 2)))))
+    Mode Smart: a model decides
     |}]
 ;;
 

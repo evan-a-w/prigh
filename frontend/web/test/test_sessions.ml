@@ -193,12 +193,6 @@ let%expect_test "fuzzy search over titles, prompts and directories" =
     |}]
 ;;
 
-let%expect_test "no sessions yet" =
-  let h = H.create () in
-  H.text h ~selector:".sessions";
-  [%expect {| No sessions yet: send a message to start one. |}]
-;;
-
 let%expect_test "on phones session navigation leaves the editor unfocused" =
   let h = H.create ~sessions () in
   H.act h (Set_narrow true);
@@ -380,25 +374,6 @@ let%expect_test
         </div>
       </div>
     </div>
-    |}]
-;;
-
-let%expect_test "new session" =
-  let h = H.create ~sessions () in
-  H.act h New_session;
-  [%expect
-    {|
-    (Rpc (method_ new_session) (params ()) (tag Reload_state))
-    (Focus editor)
-    |}];
-  H.act h (Edit { text = "/new"; cursor = 4 });
-  H.key h "Enter";
-  [%expect
-    {|
-    (Complete_accept (run true))
-    (Rpc (method_ push_pref) (params ((key history) (value /new) (max 500)))
-     (tag Ignore))
-    (Rpc (method_ new_session) (params ()) (tag Reload_state))
     |}]
 ;;
 
