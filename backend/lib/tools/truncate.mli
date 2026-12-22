@@ -1,6 +1,8 @@
 open! Core
 
-(** Bounds text by both line and byte count for inclusion in tool results. *)
+(** Bounds retained text by both line and byte count, without splitting
+    UTF-8 characters. Non-positive limits retain nothing. The omission
+    notice is additional. *)
 
 type t =
   { text : string

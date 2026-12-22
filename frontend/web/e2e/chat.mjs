@@ -1,6 +1,6 @@
 // Chat mode on a backend with no tool host (`prigh serve -no-backend-host`,
 // none connected): a new session starts in chat mode (the ring's card says
-// so, the host chip "no host", the composer no working directory) and a
+// so, no host chip or working directory) and a
 // message gets the model's reply; the model menu's access modes; another
 // mode can't send (the strip over the composer says why, the message
 // stays) until "Chat without a host" switches back and sends it. On a
@@ -163,10 +163,28 @@ const audit = page => page.evaluate(dense => {
 const page = await open({ width: 1280, height: 800 });
 try {
   await signIn(page);
-  await page.locator(".host-chip.chatting").waitFor();
+  await page.locator(".tray-chat").waitFor();
+  await page.getByRole("button", { name: "New Chat", exact: true }).click();
+  await page.locator(".new-chat.opening").waitFor({ state: "detached" });
+  await page.locator(".tray-chat").waitFor();
   section("a new session with no tool host");
   await where(page);
   await screenshot(page, "new");
+
+  // A Chat attachment needs neither a connected tool host nor a folder picker.
+  const picker = page.waitForEvent("filechooser");
+  await page.locator(".composer .attach").click();
+  await (await picker).setFiles({
+    name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Session notes"),
+  });
+  const chip = page.locator(".attach-chip.ready");
+  await chip.waitFor();
+  if ((await chip.locator(".attach-chip-name").innerText()) !== "notes.txt" ||
+      (await chip.innerHTML()).includes("chat-upload:"))
+    throw new Error("Expected just the uploaded filename, without an internal handle");
+  await screenshot(page, "attachment");
+  await chip.locator(".attach-chip-remove").click();
+  await chip.waitFor({ state: "detached" });
 
   await composer(page).fill("what is a monad?");
   await composer(page).press("Enter");
@@ -246,7 +264,7 @@ try {
     console.log(`audit: ${await audit(phone)}`);
     await screenshot(phone, `phone-${tag}-no-host`);
     await phone.locator(".no-host-banner-chat").tap();
-    await phone.locator(".host-chip.chatting").waitFor();
+    await phone.locator(".host-chip").waitFor({ state: "detached" });
     await phone.locator(".no-host-banner").waitFor({ state: "detached" });
     console.log(`after Chat without a host: strip ${await text(phone, ".no-host-banner")}`);
     await phone.context().close();

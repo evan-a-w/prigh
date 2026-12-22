@@ -614,8 +614,8 @@ let%expect_test "/confirm" =
     (Rpc (method_ set_config) (params ((config ((default_chat_mode true)))))
      (tag
       (Config_saved
-       "Mode chat (leaving it: auto), also for new sessions: a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M)")))
-    Mode Chat: no tool host
+       "Mode chat (leaving it: auto), also for new sessions: ask questions and discuss attachments (/chat off or Alt+M)")))
+    Mode Chat mode
     (Expire_toast (id 2) (after_ms 3820))
     (Rpc (method_ push_pref) (params ((key history) (value /confirm) (max 500)))
      (tag Ignore))

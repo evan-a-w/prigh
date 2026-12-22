@@ -143,26 +143,26 @@ let%expect_test "launch" =
      (claude --output-format stream-json --verbose --permission-prompt-tool stdio
       --permission-mode default --mcp-config
       "{\"mcpServers\":{\"prigh\":{\"type\":\"sdk\",\"name\":\"prigh\"}}}"
-      --strict-mcp-config --setting-sources=user --include-partial-messages
-      --input-format stream-json))
+      --strict-mcp-config --disallowed-tools Agent,Task --setting-sources=user
+      --include-partial-messages --input-format stream-json))
     (Auto_edit
      (claude --output-format stream-json --verbose --permission-prompt-tool stdio
       --permission-mode default --mcp-config
       "{\"mcpServers\":{\"prigh\":{\"type\":\"sdk\",\"name\":\"prigh\"}}}"
-      --strict-mcp-config --setting-sources=user --include-partial-messages
-      --input-format stream-json))
+      --strict-mcp-config --disallowed-tools Agent,Task --setting-sources=user
+      --include-partial-messages --input-format stream-json))
     (Auto
      (claude --output-format stream-json --verbose --permission-prompt-tool stdio
       --permission-mode default --mcp-config
       "{\"mcpServers\":{\"prigh\":{\"type\":\"sdk\",\"name\":\"prigh\"}}}"
-      --strict-mcp-config --setting-sources=user --include-partial-messages
-      --input-format stream-json))
+      --strict-mcp-config --disallowed-tools Agent,Task --setting-sources=user
+      --include-partial-messages --input-format stream-json))
     (Smart
      (claude --output-format stream-json --verbose --permission-prompt-tool stdio
       --permission-mode default --mcp-config
       "{\"mcpServers\":{\"prigh\":{\"type\":\"sdk\",\"name\":\"prigh\"}}}"
-      --strict-mcp-config --setting-sources=user --include-partial-messages
-      --input-format stream-json))
+      --strict-mcp-config --disallowed-tools Agent,Task --setting-sources=user
+      --include-partial-messages --input-format stream-json))
     |}];
   print_s
     [%sexp
@@ -175,8 +175,8 @@ let%expect_test "launch" =
     (claude --output-format stream-json --verbose --permission-prompt-tool stdio
      --permission-mode plan --mcp-config
      "{\"mcpServers\":{\"prigh\":{\"type\":\"sdk\",\"name\":\"prigh\"}}}"
-     --strict-mcp-config --setting-sources=user --include-partial-messages
-     --input-format stream-json)
+     --strict-mcp-config --disallowed-tools Agent,Task --setting-sources=user
+     --include-partial-messages --input-format stream-json)
     |}]
 ;;
 
@@ -1197,5 +1197,189 @@ let%expect_test "an MCP request Claude Code gives up on is abandoned" =
         ((jsonrpc (String 2.0)) (id (Number 7)) (method (String tools/call))
          (params (Object ((name (String ask_user)) (arguments (Object ()))))))))))
     (Mcp_cancelled r-m)
+    |}]
+;;
+
+let%expect_test
+    "bridge:claude: isolated settings, fixed tools, denies non-MCP approvals, \
+     cancels MCP tool via Cancellation.t, backend auth hint"
+  =
+  let (module A) = Claude_adapter.create ~backend_hosted:true () in
+  printf
+    "id=%s all_tools=%b on_backend=%b tools_fixed_at_open=%b\n"
+    A.id
+    A.all_tools
+    A.on_backend
+    A.tools_fixed_at_open;
+  let start = Adapter.Start.default ~cwd:"/w" in
+  let launch = A.launch start in
+  printf
+    "has_tools_empty=%b has_empty_sources=%b has_disallowed=%b\n"
+    (List.exists
+       (List.zip_exn (List.drop_last_exn launch.argv) (List.tl_exn launch.argv))
+       ~f:(fun (a, b) -> String.equal a "--tools" && String.equal b ""))
+    (List.mem launch.argv "--setting-sources=" ~equal:String.equal)
+    (List.mem launch.argv "--disallowed-tools" ~equal:String.equal);
+  (match A.completion start with
+   | Own c ->
+     printf
+       "completion_empty_sources=%b\n"
+       (List.mem c.argv "--setting-sources=" ~equal:String.equal)
+   | Session_process -> printf "completion_session_process\n");
+  Eio_main.run
+  @@ fun _ ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let mcp_started, mark_mcp_started = Eio.Promise.create () in
+  let mcp_cancelled, mark_mcp_cancelled = Eio.Promise.create () in
+  let slow_tool : Tool.t =
+    { spec =
+        { Tool_spec.name = "slow"
+        ; description = "waits for cancellation"
+        ; parameters = Tool_args.schema []
+        ; parallel_safe = true
+        ; destructive = Never
+        ; on_host = false
+        ; freeform = None
+        ; native = None
+        }
+    ; run = (fun _ _ -> Tool_result.ok "done")
+    }
+  in
+  let injected =
+    Injected_tools.create_all
+      ~tools:[ slow_tool ]
+      ~execute:(fun _ _ ~cancel ->
+        Eio.Promise.resolve mark_mcp_started ();
+        Cancellation.await cancel;
+        Eio.Promise.resolve mark_mcp_cancelled ();
+        Tool_result.error "cancelled")
+      ()
+  in
+  let peer_done, mark_peer_done = Eio.Promise.create () in
+  let transport =
+    Line_transport.Peer.spawn ~sw (fun p ->
+      let read () =
+        Option.map (Line_transport.Peer.read_line p) ~f:(fun l ->
+          Json.parse l |> Or_error.ok_exn)
+      in
+      let write j = Line_transport.Peer.write_line p (Json.to_string j) in
+      let rec loop () =
+        match read () with
+        | None -> ()
+        | Some j ->
+          (match Option.bind (Json.member "type" j) ~f:Json.string with
+           | Some "control_request" ->
+             let rid =
+               Option.bind (Json.member "request_id" j) ~f:Json.string
+               |> Option.value_exn
+             in
+             write
+               (`Object
+                   [ "type", `String "control_response"
+                   ; ( "response"
+                     , `Object
+                         [ "subtype", `String "success"
+                         ; "request_id", `String rid
+                         ; "response", `Object [ "models", `Array [] ]
+                         ] )
+                   ])
+           | Some "user" ->
+             (* 1. Built-in Bash approval must be denied automatically. *)
+             write
+               (`Object
+                   [ "type", `String "control_request"
+                   ; "request_id", `String "perm-bash"
+                   ; ( "request"
+                     , `Object
+                         [ "subtype", `String "can_use_tool"
+                         ; "tool_name", `String "Bash"
+                         ; "input", `Object [ "command", `String "id" ]
+                         ; "tool_use_id", `String "tu-1"
+                         ] )
+                   ]);
+             (* Read the adapter's denial reply. *)
+             (match read () with
+              | Some reply ->
+                let behavior =
+                  Option.bind (Json.member "response" reply) ~f:(fun r ->
+                    Option.bind (Json.member "response" r) ~f:(fun r ->
+                      Option.bind (Json.member "behavior" r) ~f:Json.string))
+                  |> Option.value ~default:"?"
+                in
+                printf "builtin_bash_reply=%s\n" behavior
+              | None -> ());
+             (* 2. In-band MCP call followed by control_cancel_request must
+                   trigger Cancellation.cancel on the tool. *)
+             write
+               (`Object
+                   [ "type", `String "control_request"
+                   ; "request_id", `String "mcp-1"
+                   ; ( "request"
+                     , `Object
+                         [ "subtype", `String "mcp_message"
+                         ; "server_name", `String "prigh"
+                         ; ( "message"
+                           , `Object
+                               [ "jsonrpc", `String "2.0"
+                               ; "id", `Number "42"
+                               ; "method", `String "tools/call"
+                               ; ( "params"
+                                 , `Object
+                                     [ "name", `String "slow"
+                                     ; "arguments", `Object []
+                                     ] )
+                               ] )
+                         ] )
+                   ]);
+             Eio.Promise.await mcp_started;
+             write
+               (`Object
+                   [ "type", `String "control_cancel_request"
+                   ; "request_id", `String "mcp-1"
+                   ]);
+             Eio.Promise.await mcp_cancelled;
+             printf "mcp_cancel_observed=true\n";
+             (* 3. Auth failure reports backend hint. *)
+             write
+               (`Object
+                   [ "type", `String "result"
+                   ; "subtype", `String "error_during_execution"
+                   ; "is_error", `True
+                   ; "api_error_status", `Number "401"
+                   ; "result", `String "Failed to authenticate"
+                   ; "session_id", `String "s-1"
+                   ]);
+             Eio.Promise.resolve mark_peer_done ()
+           | _ -> ());
+          loop ()
+      in
+      loop ())
+  in
+  let a =
+    A.start ~sw ~injected transport start
+    |> Adapter.Start_error.to_or_error
+    |> Or_error.ok_exn
+  in
+  Or_error.ok_exn
+    (A.send a (Adapter.Settings.of_start start) { text = "hi"; images = [] });
+  let rec drain () =
+    match A.next_event a with
+    | Turn_end { stop = Failed { kind = Auth_required { hint }; _ }; _ } ->
+      printf "auth_hint=%s\n" hint
+    | Turn_end _ -> ()
+    | _ -> drain ()
+  in
+  drain ();
+  Eio.Promise.await peer_done;
+  A.stop a;
+  [%expect
+    {|
+    id=backend:claude all_tools=true on_backend=true tools_fixed_at_open=true
+    has_tools_empty=true has_empty_sources=true has_disallowed=false
+    completion_empty_sources=true
+    builtin_bash_reply=deny
+    mcp_cancel_observed=true
+    auth_hint=run `claude auth login` on the backend
     |}]
 ;;

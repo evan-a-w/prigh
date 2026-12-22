@@ -1,19 +1,5 @@
 open! Core
-
-module Choice = struct
-  type t =
-    { ref_ : string
-    ; label : string
-    }
-  [@@deriving sexp_of, equal]
-
-  let of_json j =
-    let open Or_error.Let_syntax in
-    let%bind ref_ = Json.string_field j "ref" in
-    let%map label = Json.string_field j "label" in
-    { ref_; label }
-  ;;
-end
+module Choice = Session_engine.Login_choice
 
 type t =
   { adapter : string

@@ -255,11 +255,18 @@ prigh-web shows them in Settings → Engines, the TUI with `/adapters`.
 Codex can run on one of prigh's ChatGPT logins (`Cli_login`: the user's
 choice per adapter; `Cli_credential`: an `Account_ref`, own or shared
 through `Account_shares`, refreshed on the owner's store, its usage in that
-login's ledger): `Codex_login` sends `account/login/start {type:
-chatgptAuthTokens}`, answers `account/chatgptAuthTokens/refresh` and pushes
-new tokens before a turn near expiry; a Codex refusing it keeps its own
-login, with a notice. `set_adapter_login` changes the choice (a live
+login's ledger): for Sign in with ChatGPT logins (`client_id = Some _`),
+`Codex_login` launches `codex app-server` with
+`-c model_provider="openai_chatgpt_plan"` and passes the access token via
+a secret descriptor into `env_key`, renewing by restarting the process and
+resuming the thread via `Login_renewal`; for legacy logins (`client_id = None`),
+`Codex_login` sends `account/login/start {type: chatgptAuthTokens}`, answers
+`account/chatgptAuthTokens/refresh` and pushes new tokens before a turn near
+expiry; a Codex refusing it keeps its own login, with a notice. `set_adapter_login` changes the choice (a live
 process on another login restarts on the same thread at the next turn).
+For Antigravity, `set_session_login` records an optional `Account_ref` in
+the session's `Engine` entry. It overrides the adapter choice for both
+the process and its model catalogue; clearing it follows Settings again.
 `Antigravity_login` (`acp/`) runs agy through a bash wrapper writing the
 access token (from the process's secret descriptor) into a private
 `--gemini-dir` linking the rest of `~/.gemini`, D-Bus pointed nowhere. agy
@@ -271,7 +278,7 @@ expired, or a turn lost the token (`Login_token.Loss`: `Refused`, an
 authentication error; `Lost`, a failure once it expired, `token expired`,
 or agy's `unknown model key` for a model it listed: `Acp_agent.Quirks`),
 marking the shared `Login_token` so the pool and every session on the
-process replace it; only refused twice drops prigh's login. agy's in-band
+process replace it. A failed login never substitutes agy's own. agy's in-band
 executor errors ending a turn as `end_turn` are failures. `Composer_runner`
 retries a turn that lost its token once on a new process: the same input
 (or `/compact`) if it did nothing, else a request to carry on (none after
@@ -291,10 +298,16 @@ to the session's active tool host. A process's tools only grow: one that
 comes and goes stays listed and refuses (approval requests too) when it
 does not apply; Antigravity, which reads its tools at `session/new`,
 restarts and reloads its thread only when a tool is added, not when one is
-redefined (another host's MCP server). `bridge:claude` passes `--tools ""`
+redefined (another host's MCP server). `bridge:claude` passes `--tools ""` and `--setting-sources=`
 in `Default` permission mode, prigh enforcing plan mode at the in-band MCP
-boundary; `bridge:codex` forces a read-only sandbox and declines built-in
-tool approvals while accepting `prigh` MCP calls; `bridge:antigravity` runs
+boundary, declining any built-in tool approval, and reloading its session
+when tools are added (in host mode Claude passes `--disallowed-tools
+Agent,Task` so subagents go through prigh's `subagent` MCP tool); `bridge:codex` disables Codex's built-in tools in thread config,
+forces a read-only sandbox, declines built-in tool approvals while accepting
+`prigh` MCP calls, and reloads its thread when tools are added (Codex also
+disables its built-in multi-agent tools in host mode so subagents go through
+prigh's `subagent` MCP tool, and omits `collaborationMode` outside plan mode
+so `developerInstructions` are preserved); `bridge:antigravity` runs
 `agy acp` with a minimal agent (`tools: []`, `excludeDefaultComponents`,
 `--include-default-customizations=false`, `--disable-telemetry`), reloads
 fresh sessions with `session/load` so the agent applies the `mcpServers`
@@ -425,8 +438,10 @@ The composer (`composer/`), from the bottom up:
 
 - `Tool_subagent` (`tools/`): `subagent {task, tools?, model?, thinking?,
   cwd?, max_turns?, context?, name?, fork?, worktree?, host?, engine?}`
-  defaults to the caller's engine and host, running a nested `Agent_loop`
-  on the harness or an external CLI via `Composer_subagent` (`composer/`).
+  defaults to the caller's engine and host. Harness children use `Agent.run_child`,
+  `run_now` and `Harness_runner` with the caller's authority and an aggregate
+  turn limit across job wakes. `Composer_subagent` still manages external CLI
+  lifetimes; even with open adapter work, a job report wakes the child.
   At depth 0 it runs in the background and returns an id (`a<n>`); deeper
   calls block and return the report. `fork` starts from the caller's
   conversation (`Subagent_fork`, `Conversation`, or `Handoff`); `worktree`
@@ -450,10 +465,15 @@ The composer (`composer/`), from the bottom up:
   `abort` leaves them running) and delivers each finished task's report
   exactly once: an idle agent starts a run with it, a running loop takes
   it at the next turn boundary.
-- Each child has a `Session.t` linked to its parent and hidden from the
-  sidebar. `Subagent_log` stores status and messages in the root session's
-  data directory and rebuilds transcripts on demand. Composer records
-  child tool calls, results and replies as nested message events.
+- `Background_tasks.child` links live scopes. Each child has a `Session.t`
+  with its parent's id under the parent's data directory (`children/aN/`).
+  Children stay out of the sidebar and top-level session index. Temporary
+  trees stay in memory. Continuations reuse the child session.
+- `Subagent_log` records status and messages in the root session's data
+  directory. Composer emits nested message events for child tool calls,
+  results and replies. After restart the log restores the parent-facing
+  list and transcripts. Live processes and parked continuations end at
+  shutdown.
 
 ## Models and providers
 
@@ -465,7 +485,7 @@ The composer (`composer/`), from the bottom up:
 | `Custom_provider`, `Model_registry` | user-defined endpoints from `config.json`'s `providers`, merged with their `GET /models` |
 | `Provider` | the interface: `stream : Request.t -> cancel -> on_event -> Message.Assistant.t`; failures are stop reasons, not exceptions |
 | `Anthropic` | Messages API: server-side web search, cache breakpoints, adaptive thinking, Claude Pro/Max OAuth shaping |
-| `Openai_responses` | Responses API for `api.openai.com` and the ChatGPT Codex backend; encrypted reasoning replay |
+| `Openai_responses` | Responses API for `api.openai.com` (API key and Sign in with ChatGPT plan usage) and the legacy ChatGPT Codex backend; encrypted reasoning replay |
 | `Openai_chat`, `Deepseek` | chat completions with per-server `Quirks`; DeepSeek and `api: chat` custom providers |
 | `Native_computer`, `Computer_native` | models' built-in computer-use tools |
 | `Provider_router` | the provider the agent holds: resolves credentials per request and delegates |
@@ -498,9 +518,11 @@ The composer (`composer/`), from the bottom up:
 - `Login_manager`: runs one login flow at a time and turns its prompts into
   `auth` events (`auth_respond`, `auth_cancel`). Flows talk to the user
   through `Auth_interaction` (`Auth_terminal` for the CLI).
-- OAuth: `Pkce`, `Oauth_callback_server` (loopback redirect),
-  `Oauth_common`, `Oauth_anthropic`, `Oauth_openai_codex`; `Custom_login`
-  for `/login custom`; `Subscription_usage` for `/usage`.
+- OAuth: `Pkce`, `Oidc_jwt` (RS256 JWKS ID-token verification),
+  `Oauth_callback_server` (loopback redirect), `Oauth_common`,
+  `Oauth_anthropic`, `Oauth_openai_codex` (Sign in with ChatGPT dynamic
+  registration + legacy refresh); `Custom_login` for `/login custom`;
+  `Subscription_usage` for `/usage`.
 - `forge/`: GitHub and Forgejo over REST (no `gh`). `Forge_login` (device
   flow, PKCE, or a token), `Forge_credential` (in `auth.json` as
   `forge:HOST`), `Forge_api`, `Forge_pulls`, `Forge_issues`, `Forge_ci`.
@@ -577,7 +599,8 @@ landmarks), `Session_search` (word index over saved sessions),
 | `Web_server` | the `-web` listener: `{`-first connections are JSON-lines clients; else HTTP: `/ws` (RPC), `/terminal`, `/files/*`, the static site |
 | `Websocket` | minimal RFC 6455 server and client, with keepalive |
 | `Static_site` | serves `frontend/web/bin/site` (`-web-root`, `$PRIGH_WEB_ROOT`): ETags, immutable versioned assets, precompressed files |
-| `File_http`, `File_tickets`, `Files_rpc` | file downloads/uploads authorised by short-lived tickets |
+| `File_http`, `File_tickets`, `Files_rpc` | file downloads/uploads authorised by short-lived tickets; in Chat, `fs_upload` without a directory returns an opaque `attachments` handle, never a host path |
+| `Chat_upload` | stages the most recent 64 files / 8 MiB in memory per live session; snapshots text on enqueue for inline `<file>` blocks. Reattach unsent files after eviction or restart. |
 | `Backend_address`, `Backend_socket` | `-connect` targets (`HOST:PORT` or a prigh-web URL), reconnecting client sockets |
 | `Web_connect`, `Web_proxy`, `Signin_handoff` | `prigh web`: check the backend, serve the site, relay `/ws`, `/terminal` and files, hand the page its credentials |
 | `Local_site` | `Host`/`Origin` checks for the local sites of `prigh web` and `prigh desktop` |
@@ -734,4 +757,7 @@ builds installers for Linux, macOS and Windows.
 
 `run` and `serve` share `-model`, `-thinking`, `-session`, `-cwd`,
 `-no-tools`, `-faux`. With no model given, a new session uses the config's
-`default_model`, else the first logged-in provider's.
+`default_model` (Code) or `chat_model` (Chat), then the first fallback,
+then a logged-in provider. `new_session` accepts `chat_mode: true` (Chat)
+or `false` (Code); omission keeps `default_chat_mode` and the automatic
+hostless chat fallback. The choice is local to that session.

@@ -156,6 +156,21 @@ let%expect_test "a cache file that cannot be used is rebuilt" =
     |}]
 ;;
 
+let%expect_test "a transient load error does not hide an unchanged file" =
+  with_dir
+  @@ fun dir ->
+  let path = Session.path (saved ~dir [ "alpha" ]) in
+  let failed =
+    Session.summary_with
+      ~live:(fun _ -> None)
+      ~load:(fun _ -> Or_error.error_string "unavailable")
+      path
+  in
+  assert (Option.is_none failed);
+  printf "%d\n" (List.length (Session.list ~dir));
+  [%expect {| 1 |}]
+;;
+
 let%expect_test "a session's disk usage is counted again when its data changes" =
   with_dir
   @@ fun dir ->

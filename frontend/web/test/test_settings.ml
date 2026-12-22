@@ -361,7 +361,21 @@ let%expect_test "the names of the settings' controls" =
     [switch] button "Notifications" -- Turn notifications off (/notify off)
     [switch] button "Stop on mouse or keyboard input" -- Keep computer use running while you use your machine
     -- New sessions
-    button "New sessions' model: The backend's choice" -- Choose the model new sessions start with
+    [radio] button "Ask" -- New sessions start in Ask mode
+    [radio] button "Auto-edit" -- New sessions start in Auto-edit mode
+    [radio] button "Smart" -- New sessions start in Smart mode
+    [radio] button "Auto" -- New sessions start in Auto mode
+    [radio] button "Chat" -- New sessions start in Chat mode
+    button "New chats' model: Auto" -- Choose the model new chats start with
+    [radio] button "Off" -- New chats think at off
+    [radio] button "Provider's default" -- New chats think at provider's default
+    [radio] button "Minimal" -- New chats think at minimal
+    [radio] button "Low" -- New chats think at low
+    [radio] button "Medium" -- New chats think at medium
+    [radio] button "High" -- New chats think at high
+    [radio] button "Xhigh" -- New chats think at xhigh
+    [radio] button "Max" -- New chats think at max
+    button "New sessions' model: Auto" -- Choose the model new sessions start with
     button "This session\226\128\153s" -- Start new sessions with Claude Opus 5.5 · thinking provider's default, its thinking level too (/change_default)
     [radio] button "Off" -- New sessions think at off
     [radio] button "Provider's default" -- New sessions think at provider's default
@@ -371,12 +385,19 @@ let%expect_test "the names of the settings' controls" =
     [radio] button "High" -- New sessions think at high
     [radio] button "Xhigh" -- New sessions think at xhigh
     [radio] button "Max" -- New sessions think at max
+
     [radio] button "Smart" -- New sessions start in Smart mode
     [radio] button "Full access" -- New sessions start in Full access mode
     [radio] button "Chat" -- New sessions start in Chat mode
-    button "New sessions' tool host: Where you are" -- Choose the tool host new sessions start on (/default-host)
-    button "Add" -- Add a model to the end of the chain (/fallback MODEL…)
-    [switch] button "Budget" -- Stop sessions starting turns past a cost (/default-budget)
+    [radiogroup] div "New chats' thinking"
+    [radio] button "Off" -- New chats think at off
+    [radio] button "Provider's default" -- New chats think at provider's default
+    [radio] button "Minimal" -- New chats think at minimal
+    [radio] button "Low" -- New chats think at low
+    [radio] button "Medium" -- New chats think at medium
+    [radio] button "High" -- New chats think at high
+    [radio] button "Xhigh" -- New chats think at xhigh
+    [radio] button "Max" -- New chats think at max
     [radiogroup] div "New sessions' thinking"
     [radio] button "Off" -- New sessions think at off
     [radio] button "Provider's default" -- New sessions think at provider's default

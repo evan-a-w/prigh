@@ -6,6 +6,10 @@ open! Core
 type t
 
 val create : unit -> t
+
+(** Immediately reflects parent cancellation, but can be cancelled separately. *)
+val child : t -> t
+
 val never : t
 val cancel : t -> unit
 val is_cancelled : t -> bool

@@ -203,8 +203,8 @@ let%expect_test "bash in the background: the job it started" =
         </span>
         <span class="name"> bash </span>
         <span class="arg command"> sleep 1; echo bg finished </span>
-        <span class="chip job"> job j1 </span>
       </div>
+      <button type="button" data-inspect-job="j1"> Inspect j1 </button>
     </div>
     |}]
 ;;
@@ -230,9 +230,9 @@ let%expect_test "a foreground bash moved to the background: its job and output" 
         </span>
         <span class="name"> bash </span>
         <span class="arg command"> make all </span>
-        <span class="chip job"> job j3 </span>
         <span class="chev">  </span>
       </button>
+      <button type="button" data-inspect-job="j3"> Inspect j3 </button>
       <div data-slot="collapsible-content" class="tool-body">
         <span class="details"> moved to the background after 30s </span>
         <div class="output">
@@ -1129,6 +1129,7 @@ let%expect_test
         <span class="name"> job_status </span>
         <span class="chev">  </span>
       </button>
+      <button type="button" data-inspect-job="j1"> Inspect j1 </button>
       <div data-slot="collapsible-content" class="tool-body">
         <div class="output">
           <pre> j1  running  0s  sleep 1; echo bg finished  (last: 0 B, no output) </pre>
@@ -1151,6 +1152,8 @@ let%expect_test
         <span class="arg"> j1 j2 </span>
         <span class="chev">  </span>
       </button>
+      <button type="button" data-inspect-job="j1"> Inspect j1 </button>
+      <button type="button" data-inspect-job="j2"> Inspect j2 </button>
       <div data-slot="collapsible-content" class="tool-body">
         <div class="output">
           <pre>
@@ -1178,6 +1181,7 @@ let%expect_test
         <span class="arg"> j2 </span>
         <span class="chev">  </span>
       </button>
+      <button type="button" data-inspect-job="j2"> Inspect j2 </button>
       <div data-slot="collapsible-content" class="tool-body">
         <div class="delivery">
           <div class="bad delivery-section">
@@ -1207,6 +1211,7 @@ let%expect_test
         <span class="arg"> j3 </span>
         <span class="chev">  </span>
       </button>
+      <button type="button" data-inspect-job="j3"> Inspect j3 </button>
       <div data-slot="collapsible-content" class="tool-body">
         <div class="output">
           <pre> [job j3 running after 3s, 12 bytes; lines 1-2 of 2] make

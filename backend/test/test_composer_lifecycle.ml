@@ -42,6 +42,40 @@ let with_driver ?interrupt_grace ?request_timeout f =
 let text s : Adapter_event.t = Text_done { item = "m"; text = s }
 let ended : Adapter_event.t = Turn_end { turn_id = None; stop = Done }
 
+let%expect_test "stop withdraws a request before the host confirms exit" =
+  Eio_main.run
+  @@ fun _ ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let sent, send = Eio.Promise.create () in
+  let transport =
+    Line_transport.create
+      ~read_line:(fun () -> None)
+      ~write_line:(fun _ -> Eio.Promise.resolve send ())
+      ~stop:ignore
+      ~ended:(fun () -> assert false)
+      ~is_ended:(fun () -> false)
+      ()
+  in
+  let d =
+    Adapter.Driver.create
+      ~sw
+      ~name:"test"
+      ~logged_out:Login_phrases.none
+      transport
+  in
+  Eio.Fiber.both
+    (fun () ->
+       match Adapter.Driver.request d "request" ~matches:(fun () -> true) with
+       | Ok () -> print_endline "late reply"
+       | Error e -> print_endline (Error.to_string_hum e))
+    (fun () ->
+       Eio.Promise.await sent;
+       Adapter.Driver.stop d;
+       Adapter.Driver.answer d ());
+  [%expect {| the process was stopped |}]
+;;
+
 let%expect_test "a turn the harness runs of its own never reaches ours" =
   with_driver
   @@ fun d ->
@@ -651,5 +685,49 @@ let%expect_test
     confirm done
     claude got: {"type":"control_response","response":{"subtype":"success","request_id":"r-m","response":{"mcp_response":{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"[cancelled]: its turn ended"}],"isError":true}}}}}
     (!ran false)
+    |}]
+;;
+
+let%expect_test
+    "stray late events outside a turn do not open a phantom autonomous or \
+     orphan turn"
+  =
+  with_driver
+  @@ fun d ->
+  let autonomous_wakes = ref 0 in
+  Adapter.Driver.on_autonomous d (fun () -> incr autonomous_wakes);
+  Adapter.Driver.begin_turn d;
+  Adapter.Driver.push d (text "turn 1");
+  Adapter.Driver.push d ended;
+  notice_ (Adapter.Driver.next_event d);
+  notice_ (Adapter.Driver.next_event d);
+  (* Late events after Turn_end must not open a phantom turn. *)
+  Adapter.Driver.push d (Tool_update { id = "c1"; output = "late stdout" });
+  Adapter.Driver.push
+    d
+    (Tool_end
+       { id = "c1"; ok = true; output = "late"; changes = []; images = [] });
+  Adapter.Driver.push d (text "late text");
+  printf
+    "after_late: in_turn=%b wakes=%d\n"
+    (Adapter.Driver.in_turn d)
+    !autonomous_wakes;
+  (* await_idle must return immediately (not stuck on a phantom orphan). *)
+  Adapter.Driver.await_idle d;
+  printf "await_idle_returned=true\n";
+  (* A real autonomous Turn_started still wakes. *)
+  Adapter.Driver.push d (Turn_started { turn_id = "auto-1" });
+  printf
+    "after_turn_started: in_turn=%b wakes=%d\n"
+    (Adapter.Driver.in_turn d)
+    !autonomous_wakes;
+  Adapter.Driver.push d ended;
+  [%expect
+    {|
+    (Text_done(item m)(text"turn 1"))
+    turn_end Done
+    after_late: in_turn=false wakes=0
+    await_idle_returned=true
+    after_turn_started: in_turn=true wakes=1
     |}]
 ;;

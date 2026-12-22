@@ -419,7 +419,7 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     /confirm [on|off|mode] set the mode for this and new sessions: smart, auto (full access) or chat
     /mode [mode] pick or set the mode: smart, auto (full access) or chat
     /plan [on|off] toggle plan mode: the model investigates and plans, changing no files, until you turn it off
-    /chat [on|off] toggle chat mode: talk without the tool host (no files, commands or project; the web and other host-free tools), until you turn it off
+    /chat [on|off] toggle Chat to ask questions and discuss attachments
     /todos show the model's plan (its update_plan steps)
     /permissions show the mode, the allow/ask/deny rules (config and this session) and the calls smart mode remembered, to forget (smart mode judges them again; the hosts they permitted ask again)
     /notify [on|off] tell you when a turn ends or something waits for you while the tab is hidden

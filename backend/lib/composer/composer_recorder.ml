@@ -231,7 +231,14 @@ let waiting_again t =
   then emit_waiting t
 ;;
 
+let flush_steered t =
+  let steered = List.rev t.steered in
+  t.steered <- [];
+  List.iter steered ~f:(append_message t)
+;;
+
 let open_new t =
+  if List.is_empty t.steps then flush_steered t;
   t.emit Turn_start;
   emit_waiting t;
   let o =
@@ -295,7 +302,9 @@ let close t ~stop_reason =
     t.added <- Assistant assistant :: t.added;
     t.emit (Message_end (Assistant assistant));
     (match List.rev o.calls with
-     | [] -> t.emit (Turn_end { assistant; tool_results = [] })
+     | [] ->
+       t.emit (Turn_end { assistant; tool_results = [] });
+       if List.is_empty t.steps then flush_steered t
      | calls ->
        t.steps <- t.steps @ [ { Step.assistant; calls; results = [] } ];
        List.iter calls ~f:(start_call t))
@@ -346,9 +355,17 @@ let text_delta t ~thinking ~item s =
    prefix of it. *)
 let text_done t ~thinking ~item whole =
   let so_far = Buffer.contents (streamed t item) in
-  match String.chop_prefix whole ~prefix:so_far with
-  | Some rest -> text_delta t ~thinking ~item rest
-  | None -> ()
+  (match String.chop_prefix whole ~prefix:so_far with
+   | Some rest -> text_delta t ~thinking ~item rest
+   | None -> ());
+  (* An unnamed item cannot be distinguished from a later unnamed item in
+     the same turn: clear its buffer once completed and mark it finished so
+     a following unnamed item separates with a blank line. *)
+  if String.is_empty item
+  then (
+    Hashtbl.remove t.streamed item;
+    Option.iter t.open_ ~f:(fun o ->
+      o.last <- Some (if thinking then `Thinking "\x00" else `Text "\x00")))
 ;;
 
 (* Leaves the open message if [c] is one of its calls, so it starts. *)
@@ -402,12 +419,6 @@ let tool_start t ~id ~kind ~native_name ~input ~parent =
     o.last <- Some `Call;
     delta t o (Tool_call_start { index; id; name = call.name });
     delta t o (Tool_call_delta { index; arguments = call.arguments })
-;;
-
-let flush_steered t =
-  let steered = List.rev t.steered in
-  t.steered <- [];
-  List.iter steered ~f:(append_message t)
 ;;
 
 let rec end_call t (c : Call.t) ~ok ~output ~changes ~images =

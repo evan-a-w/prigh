@@ -222,8 +222,11 @@ type t =
   ; server_requests : Pending.t String.Table.t
   ; mutable thread : string option
   ; mutable thread_model : string option
+  ; mutable developer_instructions : string option
+  ; mutable in_plan_mode : bool
   ; mutable turn : Turn.t option
   ; finished_turns : String.Hash_set.t
+  ; completed_items : String.Hash_set.t
   ; subagents : Subagent.t String.Table.t (* by the subagent's thread id *)
   ; file_changes : Json.t list String.Table.t (* by item id, for approvals *)
   ; reasoning_streamed : String.Hash_set.t
@@ -239,8 +242,11 @@ let create () =
   ; server_requests = String.Table.create ()
   ; thread = None
   ; thread_model = None
+  ; developer_instructions = None
+  ; in_plan_mode = false
   ; turn = None
   ; finished_turns = String.Hash_set.create ()
+  ; completed_items = String.Hash_set.create ()
   ; subagents = String.Table.create ()
   ; file_changes = String.Table.create ()
   ; reasoning_streamed = String.Hash_set.create ()
@@ -253,6 +259,18 @@ let create () =
 
 let thread_id t = t.thread
 let turn_id t = Option.bind t.turn ~f:(fun turn -> turn.id)
+
+let is_turn_started t =
+  match t.turn with
+  | Some { id = Some _; started = true; _ } -> true
+  | Some _ | None -> false
+;;
+
+let has_pending_turn t =
+  match t.turn with
+  | Some { started = false; _ } -> true
+  | Some { started = true; _ } | None -> false
+;;
 
 (* JSON access *)
 
@@ -397,7 +415,14 @@ let thread_params
         ]
       | _ -> []
     in
-    (if o.ephemeral then [] else [ "tools.update_plan.enabled", `True ])
+    (if
+       o.ephemeral
+       || List.Assoc.mem
+            o.config
+            "tools.update_plan.enabled"
+            ~equal:String.equal
+     then []
+     else [ "tools.update_plan.enabled", `True ])
     @ writable_roots
     @ List.map o.mcp_servers ~f:(fun (name, server) ->
       "mcp_servers." ^ name, codex_server ~name server)
@@ -458,11 +483,18 @@ let initialize t ~client_name ~client_version =
         ])
 ;;
 
+let remember_thread_options t (o : Thread_options.t) =
+  t.developer_instructions <- o.developer_instructions;
+  t.in_plan_mode <- false
+;;
+
 let start_thread t settings options =
+  remember_thread_options t options;
   request t Thread_start "thread/start" (thread_params t settings options)
 ;;
 
 let resume_thread t ~thread_id settings options =
+  remember_thread_options t options;
   request
     t
     Thread_resume
@@ -471,6 +503,7 @@ let resume_thread t ~thread_id settings options =
 ;;
 
 let fork_thread t ~thread_id ~last_turn_id settings options =
+  remember_thread_options t options;
   request
     t
     Thread_fork
@@ -502,22 +535,51 @@ let start_turn t (s : Settings.t) inputs =
   | None ->
     t.turn <- Some { id = None; started = false; interrupt = Not_asked };
     t.turn_error <- None;
+    Hash_set.clear t.completed_items;
     let effort = effort ?supported:s.efforts s.thinking in
     let model = Option.first_some s.model t.thread_model in
+    (* Codex's [collaborationMode] takes precedence over [developerInstructions]
+       from [thread/start], and [developer_instructions: null] replaces them
+       with Codex's built-in mode prompt. Send it only when entering plan mode
+       or leaving plan mode back to default (restoring [developer_instructions]
+       when leaving). *)
     let collaboration =
-      Option.map model ~f:(fun model ->
-        ( "collaborationMode"
-        , `Object
-            [ "mode", `String (if s.plan then "plan" else "default")
-            ; ( "settings"
-              , `Object
-                  [ "model", `String model
-                  ; ( "reasoning_effort"
-                    , Option.value_map effort ~default:`Null ~f:(fun e ->
-                        `String e) )
-                  ; "developer_instructions", `Null
-                  ] )
-            ] ))
+      match s.plan, t.in_plan_mode, model with
+      | true, _, Some model ->
+        t.in_plan_mode <- true;
+        Some
+          ( "collaborationMode"
+          , `Object
+              [ "mode", `String "plan"
+              ; ( "settings"
+                , `Object
+                    [ "model", `String model
+                    ; ( "reasoning_effort"
+                      , Option.value_map effort ~default:`Null ~f:(fun e ->
+                          `String e) )
+                    ; "developer_instructions", `Null
+                    ] )
+              ] )
+      | false, true, Some model ->
+        t.in_plan_mode <- false;
+        Some
+          ( "collaborationMode"
+          , `Object
+              [ "mode", `String "default"
+              ; ( "settings"
+                , `Object
+                    [ "model", `String model
+                    ; ( "reasoning_effort"
+                      , Option.value_map effort ~default:`Null ~f:(fun e ->
+                          `String e) )
+                    ; ( "developer_instructions"
+                      , Option.value_map
+                          t.developer_instructions
+                          ~default:`Null
+                          ~f:(fun i -> `String i) )
+                    ] )
+              ] )
+      | false, false, _ | _, _, None -> None
     in
     Ok
       (request
@@ -851,14 +913,19 @@ let error_kind t info : Adapter_event.Error_kind.t =
   let usage_limit =
     Adapter_event.Error_kind.Usage_limit { resets_at = t.resets_at }
   in
+  let auth_required =
+    Adapter_event.Error_kind.Auth_required
+      { hint = "Codex is not logged in: run `codex login` where it runs" }
+  in
   match info with
   | Some (`String ("usageLimitExceeded" | "rateLimitExceeded")) -> usage_limit
-  | Some (`String "unauthorized") ->
-    Auth_required
-      { hint = "Codex is not logged in: run `codex login` where it runs" }
+  | Some (`String "unauthorized") -> auth_required
   | Some (`Object [ (_, details) ])
     when Option.equal Int.equal (int "httpStatusCode" details) (Some 429) ->
     usage_limit
+  | Some (`Object [ (_, details) ])
+    when Option.equal Int.equal (int "httpStatusCode" details) (Some 401) ->
+    auth_required
   | _ -> Other
 ;;
 
@@ -1283,6 +1350,7 @@ let item_completed t params =
   match owner, str "type" item with
   | `Unknown, _ -> []
   | `Main, Some ("agentMessage" | "plan") ->
+    if not (String.is_empty id) then Hash_set.add t.completed_items id;
     [ event
         (Text_done
            { item = id; text = Option.value (str "text" item) ~default:"" })
@@ -1417,6 +1485,7 @@ let turn_started t params =
            in
            t.turn <- Some current;
            t.turn_error <- None;
+           Hash_set.clear t.completed_items;
            current
        in
        current.id <- Some id;
@@ -1435,6 +1504,52 @@ let turn_started t params =
 let turn_completed t params =
   let turn = Option.value (field "turn" params) ~default:`Null in
   let id = str "id" turn in
+  let uncompleted_messages () =
+    List.filter_map (list "items" turn) ~f:(fun item ->
+      match str "type" item with
+      | Some ("agentMessage" | "plan") ->
+        let item_id = Option.value (str "id" item) ~default:"" in
+        let text = Option.value (str "text" item) ~default:"" in
+        if
+          String.is_empty text
+          || ((not (String.is_empty item_id))
+              && Hash_set.mem t.completed_items item_id)
+        then None
+        else (
+          if not (String.is_empty item_id)
+          then Hash_set.add t.completed_items item_id;
+          Some (event (Text_done { item = item_id; text })))
+      | _ -> None)
+  in
+  let finish_turn ~interrupted turn_id =
+    Option.iter turn_id ~f:(Hash_set.add t.finished_turns);
+    let recovered = uncompleted_messages () in
+    Hash_set.clear t.completed_items;
+    t.turn <- None;
+    let stray_error = ref None in
+    let stop : Adapter_event.Stop.t =
+      match str "status" turn with
+      | Some "interrupted" -> Interrupted
+      | Some "failed" ->
+        let kind, message =
+          match t.turn_error, field "error" turn with
+          | Some error, _ -> error
+          | None, Some (`Object _ as error) -> turn_error_of t error
+          | None, _ -> Other, "the Codex turn failed"
+        in
+        Failed { kind; message }
+      | _ ->
+        Option.iter t.turn_error ~f:(fun (_, msg) -> stray_error := Some msg);
+        if interrupted then Interrupted else Done
+    in
+    t.turn_error <- None;
+    let notice =
+      Option.to_list
+        (Option.map !stray_error ~f:(fun msg ->
+           event (Notice ("Codex: " ^ msg))))
+    in
+    recovered @ notice @ [ event (Turn_end { turn_id; stop }) ]
+  in
   match owner t params with
   | `Subagent sub ->
     end_subagent
@@ -1445,28 +1560,19 @@ let turn_completed t params =
     (match t.turn, id with
      | Some current, Some id
        when Option.value_map current.id ~default:true ~f:(String.equal id) ->
-       Hash_set.add t.finished_turns id;
        let interrupted =
          match current.interrupt with
          | Not_asked -> false
          | Wanted | Sent -> true
        in
-       t.turn <- None;
-       let stop : Adapter_event.Stop.t =
-         match str "status" turn with
-         | Some "interrupted" -> Interrupted
-         | Some "failed" ->
-           let kind, message =
-             match t.turn_error, field "error" turn with
-             | Some error, _ -> error
-             | None, Some (`Object _ as error) -> turn_error_of t error
-             | None, _ -> Other, "the Codex turn failed"
-           in
-           Failed { kind; message }
-         | _ -> if interrupted then Interrupted else Done
+       finish_turn ~interrupted (Some id)
+     | Some current, None ->
+       let interrupted =
+         match current.interrupt with
+         | Not_asked -> false
+         | Wanted | Sent -> true
        in
-       t.turn_error <- None;
-       [ event (Turn_end { turn_id = Some id; stop }) ]
+       finish_turn ~interrupted current.id
      | _ -> [])
 ;;
 
@@ -1573,6 +1679,38 @@ let notification t method_ params =
     (match str "summary" params with
      | Some summary -> [ event (Notice ("Codex: " ^ summary)) ]
      | None -> [])
+  | "mcpServer/startupStatus/updated" ->
+    (match owner t params, str "status" params with
+     | `Main, Some "failed" ->
+       let name = Option.value (str "name" params) ~default:"an MCP server" in
+       let detail =
+         Option.first_some (str "error" params) (str "failureReason" params)
+       in
+       let msg =
+         match detail with
+         | Some d when not (String.is_empty (String.strip d)) ->
+           [%string "Codex MCP server %{name} failed to start: %{d}"]
+         | _ -> [%string "Codex MCP server %{name} failed to start"]
+       in
+       [ event (Notice msg) ]
+     | _ -> [])
+  | "thread/closed" ->
+    (match owner t params, t.turn with
+     | `Main, Some current ->
+       t.turn <- None;
+       t.turn_error <- None;
+       Hash_set.clear t.completed_items;
+       [ event
+           (Turn_end
+              { turn_id = current.id
+              ; stop =
+                  Failed
+                    { kind = Other
+                    ; message = "Codex closed the thread before the turn ended"
+                    }
+              })
+       ]
+     | _ -> [])
   | "serverRequest/resolved" ->
     (match field "requestId" params with
      | None -> []
@@ -1876,6 +2014,7 @@ let response t (kind : Request_kind.t) json =
           t.thread_model <- model;
           t.turn <- None;
           t.last_total <- None;
+          Hash_set.clear t.completed_items;
           Hashtbl.clear t.subagents;
           [ event (Thread_started { thread_id; model })
           ; Response (Thread { kind; thread_id; model })

@@ -36,6 +36,7 @@ module Item = struct
     | Open_window
     | Rename
     | Fork
+    | Switch_mode
     | New_worktree
     | Switch_back (** the session goes back to its home *)
     | Switch_here
@@ -78,6 +79,7 @@ module Item = struct
     | Open_window
     | Rename
     | Fork
+    | Switch_mode
     | New_worktree
     | Switch_back
     | Switch_here
@@ -167,7 +169,13 @@ let items ?host_home (target : Target.t) s ~current =
   | Worktree { path; _ } -> worktree_items s ~path
 ;;
 
-let picker ?host_home target (s : Session_summary.t) ~current =
+let picker
+      ?(chat_mode = false)
+      ?host_home
+      target
+      (s : Session_summary.t)
+      ~current
+  =
   let title =
     match target with
     | Target.Session _ | Message _ | Review_files _ | Archive -> "Session"
@@ -179,7 +187,27 @@ let picker ?host_home target (s : Session_summary.t) ~current =
   Picker.create
     ~title
     (List.map
-       (items ?host_home target s ~current)
+       ((match target with
+         | Session _ when current ->
+           [ ( Item.Switch_mode
+             , (if chat_mode then "Switch to Code" else "Switch to Chat")
+             , "/chat" )
+           ]
+         | _ -> [])
+        @ items ?host_home target s ~current
+        |> List.filter ~f:(fun (item, _, _) ->
+          match item with
+          | Switch_back
+          | Switch_here
+          | New_session_here
+          | New_worktree
+          | Review
+          | Files
+          | Terminal
+          | Copy_path
+          | Create_pr
+          | Remove -> not chat_mode
+          | _ -> true))
        ~f:(fun (item, label, detail) ->
          Picker.Item.create ~id:(Item.id item) ~detail label))
 ;;

@@ -70,11 +70,12 @@ let%expect_test "the file editor suits the model" =
 let%expect_test "bash: output, exit codes, cwd, streaming" =
   with_sandbox
   @@ fun t ->
-  run t Tool_bash.tool {|{"command": "echo hello; echo err >&2"}|};
+  run t Tool_bash.tool {|{"command": "echo hello; echo err >&2; echo end"}|};
   [%expect
     {|
     hello
     err
+    end
     |}];
   run t Tool_bash.tool {|{"command": "echo partial; exit 4"}|};
   [%expect
@@ -881,7 +882,8 @@ let%expect_test "Truncate.head_and_tail" =
       \n")
      (truncated true) (total_lines 10) (total_bytes 30))
     ((text  "l0\
-           \n[... 7 lines (21 bytes) omitted ...]\
+           \n[... 6 lines (18 bytes) omitted ...]\
+           \nl7\
            \nl8\
            \nl9\
            \n")

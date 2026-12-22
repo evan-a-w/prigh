@@ -41,6 +41,57 @@ let forget m key =
   | Error e -> print_endline ("error: " ^ Error.to_string_hum e)
 ;;
 
+let%expect_test "an id beats a title; stale RPC ids never delete by title" =
+  with_sandbox
+  @@ fun t ->
+  let m = memory t in
+  let add ?title text =
+    ignore
+      (Memory.save m ?title ~now:(day 0.) text |> Or_error.ok_exn
+       : Memory.Saved.t)
+  in
+  add ~title:"m2" "first";
+  add "second";
+  forget m "M2";
+  assert (Or_error.is_error (Memory.forget ~by_id:true m "m2"));
+  show_notes m;
+  [%expect
+    {|
+    forgot m2
+    m1 [m2]: first
+  |}]
+;;
+
+let%expect_test "legacy empty files and arbitrary ids remain readable" =
+  with_sandbox
+  @@ fun t ->
+  let path = Memory.path ~home:t.dir in
+  Core_unix.mkdir_p (Filename.dirname path);
+  List.iter [ ""; {|{"notes":[{"id":"legacy","text":"x"}]}|} ] ~f:(fun data ->
+    Out_channel.write_all path ~data;
+    show_notes (memory t);
+    assert (Or_error.is_error (Memory.save (memory t) ~now:(day 0.) "new")));
+  [%expect {| legacy -: x |}]
+;;
+
+let%expect_test "saving never sanitises damaged files by dropping notes" =
+  with_sandbox
+  @@ fun t ->
+  let path = Memory.path ~home:t.dir in
+  Core_unix.mkdir_p (Filename.dirname path);
+  List.iter
+    [ ""
+    ; {|{"notes":[{}]}|}
+    ; {|{"notes":[{"id":"m1","text":"x"},{"id":"m1","text":"y"}]}|}
+    ; {|{"next":-1,"notes":[]}|}
+    ]
+    ~f:(fun data ->
+      Out_channel.write_all path ~data;
+      assert (Or_error.is_error (Memory.save (memory t) ~now:(day 0.) "new"));
+      assert (String.equal data (In_channel.read_all path)));
+  [%expect {| |}]
+;;
+
 let%expect_test "save, replace by title, forget; ids are never reused" =
   with_sandbox
   @@ fun t ->

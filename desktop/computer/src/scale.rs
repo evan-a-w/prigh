@@ -59,7 +59,10 @@ impl Mapping {
                 self.scaled_h - 1
             ));
         }
-        Ok((Self::map(x, self.scaled_w, self.real_w), Self::map(y, self.scaled_h, self.real_h)))
+        // Pick the first real pixel that maps back to the requested pixel.
+        // Flooring both ways sends e.g. 1 -> 1 -> 0 at 1.5x.
+        let first = |v: i64, scaled: u32, real: u32| (v as u64 * real as u64).div_ceil(scaled as u64) as i32;
+        Ok((first(x, self.scaled_w, self.real_w), first(y, self.scaled_h, self.real_h)))
     }
 
     /// A real point in the scaled space.
@@ -110,9 +113,11 @@ mod tests {
         assert_eq!(id.to_real(500, 300), Ok((500, 300)));
         assert_eq!(id.to_scaled(500, 300), (500, 300));
         // every scaled point round-trips
-        for x in 0..1280 {
-            let (rx, _) = m.to_real(x, 0).unwrap();
-            assert_eq!(m.to_scaled(rx, 0).0, x as i32);
+        for m in [m, Mapping::new(&Limits::default(), 1920, 1080)] {
+            for x in 0..1280 {
+                let (rx, _) = m.to_real(x, 0).unwrap();
+                assert_eq!(m.to_scaled(rx, 0).0, x as i32);
+            }
         }
     }
 }

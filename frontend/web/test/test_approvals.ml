@@ -97,6 +97,10 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
   [%expect
     {|
     (Rpc (method_ get_state) (params ()) (tag State))
+    (Rpc (method_ list_worktrees) (params ())
+     (tag (Worktrees (place  "s1\
+                            \nbackend\
+                            \n/work") (purpose (Sidebar 2)))))
     Mode Plan mode
     Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))
     Couldn't set the mode: no session (Dismiss)
@@ -692,7 +696,7 @@ let%expect_test "plan mode: the composer says how to leave it" =
     {|
     <textarea id="editor"
               data-slot="input-group-control"
-              placeholder="Plan mode: discuss the plan, or leave it to implement (/plan off or Alt+M)…"
+              placeholder="Plan mode: /plan off or Alt+M to implement"
               aria-label="Message"
               dir="auto"
               rows="1"

@@ -361,11 +361,11 @@ let%expect_test
     return ())
 ;;
 
-let%expect_test "bracketed paste produces the paste chip" =
+let%expect_test "bracketed paste stays one chip across control bytes" =
   H.run ~width:80 ~height:20 (fun h ->
     let%bind () = H.paint h in
     H.paste_start h;
-    List.iter (String.to_list "one\ntwo\nthree\nfour") ~f:(fun c ->
+    List.iter (String.to_list "one\n\003two\nthree\nfour") ~f:(fun c ->
       match c with
       | '\n' -> H.key h Ekey.Enter
       | c -> H.ascii h c);

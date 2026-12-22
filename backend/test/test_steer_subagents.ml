@@ -4,6 +4,56 @@ open Test_background_subagents
 module Reply = Faux_provider.Reply
 module Gates = Routed_provider.Gates
 
+let%expect_test "only a user message reopens a delivered subagent" =
+  Tool_test_helpers.with_sandbox
+  @@ fun t ->
+  Eio.Switch.run (fun sw ->
+    let tasks =
+      Background_tasks.create
+        ~env:t.env
+        ~sw
+        ~first_subagent_id:1
+        ~first_job_id:1
+        ()
+    in
+    let done_ =
+      { Background_tasks.Outcome.status = "finished"
+      ; body = ""
+      ; is_error = false
+      }
+    in
+    let id =
+      Background_tasks.spawn
+        tasks
+        ~kind:Subagent
+        ~label:"work"
+        ~run:(fun ~id:_ ~cancel:_ ~emit:_ ~on_output:_ -> done_)
+    in
+    Background_tasks.wait_all tasks;
+    ignore
+      (Background_tasks.take_undelivered tasks : Background_tasks.Task.t list);
+    Background_tasks.park
+      tasks
+      id
+      ~out_of_turns:false
+      (fun ~max_turns:_ ~message:_ ~inbox:_ ~call_id:_ ~cancel:_ ~emit:_ ->
+         done_);
+    let send from =
+      let sent = Background_tasks.send tasks ~id Steer ~from "continue" in
+      printf
+        "accepted=%b parked=%b\n"
+        (Result.is_ok sent)
+        (Background_tasks.is_parked tasks id)
+    in
+    send Caller;
+    send User);
+  [%expect
+    {|
+    accepted=false parked=true
+    accepted=true parked=false
+    |}]
+;;
+
 (* Steering background subagents: what each request a steered subagent sends
    holds (the context must stay valid: every call answered before the next
    user turn), what its transcript and the main agent see, and what is
@@ -133,6 +183,7 @@ let%expect_test
   Gates.hold gates "inner";
   let inner_requested = ref false in
   with_agent
+    ~after_parent:"outer"
     ~before:(Gates.before gates)
     ~on_request:(fun ~key request ->
       if String.equal key "inner" then inner_requested := true;
@@ -205,6 +256,7 @@ let%expect_test
 
 let%expect_test "steering a subagent just as it finishes" =
   with_agent
+    ~after_parent:"work"
     ~on_request:print_requests
     ~main:[ spawn "work"; Reply.text "spawned"; Reply.text "got it" ]
     [ "work", [ Reply.text "first"; Reply.text "second" ] ]
@@ -245,11 +297,11 @@ let%expect_test "steering a subagent just as it finishes" =
     request work: u(work)
     state: running=true subagents=[a1 running]
     tool_result subagent: started agent a1 (work); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-    steer at its first reply: (Ok ())
-    request work: u(work) a u([The user sends you this)
     assistant: spawned
     agent_end
     state: running=false subagents=[a1 running]
+    steer at its first reply: (Ok ())
+    request work: u(work) a u([The user sends you this)
     steer at its loop's end: (Error
      "a1 has finished and its report is on its way to the main agent: tell the main agent instead, or have it start a new subagent")
     subagent_end a1: ok second | [subagent: 2 turns, 20 in / 10 out tokens, $0.0000]
@@ -331,6 +383,7 @@ let%expect_test
      main agent is not told again"
   =
   with_agent
+    ~after_parent:"work"
     ~on_request:print_requests
     ~main:[ spawn "work"; Reply.text "spawned"; Reply.text "got it" ]
     [ "work", [ Reply.text "done"; Reply.text "carried on"; Reply.text "again" ]
@@ -361,10 +414,10 @@ let%expect_test
     request work: u(work)
     state: running=true subagents=[a1 running]
     tool_result subagent: started agent a1 (work); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-    subagent_end a1: ok done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
-    state: running=true subagents=[a1 done]
     assistant: spawned
     agent_end
+    state: running=false subagents=[a1 running]
+    subagent_end a1: ok done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[]
     agent_start
     user: [subagent a1 finished] work | done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
@@ -403,6 +456,7 @@ let%expect_test
      main agent"
   =
   with_agent
+    ~after_parent:"work"
     ~main:
       [ spawn "work"
       ; Reply.text "spawned"
@@ -427,10 +481,10 @@ let%expect_test
     subagent_start a1: work
     state: running=true subagents=[a1 running]
     tool_result subagent: started agent a1 (work); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-    subagent_end a1: ok done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
-    state: running=true subagents=[a1 done]
     assistant: spawned
     agent_end
+    state: running=false subagents=[a1 running]
+    subagent_end a1: ok done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[]
     agent_start
     user: [subagent a1 finished] work | done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
@@ -438,10 +492,10 @@ let%expect_test
     subagent_start a1: work
     state: running=true subagents=[a1 running]
     tool_result subagent_continue: continuing a1; its report will be delivered to you when it finishes: keep working or end your turn meanwhile
-    subagent_end a1: ok more done | [subagent: 2 turns, 20 in / 10 out tokens, $0.0000]
-    state: running=true subagents=[a1 done]
     assistant: ok
     agent_end
+    state: running=false subagents=[a1 running]
+    subagent_end a1: ok more done | [subagent: 2 turns, 20 in / 10 out tokens, $0.0000]
     state: running=true subagents=[]
     agent_start
     user: [subagent a1 finished] work | more done | [subagent: 2 turns, 20 in / 10 out tokens, $0.0000]
@@ -609,10 +663,10 @@ let%expect_test
     state: running=true subagents=[a2 running]
     tool_result subagent: started agent a2 (again); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
       [a2] assistant: again done
-    subagent_end a2: ok again done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
-    state: running=true subagents=[a2 done]
     assistant: spawned again
     agent_end
+    state: running=false subagents=[a2 running]
+    subagent_end a2: ok again done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[]
     agent_start
     user: [subagent a2 finished] again | again done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
@@ -712,10 +766,10 @@ let%expect_test
     request again: u(again)
     state: running=true subagents=[a2 running]
     tool_result subagent: started agent a2 (again); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-    subagent_end a2: ok again done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
-    state: running=true subagents=[a2 done]
     assistant: spawned again
     agent_end
+    state: running=false subagents=[a2 running]
+    subagent_end a2: ok again done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
     state: running=true subagents=[]
     agent_start
     user: [subagent a2 finished] again | again done | [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
@@ -755,6 +809,7 @@ let%expect_test
       ()
   in
   with_agent
+    ~after_parent:"work"
     ~on_request:print_requests
     ~main:[ spawn "work"; Reply.text "spawned"; Reply.text "got it" ]
     [ ( "work"

@@ -318,6 +318,8 @@ let%expect_test
       "default_chat_mode": false,
       "default_model": null,
       "default_thinking": null,
+      "chat_model": null,
+      "chat_thinking": null,
       "fallback_models": [],
       "default_cwd": null,
       "default_host": null,
@@ -1272,6 +1274,44 @@ let%expect_test
     (Ok
      ((events ()) (finish_reason ())
       (usage (((input 50) (output 7) (cache_read 20))))))
+    |}]
+;;
+
+let%expect_test "chat: id and arguments before the name, interleaved by index" =
+  let reply =
+    Openai_chat.For_testing.parse_reply
+      (List.map
+         [ {|{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"first","function":{"arguments":"{"}}]}}]}|}
+         ; {|{"choices":[{"delta":{"tool_calls":[{"index":1,"id":"second","function":{"name":"ls","arguments":"{}"}}]}}]}|}
+         ; {|{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"read","arguments":"}"}}]}}]}|}
+         ]
+         ~f:Json.of_string)
+  in
+  List.iter (Message.Assistant.tool_calls reply) ~f:(fun c ->
+    printf "%s %s %s\n" c.id c.name c.arguments);
+  [%expect
+    {|
+    second ls {}
+    first read {}
+    |}]
+;;
+
+let%expect_test "chat: distinct indexless IDs cannot inherit pending arguments" =
+  let reply =
+    Openai_chat.For_testing.parse_reply
+      (List.map
+         [ {|{"choices":[{"delta":{"tool_calls":[{"id":"A","function":{"arguments":"{\"a\":"}}]}}]}|}
+         ; {|{"choices":[{"delta":{"tool_calls":[{"id":"B","function":{"name":"ls","arguments":"{}"}}]}}]}|}
+         ; {|{"choices":[{"delta":{"tool_calls":[{"id":"A","function":{"name":"read","arguments":"1}"}}]}}]}|}
+         ]
+         ~f:Json.of_string)
+  in
+  List.iter (Message.Assistant.tool_calls reply) ~f:(fun c ->
+    printf "%s %s %s\n" c.id c.name c.arguments);
+  [%expect
+    {|
+    B ls {}
+    A read {"a":1}
     |}]
 ;;
 

@@ -166,6 +166,9 @@ module Reply_tag : sig
     (** [get_subagent] for this [subagent] call or agent id *)
     | Subagents (** [list_subagents], for the session card and subagent chats *)
     | Jobs (** [list_jobs] *)
+    | Agent_jobs of int
+    | Job_detail of int
+    | Automation_saved of int
     | Job_started (** [!&command]: the job's id *)
     | Auth_status of Auth_purpose.t
     | Paths of string (** the completion prefix listed *)
@@ -570,6 +573,8 @@ module Action : sig
     | Complete_choose of int (** clicked *)
     | Complete_close
     | New_session
+    | New_chat
+    | New_code
     | Set_temporary of bool
     (** the new-session screen's Temporary chip: a new session of that
         kind, unless the empty one shown is already *)
@@ -775,6 +780,9 @@ module Action : sig
     | Logout of string (** provider *)
     | Cancel_subagent of string (** agent id *)
     | Kill_job of string (** job id *)
+    | Inspect_job of string
+    | Open_automations
+    | Automation_edit of Automation_form.Action.t
     | Dequeue
     (** the last message queued for the composer's recipient back into the
         editor *)
@@ -1166,6 +1174,9 @@ module Model : sig
       (** the session card (subagents, worktrees) shows in the chat's
           top-right corner; on a phone it is [session_card.sheet] *)
     ; session_card : Session_card.t
+    ; job_seq : int
+    ; agent_jobs : Agents.Job.t list
+    ; agent_poll : (int * Time_ns.t * bool) option
     ; subagent_chat : string option
       (** a subagent's transcript (its agent id) shows in the chat's place,
           read-only; per session *)
@@ -1187,6 +1198,8 @@ module Model : sig
   (** The review is open on a wide page: focused on it and the chat beside
       it, without the sessions sidebar (Ctrl+B shows it as a drawer). *)
   val focused : t -> bool
+
+  val chatting : t -> bool
 
   (** The sidebar is open beside the chat (not a drawer): it shows the
       session's status, which the header over the chat shows otherwise. *)
@@ -1306,6 +1319,7 @@ val offered_models : Model.t -> Llm.t list
 
 (** Whether the user signed in as a superuser. *)
 val superuser : Model.t -> bool
+val reconnect_fields : Model.t -> (string * Json.t) list
 
 (** The backend deploys the composer engine ([hello]'s [engines] feature):
     Settings shows Engines. *)

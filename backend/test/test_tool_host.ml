@@ -431,6 +431,29 @@ module Worker = struct
   let close t = Eio.Resource.close t.input
 end
 
+let%expect_test
+    "stdio worker: a broken output ends the worker even with input open"
+  =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let input, writer = Eio_unix.pipe sw in
+  let _, output = Eio_unix.pipe sw in
+  Eio.Resource.close output;
+  Eio.Flow.copy_string
+    {|{"type":"exec","exec_id":"broken","name":"unknown","arguments":{}}
+|}
+    writer;
+  (match
+     Eio.Time.with_timeout (Eio.Stdenv.clock t.env) 5. (fun () ->
+       Ok (Tool_host.run ~env:t.env ~input ~output ()))
+   with
+   | Ok () -> print_endline "finished"
+   | Error `Timeout -> print_endline "stuck");
+  [%expect {| finished |}]
+;;
+
 let%expect_test "stdio worker: exec, output, cancel" =
   with_sandbox
   @@ fun t ->

@@ -116,7 +116,7 @@ let%expect_test
 let%expect_test "the sidebar's Search opens it; Esc closes it, nothing changed" =
   let h = H.create ~sessions () in
   H.text h ~selector:".sidebar-actions";
-  [%expect {| (Search Ctrl K) (Start a new session (/new)) |}];
+  [%expect {| (Search) (Chat) (Code) |}];
   H.click h ~selector:"#control-open";
   H.input h ~selector:"#control-input" "verbos";
   H.key h "Escape" ~target:Field;
@@ -195,7 +195,7 @@ let%expect_test "typing ranks the settings, their values, sessions and commands"
     Default mode for new sessions
     auto
     Default mode l for new sessions
-    the backend's
+    Auto
     Fallback models
     none
     Commands
@@ -265,7 +265,7 @@ let%expect_test
       <input id="control-input"
              data-slot="command-input"
              type="text"
-             aria-label="Search sessions, settings and commands"
+             aria-label="Filter verbosity"
              role="combobox"
              aria-controls="control-list"
              aria-expanded="true"
@@ -521,6 +521,7 @@ let%expect_test "nothing found says what to do; a command runs" =
   H.act h Open_control;
   H.input h ~selector:"#control-input" "zzzz";
   palette h;
+  H.text h ~selector:".control-empty[role=status]";
   [%expect
     {|
     (Focus control-input)
@@ -529,6 +530,7 @@ let%expect_test "nothing found says what to do; a command runs" =
     [zzzz] (Close (Esc))
     Nothing matches “zzzz”: Backspace widens the search.
     ↑↓ move ↵ open ⌫ back esc close
+    Nothing matches “zzzz”: Backspace widens the search.
     |}];
   H.input h ~selector:"#control-input" "/hotkeys";
   H.key h "Enter" ~target:Field;

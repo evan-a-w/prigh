@@ -55,10 +55,10 @@ let%expect_test
           </pre>
         </details>
         <div class="msg user">
-          <div dir="auto" class="bubble"> fix the build </div>
           <div class="attachments">
             <span title="Attached file" class="attachment"> @Makefile </span>
           </div>
+          <div dir="auto" class="bubble"> fix the build </div>
           <time title="Monday 5 October 2026, 11:58:00" datetime="2026-10-05T09:58:00Z" class="time"> 11:58 </time>
         </div>
       </div>

@@ -3,7 +3,7 @@
 # the flake's agentClis, or none) and their closures into $PRIGH_OUT/store
 # (default /seed-agents), for the Dockerfile's nix-build stage: they become
 # a layer of the image's Nix seed of their own, which changes only with the
-# flake's nixpkgs-agents. $PRIGH_OUT/clis lists the program of each, which
+# flake's agentClis packages. $PRIGH_OUT/clis lists the program of each, which
 # the image puts on PATH; $PRIGH_OUT/roots their store paths.
 set -euo pipefail
 

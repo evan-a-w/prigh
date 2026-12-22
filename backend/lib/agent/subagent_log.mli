@@ -68,12 +68,6 @@ val record : t -> now:float -> Agent_event.t -> unit
 (** Oldest first. *)
 val summaries : t -> Summary.t list
 
-(** Metadata alone, without materialising the transcript. *)
-val find_summary : t -> string -> Summary.t option
-
-(** By agent or call id. The log owns this session. Treat it as read-only. *)
-val find_session : t -> string -> (Summary.t * Session.t) option
-
 (** By agent id or by the id of the tool call that started it, with its
     transcript (each message at the time its [Message_end] was recorded). *)
 val find : t -> string -> (Summary.t * Timed_message.t list) option
@@ -98,7 +92,7 @@ val orphan_ends
     as failed with an [[interrupted]] result, ended at their last recorded
     activity. Their ends are only written once {!take_interrupted} has
     them reported. *)
-val load : ?root:Session.t -> t -> dir:(unit -> string option) -> unit
+val load : t -> dir:(unit -> string option) -> unit
 
 (** Whether {!load} ended background subagents of the main agent (not
     nested ones, nor synchronous ones, whose caller's call is interrupted

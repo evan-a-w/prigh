@@ -52,6 +52,19 @@ let sequence_length s i =
   | _ -> None
 ;;
 
+let boundaries s pos =
+  let rec search i =
+    if i < 0 || pos - i > 3
+    then pos, pos
+    else (
+      match sequence_length s i with
+      | Some len when i + len > pos -> i, i + len
+      | Some _ -> pos, pos
+      | None -> search (i - 1))
+  in
+  if pos = String.length s then pos, pos else search (pos - 1)
+;;
+
 let is_valid s =
   let n = String.length s in
   let rec go i =

@@ -106,11 +106,46 @@ let bash_outcome text =
   | _ -> None, text
 ;;
 
+let valid_job id =
+  match String.chop_prefix id ~prefix:"j" with
+  | Some n -> (not (String.is_empty n)) && String.for_all n ~f:Char.is_digit
+  | None -> false
+;;
+
 let job_started text =
   let open Option.Let_syntax in
   let%bind rest = String.chop_prefix text ~prefix:"started job " in
-  let%map id, _ = String.lsplit2 rest ~on:':' in
-  id
+  let%bind id, _ = String.lsplit2 rest ~on:':' in
+  Option.some_if (valid_job id) id
+;;
+
+let inspect_job_attribute = "data-inspect-job"
+
+let job_buttons
+      (call : Tool_call.t)
+      ~job
+      ~(result : Message.Tool_result.t option)
+  =
+  let ids =
+    match call.name, result with
+    | "bash", _ -> Option.to_list job
+    | "job_status", Some { text; is_error = false; _ } ->
+      String.split_lines text
+      |> List.filter_map ~f:(fun line ->
+        match String.lsplit2 line ~on:' ' with
+        | Some (id, rest) when String.is_prefix rest ~prefix:" " -> Some id
+        | _ -> None)
+    | ("job_input" | "job_output" | "job_kill" | "job_wait"), _ ->
+      let args = Tool_args.of_call call in
+      Tool_args.strings args "ids" @ Tool_args.strings args "id"
+    | _ -> []
+  in
+  List.filter ids ~f:valid_job
+  |> List.stable_dedup ~compare:String.compare
+  |> List.map ~f:(fun id ->
+    Node.button
+      ~attrs:[ Attr.type_ "button"; Attr.create inspect_job_attribute id ]
+      [ Node.text ("Inspect " ^ id) ])
 ;;
 
 (* A few lines of each output: the first, or the last of an error. *)
@@ -367,6 +402,8 @@ type presentation =
 
 let present
       ~nested:_
+      ~moved
+      ~job
       ~fold
       ~streaming
       ~(tool : Chat.Tool.t option)
@@ -399,26 +436,16 @@ let present
       | Some r -> bash_outcome r.text
       | None -> None, ""
     in
-    let moved =
-      Option.bind result ~f:(fun (r : Message.Tool_result.t) ->
-        Moved_job.parse r.text)
-    in
-    let job =
-      match moved with
-      | Some m -> Some m.id
-      | None -> Option.bind result ~f:(fun r -> job_started r.text)
-    in
     { arg = Some (span "arg command" (first_line command))
     ; details =
         List.filter_opt
           [ Option.some_if (background && Option.is_none job) "background"
-          ; Option.map moved ~f:(fun m ->
+          ; Option.map moved ~f:(fun (m : Moved_job.t) ->
               sprintf "moved to the background after %s" m.after)
           ]
     ; chips =
         List.filter_opt
-          [ Option.map job ~f:(fun id -> chip ~cls:"job" ("job " ^ id))
-          ; Option.map outcome ~f:(fun outcome ->
+          [ Option.map outcome ~f:(fun outcome ->
               chip
                 ~cls:(if String.equal outcome "cancelled" then "" else "bad")
                 outcome)
@@ -960,8 +987,16 @@ let card
   in
   let subagent = Option.bind tool ~f:(fun t -> t.subagent) in
   let status = status ~streaming ~running tool in
+  let moved, job =
+    match call.name, result with
+    | "bash", Some { is_error = false; text; _ } ->
+      (match Moved_job.parse text with
+       | Some m -> Some m, Some m.id
+       | None -> None, job_started text)
+    | _ -> None, None
+  in
   let { arg; chips; details; body } =
-    present ~nested ~fold ~streaming ~tool call ~result ~subagent
+    present ~nested ~moved ~job ~fold ~streaming ~tool call ~result ~subagent
   in
   let arg = Option.first_some arg_override arg in
   let chips =
@@ -1086,8 +1121,9 @@ let card
       @ [ span "name" call.name ]
       @ Option.to_list arg
     in
+    let inspect = if streaming then [] else job_buttons call ~job ~result in
     match body with
-    | [] -> div cls [ div "tool-head" (line @ chips @ took) ]
+    | [] -> div cls (div "tool-head" (line @ chips @ took) :: inspect)
     | body ->
       Node.div
         ~attrs:
@@ -1096,31 +1132,32 @@ let card
           ; Attr.create "data-slot" "collapsible"
           ; Attr.create "data-state" (if opened then "open" else "closed")
           ]
-        (Node.button
-           ~attrs:
-             ([ Attr.class_ "tool-head"
-              ; Attr.create "data-slot" "collapsible-trigger"
-              ; Attr.type_ "button"
-              ; Fold.toggle_attr fold key
-              ; Attr.create "aria-expanded" (Bool.to_string opened)
-              ]
-              @ Option.to_list (Option.map tooltip ~f:Attr.title))
-           (line @ chips @ took @ [ span "chev" "" ])
-         ::
-         (if opened
-          then
-            [ Node.div
-                ~attrs:
-                  [ Attr.class_ "tool-body"
-                  ; Attr.create "data-slot" "collapsible-content"
-                  ]
-                (Chat_html.present
-                   ((match tooltip with
-                     | Some t -> span "details" t
-                     | None -> Node.none)
-                    :: body))
-            ]
-          else [])))
+        ((Node.button
+            ~attrs:
+              ([ Attr.class_ "tool-head"
+               ; Attr.create "data-slot" "collapsible-trigger"
+               ; Attr.type_ "button"
+               ; Fold.toggle_attr fold key
+               ; Attr.create "aria-expanded" (Bool.to_string opened)
+               ]
+               @ Option.to_list (Option.map tooltip ~f:Attr.title))
+            (line @ chips @ took @ [ span "chev" "" ])
+          :: inspect)
+         @
+         if opened
+         then
+           [ Node.div
+               ~attrs:
+                 [ Attr.class_ "tool-body"
+                 ; Attr.create "data-slot" "collapsible-content"
+                 ]
+               (Chat_html.present
+                  ((match tooltip with
+                    | Some t -> span "details" t
+                    | None -> Node.none)
+                   :: body))
+           ]
+         else []))
 ;;
 
 (* A [render_ui] call shows its components once the backend accepted them;

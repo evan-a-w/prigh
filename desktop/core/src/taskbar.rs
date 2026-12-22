@@ -213,7 +213,10 @@ pub fn sync(dirs: &Dirs, class: Option<&str>, own_program: &str) -> Vec<String> 
         .map(|f| f.path())
         .filter(|path| {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
-            !path.is_symlink() && std::fs::read_to_string(path).is_ok_and(|e| is_old_generated(&name, &e))
+            name.ends_with("-Default.desktop")
+                && !path.is_symlink()
+                && path.is_file()
+                && std::fs::read_to_string(path).is_ok_and(|e| is_old_generated(&name, &e))
         })
         .collect();
     old.sort();
@@ -223,7 +226,12 @@ pub fn sync(dirs: &Dirs, class: Option<&str>, own_program: &str) -> Vec<String> 
     let path = apps.join(ENTRY_ID);
     // A link is the user's (Home Manager's xdg.dataFile, say): the app
     // writes files.
-    let existing = if path.is_symlink() { Some(String::new()) } else { std::fs::read_to_string(&path).ok() };
+    // An unreadable or non-UTF-8 entry is not permission to overwrite it.
+    let existing = match path.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Ok(m) if m.is_file() => Some(std::fs::read_to_string(&path).unwrap_or_default()),
+        _ => Some(String::new()),
+    };
     let ours = existing.as_deref().is_some_and(is_ours);
     let Some(class) = class else {
         if ours {
@@ -617,6 +625,9 @@ mod tests {
             );
             assert!(t.sync(&dirs, None).is_empty());
             assert_eq!(read(&path), mine);
+            std::fs::write(&path, b"Name=\xff").unwrap();
+            t.sync(&dirs, Some("prigh"));
+            assert_eq!(std::fs::read(&path).unwrap(), b"Name=\xff");
             // A link (Home Manager's xdg.dataFile), even to one that looks like ours.
             std::fs::remove_file(&path).unwrap();
             let target = t.0.join("ours.desktop");

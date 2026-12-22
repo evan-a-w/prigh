@@ -76,6 +76,13 @@ module Viewport = struct
     ; height : int
     }
   [@@deriving sexp_of, equal]
+
+  (* Keep the same drawers through unfolding, rotation and keyboard resize.
+     Only use height to recognise a larger phone on its side. *)
+  let narrow { width; height } ~coarse ~input_focused =
+    width < 760
+    || (coarse && (width <= 960 || (height < 500 && not input_focused)))
+  ;;
 end
 
 module Shown = struct

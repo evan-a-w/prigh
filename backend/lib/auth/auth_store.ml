@@ -64,22 +64,24 @@ let bad_credential ~file provider e =
 let save t fields =
   let dir = Filename.dirname t.path in
   Core_unix.mkdir_p ~perm:0o700 dir;
-  let tmp = t.path ^ ".tmp" in
   let contents = Json.to_string_hum (`Object fields) ^ "\n" in
-  let fd =
-    Core_unix.openfile tmp ~mode:[ O_WRONLY; O_CREAT; O_TRUNC ] ~perm:0o600
-  in
-  Exn.protect
-    ~f:(fun () ->
-      ignore (Core_unix.single_write_substring fd ~buf:contents : int))
-    ~finally:(fun () -> Core_unix.close fd);
-  Core_unix.rename ~src:tmp ~dst:t.path
+  let tmp = Filename_unix.temp_file ~perm:0o600 ~in_dir:dir "auth-" ".tmp" in
+  try
+    Out_channel.write_all tmp ~data:contents;
+    Core_unix.rename ~src:tmp ~dst:t.path
+  with
+  | exn ->
+    (try Core_unix.unlink tmp with
+     | Core_unix.Unix_error _ -> ());
+    raise exn
 ;;
 
 (* Fibers of one process are serialised with the mutex, processes with the
    lock directory. *)
 let with_lock t ~f =
-  Eio.Mutex.use_rw ~protect:false t.mutex
+  (* The mutex guards no mutable memory. A failed refresh or rename must
+     release it without poisoning subsequent attempts. *)
+  Eio.Mutex.use_ro t.mutex
   @@ fun () ->
   Core_unix.mkdir_p ~perm:0o700 (Filename.dirname t.path);
   Lock_dir.with_lock ~file:t.path ~f ()

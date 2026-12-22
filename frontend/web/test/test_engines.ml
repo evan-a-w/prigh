@@ -85,12 +85,14 @@ let%expect_test "/new uses the configured default unless an engine is explicit" 
     (Rpc (method_ new_session) (params ()) (tag Reload_state))
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new claude") (max 500))) (tag Ignore))
-    (Rpc (method_ new_session) (params ((engine composer) (adapter claude)))
+    (Rpc (method_ new_session)
+     (params ((engine composer) (adapter claude) (chat_mode false)))
      (tag Reload_state))
     (Focus editor)
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new harness") (max 500))) (tag Ignore))
-    (Rpc (method_ new_session) (params ((engine harness))) (tag Reload_state))
+    (Rpc (method_ new_session) (params ((engine harness) (chat_mode false)))
+     (tag Reload_state))
     (Focus editor)
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new gemini") (max 500))) (tag Ignore))
@@ -140,7 +142,8 @@ let%expect_test "the model menu still picks an engine on a fresh session" =
     Claude Code Anthropic's Claude Code CLI on the session's tool host
     ↑↓ to move, Enter to choose, Esc to close
     (Focus editor)
-    (Rpc (method_ new_session) (params ((engine composer) (adapter claude)))
+    (Rpc (method_ new_session)
+     (params ((engine composer) (adapter claude) (chat_mode false)))
      (tag Reload_state))
     (Focus editor)
     |}]
@@ -164,7 +167,8 @@ let%expect_test "the new-session screen's tray does not name prigh's own" =
     (/work work) (main) (Temporary)
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new codex") (max 500))) (tag Ignore))
-    (Rpc (method_ new_session) (params ((engine composer) (adapter codex)))
+    (Rpc (method_ new_session)
+     (params ((engine composer) (adapter codex) (chat_mode false)))
      (tag Reload_state))
     (Focus editor)
     |}]
@@ -957,7 +961,7 @@ let%expect_test "Settings -> New sessions default_model shows @ mode tags" =
     {|
     Model
     New sessions start with Gemini 4 Neon @ bridge.
-    (Gemini 4 Neon @ bridge) (This session’s) (Back to the built-in: the backend's choice)
+    (Gemini 4 Neon @ bridge) (This session’s) (Back to the built-in: Auto)
     Fallback models
     When a model's usage runs out, the next in this list takes over the conversation. Every session follows it, open ones too.
     1 GPT 6.2 Sol @ host (Take GPT 6.2 Sol @ host out of the chain)
@@ -967,7 +971,7 @@ let%expect_test "Settings -> New sessions default_model shows @ mode tags" =
     New sessions' model
     (Close (Esc))
     []
-    The backend's choice one you are logged in to
+    Auto From signed-in providers
     Gemini 4 Neon @ native google, 200k ctx
     Gemini 4 Neon @ bridge Antigravity, 200k ctx ✓
     Gemini 4 Neon @ host Antigravity, 200k ctx

@@ -395,9 +395,11 @@ let run ~env ?terminals ?computer ~input ~output () =
     Option.value terminals ~default:(lazy (Terminals.create ~env ~sw ()))
   in
   let mcp = Mcp_hub.create ~env ~sw () in
+  let broken, set_broken = Promise.create () in
   let outbox =
     Outbox.create
       ~sw
+      ~on_error:(fun () -> Promise.resolve set_broken ())
       ~write:(fun line -> Eio.Flow.copy_string (line ^ "\n") output)
       ()
   in
@@ -416,9 +418,12 @@ let run ~env ?terminals ?computer ~input ~output () =
               (("type", `String (Reply.worker_type reply)) :: Reply.fields reply)))
       ()
   in
-  read_lines input ~f:(fun json ->
-    Option.iter (string_field json "type") ~f:(fun kind ->
-      Worker.handle worker ~kind json));
+  Fiber.first
+    (fun () ->
+       read_lines input ~f:(fun json ->
+         Option.iter (string_field json "type") ~f:(fun kind ->
+           Worker.handle worker ~kind json)))
+    (fun () -> Promise.await broken);
   Worker.stop worker;
   if owned && Lazy.is_val terminals
   then Terminals.close_all (Lazy.force terminals);
@@ -625,6 +630,7 @@ let connect
   =
   Switch.run
   @@ fun sw ->
+  let owned = Option.is_none terminals in
   let terminals =
     Option.value terminals ~default:(lazy (Terminals.create ~env ~sw ()))
   in
@@ -680,6 +686,9 @@ let connect
     | `Served -> retry initial_backoff
     | `Refused error ->
       Worker.stop worker;
+      if owned && Lazy.is_val terminals
+      then Terminals.close_all (Lazy.force terminals);
+      Mcp_hub.close mcp;
       Error.createf "%s refused the login: %s" address error
     | `Failed message ->
       log message;

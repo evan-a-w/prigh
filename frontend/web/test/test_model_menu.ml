@@ -13,7 +13,6 @@ let%expect_test
     {|
     <div class="composer-plus">
     <div class="context-ring-anchor flex relative shrink-0">
-    <Vdom.Node.none-widget class="">
     <div class="composer-controls">
     <div class="composer-buttons">
     button "Add files or images" -- Add files or images (or paste, or drop them here)

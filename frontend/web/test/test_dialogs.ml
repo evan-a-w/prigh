@@ -353,7 +353,7 @@ let%expect_test "help lists every key and command" =
     /plan [on|off]
     toggle plan mode: the model investigates and plans, changing no files, until you turn it off
     /chat [on|off]
-    toggle chat mode: talk without the tool host (no files, commands or project; the web and other host-free tools), until you turn it off
+    toggle Chat to ask questions and discuss attachments
     /todos
     show the model's plan (its update_plan steps)
     /permissions

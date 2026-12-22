@@ -55,8 +55,8 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, MapVirtualKeyW, SendInput, VkKeyScanW, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
-    KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOUSEEVENTF_ABSOLUTE,
-    MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
+    KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC,
+    MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowTextW, GetWindowThreadProcessId,
@@ -158,7 +158,7 @@ impl Duplication {
                         .ok_or_else(|| "DXGI gave no frame".to_string())
                         .and_then(|r| r.cast::<ID3D11Texture2D>().map_err(|e| e.to_string()))
                         .map(|t| self.context.CopyResource(&self.staging, &t));
-                    let _ = self.duplication.ReleaseFrame();
+                    self.duplication.ReleaseFrame().map_err(|e| format!("DXGI ReleaseFrame: {e}"))?;
                     copied.map_err(|e| format!("DXGI frame: {e}"))?;
                     self.have_frame = true;
                 }
@@ -172,8 +172,13 @@ impl Duplication {
                 .Map(&self.staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
                 .map_err(|e| format!("DXGI Map: {e}"))?;
             let stride = mapped.RowPitch as usize;
-            let bytes = std::slice::from_raw_parts(mapped.pData as *const u8, stride * height as usize);
-            let img = win_input::bgra_to_rgba(bytes, width, height, stride);
+            let img = match win_input::capture_len(width, height, stride) {
+                Some(len) if !mapped.pData.is_null() => {
+                    let bytes = std::slice::from_raw_parts(mapped.pData as *const u8, len);
+                    win_input::bgra_to_rgba(bytes, width, height, stride)
+                }
+                _ => Err("DXGI: invalid mapped frame".into()),
+            };
             self.context.Unmap(&self.staging, 0);
             img
         }
@@ -182,40 +187,56 @@ impl Duplication {
 
 /// The screen with GDI: slower, but works wherever there is a desktop.
 fn gdi_capture(x: i32, y: i32, width: u32, height: u32) -> Result<RgbaImage, String> {
+    let stride = (width as usize).checked_mul(4).ok_or("GDI: row too wide")?;
+    let len = win_input::capture_len(width, height, stride).ok_or("GDI: invalid bitmap dimensions")?;
     unsafe {
         let screen = GetDC(None);
         if screen.is_invalid() {
             return Err("GDI: GetDC failed".into());
         }
         let mem = CreateCompatibleDC(Some(screen));
+        if mem.is_invalid() {
+            ReleaseDC(None, screen);
+            return Err("GDI: CreateCompatibleDC failed".into());
+        }
         let bitmap = CreateCompatibleBitmap(screen, width as i32, height as i32);
-        let old = SelectObject(mem, bitmap.into());
-        let result = BitBlt(mem, 0, 0, width as i32, height as i32, Some(screen), x, y, SRCCOPY | CAPTUREBLT)
-            .map_err(|e| format!("GDI BitBlt: {e}"))
-            .and_then(|()| {
-                let mut info = BITMAPINFO {
-                    bmiHeader: BITMAPINFOHEADER {
-                        biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                        biWidth: width as i32,
-                        // negative: rows top-down
-                        biHeight: -(height as i32),
-                        biPlanes: 1,
-                        biBitCount: 32,
-                        biCompression: BI_RGB.0,
-                        ..Default::default()
-                    },
+        let result = (|| {
+            if bitmap.is_invalid() {
+                return Err("GDI: CreateCompatibleBitmap failed".into());
+            }
+            let old = SelectObject(mem, bitmap.into());
+            if old.is_invalid() {
+                return Err("GDI: cannot select capture bitmap".into());
+            }
+            let blit = BitBlt(mem, 0, 0, width as i32, height as i32, Some(screen), x, y, SRCCOPY | CAPTUREBLT);
+            if SelectObject(mem, old).is_invalid() {
+                return Err("GDI: cannot deselect capture bitmap".into());
+            }
+            blit.map_err(|e| format!("GDI BitBlt: {e}"))?;
+            let mut info = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: width as i32,
+                    // negative: rows top-down
+                    biHeight: -(height as i32),
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
                     ..Default::default()
-                };
-                let mut buf = vec![0u8; width as usize * height as usize * 4];
-                SelectObject(mem, old);
-                let lines = GetDIBits(mem, bitmap, 0, height, Some(buf.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS);
-                if lines != height as i32 {
-                    return Err(format!("GDI GetDIBits copied {lines} of {height} rows"));
-                }
-                win_input::bgra_to_rgba(&buf, width, height, width as usize * 4)
-            });
-        let _ = DeleteObject(bitmap.into());
+                },
+                ..Default::default()
+            };
+            let mut buf = vec![0u8; len];
+            let lines = GetDIBits(mem, bitmap, 0, height, Some(buf.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS);
+            if lines != height as i32 {
+                return Err(format!("GDI GetDIBits copied {lines} of {height} rows"));
+            }
+            win_input::bgra_to_rgba(&buf, width, height, stride)
+        })();
         let _ = DeleteDC(mem);
+        if !bitmap.is_invalid() {
+            let _ = DeleteObject(bitmap.into());
+        }
         ReleaseDC(None, screen);
         result
     }
@@ -258,10 +279,16 @@ fn integrity(process: HANDLE) -> Result<u32, String> {
     unsafe {
         let mut token = HANDLE::default();
         OpenProcessToken(process, TOKEN_QUERY, &mut token).map_err(|e| e.to_string())?;
-        let mut buf = [0u8; 128];
+        // The returned TOKEN_MANDATORY_LABEL contains a pointer and needs its alignment.
+        let mut buf = [0usize; 128 / std::mem::size_of::<usize>()];
         let mut len = 0;
-        let got =
-            GetTokenInformation(token, TokenIntegrityLevel, Some(buf.as_mut_ptr().cast()), buf.len() as u32, &mut len);
+        let got = GetTokenInformation(
+            token,
+            TokenIntegrityLevel,
+            Some(buf.as_mut_ptr().cast()),
+            std::mem::size_of_val(&buf) as u32,
+            &mut len,
+        );
         let _ = CloseHandle(token);
         got.map_err(|e| e.to_string())?;
         let label = &*(buf.as_ptr() as *const TOKEN_MANDATORY_LABEL);
@@ -305,6 +332,7 @@ pub struct Windows {
     integrity: u32,
     /// Baseline VK key state for physical keyboard takeover detection.
     baseline_vks: [bool; 256],
+    held: Vec<KEYBDINPUT>,
 }
 
 struct EnumeratedMonitor {
@@ -346,7 +374,8 @@ fn enumerate_monitors() -> Vec<EnumeratedMonitor> {
 
     let mut list: Vec<EnumeratedMonitor> = Vec::new();
     unsafe {
-        let _ = EnumDisplayMonitors(None, None, Some(callback), LPARAM(&mut list as *mut Vec<EnumeratedMonitor> as isize));
+        let _ =
+            EnumDisplayMonitors(None, None, Some(callback), LPARAM(&mut list as *mut Vec<EnumeratedMonitor> as isize));
     }
     list
 }
@@ -388,6 +417,7 @@ impl Windows {
                 dxgi_failed: None,
                 integrity: integrity(GetCurrentProcess()).unwrap_or(0x2000),
                 baseline_vks: [false; 256],
+                held: Vec::new(),
             };
             w.reset_input_monitor();
             w.open_duplication();
@@ -409,18 +439,25 @@ impl Windows {
         }
     }
 
-    fn send(&self, inputs: &[INPUT]) -> Result<(), String> {
+    fn send(&mut self, inputs: &[INPUT]) -> Result<(), String> {
         if inputs.is_empty() {
             return Ok(());
         }
         let sent = unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as i32) };
+        for input in &inputs[..sent as usize] {
+            if input.r#type == INPUT_KEYBOARD {
+                let key = unsafe { input.Anonymous.ki };
+                if key.dwFlags.0 & KEYEVENTF_KEYUP.0 == 0 {
+                    self.held.push(key);
+                } else if let Some(i) = self.held.iter().rposition(|k| k.wVk == key.wVk && k.wScan == key.wScan) {
+                    self.held.remove(i);
+                }
+            }
+        }
         if sent as usize != inputs.len() {
+            let error = windows::core::Error::from_thread();
             input_desktop()?;
-            return Err(format!(
-                "SendInput took {sent} of {} events: {}",
-                inputs.len(),
-                windows::core::Error::from_thread()
-            ));
+            return Err(format!("SendInput took {sent} of {} events: {}", inputs.len(), error));
         }
         Ok(())
     }
@@ -459,7 +496,7 @@ impl Windows {
         }
     }
 
-    fn key_inputs(&self, k: Keysym, up: bool) -> Result<Vec<INPUT>, String> {
+    fn key_inputs(&self, k: Keysym) -> Result<Vec<INPUT>, String> {
         let key = win_input::key_of_keysym(k)
             .ok_or_else(|| format!("{} has no key on Windows (F25 and above, ...)", xkb_name(k)))?;
         let mut keys: Vec<(u16, bool)> = Vec::new();
@@ -471,19 +508,11 @@ impl Windows {
                 let scan = if units.len() == 1 { unsafe { VkKeyScanW(units[0]) } } else { -1 };
                 if scan == -1 {
                     // not on this layout: as the character itself
-                    return Ok(units
-                        .iter()
-                        .map(|&u| {
-                            keyboard(0, u, KEYEVENTF_UNICODE | if up { KEYEVENTF_KEYUP } else { Default::default() })
-                        })
-                        .collect());
+                    return Ok(units.iter().map(|&u| keyboard(0, u, KEYEVENTF_UNICODE)).collect());
                 }
                 keys.extend(win_input::scan_modifiers((scan >> 8) as u8).into_iter().map(|m| (m, false)));
                 keys.push(((scan & 0xff) as u16, false));
             }
-        }
-        if up {
-            keys.reverse();
         }
         Ok(keys
             .into_iter()
@@ -492,13 +521,28 @@ impl Windows {
                 if extended {
                     flags |= KEYEVENTF_EXTENDEDKEY;
                 }
-                if up {
-                    flags |= KEYEVENTF_KEYUP;
-                }
                 keyboard(vk, unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16, flags)
             })
             .collect())
     }
+}
+
+// The driver releases a whole chord at once. The keyboard layout may
+// have changed since the press; don't translate the keysyms again.
+fn releases(held: &[KEYBDINPUT]) -> Vec<INPUT> {
+    held.iter().rev().map(|k| keyboard(k.wVk.0, k.wScan, k.dwFlags | KEYEVENTF_KEYUP)).collect()
+}
+
+#[test]
+fn releases_preserve_injected_keys() {
+    let held = [
+        KEYBDINPUT { wVk: VIRTUAL_KEY(0x10), ..Default::default() },
+        KEYBDINPUT { wVk: VIRTUAL_KEY(0x41), wScan: 30, ..Default::default() },
+    ];
+    let up = releases(&held);
+    let first = unsafe { up[0].Anonymous.ki };
+    assert_eq!((first.wVk.0, first.wScan, first.dwFlags.0), (0x41, 30, KEYEVENTF_KEYUP.0));
+    assert_eq!(unsafe { up[1].Anonymous.ki.wVk.0 }, 0x10);
 }
 
 fn keyboard(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
@@ -575,7 +619,10 @@ impl Backend for Windows {
     }
 
     fn button(&mut self, button: Button, down: bool) -> Result<(), String> {
-        self.check_uipi(self.at_cursor(), "clicks")?;
+        // A drag may end over a different window. Always attempt the release.
+        if down {
+            self.check_uipi(self.at_cursor(), "clicks")?;
+        }
         let (flags, data) = win_input::button_flags(button, down);
         self.send(&[mouse(0, 0, data as i32, flags)])
     }
@@ -587,14 +634,19 @@ impl Backend for Windows {
     }
 
     fn keys(&mut self, keys: &[Keysym], down: bool) -> Result<(), String> {
-        if down {
-            self.check_uipi(unsafe { GetForegroundWindow() }, "keys")?;
+        if !down {
+            return self.release_all();
         }
+        self.check_uipi(unsafe { GetForegroundWindow() }, "keys")?;
         let mut inputs = Vec::new();
         for &k in keys {
-            inputs.extend(self.key_inputs(k, !down)?);
+            inputs.extend(self.key_inputs(k)?);
         }
         self.send(&inputs)
+    }
+
+    fn release_all(&mut self) -> Result<(), String> {
+        self.send(&releases(&self.held))
     }
 
     fn type_text(&mut self, text: &str) -> Result<(), String> {
@@ -630,7 +682,7 @@ impl Backend for Windows {
         keybind.matches_windows(|vk| unsafe { (GetAsyncKeyState(vk as i32) as u16) & 0x8000 != 0 })
     }
 
-    fn poll_user_key(&mut self, held: &[Keysym]) -> bool {
+    fn poll_user_key(&mut self, _held: &[Keysym]) -> bool {
         let mut ignored = [false; 256];
         for vk in 0x08..=0xfe_usize {
             let down = unsafe { (GetAsyncKeyState(vk as i32) as u16) & 0x8000 != 0 };
@@ -639,19 +691,8 @@ impl Backend for Windows {
             }
             ignored[vk] = self.baseline_vks[vk];
         }
-        for &k in held {
-            if let Some(Key::Vk { vk, .. }) = win_input::key_of_keysym(k) {
-                let v = vk as usize;
-                if v < ignored.len() {
-                    ignored[v] = true;
-                }
-                match vk {
-                    0xa0 | 0xa1 => ignored[win_input::VK_SHIFT as usize] = true,
-                    0xa2 | 0xa3 => ignored[win_input::VK_CONTROL as usize] = true,
-                    0xa4 | 0xa5 => ignored[win_input::VK_MENU as usize] = true,
-                    _ => {}
-                }
-            }
+        for key in &self.held {
+            win_input::ignore_held(&mut ignored, key.wVk.0);
         }
         for vk in 0x08..=0xfe_usize {
             if !ignored[vk] && unsafe { (GetAsyncKeyState(vk as i32) as u16) & 0x8000 != 0 } {

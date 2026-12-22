@@ -173,9 +173,7 @@ impl Driver {
         let mut next_stop_keybind = self.config.stop_keybind;
 
         if let Some(v) = obj.get("stop_on_input") {
-            next_stop_on_input = v
-                .as_bool()
-                .ok_or_else(|| format!("stop_on_input must be a boolean, got {v}"))?;
+            next_stop_on_input = v.as_bool().ok_or_else(|| format!("stop_on_input must be a boolean, got {v}"))?;
         }
         if let Some(v) = obj.get("stop_keybind") {
             next_stop_keybind = match v {
@@ -364,8 +362,11 @@ impl Driver {
         let (rx0, ry0) = m.to_real(clamp(x0, m.scaled_w), clamp(y0, m.scaled_h))?;
         let (rx1, ry1) = m.to_real(clamp(x1 - 1, m.scaled_w), clamp(y1 - 1, m.scaled_h))?;
         // to the far edge of the last scaled pixel
-        let rx1 = ((clamp(x1, m.scaled_w + 1) * m.real_w as i64) / m.scaled_w as i64).max(rx1 as i64 + 1) as u32;
-        let ry1 = ((clamp(y1, m.scaled_h + 1) * m.real_h as i64) / m.scaled_h as i64).max(ry1 as i64 + 1) as u32;
+        let edge = |v: i64, scaled: u32, real: u32| {
+            (v.clamp(0, scaled as i64) as u64 * real as u64).div_ceil(scaled as u64) as u32
+        };
+        let rx1 = edge(x1, m.scaled_w, m.real_w).max(rx1 as u32 + 1);
+        let ry1 = edge(y1, m.scaled_h, m.real_h).max(ry1 as u32 + 1);
         let img = self.backend.capture()?;
         let (w, h) = (rx1.min(img.width()) - rx0 as u32, ry1.min(img.height()) - ry0 as u32);
         let crop = image::imageops::crop_imm(&img, rx0 as u32, ry0 as u32, w, h).to_image();
@@ -830,7 +831,9 @@ mod tests {
     fn stop_on_input_key_and_keybind() {
         let mut d = driver();
         // Default: stop_on_input = true, stop_keybind = Ctrl+Shift+Escape
-        assert!(ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move","x":100,"y":100}}"#).contains(r#""ok":true"#));
+        assert!(
+            ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move","x":100,"y":100}}"#).contains(r#""ok":true"#)
+        );
         // Physical key press interrupts when stop_on_input is true
         assert_eq!(ask(&mut d, r#"{"id":2,"op":"fake_user_key"}"#), r#"{"id":2,"ok":true}"#);
         assert_eq!(
@@ -855,7 +858,9 @@ mod tests {
             ask(&mut d, r#"{"id":1,"op":"configure","stop_on_input":false,"stop_keybind":"alt+f12"}"#),
             r#"{"id":1,"ok":true,"stop_keybind":"Alt+F12","stop_on_input":false}"#
         );
-        assert!(ask(&mut d, r#"{"id":2,"op":"act","action":{"action":"move","x":100,"y":100}}"#).contains(r#""ok":true"#));
+        assert!(
+            ask(&mut d, r#"{"id":2,"op":"act","action":{"action":"move","x":100,"y":100}}"#).contains(r#""ok":true"#)
+        );
         // Moving the mouse does NOT interrupt
         ask(&mut d, r#"{"id":3,"op":"fake_user_move","x":5,"y":5}"#);
         assert!(ask(&mut d, r#"{"id":4,"op":"act","action":{"action":"type","text":"a"}}"#).contains(r#""ok":true"#));
@@ -881,11 +886,8 @@ mod tests {
         // Invalid keybind rejected
         assert!(ask(&mut d, r#"{"id":14,"op":"configure","stop_keybind":"Ctrl+Bogus"}"#).contains(r#""ok":false"#));
         // Inline config override on act
-        assert!(ask(
-            &mut d,
-            r#"{"id":15,"op":"act","stop_keybind":"Super+Escape","action":{"action":"screenshot"}}"#
-        )
-        .contains(r#""ok":true"#));
+        assert!(ask(&mut d, r#"{"id":15,"op":"act","stop_keybind":"Super+Escape","action":{"action":"screenshot"}}"#)
+            .contains(r#""ok":true"#));
         ask(&mut d, r#"{"id":16,"op":"fake_keybind","keybind":"Super+Escape"}"#);
         assert_eq!(
             ask(&mut d, r#"{"id":17,"op":"act","action":{"action":"screenshot"}}"#),
@@ -896,7 +898,9 @@ mod tests {
     #[test]
     fn reset_disarms_between_turns() {
         let mut d = driver();
-        assert!(ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move","x":100,"y":100}}"#).contains(r#""ok":true"#));
+        assert!(
+            ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move","x":100,"y":100}}"#).contains(r#""ok":true"#)
+        );
         // User moves mouse and presses a key between turns
         ask(&mut d, r#"{"id":2,"op":"fake_user_move","x":10,"y":10}"#);
         ask(&mut d, r#"{"id":3,"op":"fake_user_key"}"#);
@@ -914,7 +918,9 @@ mod tests {
             // Compositor rounds cursor position by 3px on move_to
             fake.cursor_offset = (-3, 2);
         }
-        assert!(ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move","x":100,"y":100}}"#).contains(r#""ok":true"#));
+        assert!(
+            ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move","x":100,"y":100}}"#).contains(r#""ok":true"#)
+        );
         // Next action must NOT false-positive because move_real recorded actual cursor position
         assert!(ask(&mut d, r#"{"id":2,"op":"act","action":{"action":"type","text":"hi"}}"#).contains(r#""ok":true"#));
     }
@@ -942,7 +948,9 @@ mod tests {
         // Watch window of 80ms, wait for 150ms: sleep_checking refreshes left_at so watch does not expire
         d.config.watch = Duration::from_millis(80);
         assert!(ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move","x":50,"y":50}}"#).contains(r#""ok":true"#));
-        assert!(ask(&mut d, r#"{"id":2,"op":"act","action":{"action":"wait","seconds":0.15}}"#).contains(r#""ok":true"#));
+        assert!(
+            ask(&mut d, r#"{"id":2,"op":"act","action":{"action":"wait","seconds":0.15}}"#).contains(r#""ok":true"#)
+        );
         // Watch is still armed right after Wait! Moving the mouse now interrupts.
         ask(&mut d, r#"{"id":3,"op":"fake_user_move","x":10,"y":10}"#);
         assert_eq!(
@@ -1015,7 +1023,8 @@ mod tests {
     fn move_relative_driver_execution_and_watch() {
         let mut d = driver();
         // Fake starts at (320, 200) on 640x400 (scaled 320x200).
-        let reply = ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move_relative","dx":100,"dy":-40,"steps":4}}"#);
+        let reply =
+            ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move_relative","dx":100,"dy":-40,"steps":4}}"#);
         assert!(reply.contains(r#""ok":true"#), "{reply}");
         assert!(reply.contains(r#""screenshot":{"data":"…""#), "{reply}");
         assert!(reply.contains(r#""text":"moved relative (+100, -40) in 4 steps""#), "{reply}");
@@ -1055,10 +1064,8 @@ mod tests {
         // Move to arm left_at first, then run move_relative with non-zero settle:
         // cursor moves during relative motion and must NOT false-trigger takeover during settle.
         assert!(ask(&mut d, r#"{"id":1,"op":"act","action":{"action":"move","x":50,"y":50}}"#).contains(r#""ok":true"#));
-        assert!(
-            ask(&mut d, r#"{"id":2,"op":"act","action":{"action":"move_relative","dx":60,"dy":-20,"steps":3}}"#)
-                .contains(r#""ok":true"#)
-        );
+        assert!(ask(&mut d, r#"{"id":2,"op":"act","action":{"action":"move_relative","dx":60,"dy":-20,"steps":3}}"#)
+            .contains(r#""ok":true"#));
         // Trigger stop keybind before move_relative -> interrupted immediately, no motion sent.
         d.backend.as_fake().unwrap().log.clear();
         ask(&mut d, r#"{"id":3,"op":"fake_keybind","keybind":"Ctrl+Shift+Escape"}"#);

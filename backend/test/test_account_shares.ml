@@ -14,6 +14,9 @@ let oauth ?(expires_ms = 0) ?(account = "acct-alice") n =
     ; refresh = sprintf "alice-refresh-%d" n
     ; expires_ms
     ; account_id = Some account
+    ; client_id = None
+    ; id_token = None
+    ; scopes = []
     }
 ;;
 
@@ -128,6 +131,9 @@ let%expect_test "sharing: grant, list, resolve through the owner, hide, revoke" 
       ; refresh = "alice-refresh-2"
       ; expires_ms = Credential.now_ms () + 3_600_000
       ; account_id = Some "acct-alice"
+      ; client_id = None
+      ; id_token = None
+      ; scopes = []
       }
   in
   let resolve recipient =
@@ -278,7 +284,7 @@ let%expect_test "sharing off (-no-sharing)" =
 (* Alice and bob as [prigh serve -tokens alice=..,bob=.. -host-tokens
    bob=host-b]; bob's provider resolves its requests' logins as the router
    does and records them. *)
-let make_router t ~sw ~shares ~requests =
+let make_router ?engines t ~sw ~shares ~requests =
   let stores = ref [] in
   let access =
     User_access.create
@@ -367,6 +373,10 @@ let make_router t ~sw ~shares ~requests =
           ~token:namespace.token
           ~namespace:user
           ~member
+          ~home:world.home
+          ?engines
+          ~spawn_external:(fun _ ~host:_ _ ->
+            Error (Not_installed (Error.of_string "no CLI in this test")))
           ~login:
             (Login_manager.create
                ~env:t.env
@@ -572,6 +582,127 @@ let%expect_test "sharing over RPC: share, use, revoke mid-session, host tokens" 
          || String.is_substring session_files ~substring)
        : bool)];
   [%expect {| false |}];
+  Rpc_router.shutdown router
+;;
+
+let%expect_test
+    "Antigravity: pin a shared main while another session uses my main"
+  =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let engines =
+    Or_error.ok_exn
+      (Engines.create
+         ~engines:[ Harness; Composer ]
+         ~adapters:[ Acp "antigravity" ]
+         ())
+  in
+  let shares = Account_shares.create () in
+  let router, access, stores =
+    make_router ~engines t ~sw ~shares ~requests:(ref [])
+  in
+  let save user label n =
+    let store = List.Assoc.find_exn stores ~equal:String.equal user in
+    ignore
+      (Or_error.ok_exn
+         (Provider_accounts.save_login
+            ~label
+            store
+            Google_antigravity
+            (oauth ~expires_ms:Int.max_value n))
+       : Account_id.t)
+  in
+  save "alice" "Team" 1;
+  grants
+    (Account_shares.share
+       shares
+       ~owner:"alice"
+       Google_antigravity
+       Account_id.main
+       ~users:[ "bob" ]);
+  let bob =
+    List.Assoc.find_exn (Rpc_router.servers router) ~equal:String.equal "bob"
+  in
+  let signed_in, _ =
+    Or_error.ok_exn (User_access.authenticate access ~user:"bob" (Some "tok-b"))
+  in
+  let latest = ref None in
+  let send json =
+    match Json.member "event" json, Json.member "state" json with
+    | Some (`String "state"), Some state -> latest := Some state
+    | _ -> ()
+  in
+  let request client meth params =
+    Rpc_server.handle
+      bob
+      client
+      (Json.of_string
+         (sprintf {|{"id":"r","method":"%s","params":%s}|} meth params))
+  in
+  let call client meth params =
+    let reply = request client meth params in
+    match Json.member "result" reply with
+    | Some result -> result
+    | None -> failwith (Json.to_string reply)
+  in
+  let session send =
+    let client = Rpc_server.connect ~signed_in bob ~send in
+    ignore
+      (call client "new_session" {|{"adapter":"acp:antigravity"}|} : Json.t);
+    client
+  in
+  let show state =
+    let field name =
+      Option.value (Json.member name state) ~default:`Null |> Json.to_string
+    in
+    printf
+      "pin=%s login=%s\n"
+      (field "adapter_login_pin")
+      (field "adapter_login")
+  in
+  let a = session send in
+  let set login =
+    latest := None;
+    let params = sprintf {|{"adapter":"acp:antigravity","login":%s}|} login in
+    print_endline (Json.to_string (call a "set_session_login" params));
+    show (Option.value_exn !latest)
+  in
+  set {|"~alice/main"|};
+  save "bob" "Personal" 2;
+  ignore
+    (call a "set_adapter_login" {|{"adapter":"acp:antigravity","login":"main"}|}
+     : Json.t);
+  let b = session ignore in
+  let state client = call client "get_state" "{}" in
+  print_endline
+    (Json.to_string
+       (Option.value_exn (Json.member "adapter_login_choices" (state a))));
+  show (state a);
+  show (state b);
+  let invalid =
+    request
+      a
+      "set_session_login"
+      {|{"adapter":"acp:antigravity","login":"~nobody/main"}|}
+  in
+  printf "invalid rejected: %b\n" (Option.is_some (Json.member "error" invalid));
+  show (state a);
+  set "null";
+  [%expect
+    {|
+    (bob)
+    {}
+    pin="~alice/main" login="Team (from alice)"
+    [{"ref":"main","label":"Personal"},{"ref":"~alice/main","label":"Team (from alice)"}]
+    pin="~alice/main" login="Team (from alice)"
+    pin=null login="Personal"
+    invalid rejected: true
+    pin="~alice/main" login="Team (from alice)"
+    {}
+    pin=null login="Personal"
+    |}];
   Rpc_router.shutdown router
 ;;
 
@@ -842,7 +973,8 @@ let%expect_test "legacy repair ends strings at an escaped backslash" =
         r.user
         r.usage.today.requests
         r.usage.today.cost_usd);
-  [%expect {|
+  [%expect
+    {|
     u\: 10 req, $1000.50
     x"_y: 2 req, $0.00
     |}]
@@ -864,7 +996,8 @@ let%expect_test "a second unreadable ledger keeps the first one's backup" =
   List.iter
     (Sys_unix.ls_dir dir |> List.sort ~compare:String.compare)
     ~f:(fun name -> printf "%s: %s\n" name (In_channel.read_all (dir ^/ name)));
-  [%expect {|
+  [%expect
+    {|
     account-usage.json.unreadable: {first
     account-usage.json.unreadable.1: {second
     account-usage.json.unreadable.2: {third

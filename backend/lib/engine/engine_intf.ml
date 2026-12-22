@@ -110,6 +110,7 @@ module type Runner_api = sig
       drops its thread, whose context the summary replaced. *)
   val create
     :  ?close:(unit -> unit)
+    -> ?on_backend:bool
     -> ?rewind:(Session.t -> to_:string -> unit Or_error.t)
     -> ?limits:(unit -> Subscription_usage.Status.t option)
     -> ?live:(unit -> bool)
@@ -120,6 +121,10 @@ module type Runner_api = sig
     -> t
 
   val close : t -> unit
+
+  (** Like [close], unless the harness runs on the backend independently
+      of the tool host ([on_backend]). *)
+  val close_on_host_change : t -> unit
 
   (** Undoes, before the session is rewound to [to_], what the engine
       must outside it (see [create]). *)

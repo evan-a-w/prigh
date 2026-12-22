@@ -174,6 +174,11 @@ val menu : Login.t -> session:P.State.t option -> Row.t list
 (** A provider's name ("ChatGPT"), by its id. *)
 val provider_name : P.Auth_status.t list -> string -> string
 
+(** An adapter whose login this session can pin, if any. *)
+val session_adapter : P.State.t -> string option
+
+val session_provider_name : P.Auth_status.t list -> P.State.t -> string
+
 (** [/account ARG]: [default] goes back to the provider's default login,
     anything else names one of the session's provider's. *)
 val session_request

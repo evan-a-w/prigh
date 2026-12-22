@@ -239,7 +239,7 @@ try {
   await page.locator(".settings-dialog").waitFor({ state: "detached" });
   section("the session open keeps its own");
   console.log(normalise(await chips(page)));
-  await page.locator(".new-session").click();
+  await page.locator(".new-code").click();
   await page.waitForFunction(() => !document.querySelector(".new-session.opening"));
   await run(page, "second");
   await page.locator(".session-item .session-title", { hasText: "second" }).waitFor();
@@ -266,13 +266,13 @@ try {
   await screenshot(page, "chat-default");
   await page.keyboard.press("Escape");
   await page.locator(".settings-dialog").waitFor({ state: "detached" });
-  await page.locator(".new-session").click();
+  await run(page, "/new");
   await page.waitForFunction(() => !document.querySelector(".new-session.opening"));
-  await page.locator(".host-chip.chatting").waitFor();
+  await page.locator(".tray-chat").waitFor();
   section("a new session, a chat");
   console.log(normalise(await chips(page)));
   await run(page, "/chat off");
-  await page.locator(".host-chip:not(.chatting) .chip-label", { hasText: laptopName }).waitFor();
+  await page.locator(".host-chip .chip-label", { hasText: laptopName }).waitFor();
   await page.waitForFunction(() => !/Chat/.test(document.querySelector(".context-card .mode-line .status-detail-value")?.textContent ?? "Chat"));
   section("leaving the chat");
   console.log(normalise(await chips(page)));

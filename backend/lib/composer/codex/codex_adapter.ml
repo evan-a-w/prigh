@@ -13,6 +13,9 @@ type state =
   ; mutable version : string option
   ; mutable login : Codex_login.t option
     (** prigh's login, once Codex took it *)
+  ; turn_started : Eio.Condition.t
+    (** broadcast on [Turn_started], [Turn_end] and process exit so
+        {!steer} waits for [turn/started] instead of failing early *)
   }
 
 module Make (Config : sig
@@ -49,16 +52,56 @@ module Make (Config : sig
   let starts_early = false
   let all_tools = backend_hosted
   let on_backend = backend_hosted
-  let tools_fixed_at_open = false
+  let tools_fixed_at_open = backend_hosted
+
+  (* In bridge mode, Codex runs on the backend and must only use prigh's MCP
+     tools: disable its built-in shell, plan, web search and agent tools.
+     In host mode, disable Codex's built-in multi-agent tools so it delegates
+     through prigh's own [subagent] MCP tool. *)
+  let thread_config =
+    if backend_hosted
+    then
+      [ "tools.update_plan.enabled", `False
+      ; "web_search", `String "disabled"
+      ; "features.shell_tool", `False
+      ; "features.unified_exec", `False
+      ; "features.multi_agent", `False
+      ; "features.multi_agent_v2", `False
+      ; "features.view_image", `False
+      ; "features.sleep_tool", `False
+      ; "features.hooks", `False
+      ; "features.plugins", `False
+      ; "features.apps", `False
+      ; "features.browser_use", `False
+      ; "features.computer_use", `False
+      ; "features.image_generation", `False
+      ; "features.goals", `False
+      ]
+    else [ "features.multi_agent", `False; "features.multi_agent_v2", `False ]
+  ;;
 
   let launch (start : Adapter.Start.t) : Adapter.Launch.t =
-    { argv = [ "codex"; "app-server" ]
-    ; env_set = []
-    ; env_unset = []
-    ; cwd = start.cwd
-    ; mcp = true
-    ; secret = None
-    }
+    match
+      Option.bind
+        start.login
+        ~f:(Codex_login.launch ~refused:start.login_refused)
+    with
+    | Some l ->
+      { argv = l.argv
+      ; env_set = l.env_set
+      ; env_unset = l.env_unset
+      ; cwd = start.cwd
+      ; mcp = true
+      ; secret = l.secret
+      }
+    | None ->
+      { argv = [ "codex"; "app-server" ]
+      ; env_set = []
+      ; env_unset = []
+      ; cwd = start.cwd
+      ; mcp = true
+      ; secret = None
+      }
   ;;
 
   let completion _ : Adapter.Completion_process.t = Session_process
@@ -114,7 +157,11 @@ module Make (Config : sig
                  "Built-in local tools are disabled when Codex runs on the \
                   prigh backend; use prigh's MCP tools instead.")))
         ~f:(Adapter.Driver.write t.driver)
-    | Event e -> Adapter.Driver.push t.driver e
+    | Event e ->
+      Adapter.Driver.push t.driver e;
+      (match e with
+       | Turn_started _ | Turn_end _ -> Eio.Condition.broadcast t.turn_started
+       | _ -> ())
     | Send line -> Adapter.Driver.write t.driver line
     | Response r -> Adapter.Driver.answer t.driver r
     | Token_refresh { request_id; previous_account_id = _ } ->
@@ -122,8 +169,9 @@ module Make (Config : sig
       Guarded.fork ~sw:t.sw ~what:"Codex token refresh" (fun () ->
         let tokens =
           match t.login with
-          | Some login -> Codex_login.tokens login ~refused:true
-          | None ->
+          | Some login when not (Codex_login.uses_process_token login) ->
+            Codex_login.tokens login ~refused:true
+          | Some _ | None ->
             Or_error.error_string
               "prigh handed this Codex no login: it runs on its own"
         in
@@ -242,6 +290,7 @@ module Make (Config : sig
       ; on_change = Fn.id
       ; version = None
       ; login = None
+      ; turn_started = Eio.Condition.create ()
       }
     in
     Adapter.Driver.on_orphan_request driver (refuse_orphan t);
@@ -273,7 +322,8 @@ module Make (Config : sig
                            ~display_name
                            exit
                      }
-               }));
+               });
+        Eio.Condition.broadcast t.turn_started);
     let fail_with_exit e = Adapter.Driver.start_failed driver e in
     let open Result.Let_syntax in
     let%bind init =
@@ -308,13 +358,13 @@ module Make (Config : sig
       | _ -> false)
   ;;
 
-  (* Hands Codex prigh's login; when it cannot take it, it runs on its own,
-   saying so. *)
+  (* Hands Codex prigh's legacy login; when it cannot take it, it runs on its
+     own, saying so. *)
   let hand_login t login =
     let fallback why =
       notice t (Codex_login.fallback_notice login ~version:t.version why)
     in
-    match Codex_login.tokens login ~refused:false with
+    match Codex_login.tokens_initial login with
     | Error e -> fallback (`No_token e)
     | Ok tokens ->
       (match login_request t tokens with
@@ -324,12 +374,22 @@ module Make (Config : sig
        | Error e -> fallback (`Refused (Error.to_string_hum e)))
   ;;
 
-  (* Codex does not refresh a token it was handed before it expires, only
-   once refused: a turn starts with one that lasts. *)
+  let attach_login t ~transport (start : Adapter.Start.t) =
+    match start.login, Line_transport.login_token transport with
+    | Some cred, Some token ->
+      t.login <- Some (Codex_login.of_process cred ~token)
+    | Some cred, None -> hand_login t (Codex_login.create cred)
+    | None, _ -> ()
+  ;;
+
+  (* Codex does not refresh a token it was handed over stdin before it
+     expires, only once refused: a turn starts with one that lasts. SIWC
+     process-token logins renew by restarting the process ({!renewal}). *)
   let renew_login t =
     match t.login with
-    | Some login when Codex_login.expiring login ~now_ms:(Credential.now_ms ())
-      ->
+    | Some login
+      when (not (Codex_login.uses_process_token login))
+           && Codex_login.expiring login ~now_ms:(Credential.now_ms ()) ->
       let label = Cli_credential.label (Codex_login.credential login) in
       (match Codex_login.tokens login ~refused:false with
        | Error e ->
@@ -341,7 +401,15 @@ module Make (Config : sig
               (Error.to_string_hum e))
        | Ok tokens ->
          (match login_request t tokens with
-          | Ok Logged_in | Ok _ -> ()
+          | Ok Logged_in -> ()
+          | Ok (Failed { message; _ }) ->
+            notice
+              t
+              (sprintf
+                 "Codex did not take a fresh token of ChatGPT login %S: %s"
+                 label
+                 message)
+          | Ok _ -> ()
           | Error e ->
             notice
               t
@@ -394,8 +462,7 @@ module Make (Config : sig
     let%bind.Result t =
       open_process ~sw ?request_timeout transport ~cwd:start.cwd
     in
-    Option.iter start.login ~f:(fun login ->
-      hand_login t (Codex_login.create login));
+    attach_login t ~transport start;
     match list_models t.driver t.codec with
     | [] when Option.is_none start.login && logged_out t ->
       (* It lists no models without a login: that is what to fix. *)
@@ -403,7 +470,13 @@ module Make (Config : sig
         (Adapter.Start_error.Not_logged_in
            (Error.of_string
               "Codex is not logged in there: run `codex login` on its host"))
-    | models -> Ok { Adapter.Catalog.models; limits = read_limits t }
+    | models ->
+      let limits =
+        if Option.exists t.login ~f:Codex_login.uses_process_token
+        then None
+        else read_limits t
+      in
+      Ok { Adapter.Catalog.models; limits }
   ;;
 
   let complete
@@ -432,8 +505,7 @@ module Make (Config : sig
                   ~cwd:start.cwd
                 |> Adapter.Start_error.to_or_error
               in
-              Option.iter start.login ~f:(fun login ->
-                hand_login t (Codex_login.create login));
+              attach_login t ~transport start;
               let models =
                 if not (List.is_empty input.catalog_models)
                 then input.catalog_models
@@ -470,6 +542,7 @@ module Make (Config : sig
                   developer_instructions =
                     Some (External_complete.system_with_no_tools input.system)
                 ; mcp_servers = []
+                ; config = (if backend_hosted then thread_config else [])
                 ; ephemeral = true
                 }
               in
@@ -547,8 +620,7 @@ module Make (Config : sig
     Adapter.Start_error.of_or_error
     @@
     let open Or_error.Let_syntax in
-    Option.iter start.login ~f:(fun login ->
-      hand_login t (Codex_login.create login));
+    attach_login t ~transport start;
     let codec = t.codec
     and driver = t.driver in
     let s =
@@ -562,6 +634,7 @@ module Make (Config : sig
       { Codex_codec.Thread_options.empty with
         developer_instructions = start.developer_instructions
       ; mcp_servers = start.mcp_servers
+      ; config = thread_config
       }
     in
     let line =
@@ -593,7 +666,38 @@ module Make (Config : sig
     t
   ;;
 
-  let next_event t = Adapter.Driver.next_event t.driver
+  let next_event t : Adapter_event.t =
+    match Adapter.Driver.next_event t.driver, t.login with
+    | ( Turn_end { turn_id; stop = Failed { kind = Auth_required _; message } }
+      , Some login )
+      when Codex_login.uses_process_token login ->
+      Codex_login.refuse login;
+      Turn_end
+        { turn_id
+        ; stop =
+            Failed
+              { kind = Auth_required { hint = Codex_login.refused_hint login }
+              ; message
+              }
+        }
+    | ( Turn_end { turn_id; stop = Failed { kind = Auth_required _; message } }
+      , None )
+      when backend_hosted ->
+      Turn_end
+        { turn_id
+        ; stop =
+            Failed
+              { kind =
+                  Auth_required
+                    { hint =
+                        "Codex is not logged in: run `codex login` on the \
+                         backend"
+                    }
+              ; message
+              }
+        }
+    | event, _ -> event
+  ;;
 
   let settings_of t s =
     settings ~cwd:t.cwd ~sandbox:t.sandbox ~models:t.models s
@@ -619,10 +723,21 @@ module Make (Config : sig
         Adapter.Driver.write t.driver line))
   ;;
 
-  (* Waits for Codex's answer: a refused steer (the turn ended meanwhile,
-   or cannot be steered) fails, so the runner keeps the message for the next
-   turn rather than losing it. *)
+  (* Waits for [turn/started] if the turn is still starting, then waits for
+   Codex's answer: a refused steer (the turn ended meanwhile, or cannot be
+   steered) fails, so the runner keeps the message for the next turn rather
+   than losing it. *)
   let steer t input =
+    let rec await_started () =
+      if
+        Adapter.Driver.alive t.driver
+        && Adapter.Driver.in_turn t.driver
+        && Codex_codec.has_pending_turn t.codec
+      then (
+        Eio.Condition.await_no_mutex t.turn_started;
+        await_started ())
+    in
+    await_started ();
     let%bind.Or_error line = Codex_codec.steer t.codec (inputs input) in
     match%bind.Or_error
       Adapter.Driver.request t.driver line ~matches:(function
@@ -677,7 +792,11 @@ module Make (Config : sig
   let alive t = Adapter.Driver.alive t.driver
   let await_exit t = Adapter.Driver.await_exit t.driver
   let login t = Option.map t.login ~f:Codex_login.credential
-  let renewal _ = None
+
+  let renewal t =
+    Option.bind t.login ~f:(Codex_login.renewal ~now_ms:(Credential.now_ms ()))
+  ;;
+
   let stop t = Adapter.Driver.stop t.driver
   let models t = t.models
   let limits t = Codex_codec.limits t.codec

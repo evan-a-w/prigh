@@ -134,19 +134,38 @@ prigh-tui -connect server:7790 -token sekrit -cwd ~/proj   # terminals use the s
 
 Beyond the TUI it has:
 
-- a sessions sidebar (pinned, recent, archived; each session's worktrees
-  under it; right-click or long-press for menus) and the control centre
+- **Chat** and **Code** beside Search start a session directly.
+  Chat hides the tool host, project and coding panels. Attach images or
+  UTF-8 text (e.g. CSV, source or Markdown; up to 64 text files and 1 MiB
+  total per message). Export PDF and Office documents to text first.
+  Text goes into the conversation without a tool host. Use **Switch to
+  Code** or **Switch to Chat** in the current session’s ⋯ menu (`/chat`)
+  to keep the conversation and draft. `/new` uses your configured default;
+- a sessions sidebar (pinned, recent, archived; right-click or long-press
+  for menus) and the control centre
   (Ctrl+K), one fuzzy filter over sessions, settings and commands;
 - panels: a terminal on the tool host (Ctrl+\`), a file browser with
   transfers (Ctrl+Shift+F), a code editor (Alt+E), the review page with
   line comments, commit, push and pull requests (Alt+R), and subagents
   and jobs (Alt+1…9); a subagent's chat shows its own host, model,
-  folder, branch and context, and the composer writes to it;
+  folder, branch and context, and the composer writes to it. Select a job
+  in that chat’s session card or a tool call to inspect its command,
+  elapsed time, exit status and live tail of combined stdout and stderr;
 - a message menu (right-click) to copy, delete or trim the context, with
   undo; temporary sessions (Ctrl+Shift+O); a settings page whose
   preferences are kept per user on the backend;
 - reconnection in place (draft, panels and dialogs kept) and fast loading
   of long sessions.
+
+**Automations.** In a saved session, open **Automations** under Jobs in
+the session card (the count is active schedules). Review a message to send
+every N minutes or hours, for a number of hours, until a local date and
+time, or until stopped. **Each run can cost money** and uses the session's
+then-current model, tools, approvals and budget, even with the browser
+closed. The backend saves schedules per user and session. The first send
+is one interval after confirmation or resume. Busy and missed runs are
+skipped, not queued for catch-up. Pause keeps the end time; deleting a
+schedule or pausing it doesn't cancel an already submitted turn.
 
 **Installing it as an app** ("Install app" in Chrome and Edge, "Add to
 Home Screen" on a phone, "Add to Dock" in Safari): a service worker keeps
@@ -418,6 +437,10 @@ from a tool host (its `~/.gemini/antigravity-cli/antigravity-oauth-token`, or
 the Linux keyring, which it then clears: Google does not retire copies), and
 `/login google-antigravity` signs in with Google's Antigravity client, which
 prigh finds in an installed `agy` (or `PRIGH_ANTIGRAVITY_CLIENT_ID`/`_SECRET`).
+Use `/login google-antigravity as LABEL` to add another account. Importing
+a different login from the same host keeps both. In prigh-web, open the
+model chip in an Antigravity chat and choose a personal or shared login for
+just that chat, or follow Settings → Engines. This also works on the bridge.
 Each agy process gets an access token alone, in a private `--gemini-dir` that
 links the rest of `~/.gemini` and is deleted at exit, with the keyring cut
 off; prigh restarts it on the session before the token expires. Settings →
@@ -430,7 +453,9 @@ providers' logins with other users: `/accounts share LOGIN [with USER]`
 `/accounts unshare LOGIN from USER`. The others see it as "LABEL (from
 OWNER)" to pick or pin (`/account`, the model chip), or hide; they never
 get its key, and what they spend on it is theirs, though its owner sees it
-per user. Revoking moves their sessions back to their default login.
+per user. Revoking moves harness sessions back to their default login.
+An unavailable Antigravity login needs a new choice rather than silently
+switching accounts.
 Host-token connections cannot manage logins, and `-no-sharing` (or
 `PRIGH_SHARING=off`) turns sharing off.
 
@@ -471,18 +496,26 @@ for tool calls Gemini did not write (another model's history).
 | `.prigh/skills/`, `.claude/skills/`, `.agents/skills/` | skills |
 | `~/.prigh/history` | prompt history |
 
-Common `config.json` keys:
+If `config.json` fails validation, new sessions use built-in settings.
+Fix the reported field in the file before saving settings again.
+
+In **Settings → New sessions**, choose the model and thinking level
+separately for Chat and Code. Old configurations initialise both from the
+shared defaults. Resetting one leaves the other alone. Switching modes in
+an open session keeps its model and thinking level.
 
 | Key | Meaning | Command |
 |---|---|---|
-| `default_model`, `default_thinking` | what new sessions start with | `/change_default` |
+| `default_model`, `default_thinking` | new Code sessions | `/change_default` in Code |
+| `chat_model`, `chat_thinking` | new Chat sessions | `/change_default` in Chat |
+| `default_cwd` | new Code directory unless `-cwd` is given; resumed sessions keep their directory | `/default-dir` |
 | `scoped_models` | the models Ctrl+P cycles | `/scoped-models` |
 | `fallback_models` | models that take over when usage runs out | `/fallback` |
 | `approval_mode`, `default_chat_mode` | the mode new sessions start in | `/confirm` |
 | `permissions` | allow/ask/deny rules | edit by hand; `/permissions` shows them |
 | `approval_model`, `generate_model`, `naming_model`, `compaction_model` | models for `smart` approvals, drafting text, naming sessions, summaries | `/approval-model`, `/generate-model`, `/naming`, `/compaction` |
 | `compact_at_tokens`, `mask_observations` | when to compact, and whether to mask old tool output | `/compaction` |
-| `max_budget_usd` | default cost budget | `/default-budget` |
+| `max_budget_usd` | finite positive dollar limit, or `null` for none. A saved `/budget` (including `off`) overrides `-max-budget-usd`, which overrides this default | `/default-budget` |
 | `worktrees_dir` | where `/worktree new` puts worktrees (default `~/.prigh/worktrees`) | |
 | `notify`, `snippets`, `ask_user_timeout_seconds`, `auto_background_seconds` | notifications, snippets, question timeout, when commands go to the background (0: only after 4m50s) | `/notify`, `/snippet` |
 | `providers`, `forges` | custom providers; git host OAuth apps | `/login custom`; see [Git hosting](#git-hosting) |
@@ -628,7 +661,9 @@ host's `~/.prigh/mcp.json`, or in a project's `.mcp.json`:
 Stdio servers run on the session's tool host; HTTP ones that need OAuth
 sign in from `/mcp`. Tools appear as `mcp__<server>__<tool>`. A project's
 servers start only once you approve them in `/mcp`, which also shows their
-state (`/mcp reconnect` restarts failed ones).
+state (`/mcp reconnect` restarts failed ones). For the same server name,
+the nearest project definition wins, then the host's `~/.prigh/mcp.json`,
+then enabled entries from Settings → MCP servers.
 
 ## Headless use
 

@@ -563,6 +563,16 @@ let%expect_test "the sign-in dialog: prefilled, masked, owns the keyboard" =
   H.key h (Key.plain Up);
   H.enter h;
   H.keys h "s3cret";
+  (* One row above the composer: the token field owns both it and the
+     cursor, even when the whole masked value won't fit. *)
+  let small = Render.screen { h.model with width = 16; height = 4 } in
+  print_endline (Content.Line.to_plain (List.hd_exn small.lines));
+  print_s [%sexp (small.cursor : (int * int) option)];
+  [%expect
+    {|
+    │ token  …***  │
+    ((0 13))
+    |}];
   H.enter h;
   [%expect
     {| (Relink (generation 1) (change (Sign_in (user (bob)) (token <opaque>)))) |}];

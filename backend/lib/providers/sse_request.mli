@@ -43,3 +43,6 @@ val error_message_of_body
   -> string
 
 val member_string : string -> Json.t -> string option
+
+(** Mark an in-band quota error just like an HTTP failure. *)
+val stream_error : Json.t -> string -> string

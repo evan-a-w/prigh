@@ -1,6 +1,7 @@
 <- ping: pong
-<- get_state: ((session_id <id>) (session_path $TMP/.prigh/sessions/<stamp>_<id>.jsonl)
- (session_name null) (session_description null) (cwd $TMP) (git_branch null)
+<- get_state: ((automations ()) (session_id <id>)
+ (session_path $TMP/.prigh/sessions/<stamp>_<id>.jsonl) (session_name null)
+ (session_description null) (cwd $TMP) (git_branch null)
  (model
   ((id deepseek-flash) (provider deepseek) (key deepseek/deepseek-flash)
    (name "DeepSeek V4.1 Flash") (context_window 1000000) (max_output 384000)
@@ -77,7 +78,8 @@
   event auth (Logged_out(provider deepseek)(account()))
 <- list_sessions: 1 session(s), 2 message(s)
 <- set_session_name: ()
-<- get_state: ((session_id <id>) (session_path $TMP/.prigh/sessions/<stamp>_<id>.jsonl)
+<- get_state: ((automations ()) (session_id <id>)
+ (session_path $TMP/.prigh/sessions/<stamp>_<id>.jsonl)
  (session_name "e2e session") (session_description null) (cwd $TMP)
  (git_branch null)
  (model

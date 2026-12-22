@@ -46,9 +46,20 @@ let%expect_test "the section: the built-ins, every control" =
     New sessions
     What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
     Start with From the next new session
+    Mode
+    What asks before it runs: everything (Ask), all but file edits (Auto-edit), what the approval model leaves to you (Smart) or nothing (Auto). For conversations, choose Chat.
+    (Ask) (Auto-edit) (Smart) (Auto) (Chat)
+    Chat Conversations and attachments
     Model
-    New sessions start with the backend's choice: a model of a provider you are logged in to.
-    (The backend's choice) (This session’s)
+    The model for new conversations.
+    (Auto)
+    Thinking
+    How much reasoning to use in a new chat.
+    (Off answer straight away) (Provider's default the provider picks the effort) (Minimal barely) (Low a little) (Medium some) (High more) (Xhigh a lot, for long agentic work) (Max as much as the model allows)
+    Code With a tool host
+    Model
+    The backend picks a model from your signed-in providers.
+    (Auto) (This session’s)
     Thinking
     How hard new sessions think, on models that can. A model without the level takes its nearest one.
     (Off answer straight away) (Provider's default the provider picks the effort) (Minimal barely) (Low a little) (Medium some) (High more) (Xhigh a lot, for long agentic work) (Max as much as the model allows)
@@ -68,7 +79,21 @@ let%expect_test "the section: the built-ins, every control" =
     Budget
     Sessions without their own /budget start no turn once they have cost this much, open ones too. Off: no limit.
     (Stop sessions starting turns past a cost (/default-budget))
-    button "New sessions' model: The backend's choice" -- Choose the model new sessions start with
+    [radio] button "Ask" -- New sessions start in Ask mode
+    [radio] button "Auto-edit" -- New sessions start in Auto-edit mode
+    [radio] button "Smart" -- New sessions start in Smart mode
+    [radio] button "Auto" -- New sessions start in Auto mode
+    [radio] button "Chat" -- New sessions start in Chat mode
+    button "New chats' model: Auto" -- Choose the model new chats start with
+    [radio] button "Off" -- New chats think at off
+    [radio] button "Provider's default" -- New chats think at provider's default
+    [radio] button "Minimal" -- New chats think at minimal
+    [radio] button "Low" -- New chats think at low
+    [radio] button "Medium" -- New chats think at medium
+    [radio] button "High" -- New chats think at high
+    [radio] button "Xhigh" -- New chats think at xhigh
+    [radio] button "Max" -- New chats think at max
+    button "New sessions' model: Auto" -- Choose the model new sessions start with
     button "This session\226\128\153s" -- Start new sessions with Claude Opus 5.5 · thinking provider's default, its thinking level too (/change_default)
     [radio] button "Off" -- New sessions think at off
     [radio] button "Provider's default" -- New sessions think at provider's default
@@ -99,7 +124,7 @@ let%expect_test "model: picked, shown, reset" =
     New sessions' model
     (Close (Esc))
     []
-    The backend's choice one you are logged in to ✓
+    Auto From signed-in providers ✓
     Claude Opus 5.5 Anthropic, 200k ctx
     Claude Sonnet 5 Anthropic, 200k ctx
     GPT-6 OpenAI API, 200k ctx, not logged in
@@ -125,7 +150,7 @@ let%expect_test "model: picked, shown, reset" =
     (Expire_toast (id 0) (after_ms 4180))
     Model
     New sessions start with Claude Sonnet 5.
-    (Claude Sonnet 5) (This session’s) (Back to the built-in: the backend's choice)
+    (Claude Sonnet 5) (This session’s) (Back to the built-in: Auto)
     New sessions start with Claude Sonnet 5 (open sessions keep theirs)
     |}];
   H.click h ~selector:".setting.default-model .default-reset";
@@ -139,8 +164,28 @@ let%expect_test "model: picked, shown, reset" =
      (tag (Default_set (Model ()))))
     (Expire_toast (id 1) (after_ms 4740))
     Model
-    New sessions start with the backend's choice: a model of a provider you are logged in to.
-    (The backend's choice) (This session’s)
+    The backend picks a model from your signed-in providers.
+    (Auto) (This session’s)
+    |}]
+;;
+
+let%expect_test "Chat settings patch just the Chat defaults" =
+  let h = section () in
+  H.click h ~selector:".setting.chat-thinking .segment:nth-child(4)";
+  [%expect
+    {|
+    (Set_default (Chat_thinking (low)))
+    (Rpc (method_ set_config)
+     (params ((config ((chat_thinking low))) (defaults_only true)))
+     (tag (Default_set (Chat_thinking (low)))))
+    |}];
+  H.quiet h (fun () ->
+    H.reply h "set_config" (config [ "chat_thinking", `String "low" ]));
+  H.click h ~selector:".chat-model-choice";
+  [%expect
+    {|
+    (Pick_default Chat_model)
+    (Focus picker-input)
     |}]
 ;;
 

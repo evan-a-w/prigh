@@ -12,6 +12,10 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 
+/* .text-input names our field, not a text colour. Otherwise Tailwind
+   generates a utility that paints typed text with Loon's border token. */
+@source not inline("text-input");
+
 /* Dark mode: the original and dark themes (Theme.Name), from [data-theme] on
    <html> or on a sample of a theme (Theme_view); and loon's inverted menus. */
 @custom-variant dark (&:is([data-theme="original"] *, [data-theme="dark"] *, :root:not([data-theme]) *, .cn-menu-target:where(.menu-inverted *) *));

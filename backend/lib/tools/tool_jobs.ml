@@ -26,6 +26,12 @@ let spec ~name ~description parameters =
 
 let now (context : Tool.Context.t) = Eio.Time.now (Eio.Stdenv.clock context.env)
 
+let agent_param =
+  ( "agent_id"
+  , `String
+  , "Inspect a subagent's jobs by its id (default: your own jobs)" )
+;;
+
 let status_tool =
   let spec =
     spec
@@ -33,11 +39,13 @@ let status_tool =
       ~description:
         "List background shell jobs: id, state, elapsed time, command, output \
          size and last output line."
-      (Tool_args.schema [])
+      (Tool_args.schema [ agent_param ])
   in
-  let run context _args =
+  let run context args =
+    let agent_id = Tool_args.string_opt args "agent_id" in
     Tool.Result.ok
-      (Background_tasks.status_text (background_of context) ~kind:Job)
+      (ok_or_invalid
+         (Background_tasks.job_status (background_of context) ~agent_id))
   in
   { Tool.spec; run }
 ;;
@@ -85,6 +93,7 @@ let output_tool =
       (Tool_args.schema
          ~required:[ "id" ]
          [ "id", `String, "Job id"
+         ; agent_param
          ; "lines", `Integer, "How many lines (default 50)"
          ; ( "offset"
            , `Integer
@@ -96,8 +105,10 @@ let output_tool =
     let id = Tool_args.string args "id" in
     let lines = Option.value (Tool_args.int_opt args "lines") ~default:50 in
     let offset = Option.value (Tool_args.int_opt args "offset") ~default:0 in
+    let agent_id = Tool_args.string_opt args "agent_id" in
     let task =
-      ok_or_invalid (Background_tasks.find (background_of context) ~kind:Job id)
+      ok_or_invalid
+        (Background_tasks.inspect_job (background_of context) ~agent_id id)
     in
     Tool.Result.ok
       (output_text
@@ -142,26 +153,29 @@ let quiet_ms = 300
 (* What the job printed after [offset] bytes: until it exits, [wait_ms]
    pass, or the output that started arriving goes quiet. *)
 let collect_output (context : Tool.Context.t) task ~offset ~wait_ms =
-  let clock = Eio.Stdenv.clock context.env in
-  let start = Eio.Time.now clock in
-  let output = Background_tasks.Task.output task in
-  let rec go ~last_total ~last_change =
-    let now = Eio.Time.now clock in
-    let total = Output_tail.total_bytes output in
-    let last_change = if total <> last_total then now else last_change in
-    let elapsed_ms = (now -. start) *. 1000. in
-    if
-      (not (Background_tasks.Task.running task))
-      || Float.(elapsed_ms >= of_int wait_ms)
-      || (total > offset
-          && Float.((now -. last_change) *. 1000. >= of_int quiet_ms))
-      || Cancellation.is_cancelled context.cancel
-    then ()
-    else (
-      Eio.Time.sleep clock 0.02;
-      go ~last_total:total ~last_change)
+  let clock = Eio.Stdenv.mono_clock context.env in
+  let now () =
+    Int64.to_float (Mtime.to_uint64_ns (Eio.Time.Mono.now clock)) /. 1e9
   in
-  go ~last_total:offset ~last_change:start;
+  let deadline = now () +. (Float.of_int wait_ms /. 1000.) in
+  let output = Background_tasks.Task.output task in
+  let rec wait () =
+    let total = Output_tail.total_bytes output in
+    let remaining = deadline -. now () in
+    if Background_tasks.Task.running task && Float.(remaining > 0.)
+    then (
+      let delay =
+        if total > offset
+        then Float.min remaining (Float.of_int quiet_ms /. 1000.)
+        else remaining
+      in
+      Fiber.first
+        (fun () -> Background_tasks.Task.await_output task ~offset:total)
+        (fun () -> Eio.Time.Mono.sleep clock delay);
+      if Output_tail.total_bytes output <> total then wait ())
+  in
+  if wait_ms > 0
+  then ignore (Cancellation.protect context.cancel ~f:wait : unit option);
   Output_tail.since output offset
 ;;
 

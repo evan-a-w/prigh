@@ -10,7 +10,8 @@ module Entry : sig
   type t =
     { chat : Chat.t
     ; paging : Paging.t
-    ; newest : Message.t list (** its newest page as the backend last sent it *)
+    ; newest : Message_page.t option
+      (** [None] if the transcript changed locally *)
     }
   [@@deriving sexp_of]
 end

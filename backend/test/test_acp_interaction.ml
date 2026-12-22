@@ -173,7 +173,7 @@ let%expect_test
        | _ -> H.default_answer ~method_ ~params:());
   ignore (H.prompt h "change a.txt" : Jsonaf.t);
   quiet_state h;
-  H.dump h;
+  H.dump_parallel h;
   [%expect
     {|
     > request 2 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"change a.txt"}]}
@@ -181,24 +181,24 @@ let%expect_test
     < update tool_call {"toolCallId":"c2","title":"grep ","kind":"search","status":"pending"}
     < request 0 fs/read_text_file {"sessionId":"<id>","path":"$DIR/a.txt"}
     > result 0 {"content":"unsaved in the editor\n"}
-    < update tool_call_update {"toolCallId":"c1","title":"Read a.txt","kind":"read","status":"in_progress","rawInput":{"path":"a.txt"},"locations":[{"path":"$DIR/a.txt"}]}
-    < update tool_call_update {"toolCallId":"c2","title":"grep \"saved\" in a.txt","kind":"search","status":"in_progress","rawInput":{"pattern":"saved","path":"a.txt"}}
-    < update tool_call_update {"toolCallId":"c1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"unsaved in the editor\n"}}]}
-    < update tool_call_update {"toolCallId":"c2","status":"completed","content":[{"type":"content","content":{"type":"text","text":"```\na.txt:1:saved on disk\n```"}}]}
     < update tool_call {"toolCallId":"c3","title":"Edit","kind":"edit","status":"pending"}
     < update tool_call {"toolCallId":"c4","title":"Write","kind":"edit","status":"pending"}
     < request 1 fs/read_text_file {"sessionId":"<id>","path":"$DIR/a.txt"}
     > result 1 {"content":"unsaved in the editor\n"}
-    < update tool_call_update {"toolCallId":"c3","title":"Edit a.txt","kind":"edit","status":"in_progress","rawInput":{"path":"a.txt","edits":[{"old_text":"unsaved","new_text":"edited"}]},"locations":[{"path":"$DIR/a.txt"}]}
     < request 2 fs/write_text_file {"sessionId":"<id>","path":"$DIR/a.txt","content":"edited in the editor\n"}
     > result 2 null
     < request 3 fs/write_text_file {"sessionId":"<id>","path":"$DIR/sub/new.txt","content":"fresh\n"}
     > result 3 null
+    < update agent_message_chunk {"content":{"type":"text","text":"done"}}
+    < result 2 {"stopReason":"end_turn"}
+    < update tool_call_update {"toolCallId":"c1","title":"Read a.txt","kind":"read","status":"in_progress","rawInput":{"path":"a.txt"},"locations":[{"path":"$DIR/a.txt"}]}
+    < update tool_call_update {"toolCallId":"c1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"unsaved in the editor\n"}}]}
+    < update tool_call_update {"toolCallId":"c2","title":"grep \"saved\" in a.txt","kind":"search","status":"in_progress","rawInput":{"pattern":"saved","path":"a.txt"}}
+    < update tool_call_update {"toolCallId":"c2","status":"completed","content":[{"type":"content","content":{"type":"text","text":"```\na.txt:1:saved on disk\n```"}}]}
+    < update tool_call_update {"toolCallId":"c3","title":"Edit a.txt","kind":"edit","status":"in_progress","rawInput":{"path":"a.txt","edits":[{"old_text":"unsaved","new_text":"edited"}]},"locations":[{"path":"$DIR/a.txt"}]}
     < update tool_call_update {"toolCallId":"c3","status":"completed","content":[{"type":"diff","path":"$DIR/a.txt","oldText":"unsaved in the editor\n","newText":"edited in the editor\n"}]}
     < update tool_call_update {"toolCallId":"c4","title":"Write sub/new.txt","kind":"edit","status":"in_progress","rawInput":{"path":"sub/new.txt","content":"fresh\n"},"locations":[{"path":"$DIR/sub/new.txt"}]}
     < update tool_call_update {"toolCallId":"c4","status":"completed","content":[{"type":"diff","path":"$DIR/sub/new.txt","oldText":null,"newText":"fresh\n"}]}
-    < update agent_message_chunk {"content":{"type":"text","text":"done"}}
-    < result 2 {"stopReason":"end_turn"}
     |}];
   print_endline (Tool_test_helpers.read h.sandbox "a.txt");
   print_s
@@ -467,22 +467,22 @@ let%expect_test "_prigh/state follows the queue another frontend fills" =
   H.wait_for h {|"follow_up":1|};
   Out_channel.write_all (Filename.concat h.sandbox.dir "go") ~data:"";
   H.wait_for h "stopReason";
-  H.dump h;
+  H.dump_parallel h;
   [%expect
     {|
     > request 2 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"work"}]}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"chat_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
     < update tool_call {"toolCallId":"c1","title":"bash","kind":"execute","status":"pending"}
-    < update tool_call_update {"toolCallId":"c1","title":"echo started; until [ -e go ]; do sleep 0.01; done","kind":"execute","status":"in_progress","rawInput":{"command":"echo started; until [ -e go ]; do sleep 0.01; done"}}
-    < update tool_call_update {"toolCallId":"c1","content":[{"type":"content","content":{"type":"text","text":"```\nstarted\n```"}}]}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"chat_mode":false,"queued":{"steer":0,"follow_up":1},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
-    < update tool_call_update {"toolCallId":"c1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"```\nstarted\n```"}}]}
     < update agent_message_chunk {"content":{"type":"text","text":"first"}}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"chat_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
     < update user_message_chunk {"content":{"type":"text","text":"and then this"}}
     < update agent_message_chunk {"content":{"type":"text","text":"queued one answered"}}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":false,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"chat_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
     < result 2 {"stopReason":"end_turn"}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"chat_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"chat_mode":false,"queued":{"steer":0,"follow_up":1},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"chat_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":false,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"chat_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
+    < update tool_call_update {"toolCallId":"c1","title":"echo started; until [ -e go ]; do sleep 0.01; done","kind":"execute","status":"in_progress","rawInput":{"command":"echo started; until [ -e go ]; do sleep 0.01; done"}}
+    < update tool_call_update {"toolCallId":"c1","content":[{"type":"content","content":{"type":"text","text":"```\nstarted\n```"}}]}
+    < update tool_call_update {"toolCallId":"c1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"```\nstarted\n```"}}]}
     |}]
 ;;
 
@@ -505,7 +505,8 @@ let%expect_test "/remind and /budget send strict JSON numbers" =
           (Tool_test_helpers.strict_json (`Object params))
       | Reply r -> printf "reply: %s\n" r
       | Prompt -> print_endline "prompt");
-  [%expect {|
+  [%expect
+    {|
     add_reminder {"text":"check","every_turns":1000}
     add_reminder {"text":"check","on":"stop","max_repeats":5}
     add_reminder {"text":"check","every_turns":16}

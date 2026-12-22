@@ -47,16 +47,26 @@ val modify
   -> f:(Credential.t option -> Credential.t option Or_error.t)
   -> Credential.t option Or_error.t
 
+(** Preview the label of an imported Antigravity login. *)
+val antigravity_label
+  :  Account.t list
+  -> host:string
+  -> refresh:string
+  -> string
+
 (** Stores a login's credential and returns its account:
     - [account]: logs that one in again (it must exist, or be [main]);
     - [label]: the account with that label, else the one with the same
       OAuth account (a subscription logged in twice), else a new one
-      ([main] when the provider has none yet);
+      ([main] when the provider has none yet). For [imported] Antigravity
+      logins only the same refresh token reuses a label; otherwise a
+      number is added on a collision;
     - neither: the default account ([main] when there is none), as when a
       provider had one login. *)
 val save_login
   :  ?account:Account_id.t
   -> ?label:string
+  -> ?imported:bool
   -> Auth_store.t
   -> Provider_id.t
   -> Credential.t

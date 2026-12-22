@@ -179,12 +179,20 @@ let run
         "set_nonblock"
         (Eio_unix.Resource.fd r)
         Core_unix.set_nonblock);
+  (* A pump can be waiting for a consumer (e.g. $process line acks),
+     not a pipe held open by an escaped daemon. *)
+  let delivering = ref 0 in
+  let deliver f data =
+    incr delivering;
+    f data;
+    decr delivering
+  in
   Fiber.fork_daemon ~sw (fun () ->
     Fiber.both
-      (fun () -> pump stdout_r ~on_data:on_stdout)
+      (fun () -> pump stdout_r ~on_data:(deliver on_stdout))
       (fun () ->
          Option.iter stderr ~f:(fun (stderr_r, _) ->
-           pump stderr_r ~on_data:on_stderr));
+           pump stderr_r ~on_data:(deliver on_stderr)));
     Promise.resolve set_output_ended ();
     `Stop_daemon);
   (* EPERM: the id is another user's group now. *)
@@ -209,7 +217,7 @@ let run
       if
         not
           (within clock wait (fun () -> Promise.await output_ended)
-           || group_gone ())
+           || (!delivering = 0 && group_gone ()))
       then settle (Float.min settle_max (wait *. 2.))
     in
     settle settle_after_exit;
@@ -243,7 +251,11 @@ let run
          ignore (finished () : Eio.Process.exit_status)))
     in
     Option.iter input ~f:Stdin_feed.finish;
-    if not (stopped || (Promise.is_resolved exited && group_gone ()))
+    (* A group member ignoring TERM with redirected stdio survives both
+       the leader exiting and EOF. Never walk a reaped leader's pid. *)
+    if Promise.is_resolved exited
+    then signal Signal.kill
+    else if not stopped
     then Process_tree.kill ~env ~root:pid;
     ignore
       (within clock drain_after_kill (fun () ->

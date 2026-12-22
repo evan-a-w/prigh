@@ -41,16 +41,81 @@ let chrome h =
   placeholder h
 ;;
 
-let%expect_test "in chat mode: the chip, the host chip and the placeholder" =
+let%expect_test "the two starts send explicit modes directly" =
+  let start selector =
+    let h = H.create () in
+    H.click h ~selector
+  in
+  start ".new-chat";
+  start ".new-code";
+  [%expect
+    {|
+    New_chat
+    (Rpc (method_ new_session) (params ((chat_mode true))) (tag Reload_state))
+    (Focus editor)
+    New_code
+    (Rpc (method_ new_session) (params ((chat_mode false))) (tag Reload_state))
+    (Focus editor)
+    |}]
+;;
+
+let%expect_test "Chat omits host controls on desktop and phone" =
+  let sessions = "[" ^ H.session_json ~first_prompt:"hello" "s1" ^ "]" in
+  let h = H.create ~sessions ~state:(state ~chat_mode:true ()) () in
+  let hidden () =
+    List.iter
+      [ ".host-chip"
+      ; ".branch-line"
+      ; ".files-toggle"
+      ; ".terminal-toggle"
+      ; ".review-toggle"
+      ; ".tray-where"
+      ]
+      ~f:(fun selector -> H.show h ~selector)
+  in
+  H.text h ~selector:".session-project";
+  [%expect {| work |}];
+  hidden ();
+  H.quiet h (fun () ->
+    H.act h (Set_narrow true);
+    H.act h Toggle_status_tray);
+  hidden ();
+  H.type_ h "@";
+  [%expect {| |}]
+;;
+
+let%expect_test "switching in the phone menu keeps this conversation and draft" =
+  let h = H.create ~state:(state ~chat_mode:true ()) () in
+  let before = Option.value_exn (H.model h).state in
+  H.quiet h (fun () ->
+    H.type_ h "unsent";
+    H.act h (Set_narrow true);
+    H.act h Toggle_status_tray;
+    H.click h ~selector:".switch-mode");
+  let after = H.model h in
+  let current = Option.value_exn after.state in
+  printf
+    "%b %b %s\n"
+    (String.equal before.session_id current.session_id)
+    current.chat_mode
+    after.draft;
+  [%expect
+    {|
+    Toggle_status_tray
+    (Run /chat)
+    true false unsent
+    |}]
+;;
+
+let%expect_test "in chat mode: the model chip and the placeholder" =
   let h = H.create ~state:(state ~chat_mode:true ()) () in
   chrome h;
   [%expect
     {|
-    Mode Chat: no tool host
-    (no host)
+    Mode Chat mode
     <textarea id="editor"
               data-slot="input-group-control"
-              placeholder="Chat, without a tool host: no files or commands. Ask anything…"
+              placeholder="Ask anything…"
               aria-label="Message"
               dir="auto"
               rows="1"
@@ -77,7 +142,7 @@ let%expect_test "in chat mode: the chip, the host chip and the placeholder" =
     Close_dialog
     <textarea id="editor"
               data-slot="input-group-control"
-              placeholder="Chat: no files or commands…"
+              placeholder="Ask anything…"
               aria-label="Message"
               dir="auto"
               rows="1"
@@ -107,9 +172,9 @@ let%expect_test "/chat toggles; leaving returns to the mode before; Alt+M" =
      (params ((approval_mode auto-edit) (plan_mode false) (chat_mode true)))
      (tag
       (Mode_set
-       "Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))")))
-    Mode Chat: no tool host
-    (Expire_toast (id 0) (after_ms 6000))
+       "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
+    Mode Chat mode
+    (Expire_toast (id 0) (after_ms 4340))
     (Rpc (method_ push_pref) (params ((key history) (value /chat) (max 500)))
      (tag Ignore))
     (Rpc (method_ set_mode)
@@ -117,7 +182,12 @@ let%expect_test "/chat toggles; leaving returns to the mode before; Alt+M" =
      (tag
       (Mode_set
        "Mode: auto-edit (file edits run; bash, job_input and MCP tools ask first)")))
+    (Rpc (method_ list_worktrees) (params ())
+     (tag (Worktrees (place  "s1\
+                            \nbackend\
+                            \n/work") (purpose (Sidebar 2)))))
     Mode Asks: commands
+    (Rpc (method_ get_review) (params ()) (tag (Review Review)))
     (Expire_toast (id 1) (after_ms 4420))
     (Rpc (method_ push_pref)
      (params ((key history) (value "/chat maybe") (max 500))) (tag Ignore))
@@ -162,7 +232,7 @@ let%expect_test "no tool host: the banner, the message kept, one click to chat" 
       <icon class="server_off"> </icon>
       <span class="flex-1 leading-tight line-clamp-2 min-w-0 no-host-banner-text"> No tool host connected </span>
       <button type="button"
-              title="Switch this session to chat mode (no files or commands) and send your message"
+              title="Switch to Chat and send your message"
               class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 active:not-aria-[haspopup]:translate-y-px aria-expanded:bg-muted aria-expanded:text-foreground aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-background bg-clip-padding border border-border dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:border-input dark:hover:bg-input/50 disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 font-medium gap-1.5 group/button h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground in-data-[slot=button-group]:rounded-lg inline-flex items-center justify-center narrow:h-11 no-host-banner-chat outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg select-none shrink-0 text-[0.8rem] text-primary transition-all whitespace-nowrap"
               @on_click>
         <icon class="message"> </icon>
@@ -189,14 +259,14 @@ let%expect_test "no tool host: the banner, the message kept, one click to chat" 
      (params ((approval_mode auto) (plan_mode false) (chat_mode true)))
      (tag
       (Chat_then_send
-       "Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))")))
+       "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
     |}];
   H.reply h "set_mode" (state ~chat_mode:true ~no_host ());
   print_s [%sexp ((H.model h).draft : string)];
   H.text h ~selector:".no-host-banner";
   [%expect
     {|
-    (Expire_toast (id 1) (after_ms 6000))
+    (Expire_toast (id 1) (after_ms 4340))
     (Rpc (method_ push_pref)
      (params ((key history) (value "what is a monad?") (max 500))) (tag Ignore))
     Scroll_to_bottom
@@ -238,7 +308,7 @@ let%expect_test "the chat button failing leaves the message and says why" =
      (params ((approval_mode auto) (plan_mode false) (chat_mode true)))
      (tag
       (Chat_then_send
-       "Mode: chat (a chat without the tool host: no files, commands or project, only the web and other host-free tools, until you leave it (/chat off or Alt+M))")))
+       "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
     (Rpc (method_ get_state) (params ()) (tag State))
     Couldn't set the mode: no session (Dismiss)
     hi

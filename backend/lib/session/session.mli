@@ -162,6 +162,7 @@ module Entry : sig
           { engine : string (** an [Engine_id] *)
           ; adapter : string option [@jsonaf.option] [@sexp.option]
             (** an [Adapter_id], for the composer *)
+          ; antigravity_login : string option [@jsonaf.option] [@sexp.option]
           }
       (** the engine the session runs on from here on, see {!engine}; absent
           from harness sessions (all of those from before engines) *)
@@ -233,16 +234,6 @@ val create
   -> ?parent:string
   -> ?temporary:bool
   -> unit
-  -> t
-
-(** In-memory child whose id is stable across replays. The parent log owns
-    persistence, so the child never needs a separate sidebar file. *)
-val create_child
-  :  dir:string
-  -> parent:string option
-  -> agent_id:string
-  -> cwd:string
-  -> at:float
   -> t
 
 val temporary : t -> bool
@@ -519,6 +510,12 @@ end
 val engine : t -> Engine_choice.t Or_error.t
 
 val set_engine : t -> Engine_choice.t -> Entry.t
+
+(** Antigravity's pinned account ref on the active path. This follows the
+    session across engine changes, but is only read or set on Antigravity. *)
+val antigravity_login : t -> string option
+
+val set_antigravity_login : t -> string option -> unit
 
 (** The [Thread] entries on the active path, newest first. *)
 val threads : t -> Thread.t list
