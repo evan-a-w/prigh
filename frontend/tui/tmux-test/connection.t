@@ -11,7 +11,7 @@ prints the captured panes.
     faux reply
   ───────────────────────────────────────────────────────────────────── reconnected to the backend ───
   >
-  $TMP/cwd  deepseek-flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
+  $TMP/cwd  DeepSeek V4.1 Flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
   === prompt works again
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
   
@@ -23,7 +23,7 @@ prints the captured panes.
     faux reply
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   >
-  $TMP/cwd  deepseek-flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
+  $TMP/cwd  DeepSeek V4.1 Flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
   $ bash ./harness.sh reconnect_dialog
   === typing the reason
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
@@ -38,7 +38,7 @@ prints the captured panes.
   └──────────────────────────────────────────────────────────────────────────────────────────────────┘
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   >
-  deepseek-flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00  Enter denies · Esc goes back
+  DeepSeek V4.1 Flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00  Enter denies · Esc goes back
   === reconnected: the dialog closed
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
   
@@ -48,7 +48,7 @@ prints the captured panes.
   … bash $ make deploy
   ───────────────────────────────────────────────────────────────────── reconnected to the backend ───
   >
-  $TMP/cwd  deepseek-flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00
+  $TMP/cwd  DeepSeek V4.1 Flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00
   $ bash ./harness.sh switch_pending
   === the picker, a confirmation waiting behind it
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
@@ -65,7 +65,7 @@ prints the captured panes.
   ▸  (unnamed) ∣ <time> ∣ 2 msgs ∣ hello  $TMP/cwd
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   >
-  deepseek-flash  ctx:0.0%/1.0M  to answer:1  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
+  DeepSeek V4.1 Flash  mode:ask  to answer:1  Enter switches · Tab marks · Ctrl+D deletes · Esc closes
   === switched: no dialog from the other session
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
   
@@ -74,7 +74,7 @@ prints the captured panes.
     in the first session
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   >
-  $TMP/cwd  deepseek-flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00
+  $TMP/cwd  DeepSeek V4.1 Flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00
   === back: its confirmation again
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
   
@@ -93,7 +93,7 @@ prints the captured panes.
   └──────────────────────────────────────────────────────────────────────────────────────────────────┘
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   ?
-  deepseek-flash  think:default  mode:ask  view:normal  ctx:0.0%/1.0M  $0.00  confirm: y/a/n/r
+  DeepSeek V4.1 Flash  think:default  mode:ask  view:normal  ctx:0.0%/1.0M  $0.00  confirm: y/a/n/r
   === answered
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
   
@@ -107,4 +107,4 @@ prints the captured panes.
     all done
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   >
-  $TMP/cwd  deepseek-flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00
+  $TMP/cwd  DeepSeek V4.1 Flash  think:default  mode:ask  ctx:0.0%/1.0M  $0.00
