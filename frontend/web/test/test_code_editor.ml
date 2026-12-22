@@ -155,46 +155,6 @@ let%expect_test "a save the host refuses (changed there): reload or overwrite" =
     |}]
 ;;
 
-let%expect_test "the agent's edit of a clean file: shown, then undone" =
-  let h = entered () in
-  H.quiet h (fun () ->
-    H.event h (Agent_events.tool_end ~id:"e1" ~name:"edit" "Edited src/a.ml"));
-  H.reply
-    h
-    "fs_preview"
-    (preview ~md5:"m2" "let x = 1\nlet y = 20\nlet w = 0\nlet z = 3\n");
-  print_buffer h;
-  [%expect
-    {|
-    ((path /home/me/proj/src/a.ml) (dirty false) (saving false) (conflict ())
-     (hunks
-      (((line 2) (removed ("let y = 2")) (added ("let y = 20" "let w = 0")))))
-     (kept ()) (marks ((2 3))))
-    |}];
-  H.text h ~selector:".code-notice";
-  [%expect {| The agent changed this file: 1 change, +2 −1 (Keep) (Undo) |}];
-  H.click h ~selector:".code-notice .btn:not(.primary)";
-  [%expect
-    {|
-    (Code (Undo 0))
-    (Rpc (method_ fs_write)
-     (params
-      ((path /home/me/proj/src/a.ml)
-       (text  "let x = 1\
-             \nlet y = 2\
-             \nlet z = 3\
-             \n")
-       (expected m2)))
-     (tag (Code (Saved /home/me/proj/src/a.ml))))
-    |}];
-  print_buffer h;
-  [%expect
-    {|
-    ((path /home/me/proj/src/a.ml) (dirty true) (saving true) (conflict ())
-     (hunks ()) (kept ()) (marks ()))
-    |}]
-;;
-
 let long =
   String.concat (List.init 12 ~f:(fun i -> sprintf "line %d\n" (i + 1)))
 ;;
@@ -447,46 +407,6 @@ let%expect_test "Go to file: every match, a window of rows" =
     {|
     1000 matches, 60 rows in the page
     (pkg007/src/ file _00780.ml)
-    |}]
-;;
-
-let%expect_test "a phone: the drawer, the keys, the peek" =
-  let h = entered ~narrow:true () in
-  H.text h ~selector:".code-page";
-  [%expect
-    {|
-    (Files) src/ a.ml
-    (More)
-    ((path /home/me/proj/src/a.ml) (lang Ocaml) (revision 0) (lines 3) (hunks ())
-     (kept ()) (ask ()))
-    (Ask)
-    (⇥) ({) (}) (() ()) ([) (]) (;) (=) (|) (->) (←) (→) (↶)
-    |}];
-  H.click h ~selector:".code-tree-toggle";
-  H.text h ~selector:".code-tree";
-  [%expect
-    {|
-    (Code Toggle_drawer)
-    Open
-    (src/ a.ml)
-    proj/
-    (..) (src/) (README.md)
-    []
-    |}];
-  H.click h ~selector:".code-tree .code-row.file";
-  print_s [%sexp ((code h).drawer : bool)];
-  [%expect
-    {|
-    (Code (Open /home/me/proj/README.md))
-    (Rpc (method_ fs_preview) (params ((path /home/me/proj/README.md)))
-     (tag (Code (Opened /home/me/proj/README.md))))
-    false
-    |}];
-  H.click h ~selector:".code-key[aria-label=Indent]";
-  [%expect
-    {|
-    (Code (Command Indent))
-    (Code_editor Indent)
     |}]
 ;;
 

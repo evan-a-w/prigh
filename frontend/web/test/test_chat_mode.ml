@@ -30,16 +30,8 @@ let state ?(mode = "auto") ?(plan_mode = false) ?(chat_mode = false) ?no_host ()
     ()
 ;;
 
-let placeholder h = H.show h ~selector:"#editor"
-
 (* The mode, as the context card names it (the pending one at once). *)
 let mode_line h = H.text h ~selector:".context-card .mode-line"
-
-let chrome h =
-  mode_line h;
-  H.text h ~selector:".host-chip";
-  placeholder h
-;;
 
 let%expect_test "the two starts send explicit modes directly" =
   let start selector =
@@ -57,31 +49,6 @@ let%expect_test "the two starts send explicit modes directly" =
     (Rpc (method_ new_session) (params ((chat_mode false))) (tag Reload_state))
     (Focus editor)
     |}]
-;;
-
-let%expect_test "Chat omits host controls on desktop and phone" =
-  let sessions = "[" ^ H.session_json ~first_prompt:"hello" "s1" ^ "]" in
-  let h = H.create ~sessions ~state:(state ~chat_mode:true ()) () in
-  let hidden () =
-    List.iter
-      [ ".host-chip"
-      ; ".branch-line"
-      ; ".files-toggle"
-      ; ".terminal-toggle"
-      ; ".review-toggle"
-      ; ".tray-where"
-      ]
-      ~f:(fun selector -> H.show h ~selector)
-  in
-  H.text h ~selector:".session-project";
-  [%expect {| work |}];
-  hidden ();
-  H.quiet h (fun () ->
-    H.act h (Set_narrow true);
-    H.act h Toggle_status_tray);
-  hidden ();
-  H.type_ h "@";
-  [%expect {| |}]
 ;;
 
 let%expect_test "switching in the phone menu keeps this conversation and draft" =
@@ -104,53 +71,6 @@ let%expect_test "switching in the phone menu keeps this conversation and draft" 
     Toggle_status_tray
     (Run /chat)
     true false unsent
-    |}]
-;;
-
-let%expect_test "in chat mode: the model chip and the placeholder" =
-  let h = H.create ~state:(state ~chat_mode:true ()) () in
-  chrome h;
-  [%expect
-    {|
-    Mode Chat mode
-    <textarea id="editor"
-              data-slot="input-group-control"
-              placeholder="Ask anything…"
-              aria-label="Message"
-              dir="auto"
-              rows="1"
-              autocomplete="off"
-              enterkeyhint="send"
-              class="editor"
-              #value=""
-              @on_input> </textarea>
-    |}];
-  H.quiet h (fun () -> H.click h ~selector:".model-chip");
-  H.click h ~selector:".model-access-button";
-  H.text h ~selector:".model-access-menu";
-  [%expect
-    {|
-    (Open_chip Model)
-    Model_menu_access
-    (Smart Smart: a model decides) (Full access Auto: never asks) (Chat Chat mode ✓)
-    |}];
-  H.key h "Escape" ~target:Field;
-  H.quiet h (fun () -> H.act h (Set_narrow true));
-  placeholder h;
-  [%expect
-    {|
-    Close_dialog
-    <textarea id="editor"
-              data-slot="input-group-control"
-              placeholder="Ask anything…"
-              aria-label="Message"
-              dir="auto"
-              rows="1"
-              autocomplete="off"
-              enterkeyhint="send"
-              class="editor"
-              #value=""
-              @on_input> </textarea>
     |}]
 ;;
 

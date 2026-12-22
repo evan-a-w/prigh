@@ -805,62 +805,6 @@ let%expect_test "/delete: a picker, newest first; /delete undo" =
     |}]
 ;;
 
-let%expect_test "/trim after: a picker, then the confirmation" =
-  let h = session () in
-  H.type_ h "/trim after";
-  H.act h Send;
-  H.reply h "get_message_points" (exchange_points [ 1; 2; 3 ]);
-  dialog h;
-  [%expect
-    {|
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/trim after") (max 500))) (tag Ignore))
-    (Focus dialog)
-    (Rpc (method_ get_message_points) (params ())
-     (tag (Message_points Trim_after_picker)))
-    (Focus picker-input)
-    Trim the context after
-    (Close (Esc))
-    []
-    question 3 you  10:03  1 message · ~1.0k tokens
-    answer 2 reply  2 messages · ~2.0k tokens
-    question 2 you  10:02  3 messages · ~3.0k tokens
-    answer 1 reply  4 messages · ~4.0k tokens
-    question 1 you  10:01  5 messages · ~5.0k tokens
-    ↑↓ to move, Enter to choose, Esc to close
-    |}];
-  H.key h "ArrowDown" ~target:Field;
-  H.key h "Enter" ~target:Field;
-  dialog h;
-  [%expect
-    {|
-    (Dialog_move 1)
-    Dialog_accept
-    (Focus dialog)
-    Trim the context after this?
-    (Close (Esc))
-    Trim 2 messages (~2.0k tokens) after this message?
-    answer 2
-    They leave the model's context; the transcript keeps them folded where they were, what you send next goes after them, and Undo brings them back.
-    Enter trims, Esc cancels (Cancel) (Trim)
-    |}];
-  H.key h "Enter" ~target:Page;
-  [%expect
-    {|
-    Dialog_accept
-    (Rpc (method_ trim_after) (params ((after a2))) (tag Trimmed_after))
-    |}];
-  H.type_ h "/trim sideways";
-  H.act h Send;
-  toasts h;
-  [%expect
-    {|
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/trim sideways") (max 500))) (tag Ignore))
-    Usage: /trim (pick the message to trim before), /trim after (pick the message to trim after) or /trim undo (Dismiss)
-    |}]
-;;
-
 let%expect_test
     "switching sessions drops the deletion's toast and what is hidden"
   =

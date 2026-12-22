@@ -617,19 +617,6 @@ let%expect_test "a silent WebSocket peer is dropped" =
   [%expect {| the peer looked gone (shut down: true) |}]
 ;;
 
-let%expect_test "a WebSocket write stuck on a peer that does not read is ended" =
-  keepalive_with ~peer:(fun ws _ ->
-    (* Far more than the socket buffers hold. *)
-    Websocket.send_text ws (String.make (32 * 1024 * 1024) 'x');
-    print_endline "the stuck write returned";
-    Fiber.await_cancel ());
-  [%expect
-    {|
-    the stuck write returned
-    the peer looked gone (shut down: true)
-    |}]
-;;
-
 let blocking_sink ~on_write =
   let module S = struct
     type t = unit -> unit

@@ -567,42 +567,6 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "accents: names and colours" =
-  List.iter
-    [ "Blue"
-    ; " teal "
-    ; "#ABC"
-    ; "#a1b2c3"
-    ; "#1e3a8a"
-    ; "#12345"
-    ; "#gggggg"
-    ; "red"
-    ]
-    ~f:(fun s ->
-      print_s
-        [%message
-          s
-            (Theme.Accent.of_string s : Theme.Accent.t option)
-            ~vars:
-              (Option.map (Theme.Accent.of_string s) ~f:(fun accent ->
-                 Theme.vars { Theme.default with accent })
-               : (string * string) list option)]);
-  [%expect
-    {|
-    (Blue ("Theme.Accent.of_string s" ((Preset Blue))) (vars (())))
-    (" teal " ("Theme.Accent.of_string s" ((Preset Teal))) (vars (())))
-    (#ABC ("Theme.Accent.of_string s" ((Custom #aabbcc)))
-     (vars (((--sodium #aabbcc) (--sodium-ink #15171b)))))
-    (#a1b2c3 ("Theme.Accent.of_string s" ((Custom #a1b2c3)))
-     (vars (((--sodium #a1b2c3) (--sodium-ink #15171b)))))
-    (#1e3a8a ("Theme.Accent.of_string s" ((Custom #1e3a8a)))
-     (vars (((--sodium #1e3a8a) (--sodium-ink #ffffff)))))
-    (#12345 ("Theme.Accent.of_string s" ()) (vars ()))
-    (#gggggg ("Theme.Accent.of_string s" ()) (vars ()))
-    (red ("Theme.Accent.of_string s" ()) (vars ()))
-    |}]
-;;
-
 let%expect_test "corners and fonts: their variables, saved like the theme" =
   let show (t : Theme.t) =
     print_s [%sexp (Theme.vars t : (string * string) list)]

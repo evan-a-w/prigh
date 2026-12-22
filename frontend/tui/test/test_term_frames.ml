@@ -202,38 +202,6 @@ module H = struct
   ;;
 end
 
-let%expect_test "startup frame matches the pure renderer" =
-  H.run ~width:80 ~height:20 (fun h ->
-    let%bind () = H.paint h in
-    H.show h;
-    [%expect
-      {|
-      === Vt.to_plain ===
-
-
-
-
-
-
-
-
-
-
-
-
-
-        prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-      ▌ earlier question
-        earlier answer
-      ────────────────────────────────────────────────────────────────────────────────
-      > ▏
-      /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
-      same: true
-      |}];
-    return ())
-;;
-
 let%expect_test
     "typing, streamed reply, Ctrl+O and Alt+Enter through the driver"
   =

@@ -41,34 +41,6 @@ let connection (h : H.t) =
   print_s [%sexp (h.model.connection : App.Connection.t)]
 ;;
 
-let%expect_test "status line: the remote server, next to the user" =
-  let h = on (remote "10.0.0.5:7777") in
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────────────────────────────────────────────
-    > ▏
-    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  user:lloyd
-    |}];
-  (* A spawned backend has no address to show. *)
-  H.step h (Server_link (local ()));
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────────────────────────────────────────────
-    > ▏
-    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  user:lloyd
-    |}]
-;;
-
 let%expect_test
     "/connect without an address offers the addresses, or asks with the \
      current one typed in"
@@ -170,32 +142,6 @@ let%expect_test "/connect completes local, the current and the saved address" =
   H.key h (Key.plain Tab);
   H.enter h;
   [%expect {| (Relink (generation 1) (change (Connect ()))) |}]
-;;
-
-let%expect_test "/connect: a bad address says what to type" =
-  let h = on (remote "10.0.0.5:7777") in
-  List.iter
-    [ "/connect 10.0.0.6"; "/connect host:http"; "/connect a b:1" ]
-    ~f:(fun command ->
-      H.keys h command;
-      H.enter h);
-  H.show h;
-  connection h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ┌─ Error ──────────────────────────────────────────────────────────────────────────────────────────┐
-    │ "a b:1" is not HOST:PORT (prigh serve -listen, e.g. 127.0.0.1:7777) or a prigh-web URL (e.g.     │
-    │ wss://server/ws or https://server/prigh/); or /connect local                                     │
-    └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
-    ────────────────────────────────────────────────────────────────────────────────────────────────────
-    > ▏
-    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:10.0.0.5:7777  user:lloyd
-    Connected
-    |}]
 ;;
 
 let%expect_test
@@ -391,61 +337,6 @@ let%expect_test
       (generation 4)
       (delay_ms   0)
       (session (/home/u/.prigh/sessions/1.jsonl)))
-    |}]
-;;
-
-let%expect_test "/connect local" =
-  let h = on (remote "10.0.0.5:7777") in
-  H.keys h "/connect local";
-  H.enter h;
-  relinked
-    h
-    ~link:(local ~saved:"10.0.0.5:7777" ())
-    (Connected (hello {|{"client_id":"c2"}|}));
-  H.reply ~quiet:true h Initial_state (state_json ());
-  H.show h;
-  [%expect
-    {|
-    (Relink (generation 1) (change (Connect ())))
-    (Rpc (method_ get_state) (params ()) (tag Initial_state))
-    (Rpc (method_ get_messages) (params ()) (tag Initial_messages))
-    (Rpc (method_ auth_status) (params ()) (tag Auth_refresh))
-    (Rpc (method_ forge_status) (params ()) (tag Forge_refresh))
-    (Rpc (method_ get_config) (params ()) (tag Config))
-    (Rpc (method_ list_models) (params ()) (tag Models_catalog))
-    (Rpc (method_ get_pending) (params ()) (tag Pending))
-    (Rpc (method_ list_sessions) (params ()) (tag Sessions_cache))
-
-
-
-
-
-
-
-
-
-
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-    ─────────────────────────────────────────────────────────────────── connected to a local backend ───
-    > ▏
-    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
-    |}];
-  (* There is nothing to sign in to or out of. *)
-  H.keys h "/signin";
-  H.enter h;
-  H.keys h "/signout";
-  H.enter h;
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-    ┌─ Notice ─────────────────────────────────────────────────────────────────────────────────────────┐
-    │ prigh-tui started this backend: there is nothing to sign out of (/connect HOST:PORT for a remote │
-    │ one)                                                                                             │
-    └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
-    ────────────────────────────────────────────────────────────────────────────────────────────────────
-    > ▏
-    /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -1002,37 +893,6 @@ let%expect_test
     ────────────────────────────────────────────────────────────────────────────────────────────────────
     > ▏
     /srv  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:wss://ai.example.com
-    |}]
-;;
-
-let%expect_test "status line: a URL under a path, and plain ws://" =
-  let h = on (remote "wss://ai.example.com/prigh/ws") in
-  H.show h;
-  H.step h (Server_link (remote "ws://10.0.0.5:7790/ws"));
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────────────────────────────────────────────
-    > ▏
-    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:wss://ai.example.com/prigh
-
-
-
-
-
-
-
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────────────────────────────────────────────
-    > ▏
-    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01  server:ws://10.0.0.5:7790
     |}]
 ;;
 

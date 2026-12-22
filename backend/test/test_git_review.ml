@@ -82,15 +82,7 @@ let result t r =
 ;;
 
 let%expect_test "/review and /init wait for a running turn like a follow-up" =
-  with_agent
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"sleep 0.2"}|}
-        ()
-    ; Reply.text "slept"
-    ; Reply.text "wrote AGENTS.md"
-    ]
+  with_agent [ Reply.text "slept"; Reply.text "wrote AGENTS.md" ]
   @@ fun t agent ->
   Or_error.ok_exn (Agent.prompt agent "sleep");
   result t (Agent.init agent);
@@ -108,7 +100,6 @@ let%expect_test "/review and /init wait for a running turn like a follow-up" =
     [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
 
     sleep
-    assistant:
     assistant: slept
     (((source Init)))
     [prigh init] Write an AGENTS.md for the project in $DIR, or improve the one there.

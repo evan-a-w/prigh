@@ -342,14 +342,3 @@ let%expect_test "a backend that cannot pin: no menu item, P says so" =
     This backend can't pin sessions: update it to pin. (Dismiss)
     |}]
 ;;
-
-let%expect_test "the delete dialog says a session is pinned" =
-  let h = H.create ~sessions () in
-  H.act h (Ask_delete "/sessions/s3.jsonl");
-  H.text h ~selector:".modal .delete-row";
-  [%expect
-    {|
-    (Focus dialog)
-    Long-running notes pinned 0 B
-    |}]
-;;

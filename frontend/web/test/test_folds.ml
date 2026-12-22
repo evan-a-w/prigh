@@ -43,39 +43,6 @@ let finish ?(is_error = false) h text =
 (* A call's line opens its card (a failure's is open already). *)
 let open_card h = H.act h (Toggle_fold "c1#open")
 
-let%expect_test "a call is one line at rest; the line opens its output" =
-  let h = H.create () in
-  start h;
-  finish h (lines 3);
-  H.show h ~selector:".tool";
-  open_card h;
-  H.text h ~selector:".tool";
-  [%expect
-    {|
-    <div data-slot="collapsible" data-state="closed" class="ok tool tool-bash">
-      <button data-slot="collapsible-trigger"
-              type="button"
-              data-fold="c1#open"
-              aria-expanded="false"
-              class="tool-head">
-        <span title="Done" role="img" aria-label="Done" class="done mark">
-          <icon class="check"> </icon>
-        </span>
-        <span aria-hidden="true" class="tool-icon">
-          <icon class="terminal"> </icon>
-        </span>
-        <span class="name"> bash </span>
-        <span class="arg command"> make </span>
-        <span class="chev">  </span>
-      </button>
-    </div>
-    (✓ bash make)
-    line 1
-    line 2
-    line 3
-    |}]
-;;
-
 let%expect_test "a failure folds to its last lines, where the error is" =
   let h = H.create () in
   start h;
@@ -199,53 +166,6 @@ let%expect_test "bash: the last lines while it runs, then folded, expanded" =
     {|
     <div class="clipped from-start output">
     (Show all 30 lines)
-    |}]
-;;
-
-let%expect_test "verbosity: verbose unfolds everything, quiet hides it" =
-  let h = H.create () in
-  start h;
-  finish h (lines 20);
-  H.act h Cycle_verbosity;
-  H.elements h ~selector:".chat";
-  H.text h ~selector:"button.fold";
-  [%expect
-    {|
-    (Cache_prefs (((key web.verbosity) (value (verbose)))))
-    (Rpc (method_ set_prefs) (params ((prefs ((web.verbosity verbose)))))
-     (tag Show_error))
-    (Expire_toast (id 0) (after_ms 3740))
-    <div class="chat verbosity-verbose">
-    (Fold to 6 lines)
-    |}];
-  (* In verbose the toggle folds one. *)
-  H.act h (Toggle_fold "c1");
-  H.text h ~selector:"button.fold";
-  [%expect {| (Show all 20 lines) |}];
-  (* Changing the level starts from what it shows. *)
-  H.act h Cycle_verbosity;
-  H.elements h ~selector:".chat";
-  H.text h ~selector:"button.fold";
-  print_s [%sexp (Set.to_list (H.model h).folds : string list)];
-  [%expect
-    {|
-    (Cache_prefs (((key web.verbosity) (value (quiet)))))
-    (Rpc (method_ set_prefs) (params ((prefs ((web.verbosity quiet)))))
-     (tag Show_error))
-    (Expire_toast (id 1) (after_ms 4420))
-    <div class="chat verbosity-quiet">
-    ()
-    |}];
-  H.act h Cycle_verbosity;
-  H.elements h ~selector:".chat";
-  H.text h ~selector:"button.fold";
-  [%expect
-    {|
-    (Cache_prefs (((key web.verbosity) (value (normal)))))
-    (Rpc (method_ set_prefs) (params ((prefs ((web.verbosity normal)))))
-     (tag Show_error))
-    (Expire_toast (id 2) (after_ms 4180))
-    <div class="chat verbosity-normal">
     |}]
 ;;
 

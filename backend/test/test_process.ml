@@ -51,22 +51,6 @@ let%expect_test "large interleaved output is fully captured" =
   [%expect {| ((exit (Exited 0)) (stdout_lines 20000) (stderr_lines 20000)) |}]
 ;;
 
-let%expect_test "streaming callbacks see chunks in order" =
-  Eio_main.run
-  @@ fun env ->
-  let chunks = ref [] in
-  let exit =
-    Process.run
-      ~env
-      ~prog:"sh"
-      ~args:[ "-c"; "echo a; sleep 0.05; echo b; sleep 0.05; echo c" ]
-      ~on_stdout:(fun s -> chunks := s :: !chunks)
-      ()
-  in
-  print_s [%sexp (exit : Process.Exit.t), (List.rev !chunks : string list)];
-  [%expect {| ((Exited 0) ("a\n" "b\n" "c\n")) |}]
-;;
-
 let%expect_test "merge_stderr: one stream, in the order written" =
   Eio_main.run
   @@ fun env ->

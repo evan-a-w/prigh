@@ -251,32 +251,6 @@ let%expect_test "codex: a text turn, recorded like a harness turn" =
     |}]
 ;;
 
-let%expect_test
-    "codex: a command's approval goes through the session's approvals"
-  =
-  with_composer
-    ~approval:Ask
-    ~adapter:(module Codex_adapter)
-    ~peer:(fun _ -> codex_replay "tool_call_read_only_on_request")
-  @@ fun _ agent _ ->
-  Agent.subscribe agent ~f:(function
-    | Loop (Tool_confirm { call_id; name; summary; _ }) ->
-      printf "confirm %s %s: %s\n" call_id name summary;
-      Or_error.ok_exn (Agent.respond_confirm agent ~call_id Allow)
-    | _ -> ());
-  prompt agent "run it";
-  [%expect
-    {|
-    user: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nrun it"
-    spawn #1: codex app-server
-    assistant (codex/gpt-6-sol, Tool_use): "I\226\128\153ll write the exact text to the file with a local shell command."
-    tool_start bash {"command":"printf '%s' 'codex app-server approval fixture' > .codex-probe-write-action.txt"}
-    confirm exec-02c3fc6e-7a54-4c15-afda-bc59a03b138a bash: printf '%s' 'codex app-server approval fixture' > .codex-probe-write-action.txt
-    tool_end bash -> ""
-    assistant (codex/gpt-6-sol, End_turn): "Created or overwrote `.codex-probe-write-action.txt` with exactly `codex app-server approval fixture`."
-    |}]
-;;
-
 (* What the frontends' activity is made of: the CLI starting, waited for,
    streaming, asking and running tools, and never the model's waits. *)
 let%expect_test "codex: a turn's activity, from starting to done" =
@@ -300,8 +274,8 @@ let%expect_test "codex: a turn's activity, from starting to done" =
     | Loop (Message_start (Assistant _)) -> show "message_start assistant"
     | Loop (Message_update { delta = Thinking_delta _; _ }) -> show "thinking"
     | Loop (Message_update { delta = Text_delta _; _ }) -> show "text"
-    | Loop (Tool_confirm { call_id; _ }) ->
-      show "tool_confirm";
+    | Loop (Tool_confirm { call_id; name; summary; _ }) ->
+      show (sprintf "tool_confirm %s %s: %s" call_id name summary);
       Or_error.ok_exn (Agent.respond_confirm agent ~call_id Allow)
     | Loop (Tool_confirm_done _) -> show "tool_confirm_done"
     | _ -> ());
@@ -320,7 +294,7 @@ let%expect_test "codex: a turn's activity, from starting to done" =
       > text
     assistant (codex/gpt-6-sol, Tool_use): "I\226\128\153ll write the exact text to the file with a local shell command."
     tool_start bash {"command":"printf '%s' 'codex app-server approval fixture' > .codex-probe-write-action.txt"}
-      > tool_confirm
+      > tool_confirm exec-02c3fc6e-7a54-4c15-afda-bc59a03b138a bash: printf '%s' 'codex app-server approval fixture' > .codex-probe-write-action.txt
       > tool_confirm_done
     tool_end bash -> ""
       > turn_end

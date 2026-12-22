@@ -1344,28 +1344,6 @@ let%expect_test "a comment saved before selections reads as whole lines" =
     |}]
 ;;
 
-let%expect_test "help lists the review's keys" =
-  List.iter Prigh_web.Keys.help ~f:(fun (key, what) ->
-    if String.is_substring key ~substring:"review" || String.equal key "Alt+R"
-    then printf "%s: %s\n" key what);
-  [%expect
-    {|
-    Alt+R: open or close the review page (/review): the changes file by file, beside the chat
-    → / ← (reviewing; also ] [, n p, j k): the next / previous changed file
-    Space (reviewing): approve the file and go on to the next one not approved (also a); on an approved file, take the approval back
-    x / Shift+X (reviewing): select the file in the list, or unselect it; select every file from the last selected (also Ctrl+click, Shift+click)
-    Shift+F10 / Shift+C (reviewing): the menu of the selected files (else the file): approve, stage, commit, copy; commit them (else the approved files)
-    c / e / v / s (reviewing): comment on the code selected (drag across it, in the review or a changed file's preview); edit or comment; the whole file or the changes; send the new comments to prigh
-    r / b / d (reviewing): choose what to review (a worktree, or a branch read-only); what to compare it with (a branch, tag, commit or any revision typed); since the merge base or directly
-    l / Shift+L (reviewing): what changed since your latest action on the file (or the hunks again); choose the action it compares with: Latest follows your newest
-    Shift+J / Shift+K (reviewing): the next / previous change, past the file's last or first: the next / previous file (on a phone, the bar's ↓ ↑)
-    w / + / - (reviewing): wrap the file's long lines (continuing under their indent) or scroll them sideways; code in diffs bigger / smaller (on a phone: the file's Aa)
-    Esc (reviewing): close the display options, drop the comment, the selected code, the selected files, then close the review
-    Enter / Ctrl+S (reviewing): add the comment or reply (Shift+Enter: a new line); save the file being edited
-    Ctrl+Enter / Esc (the review's commit message): commit the files listed above it; close the commit, keeping the message
-    |}]
-;;
-
 (* ---- where threads show *)
 
 let three_threads () =

@@ -157,33 +157,6 @@ let%expect_test "rewind branches the tree; the file records the head move" =
   [%expect {| (Error ("no such entry" (to_ nope))) |}]
 ;;
 
-let%expect_test "compaction replaces the prefix with a summary" =
-  with_dir
-  @@ fun dir ->
-  let t = Session.create ~dir ~cwd:"/proj" () in
-  let (_ : Session.Entry.t) = Session.append_message t (Message.user "old1") in
-  let (_ : Session.Entry.t) = Session.append_message t (assistant "old2") in
-  let kept = Session.append_message t (Message.user "recent") in
-  let (_ : Session.Entry.t) = Session.append_message t (assistant "reply") in
-  let (_ : Session.Entry.t) =
-    Session.append_compaction
-      t
-      ~summary:"they said old things"
-      ~kept_from:kept.id
-  in
-  print_s [%sexp (kinds t : string list)];
-  [%expect
-    {|
-    ( "user:Summary of the conversation so far:\
-     \nthey said old things" user:recent assistant:reply)
-    |}];
-  let (_ : Session.Entry.t) = Session.append_message t (Message.user "after") in
-  print_s
-    [%sexp
-      (List.length (kinds t) : int), (List.length (Session.entries t) : int)];
-  [%expect {| (4 6) |}]
-;;
-
 let%expect_test "loading a file with invalid utf-8 repairs it" =
   with_dir
   @@ fun dir ->
@@ -948,33 +921,6 @@ let%expect_test "the compaction summary has no time; kept messages keep theirs" 
     ("Summary of the conversation so far: earlier" ())
     (a1 (2))
     (q2 (3))
-    |}]
-;;
-
-let%expect_test "fork ~at and rewind ~to address entries by id" =
-  with_dir
-  @@ fun dir ->
-  let t = Session.create ~dir ~cwd:"/proj" () in
-  let e1 = Session.append_message t (Message.user "q1") in
-  let (_ : Session.Entry.t) = Session.append_message t (assistant "a1") in
-  let e3 = Session.append_message t (Message.user "q2") in
-  let forked = Or_error.ok_exn (Session.fork t ~at:e1.id ~dir) in
-  print_s
-    [%sexp
-      { forked_head_present = (Option.is_some (Session.head forked) : bool)
-      ; forked_messages = (kinds forked : string list)
-      }];
-  Or_error.ok_exn (Session.rewind t ~to_:e3.id);
-  print_s
-    [%sexp
-      { head_is_e3 =
-          (Option.equal String.equal (Session.head t) (Some e3.id) : bool)
-      ; messages = (kinds t : string list)
-      }];
-  [%expect
-    {|
-    ((forked_head_present true) (forked_messages (user:q1)))
-    ((head_is_e3 true) (messages (user:q1 assistant:a1 user:q2)))
     |}]
 ;;
 

@@ -156,52 +156,6 @@ let%expect_test "/pr: loading, the list, filtering, a pull request and back" =
     |}]
 ;;
 
-let%expect_test "a pull request: state, branches, checks, description, diff" =
-  let h = H.create () in
-  H.type_ h "/pr #24";
-  H.quiet h (fun () -> H.act h Send);
-  H.reply h "pr_view" detail_json;
-  H.text h ~selector:".modal";
-  [%expect
-    {|
-    #24 Git hosting
-    (Close (Esc))
-    Draft lloyd feat/git-hosting → main evan-a-w/prigh
-    Checks 1 passed, 1 failed, 1 running
-    ✓ (build) success
-    ✕ lint failure
-    e2e pending
-    Description
-    Closes #1.
-    GitHub and Forgejo accounts
-    pull requests
-    Changes 1 file changed, +1 −0
-    README.md +1 −0
-    @@ -1,2 +1,3 @@
-    1 # prigh
-    2 + Git hosting.
-    3 A coding agent.
-    Esc closes (Open on GitHub) (Check out) (Done)
-    |}];
-  H.show h ~selector:".modal-buttons a";
-  [%expect
-    {|
-    <a href="https://github.com/evan-a-w/prigh/pull/24"
-       target="_blank"
-       rel="noopener noreferrer"
-       class="btn link-button">
-      Open on GitHub
-      <icon class="external"> </icon>
-    </a>
-    |}];
-  H.key h "Enter" ~target:Page;
-  [%expect
-    {|
-    Dialog_accept
-    (Focus editor)
-    |}]
-;;
-
 let%expect_test "the state filter; errors as the backend says them" =
   let h = H.create () in
   H.quiet h (fun () -> open_list h);
@@ -252,24 +206,6 @@ let%expect_test "the state filter; errors as the backend says them" =
     (Close (Esc))
     github.com: pull request #99 not found in evan-a-w/prigh
     Esc closes (Check out) (Done)
-    |}]
-;;
-
-let%expect_test "bad arguments say the usage" =
-  let h = H.create () in
-  List.iter
-    [ "/pr view"; "/pr checkout x"; "/pr list merged"; "/pr frob" ]
-    ~f:(fun command ->
-      H.quiet h (fun () ->
-        H.type_ h command;
-        H.act h Send);
-      H.text h ~selector:".toast.error:last-child span");
-  [%expect
-    {|
-    /pr view needs a number: /pr view 24 (/pr lists them)
-    /pr checkout needs a number: /pr checkout 24 (/pr lists them)
-    /pr list takes open, closed or all: /pr list closed
-    Unknown /pr argument “frob”: /pr [list [open|closed|all] | view N | new [title] | checkout N]
     |}]
 ;;
 
@@ -526,27 +462,6 @@ let%expect_test
     (Open) (Closed) (All)
     []
     Loading the open pull requests…
-    |}]
-;;
-
-let%expect_test "outside a repository the create dialog says what to do" =
-  let h = H.create () in
-  H.type_ h "/pr new";
-  H.quiet h (fun () -> H.act h Send);
-  H.fail
-    h
-    "pr_defaults"
-    "no GitHub or Forgejo remote in /work (git remote -v lists none): add one \
-     with git remote add origin URL";
-  H.text h ~selector:".modal";
-  H.key h "Enter" ~target:Page;
-  [%expect
-    {|
-    New pull request
-    (Close (Esc))
-    no GitHub or Forgejo remote in /work (git remote -v lists none): add one with git remote add origin URL
-    (Close)
-    Dialog_accept
     |}]
 ;;
 

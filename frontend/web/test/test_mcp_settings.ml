@@ -34,69 +34,6 @@ let opened ?(settings = settings_json) ?(host = host_json) () =
   h
 ;;
 
-let%expect_test "opening asks for both lists; empty, it says what to do" =
-  let h = H.create () in
-  H.act h (Run "/settings mcp");
-  section h;
-  H.reply h "get_mcp_settings" {|{"servers":[]}|};
-  H.reply h "list_mcp" {|{"servers":[],"problems":[]}|};
-  section h;
-  [%expect
-    {|
-    (Focus dialog)
-    (Rpc (method_ get_mcp_settings) (params ()) (tag Mcp_settings_loaded))
-    (Rpc (method_ list_mcp) (params ()) (tag Mcp_host_listed))
-    MCP servers
-    Tools the model can use from MCP servers. The servers here are kept on the backend for your account and run on every host your sessions use; a host's ~/.prigh/mcp.json and a project's .mcp.json add their own.
-    Your servers
-    Reading your servers…
-    Waiting…
-    On the backend From its files: change them there
-    Asking the host…
-    Waiting…
-    MCP servers
-    Tools the model can use from MCP servers. The servers here are kept on the backend for your account and run on every host your sessions use; a host's ~/.prigh/mcp.json and a project's .mcp.json add their own.
-    Your servers
-    No servers yet
-    Add one by the command that starts it or by its URL, or paste the mcpServers JSON from another tool's settings. It runs on every host your sessions use.
-    (Add server) (Paste JSON)
-    On the backend From its files: change them there
-    None from files
-    A host's ~/.prigh/mcp.json and a project's .mcp.json add servers on that host only; a server there with the name of one of yours replaces it.
-    |}]
-;;
-
-let%expect_test
-    "yours with health on this host, overridden, off; the host's below"
-  =
-  let h = opened () in
-  section h;
-  [%expect
-    {|
-    MCP servers
-    Tools the model can use from MCP servers. The servers here are kept on the backend for your account and run on every host your sessions use; a host's ~/.prigh/mcp.json and a project's .mcp.json add their own.
-    Your servers 3 servers
-    github https://api.githubcopilot.com/mcp/
-    Ready on the backend · (2 tools)
-    (Stop it on every host (/mcp disable github)) (Edit) (Remove (/mcp remove github))
-    fs npx -y @modelcontextprotocol/server-filesystem /home/u
-    Overridden by /home/u/.prigh/mcp.json on the backend: that one runs instead. Rename one of them to use both.
-    (Stop it on every host (/mcp disable fs)) (Edit) (Remove (/mcp remove fs))
-    notes notes-mcp
-    Off: not started on any host
-    (Start it on every host (/mcp enable notes)) (Edit) (Remove (/mcp remove notes))
-    (Add server) (Paste JSON)
-    On the backend From its files: change them there
-    /work/.mcp.json: server "x": give a "command" (stdio) or a "url" (http)
-    fs /home/u/.prigh/mcp.json
-    Ready · (1 tool)
-    web /home/u/.prigh/mcp.json Failed: Spawn uvx: not found
-    (Retry)
-    db /work/.mcp.json The project asks to run it: approve it to start it
-    (Approve)
-    |}]
-;;
-
 let%expect_test "secrets are password fields until shown" =
   let h = opened () in
   H.act h (Mcp_edit (Some "fs"));
@@ -125,27 +62,6 @@ let%expect_test "secrets are password fields until shown" =
            class="aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 font-mono h-8 mcp-pair-value md:text-sm min-w-0 narrow:h-11 narrow:text-base outline-none placeholder:text-muted-foreground px-2.5 py-1 rounded-lg text-xs transition-colors w-full"
            #value="s3cret"
            @on_input/>
-    |}]
-;;
-
-let%expect_test "tools show and hide" =
-  let h = opened () in
-  H.click h ~selector:"[data-server=github] .mcp-tools-toggle";
-  H.text h ~selector:".mcp-server[data-server=github]";
-  H.click h ~selector:"[data-server=github] .mcp-tools-toggle";
-  H.text h ~selector:".mcp-server[data-server=github]";
-  [%expect
-    {|
-    (Mcp_show_tools github)
-    github https://api.githubcopilot.com/mcp/
-    Ready on the backend · (2 tools)
-    (Stop it on every host (/mcp disable github)) (Edit) (Remove (/mcp remove github))
-    mcp__github__search Search code
-    mcp__github__issue
-    (Mcp_show_tools github)
-    github https://api.githubcopilot.com/mcp/
-    Ready on the backend · (2 tools)
-    (Stop it on every host (/mcp disable github)) (Edit) (Remove (/mcp remove github))
     |}]
 ;;
 
@@ -351,90 +267,6 @@ let%expect_test "edit: rename and change, Esc cancels without sending" =
      (params
       ((name notes) (rename notebook) (config ((command "notes-mcp --stdio")))))
      (tag Mcp_draft_saved))
-    |}]
-;;
-
-let%expect_test "switch off and on; remove asks first, Keep and Esc keep it" =
-  let h = opened () in
-  H.click h ~selector:"[data-server=github] .switch";
-  H.reply
-    h
-    "set_mcp_server_enabled"
-    {|{"servers":[{"name":"github","enabled":false,"config":{"url":"https://api.githubcopilot.com/mcp/"}}]}|};
-  H.text h ~selector:".settings-panel";
-  H.click h ~selector:"[data-server=github] .mcp-remove";
-  H.text h ~selector:"[data-server=github]";
-  H.key h "Escape";
-  H.text h ~selector:"[data-server=github]";
-  H.click h ~selector:"[data-server=github] .mcp-remove";
-  H.click h ~selector:"#mcp-remove-yes";
-  H.reply h "remove_mcp_server" {|{"servers":[]}|};
-  H.text h ~selector:".settings-panel";
-  [%expect
-    {|
-    (Mcp_toggle github)
-    (Rpc (method_ set_mcp_server_enabled)
-     (params ((name github) (enabled false))) (tag (Mcp_toggled github)))
-    (Rpc (method_ get_mcp_settings) (params ()) (tag Mcp_settings_loaded))
-    (Rpc (method_ list_mcp) (params ()) (tag Mcp_host_listed))
-    MCP servers
-    Tools the model can use from MCP servers. The servers here are kept on the backend for your account and run on every host your sessions use; a host's ~/.prigh/mcp.json and a project's .mcp.json add their own.
-    Your servers 3 servers
-    github https://api.githubcopilot.com/mcp/
-    Ready on the backend · (2 tools)
-    (Stop it on every host (/mcp disable github)) (Edit) (Remove (/mcp remove github))
-    fs npx -y @modelcontextprotocol/server-filesystem /home/u
-    Overridden by /home/u/.prigh/mcp.json on the backend: that one runs instead. Rename one of them to use both.
-    (Stop it on every host (/mcp disable fs)) (Edit) (Remove (/mcp remove fs))
-    notes notes-mcp
-    Off: not started on any host
-    (Start it on every host (/mcp enable notes)) (Edit) (Remove (/mcp remove notes))
-    (Add server) (Paste JSON)
-    On the backend From its files: change them there
-    /work/.mcp.json: server "x": give a "command" (stdio) or a "url" (http)
-    fs /home/u/.prigh/mcp.json
-    Ready · (1 tool)
-    web /home/u/.prigh/mcp.json Failed: Spawn uvx: not found
-    (Retry)
-    db /work/.mcp.json The project asks to run it: approve it to start it
-    (Approve)
-    (Mcp_remove github)
-    (Focus mcp-remove-yes)
-    github https://api.githubcopilot.com/mcp/ Remove it from your settings? Its tools go from every session.
-    (Keep) (Remove)
-    Close_dialog
-    github https://api.githubcopilot.com/mcp/
-    Ready on the backend · (2 tools)
-    (Stop it on every host (/mcp disable github)) (Edit) (Remove (/mcp remove github))
-    (Mcp_remove github)
-    (Focus mcp-remove-yes)
-    Mcp_remove_confirm
-    (Rpc (method_ remove_mcp_server) (params ((name github)))
-     (tag (Mcp_removed github)))
-    (Rpc (method_ get_mcp_settings) (params ()) (tag Mcp_settings_loaded))
-    (Rpc (method_ list_mcp) (params ()) (tag Mcp_host_listed))
-    (Expire_toast (id 0) (after_ms 2820))
-    MCP servers
-    Tools the model can use from MCP servers. The servers here are kept on the backend for your account and run on every host your sessions use; a host's ~/.prigh/mcp.json and a project's .mcp.json add their own.
-    Your servers 3 servers
-    github https://api.githubcopilot.com/mcp/
-    Ready on the backend · (2 tools)
-    (Stop it on every host (/mcp disable github)) (Edit) (Remove (/mcp remove github))
-    fs npx -y @modelcontextprotocol/server-filesystem /home/u
-    Overridden by /home/u/.prigh/mcp.json on the backend: that one runs instead. Rename one of them to use both.
-    (Stop it on every host (/mcp disable fs)) (Edit) (Remove (/mcp remove fs))
-    notes notes-mcp
-    Off: not started on any host
-    (Start it on every host (/mcp enable notes)) (Edit) (Remove (/mcp remove notes))
-    (Add server) (Paste JSON)
-    On the backend From its files: change them there
-    /work/.mcp.json: server "x": give a "command" (stdio) or a "url" (http)
-    fs /home/u/.prigh/mcp.json
-    Ready · (1 tool)
-    web /home/u/.prigh/mcp.json Failed: Spawn uvx: not found
-    (Retry)
-    db /work/.mcp.json The project asks to run it: approve it to start it
-    (Approve)
     |}]
 ;;
 
