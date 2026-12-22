@@ -566,9 +566,9 @@ let record_worktrees t ~agent ~added ~removed =
         | Some agent, Created ->
           let task =
             Option.value_map
-              (Subagent_log.find t.subagent_log agent)
+              (Subagent_log.find_summary t.subagent_log agent)
               ~default:""
-              ~f:(fun ((s : Subagent_log.Summary.t), _) -> s.task)
+              ~f:(fun s -> s.task)
           in
           { w with source = Agent { agent; task } }
         | _ -> w
@@ -3736,7 +3736,7 @@ let sweep_orphans t ~main_running =
 (* The log follows the session, saved in its data directory once the
    session file exists. *)
 let load_subagent_log t =
-  Subagent_log.load t.subagent_log ~dir:(fun () ->
+  Subagent_log.load ~root:t.session t.subagent_log ~dir:(fun () ->
     if Session.persisted t.session
     then Some (Session.data_dir (Session.path t.session))
     else None);

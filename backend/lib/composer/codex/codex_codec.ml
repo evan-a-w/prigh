@@ -1150,6 +1150,13 @@ let adopt_subagent t ~thread ~call =
       ~data:{ call; last_text = ""; ended = false }
 ;;
 
+(* Some versions only supply receiverThreadIds when the spawn completes. *)
+let adopt_receivers t item ~call =
+  List.iter (list "receiverThreadIds" item) ~f:(fun thread ->
+    Option.iter (Json.string thread) ~f:(fun thread ->
+      adopt_subagent t ~thread ~call))
+;;
+
 let item_started t params =
   let owner = owner t params in
   let item = Option.value (field "item" params) ~default:`Null in
@@ -1226,9 +1233,7 @@ let item_started t params =
     let prompt = Option.value (str "prompt" item) ~default:"" in
     (match tool with
      | "spawnAgent" ->
-       List.iter (list "receiverThreadIds" item) ~f:(fun thread ->
-         Option.iter (Json.string thread) ~f:(fun thread ->
-           adopt_subagent t ~thread ~call:id));
+       adopt_receivers t item ~call:id;
        [ tool_start
            ~owner
            ~id
@@ -1356,7 +1361,9 @@ let item_completed t params =
     (match str "tool" item with
      | Some "spawnAgent" ->
        if status_ok item
-       then []
+       then (
+         adopt_receivers t item ~call:id;
+         [])
        else (
          let subs =
            Hashtbl.data t.subagents

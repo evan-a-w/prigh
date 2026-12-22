@@ -200,6 +200,66 @@ let%expect_test "orphan_ends: subagents whose top-level ancestor is gone" =
   [%expect {| 2 |}]
 ;;
 
+let%expect_test "child sessions stay private and keep their ancestry on replay" =
+  Tool_test_helpers.with_sandbox
+  @@ fun { env; dir } ->
+  Exn.protect
+    ~finally:(fun () -> Eio.Path.rmtree Eio.Path.(Eio.Stdenv.fs env / dir))
+    ~f:(fun () ->
+      let root = Session.create ~dir ~cwd:"/root" ~temporary:true () in
+      let data = Session.data_dir (Session.path root) in
+      let log = Subagent_log.create () in
+      let load () =
+        Subagent_log.load ~root log ~dir:(fun () ->
+          Option.some_if (Session.persisted root) data)
+      in
+      load ();
+      let nested = "a1/../../outside" in
+      let record now event = Subagent_log.record log ~now event in
+      record 1. (start "a1" "first");
+      record 2. (inside "a1" (start ~call_id:"c2" nested "second"));
+      record
+        3.
+        (inside "a1" (inside nested (Message_end (Message.user "hello"))));
+      record 4. (inside "a1" (finish nested "done"));
+      record 5. (finish "a1" "done");
+      let child key =
+        snd (Option.value_exn (Subagent_log.find_session log key))
+      in
+      let check () =
+        let first = child "p1" in
+        let second = child nested in
+        let parent_is s p =
+          Option.equal String.equal (Session.parent s) (Some (Session.id p))
+        in
+        printf
+          "parents=%b,%b contained=%b messages=%d\n"
+          (parent_is first root)
+          (parent_is second first)
+          (String.equal (Filename.dirname (Session.path second)) data)
+          (List.length (Session.timed_messages second));
+        Session.id second
+      in
+      let id = check () in
+      printf "private=%b\n" (Array.is_empty (Sys_unix.readdir dir));
+      ignore
+        (Session.append_message root (Message.user "root") : Session.Entry.t);
+      Session.keep root;
+      Subagent_log.save_all log;
+      load ();
+      printf
+        "stable=%b listed=%d\n"
+        (String.equal id (check ()))
+        (List.length (Session.list ~dir));
+      [%expect
+        {|
+    parents=true,true contained=true messages=1
+    private=true
+    parents=true,true contained=true messages=1
+    stable=true listed=1
+  |}])
+;;
+
 (* A subagent continued after running out of turns ([continued]) runs again
    in its entry, which ends again; a reloaded log replays the same. *)
 let%expect_test "a continued subagent reopens its entry, also when reloaded" =

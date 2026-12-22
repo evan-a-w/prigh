@@ -450,8 +450,10 @@ The composer (`composer/`), from the bottom up:
   `abort` leaves them running) and delivers each finished task's report
   exactly once: an idle agent starts a run with it, a running loop takes
   it at the next turn boundary.
-- `Subagent_log` keeps every subagent's status and transcript (in the
-  session's data directory) for frontends that join late.
+- Each child has a `Session.t` linked to its parent and hidden from the
+  sidebar. `Subagent_log` stores status and messages in the root session's
+  data directory and rebuilds transcripts on demand. Composer records
+  child tool calls, results and replies as nested message events.
 
 ## Models and providers
 

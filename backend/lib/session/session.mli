@@ -235,6 +235,16 @@ val create
   -> unit
   -> t
 
+(** In-memory child whose id is stable across replays. The parent log owns
+    persistence, so the child never needs a separate sidebar file. *)
+val create_child
+  :  dir:string
+  -> parent:string option
+  -> agent_id:string
+  -> cwd:string
+  -> at:float
+  -> t
+
 val temporary : t -> bool
 
 (** Makes a temporary session a normal one: its file is written now, with

@@ -62,7 +62,9 @@ module Entry = struct
     ; mutable turns : int
     ; mutable tool_calls : int
     ; mutable current_tool : (string * float) option
-    ; messages : Timed_message.t Queue.t
+    ; session : Session.t
+    ; mutable message_count : int
+    ; mutable replay_rev : (float * Message.t) list
     }
 end
 
@@ -129,6 +131,7 @@ end
 type t =
   { entries : Entry.t Queue.t (** oldest first *)
   ; by_id : Entry.t String.Table.t
+  ; mutable root : Session.t option
   ; mutable runs : int
   ; mutable dir : unit -> string option
   ; mutable interrupted : Entry.t list
@@ -138,6 +141,7 @@ type t =
 let create () =
   { entries = Queue.create ()
   ; by_id = String.Table.create ()
+  ; root = None
   ; runs = 0
   ; dir = (fun () -> None)
   ; interrupted = []
@@ -176,6 +180,24 @@ let start
       ~worktree
       ~at
   =
+  let owner =
+    match Option.bind parent ~f:(Hashtbl.find t.by_id) with
+    | Some e -> Some e.session
+    | None -> t.root
+  in
+  let session =
+    Session.create_child
+      ~dir:
+        (Option.value_map t.root ~default:"." ~f:(fun root ->
+           Session.data_dir (Session.path root)))
+      ~parent:(Option.map owner ~f:Session.id)
+      ~agent_id:id
+      ~cwd:
+        (Option.value
+           cwd
+           ~default:(Option.value_map owner ~default:"." ~f:Session.cwd))
+      ~at
+  in
   let entry =
     { Entry.id
     ; call_id
@@ -195,11 +217,22 @@ let start
     ; turns = 0
     ; tool_calls = 0
     ; current_tool = None
-    ; messages = Queue.create ()
+    ; session
+    ; message_count = 0
+    ; replay_rev = []
     }
   in
   Hashtbl.set t.by_id ~key:id ~data:entry;
   Queue.enqueue t.entries entry
+;;
+
+(* Rebuilding a parent only needs the summaries. Index old messages on
+   the first transcript read or continuation. *)
+let session (e : Entry.t) =
+  List.iter (List.rev e.replay_rev) ~f:(fun (at, message) ->
+    ignore (Session.append_message e.session ~at message : Session.Entry.t));
+  e.replay_rev <- [];
+  e.session
 ;;
 
 let reopen (e : Entry.t) ~at =
@@ -310,7 +343,10 @@ let rec record_in t ~now ~parent (event : Agent_event.t) =
      | Tool_end _ -> touch agent_id (fun e -> e.current_tool <- None)
      | Message_end message ->
        touch agent_id (fun e ->
-         Queue.enqueue e.messages { Timed_message.message; at = Some now };
+         ignore
+           (Session.append_message (session e) ~at:now message
+            : Session.Entry.t);
+         e.message_count <- e.message_count + 1;
          write
            t
            (Message
@@ -368,7 +404,8 @@ let replay t (line : Line.t) =
       e.updated_at <- at;
       e.turns <- turns;
       e.tool_calls <- tool_calls;
-      Queue.enqueue e.messages { Timed_message.message; at = Some at })
+      e.replay_rev <- (at, message) :: e.replay_rev;
+      e.message_count <- e.message_count + 1)
   | End { id; at; run; turns; tool_calls; result } ->
     t.runs <- Int.max t.runs run;
     with_entry id (fun e ->
@@ -395,7 +432,8 @@ let read_lines path =
       | exception _ -> None))
 ;;
 
-let load t ~dir =
+let load ?root t ~dir =
+  t.root <- root;
   Queue.clear t.entries;
   Hashtbl.clear t.by_id;
   t.runs <- 0;
@@ -451,7 +489,7 @@ let summary t (e : Entry.t) =
   ; turns = e.turns
   ; tool_calls = e.tool_calls
   ; current_tool = e.current_tool
-  ; message_count = Queue.length e.messages
+  ; message_count = e.message_count
   ; stale = Option.exists e.ended ~f:(fun (_, run) -> run < t.runs)
   ; result = e.result
   }
@@ -498,17 +536,27 @@ let take_interrupted t =
   t.interrupted <- [];
   List.iter entries ~f:(write_end t);
   List.filter_map entries ~f:(fun e ->
-    Option.some_if (reportable e) (summary t e, Queue.to_list e.messages))
+    if reportable e
+    then Some (summary t e, Session.timed_messages (session e))
+    else None)
+;;
+
+let find_entry t key =
+  match Hashtbl.find t.by_id key with
+  | Some e -> Some e
+  | None ->
+    Queue.find t.entries ~f:(fun (e : Entry.t) -> String.equal e.call_id key)
+;;
+
+let find_summary t key = Option.map (find_entry t key) ~f:(summary t)
+
+let find_session t key =
+  Option.map (find_entry t key) ~f:(fun e -> summary t e, session e)
 ;;
 
 let find t key =
-  let entry =
-    match Hashtbl.find t.by_id key with
-    | Some e -> Some e
-    | None ->
-      Queue.find t.entries ~f:(fun (e : Entry.t) -> String.equal e.call_id key)
-  in
-  Option.map entry ~f:(fun e -> summary t e, Queue.to_list e.messages)
+  Option.map (find_session t key) ~f:(fun (summary, session) ->
+    summary, Session.timed_messages session)
 ;;
 
 let save_all t =
@@ -531,15 +579,17 @@ let save_all t =
          ; at = e.started_at
          ; run = t.runs
          });
-    Queue.iter e.messages ~f:(fun (m : Timed_message.t) ->
-      write
-        t
-        (Message
-           { id = e.id
-           ; at = Option.value m.at ~default:e.updated_at
-           ; turns = e.turns
-           ; tool_calls = e.tool_calls
-           ; message = m.message
-           }));
+    List.iter
+      (Session.timed_messages (session e))
+      ~f:(fun (m : Timed_message.t) ->
+        write
+          t
+          (Message
+             { id = e.id
+             ; at = Option.value m.at ~default:e.updated_at
+             ; turns = e.turns
+             ; tool_calls = e.tool_calls
+             ; message = m.message
+             }));
     write_end t e)
 ;;

@@ -600,6 +600,15 @@ let create ~dir ~cwd ?parent ?(temporary = false) () =
   empty ~id ~path ~cwd ~created_at ~parent ~persisted:false ~temporary
 ;;
 
+let create_child ~dir ~parent ~agent_id ~cwd ~at =
+  (* Agent ids can contain slashes and are scoped to their parent. *)
+  let key = Option.value parent ~default:"" ^ "\000" ^ agent_id in
+  let id = Md5.to_hex (Md5.digest_string key) in
+  let path = Filename.concat dir (id ^ ".jsonl") in
+  let created_at = Time_float.of_span_since_epoch (Time_float.Span.of_sec at) in
+  empty ~id ~path ~cwd ~created_at ~parent ~persisted:false ~temporary:true
+;;
+
 (* The first way it mattered stays; its branch follows. *)
 let track_worktree t (w : Session_worktree.t) =
   match
