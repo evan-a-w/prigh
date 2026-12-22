@@ -259,15 +259,6 @@ let%expect_test "its line in the transcript, Alt+N and /agents N open it" =
     |}]
 ;;
 
-let%expect_test "switching sessions leaves the subagent's chat" =
-  let h = H.create () in
-  survey h;
-  H.quiet h (fun () -> H.act h (Open_subagent_chat "a1"));
-  H.quiet h (fun () -> H.act h New_session);
-  print_s [%sexp ((H.model h).subagent_chat : string option)];
-  [%expect {| (a1) |}]
-;;
-
 (* Everything around a subagent's chat is the subagent's: the host and model
    chips, the folder and branch under the composer, the context ring; none
    of them changes it (the backend keeps what it started with), and saying

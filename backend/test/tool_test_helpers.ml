@@ -6,6 +6,20 @@ type t =
   ; dir : string
   }
 
+let blocking_bash () =
+  let started, notify = Eio.Promise.create () in
+  let tool =
+    { Tool_bash.tool with
+      run =
+        (fun context _ ->
+          Eio.Promise.resolve notify ();
+          Cancellation.await context.cancel;
+          Tool_result.error "[cancelled]")
+    }
+  in
+  tool, started
+;;
+
 let with_sandbox f =
   Eio_main.run
   @@ fun env ->

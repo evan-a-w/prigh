@@ -91,8 +91,9 @@ val change : ?nth:int -> t -> selector:string -> string -> unit
 (** The page as indented HTML; [selector] picks part of it. *)
 val show : ?selector:string -> t -> unit
 
-(** Renders the page with [inject] (by default a new one each time), and
-    the nodes [selector] matches (by default the page). *)
+(** Returns the nodes [selector] matches (by default the page). Queries
+    and interactions share a rendering until the model changes. An explicit
+    [inject] always renders afresh. *)
 val node
   :  ?inject:(App.Action.t -> unit Virtual_dom.Vdom.Effect.t)
   -> t

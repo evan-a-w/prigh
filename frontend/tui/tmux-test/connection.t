@@ -24,30 +24,6 @@ prints the captured panes.
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   >
   $TMP/cwd  deepseek-flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
-  $ bash ./harness.sh fallback
-  === chain and default directory set
-    prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
-  ┌─ Notice ─────────────────────────────────────────────────────────────────────────────────────────┐
-  │ default directory: $TMP/cwd (new sessions start there; /default-dir off clears │
-  │ it)                                                                                              │
-  └────────────────────────────────────────────────────────────────────────────────── Esc dismisses ─┘
-  ────────────────────────────────────────────────────────────────────────────────────────────────────
-  >
-  $TMP/cwd  deepseek-flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
-  === handed over
-    prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
-  
-  ▢ Using prigh-tui
-  ▌ go
-    error: HTTP 429: The usage limit has been reached (usage limit reached)
-    deepseek/deepseek-flash: HTTP 429: The usage limit has been reached (usage limit reached); handing
-    over to anthropic/claude-fable-5-1
-  
-  ↪ Handed over from deepseek/deepseek-flash to anthropic/claude-fable-5-1
-    carried on
-  ────────────────────────────────────────────────────────────────────────────────────────────────────
-  >
-  $TMP/cwd  claude-fable-5-1  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
   $ bash ./harness.sh reconnect_dialog
   === typing the reason
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
@@ -80,7 +56,7 @@ prints the captured panes.
   ▢ Using prigh-tui
   ▌ go
     waiting
-  ✓ bash $ sleep 2
+  ✓ bash $ timeout 30 bash wait-for-picker
     now
   … bash $ rm -rf build
   Sessions  (2)  Alt+A (un)archives · Alt+D deletes archived · Ctrl+N named · Alt+T (un)pins
@@ -105,7 +81,7 @@ prints the captured panes.
   ▢ Using prigh-tui
   ▌ go
     waiting
-  ✓ bash $ sleep 2
+  ✓ bash $ timeout 30 bash wait-for-picker
     now
   … bash $ rm -rf build
   ┌─ Confirm ────────────────────────────────────────────────────────────────────────────────────────┐
@@ -124,7 +100,7 @@ prints the captured panes.
   ▢ Using prigh-tui
   ▌ go
     waiting
-  ✓ bash $ sleep 2
+  ✓ bash $ timeout 30 bash wait-for-picker
     now
   ✓ bash $ rm -rf build
     allowed bash

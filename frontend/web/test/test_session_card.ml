@@ -267,10 +267,12 @@ let%expect_test "a transcript not loaded is fetched, and can be asked for again"
     |}]
 ;;
 
-let%expect_test "switching sessions leaves the subagent's transcript" =
+let%expect_test "the subagent's chat closes when the new state arrives" =
   let h = H.create () in
   two_agents h;
-  H.quiet h (fun () -> H.act h (Open_subagent_chat "a2"));
+  H.quiet h (fun () ->
+    H.act h (Open_subagent_chat "a2");
+    H.act h New_session);
   print_s [%sexp ((H.model h).subagent_chat : string option)];
   H.quiet h (fun () ->
     H.event

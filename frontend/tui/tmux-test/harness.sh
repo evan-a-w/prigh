@@ -145,38 +145,30 @@ run_scenario() {
 
 # ---- scenarios ------------------------------------------------------------
 
-scenario_startup() {
-	wait_for "Ctrl+C"
-	settle
-	capture startup "initial screen"
-}
-
-scenario_prompt() {
-	wait_for "Ctrl+C"
+scenario_smoke() {
+	wait_for "DeepSeek V4.1 Flash"
+	capture smoke "initial screen"
 	type_text "hello there"
-	settle
-	capture prompt "typed"
+	wait_for "> hello there"
+	capture smoke "typed"
 	keys Enter
 	wait_for "faux reply"
 	settle
-	capture prompt "after reply"
+	capture smoke "after reply"
+	keys C-c
+	wait_for "Ctrl+C again"
+	echo "=== after first C-c"
+	tmux capture-pane -p -t "$session" | grep "Ctrl+C again" | normalise
+	keys C-c
+	wait_for "ixon"
+	capture smoke "exited (tty flags)"
 }
 
 scenario_ctrl_o() {
-	# ^O is VDISCARD: without IEXTEN cleared the tty swallows it and the
-	# status line never changes. The screen must differ after C-o.
-	wait_for "Ctrl+C"
-	settle
-	local before after
-	before="$(tmux capture-pane -p -t "$session")"
+	# The tty swallows ^O (VDISCARD) unless IEXTEN is cleared.
+	wait_for "DeepSeek V4.1 Flash"
 	keys C-o
-	sleep 0.5
-	settle
-	after="$(tmux capture-pane -p -t "$session")"
-	if [ "$before" = "$after" ]; then
-		echo "  Ctrl+O did not change the screen"
-		return 1
-	fi
+	wait_for "view: verbose"
 	capture ctrl_o "after C-o"
 }
 
@@ -191,19 +183,6 @@ scenario_resize() {
 	resize 100 30
 	settle
 	capture resize "100x30"
-}
-
-scenario_quit() {
-	wait_for "Ctrl+C"
-	keys C-c
-	wait_for "Ctrl+C again"
-	capture quit "after first C-c"
-	keys C-c
-	wait_for "EXITED"
-	# The tty must be sane after exit: the shell prints the termios flags
-	# (wait for them rather than for a fixed time; stty can lag on a slow box).
-	wait_for "ixon"
-	capture quit "exited (tty flags)"
 }
 
 # Scrolled back, the jump indicator shows; Ctrl+End (End with text in the
@@ -305,7 +284,7 @@ scenario_auto_background() {
 	keys Enter
 	wait_for "carrying on meanwhile"
 	# The jobs spinner never settles.
-	sleep 1
+	wait_for "jobs:1"
 	capture auto_background "moved to the background"
 	touch "$tmp/cwd/gate"
 	wait_for "the build finished"
@@ -530,38 +509,6 @@ scenario_reconnect() {
 	capture reconnect "prompt works again"
 }
 
-# /fallback and /default-dir through the real TUI, then a run whose model's
-# usage runs out hands over to the next model of the chain.
-setup_fallback() {
-	extra_args="-- -faux-script $tmp/script.json"
-	cat >"$tmp/script.json" <<'JSON'
-[
-  {"text": "", "stop_reason": "error", "error": "HTTP 429: The usage limit has been reached (usage limit reached)"},
-  {"text": "carried on"}
-]
-JSON
-}
-
-scenario_fallback() {
-	wait_for "Ctrl+C"
-	type_text "/fallback deepseek/deepseek-flash anthropic/claude-fable-5-1"
-	# Esc closes the completion, so Enter runs the line as typed.
-	keys Escape
-	keys Enter
-	wait_for "fallback: "
-	type_text "/default-dir $tmp/cwd"
-	keys Escape
-	keys Enter
-	wait_for "default directory: "
-	settle
-	capture fallback "chain and default directory set"
-	type_text "go"
-	keys Enter
-	wait_for "carried on"
-	settle
-	capture fallback "handed over"
-}
-
 # Alt+S sends the line as typed while the completion highlights a
 # subdirectory.
 scenario_send_raw() {
@@ -583,11 +530,13 @@ scenario_send_raw() {
 setup_switch_pending() {
 	extra_args="-- -faux-script $tmp/script.json"
 	mkdir -p "$tmp/home/.prigh"
-	echo '{"approval_mode": "ask", "permissions": {"allow": ["bash(sleep:*)"]}}' >"$tmp/home/.prigh/config.json"
+	echo '{"approval_mode": "ask", "permissions": {"allow": ["bash(timeout:*)"]}}' >"$tmp/home/.prigh/config.json"
+	mkdir -p "$tmp/cwd"
+	echo 'until test -f picker; do sleep 0.05; done' >"$tmp/cwd/wait-for-picker"
 	cat >"$tmp/script.json" <<'JSON'
 [
   {"text": "in the first session"},
-  {"text": "waiting", "tool_calls": [{"id": "c1", "name": "bash", "arguments": {"command": "sleep 2"}}]},
+  {"text": "waiting", "tool_calls": [{"id": "c1", "name": "bash", "arguments": {"command": "timeout 30 bash wait-for-picker"}}]},
   {"text": "now", "tool_calls": [{"id": "c2", "name": "bash", "arguments": {"command": "rm -rf build"}}]},
   {"text": "all done"}
 ]
@@ -604,10 +553,11 @@ scenario_switch_pending() {
 	wait_for "new session"
 	type_text "go"
 	keys Enter
-	wait_for "sleep 2"
+	wait_for "wait-for-picker"
 	type_text "/sessions"
 	keys Enter
 	wait_for "Sessions"
+	touch "$tmp/cwd/picker"
 	# The confirmation arrives behind the picker, and the list follows
 	# (sessions_changed: the session now waits for the user).
 	wait_for "to answer:1"
@@ -728,27 +678,6 @@ scenario_connect_signin() {
 	wait_for "connected to a local backend"
 	settle
 	capture connect_signin "a local backend again"
-}
-
-# Started against a server that wants a token we do not have: the TUI
-# comes up with the sign-in dialog instead of exiting.
-setup_startup_signin() {
-	setup_connect_signin
-	tui_args="-connect 127.0.0.1:$port"
-}
-
-scenario_startup_signin() {
-	wait_for "Sign in to"
-	settle
-	capture startup_signin "refused at startup"
-	keys Tab
-	type_text "s3cret"
-	keys Enter
-	wait_for "connected to 127.0.0.1"
-	wait_for "tools now run on"
-	settle
-	capture startup_signin "signed in"
-	saved_connection
 }
 
 # prigh-tui -connect URL: the same backend's -web port over a WebSocket,

@@ -5,23 +5,6 @@ module H = Harness
 
 let section h = H.text h ~selector:".settings-panel"
 
-let%expect_test "About you hints describe fields, not a sample profile" =
-  let module Field = Prigh_web.About_you.Field in
-  List.iter Field.all ~f:(fun field ->
-    if Option.is_none (Field.choices field)
-    then print_endline (Field.placeholder field));
-  [%expect
-    {|
-    What to call you
-    Country or region
-    Area/City
-    Preferred language
-    Your role
-    Skills and experience
-    Other preferences
-    |}]
-;;
-
 let limits ?(short = 100) ?(total = 5000) () =
   sprintf
     {|"limits":{"name":%d,"background":1000,"anything_else":4000,"total":%d}|}

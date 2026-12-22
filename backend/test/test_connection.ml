@@ -430,8 +430,10 @@ let%expect_test "a closed connection's requests are cancelled; stdio's finish" =
   let gone = Conn.start server ~sw in
   Conn.send
     gone
-    {|{"id": 1, "method": "shell", "params": {"command": "sleep 30"}}|};
-  sleep t 0.2;
+    {|{"id": 1, "method": "shell", "params": {"command": "touch started; sleep 30"}}|};
+  Eio.Time.with_timeout_exn (Eio.Stdenv.clock t.env) 5. (fun () ->
+    wait_until t (fun () ->
+      Sys_unix.file_exists_exn (Filename.concat t.dir "started")));
   Conn.close gone;
   wait_until t (fun () -> gone.ended);
   printf
@@ -440,7 +442,7 @@ let%expect_test "a closed connection's requests are cancelled; stdio's finish" =
   let stdio = Conn.start server ~sw ~finish_requests:true in
   Conn.send
     stdio
-    {|{"id": 1, "method": "shell", "params": {"command": "sleep 0.3; echo done"}}|};
+    {|{"id": 1, "method": "shell", "params": {"command": "echo done"}}|};
   Conn.close stdio;
   wait_until t (fun () -> stdio.ended);
   print_endline (Conn.ok t stdio 1);

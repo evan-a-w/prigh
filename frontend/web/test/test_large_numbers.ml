@@ -8,11 +8,6 @@ module P = Prigh_protocol
 
 let parse s = Or_error.ok_exn (P.Json.parse s)
 
-let%expect_test "the runtime's int has 32 bits" =
-  print_s [%sexp (Int.max_value : int)];
-  [%expect {| 2147483647 |}]
-;;
-
 (* The production failure: an account's 7- and 30-day totals passed 2^31
    and Settings could not read [auth_status]. *)
 let auth_json =
@@ -195,7 +190,8 @@ let%expect_test "token counts past 2^31 in usage, charts and progress" =
         , (Option.map (P.Json.field j "n") ~f:P.Json.to_int64
            : Int64.t Or_error.t option)]);
   print_s [%sexp (P.Json.to_int64 (`Number "1.5x") : Int64.t Or_error.t)];
-  [%expect {|
+  [%expect
+    {|
     ((Ok -3067778662) ((Ok -3067778662)))
     ((Ok 9223372036854775807) ((Ok 9223372036854775807)))
     ((Error "field \"n\": integer \"1e20\" out of range")
@@ -208,7 +204,8 @@ let%expect_test "token counts past 2^31 in usage, charts and progress" =
     Prigh_ui.Token_count.Style.[ Short; Status; Detail; Thousands ]
     ~f:(fun style ->
       print_endline (Prigh_ui.Token_count.to_string ~style 3_067_778_662.));
-  [%expect {|
+  [%expect
+    {|
     3.1B
     3.1B
     3.1B

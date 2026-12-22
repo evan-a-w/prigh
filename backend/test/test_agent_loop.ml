@@ -97,7 +97,17 @@ let rec show_event (e : Agent_event.t) =
       (Option.value_map instruction ~default:"removed" ~f:(fun i -> i.text))
 ;;
 
-let run ?cancel ?steer ?max_turns ?tools ?(context = []) t provider prompt =
+let run
+      ?cancel
+      ?steer
+      ?max_turns
+      ?tools
+      ?(context = [])
+      ?(on_event = ignore)
+      t
+      provider
+      prompt
+  =
   let events = ref [] in
   let added =
     Agent_loop.run
@@ -107,7 +117,9 @@ let run ?cancel ?steer ?max_turns ?tools ?(context = []) t provider prompt =
       ~cwd:t.dir
       ?cancel
       ?steer
-      ~emit:(fun e -> events := e :: !events)
+      ~emit:(fun e ->
+        events := e :: !events;
+        on_event e)
       ~sleep:(fun delay ->
         events
         := Agent_event.Tool_output
@@ -395,11 +407,11 @@ let%expect_test "abort during a tool: tool is killed, remaining calls skipped" =
       ; Reply.text "never"
       ]
   in
-  Eio.Fiber.both
-    (fun () -> ignore (run t ~cancel provider "go" : Message.t list))
-    (fun () ->
-       Eio.Time.sleep (Eio.Stdenv.clock t.env) 0.2;
-       Cancellation.cancel cancel);
+  let on_event = function
+    | Agent_event.Tool_output _ -> Cancellation.cancel cancel
+    | _ -> ()
+  in
+  ignore (run t ~cancel ~on_event provider "go" : Message.t list);
   let output = [%expect.output] in
   print_string
     (String.concat_lines

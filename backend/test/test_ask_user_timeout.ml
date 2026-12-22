@@ -47,12 +47,13 @@ let%expect_test "timeout: the config's; the call's only shortens it" =
 
 (* [sleep_until] waits until [fire]; cancelling it (an answer came first, or
    the run was aborted) is printed. *)
-let manual_clock t =
+let manual_clock t ~ready =
   let waiting = ref None in
   let sleep_until at =
     let p, u = Eio.Promise.create () in
     waiting := Some u;
     printf "timer: due in %.0fs\n" (at -. Eio.Time.now (Eio.Stdenv.clock t.env));
+    ready ();
     match Eio.Promise.await p with
     | () -> ()
     | exception (Eio.Cancel.Cancelled _ as exn) ->
@@ -92,7 +93,9 @@ let with_agent ?config replies f =
   Eio.Switch.run
   @@ fun sw ->
   Option.iter config ~f:(fun json -> write t ".prigh/config.json" json);
-  let sleep_until, fire = manual_clock t in
+  let waiting = Eio.Stream.create 1 in
+  let ready () = Eio.Stream.add waiting () in
+  let sleep_until, fire = manual_clock t ~ready in
   let provider =
     Faux_provider.create
       ~on_request:(fun r ->
@@ -131,13 +134,14 @@ let with_agent ?config replies f =
           (List.map (Agent.pending_questions agent) ~f:(fun q ->
              ( q.call_id
              , Option.map q.deadline ~f:(fun at -> Float.round (at -. now ())) ))
-           : (string * float option) list)]
+           : (string * float option) list)];
+      if Option.is_none deadline then ready ()
     | Loop (Ask_user_done { call_id; timed_out }) ->
       printf "ask_user_done %s, timed_out=%b\n" call_id timed_out
     | Notice text -> printf "notice: %s\n" text
     | _ -> ());
-  (* Lets the run reach the next wait (the timer, or the run's end). *)
-  let settle () = Eio.Time.sleep (Eio.Stdenv.clock t.env) 0.05 in
+  (* A question is ready once its timer is armed, or it has no deadline. *)
+  let settle () = Eio.Stream.take waiting in
   f agent ~fire ~settle
 ;;
 
@@ -286,10 +290,14 @@ let%expect_test "0 in the config waits until answered; only the user sets it" =
     Or_error.ok_exn (Agent.prompt agent "go");
     settle ();
     fire ();
-    settle ();
-    ignore
-      (Agent.answer_question agent ~call_id:"q1" (Answered [ [ "Postgres" ] ])
-       : unit Or_error.t);
+    (match Agent.pending_questions agent with
+     | [ { deadline = None; _ } ] ->
+       Or_error.ok_exn
+         (Agent.answer_question
+            agent
+            ~call_id:"q1"
+            (Answered [ [ "Postgres" ] ]))
+     | _ -> ());
     Agent.wait_idle agent
   in
   run ~config:{|{"ask_user_timeout_seconds": 0}|} ();

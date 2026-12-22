@@ -99,12 +99,7 @@ let%expect_test
     "follow_up while running queues a second run; steer while idle just runs"
   =
   with_agent
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"sleep 0.2"}|}
-        ()
-    ; Reply.text "first done"
+    [ Reply.text "first done"
     ; Reply.text "second done"
     ; Reply.text "third done"
     ]
@@ -122,18 +117,16 @@ let%expect_test
 
     one
     queue: steer=0 follow_up=1
-    assistant:
-    tool_result:
     assistant: first done
     queue: steer=0 follow_up=0
-    state: running=true messages=4
+    state: running=true messages=2
     user: two
     assistant: second done
-    state: running=false messages=6
-    state: running=true messages=6
+    state: running=false messages=4
+    state: running=true messages=4
     user: three
     assistant: third done
-    state: running=false messages=8
+    state: running=false messages=6
     |}]
 ;;
 
@@ -176,10 +169,11 @@ let%expect_test
 
 let%expect_test "steer while running is injected after the tool results" =
   with_agent
+    ~tools:[ { Tool_bash.tool with run = (fun _ _ -> Tool_result.ok "hi") } ]
     [ Reply.tool_call
         ~id:"c1"
         ~name:"bash"
-        ~arguments:{|{"command":"sleep 0.2; echo hi"}|}
+        ~arguments:{|{"command":"echo hi"}|}
         ()
     ; Reply.text "noted"
     ]
@@ -204,101 +198,17 @@ let%expect_test "steer while running is injected after the tool results" =
     |}]
 ;;
 
-let%expect_test "abort cancels the tool and drops queued follow-ups" =
-  with_agent
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"sleep 5"}|}
-        ()
-    ; Reply.text "never"
-    ]
-  @@ fun t agent dump ->
-  Or_error.ok_exn (Agent.prompt agent "go");
-  Or_error.ok_exn (Agent.follow_up agent "dropped");
-  Eio.Time.sleep (Eio.Stdenv.clock t.env) 0.2;
-  ignore (Agent.abort agent);
-  Agent.wait_idle agent;
-  print_s [%sexp (Agent.is_running agent : bool)];
-  dump ();
-  [%expect
-    {|
-    false
-    state: running=true messages=0
-    user: [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
-
-    go
-    queue: steer=0 follow_up=1
-    assistant:
-    queue: steer=0 follow_up=0
-    tool_result: [cancelled]
-    state: running=false messages=3
-    |}]
-;;
-
-let%expect_test
-    "abort restores the raw text of a queued message with attachments"
-  =
-  with_agent
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"sleep 5"}|}
-        ()
-    ]
-  @@ fun t agent _dump ->
-  Or_error.ok_exn (Agent.prompt agent "go");
-  Or_error.ok_exn
-    (Agent.steer agent ~attachments:[ "notes.txt" ] "look at @notes.txt");
-  Eio.Time.sleep (Eio.Stdenv.clock t.env) 0.1;
-  let restored = Agent.abort agent in
-  print_s [%message (restored : string list)];
-  Agent.wait_idle agent;
-  [%expect {| (restored ("look at @notes.txt")) |}]
-;;
-
-let%expect_test "abort restores queued steer and follow-up messages" =
-  with_agent
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"sleep 5"}|}
-        ()
-    ]
-  @@ fun t agent dump ->
-  Or_error.ok_exn (Agent.prompt agent "go");
-  Or_error.ok_exn (Agent.steer agent "first steer");
-  Or_error.ok_exn (Agent.follow_up agent "second follow up");
-  Eio.Time.sleep (Eio.Stdenv.clock t.env) 0.2;
-  let restored = Agent.abort agent in
-  print_s [%message (restored : string list)];
-  Agent.wait_idle agent;
-  dump ();
-  [%expect
-    {|
-    (restored ("first steer" "second follow up"))
-    state: running=true messages=0
-    user: [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
-
-    go
-    queue: steer=1 follow_up=0
-    queue: steer=1 follow_up=1
-    assistant:
-    queue: steer=0 follow_up=0
-    tool_result: [cancelled]
-    state: running=false messages=3
-    |}]
+let tool_output agent =
+  let output, notify = Eio.Promise.create () in
+  Agent.subscribe agent ~f:(function
+    | Loop (Tool_output _) when not (Eio.Promise.is_resolved output) ->
+      Eio.Promise.resolve notify ()
+    | _ -> ());
+  output
 ;;
 
 let%expect_test "dequeue pops the most recently queued message" =
-  with_agent
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"sleep 0.2"}|}
-        ()
-    ; Reply.text "done"
-    ]
+  with_agent [ Reply.text "done" ]
   @@ fun _t agent dump ->
   Or_error.ok_exn (Agent.prompt agent "go");
   Or_error.ok_exn (Agent.steer agent "steer one");
@@ -324,20 +234,15 @@ let%expect_test "dequeue pops the most recently queued message" =
     queue: steer=1 follow_up=1
     queue: steer=1 follow_up=0
     queue: steer=0 follow_up=0
-    assistant:
-    tool_result:
     assistant: done
-    state: running=false messages=4
+    state: running=false messages=2
     |}]
 ;;
 
 let%expect_test "remove_queued takes out one message, if it is still there" =
   with_agent
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"sleep 0.2"}|}
-        ()
+    ~tools:[ { Tool_bash.tool with run = (fun _ _ -> Tool_result.ok "") } ]
+    [ Reply.tool_call ~id:"c1" ~name:"bash" ~arguments:{|{"command":"true"}|} ()
     ; Reply.text "done"
     ; Reply.text "after"
     ]
@@ -784,14 +689,7 @@ let%expect_test "delete_session refuses the active session" =
 ;;
 
 let%expect_test "set_cwd changes state, persists, and is refused while running" =
-  with_agent
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"bash"
-        ~arguments:{|{"command":"sleep 0.3"}|}
-        ()
-    ; Reply.text "done"
-    ]
+  with_agent [ Reply.text "done" ]
   @@ fun t agent _dump ->
   let sub = Filename.concat t.dir "sub" in
   Core_unix.mkdir_p sub;
@@ -1069,7 +967,9 @@ let%expect_test "confirm_tools: responding to an unknown call id is an error" =
   [%expect {| (Error "no pending confirmation for tool call \"nope\"") |}]
 ;;
 
-let%expect_test "abort kills a tool's whole process group promptly" =
+let%expect_test
+    "abort cancels promptly and restores raw queued messages in order"
+  =
   with_agent
     [ Reply.tool_call
         ~id:"c1"
@@ -1078,22 +978,30 @@ let%expect_test "abort kills a tool's whole process group promptly" =
         ()
     ; Reply.text "never"
     ]
-  @@ fun t agent dump ->
+  @@ fun _t agent dump ->
+  let output = tool_output agent in
   Or_error.ok_exn (Agent.prompt agent "go");
-  Eio.Time.sleep (Eio.Stdenv.clock t.env) 0.3;
+  Or_error.ok_exn
+    (Agent.steer agent ~attachments:[ "notes.txt" ] "look at @notes.txt");
+  Or_error.ok_exn (Agent.follow_up agent "dropped");
+  Eio.Promise.await output;
   let started = Time_ns.now () in
-  ignore (Agent.abort agent);
+  let restored = Agent.abort agent in
+  print_s [%message (restored : string list)];
   Agent.wait_idle agent;
   let elapsed = Time_ns.diff (Time_ns.now ()) started in
   printf "idle within a second: %b\n" Time_ns.Span.(elapsed < of_int_sec 1);
   dump ();
   [%expect
     {|
+    (restored ("look at @notes.txt" dropped))
     idle within a second: true
     state: running=true messages=0
     user: [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
 
     go
+    queue: steer=1 follow_up=0
+    queue: steer=1 follow_up=1
     assistant:
     queue: steer=0 follow_up=0
     tool_result: started
@@ -1382,10 +1290,11 @@ let%expect_test
         ()
     ; Reply.text "second run"
     ]
-  @@ fun t agent dump ->
+  @@ fun _t agent dump ->
+  let output = tool_output agent in
   Or_error.ok_exn (Agent.prompt agent "go");
   Or_error.ok_exn (Agent.steer agent "queued");
-  Eio.Time.sleep (Eio.Stdenv.clock t.env) 0.3;
+  Eio.Promise.await output;
   let restored = Agent.abort agent in
   print_s [%message (restored : string list)];
   (* The run is still winding down, so this queues; it starts by itself. *)

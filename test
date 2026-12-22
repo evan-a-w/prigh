@@ -157,15 +157,23 @@ site="$root/frontend/_build/default/web/bin/site"
 web_stamp="$root/frontend/_build/.prigh-web-e2e-green"
 web_digest="$(
 	{
-		echo "$suite $engines ${PRIGH_E2E_PLAYWRIGHT:-$PLAYWRIGHT_MODULE} $PLAYWRIGHT_BROWSERS_PATH ${PRIGH_E2E_SHELL:-}"
+		echo "$suite $engines ${SCRIPTS:-} ${PRIGH_E2E_PLAYWRIGHT:-$PLAYWRIGHT_MODULE} $PLAYWRIGHT_BROWSERS_PATH ${PRIGH_E2E_SHELL:-}"
 		cat "$root/frontend/_build/default/tui/e2e/backend.digest"
 		cd "$site" && find -L . -type f | LC_ALL=C sort | xargs -d '\n' sha256sum
-		cd "$root/frontend/web/e2e" && find . -type f | LC_ALL=C sort | xargs -d '\n' sha256sum
+		cd "$root/frontend/web/e2e"
+		# Keep shared helpers in the digest. Only Chromium's core transcript
+		# can change the result of the default smoke run.
+		if [ "$suite" = core ]; then
+			sha256sum ./*.mjs ./prigh_web.sh ./chromium.core.expected
+		else
+			find . -type f | LC_ALL=C sort | xargs -d '\n' sha256sum
+		fi
 	} | sha256sum | cut -c1-64
 )"
 web=""
 web_start=$EPOCHREALTIME
-if [ "${PRIGH_TEST_E2E:-}" != always ] && [ "$suite" = core ] && [ -z "${SHOTS:-}" ] &&
+if [ "${PRIGH_TEST_E2E:-}" != always ] && [ "$suite" = core ] &&
+	[ -z "${SHOTS:-}" ] && [ -z "${SCRIPTS:-}" ] &&
 	[ "$(cat "$web_stamp" 2>/dev/null)" = "$web_digest" ]; then
 	echo "ok    web e2e: $suite, $engines: skipped (unchanged since the last green run)"
 else

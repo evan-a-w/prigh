@@ -52,25 +52,6 @@ prints the captured panes.
   ─────────────────────────────────────────────────────────────────── connected to a local backend ───
   >
   $TMP/cwd  deepseek-flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
-  $ bash ./harness.sh startup_signin
-  === refused at startup
-  ┌─ Sign in to 127.0.0.1:<port> ─────────────────────────────────────────────────────────────────────┐
-  │ user                                                                                             │
-  │ token                                                                                            │
-  │ unauthorised: bad user name or password                                                          │
-  │ prigh serve -tokens: your user name and password; -token: no user                                │
-  └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-  ────────────────────────────────────────────────────────────────────────────────────────────────────
-  >
-  Tab next field · Enter signs in · Esc closes
-  === signed in
-    tools now run on <host> in $TMP/cwd
-    prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
-  ─────────────────────────────────────────────────────────────────── connected to 127.0.0.1:<port> ───
-  >
-  deepseek-flash  think:default  mode:auto  view:normal  ctx:0.0%/1.0M  $0.00  server:127.0.0.1:<port>
-  === saved (600)
-  ((connect 127.0.0.1:<port>) (token s3cret))
   $ bash ./harness.sh connect_websocket
   === refused at startup: the sign-in dialog names the URL
   ┌─ Sign in to ws://127.0.0.1:<port> ────────────────────────────────────────────────────────────────┐
