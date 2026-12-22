@@ -80,6 +80,21 @@ let%expect_test "blank lines without fields produce nothing; finish flushes" =
     |}]
 ;;
 
+let%expect_test "a split CRLF, complete event and unfinished tail in one read" =
+  let t = Sse.create () in
+  feed t "data: first\r";
+  feed t "";
+  feed t "\n\r\ndata: second\n\ndata: th";
+  feed t "ird\n\n";
+  [%expect
+    {|
+    ()
+    ()
+    (((event ()) (data first) (id ())) ((event ()) (data second) (id ())))
+    (((event ()) (data third) (id ())))
+    |}]
+;;
+
 let%expect_test "deepseek-style stream" =
   let t = Sse.create () in
   feed
