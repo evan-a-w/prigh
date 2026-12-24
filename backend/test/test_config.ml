@@ -11,7 +11,7 @@ let%expect_test "a missing file yields the default" =
   [%expect
     {|
     (Ok
-     ((scoped_models ()) (approval_mode Auto) (default_chat_mode false)
+     ((scoped_models ()) (approval_mode Auto)
       (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())
       (default_thinking ()) (fallback_models ()) (default_cwd ())
       (default_host ()) (worktrees_dir ~/.prigh/worktrees) (max_budget_usd ())
@@ -78,11 +78,8 @@ let%expect_test "save then load round trips" =
         "deepseek-v4-pro"
       ],
       "approval_mode": "ask",
-      "default_chat_mode": true,
       "default_model": "anthropic/claude-fable-5",
       "default_thinking": "high",
-      "chat_model": null,
-      "chat_thinking": null,
       "fallback_models": [],
       "default_cwd": null,
       "default_host": null,
@@ -118,8 +115,7 @@ let%expect_test "save then load round trips" =
     }
     (Ok
      ((scoped_models (anthropic/claude-fable-5 deepseek-v4-pro))
-      (approval_mode Ask) (default_chat_mode true)
-      (permissions ((allow ()) (ask ()) (deny ())))
+      (approval_mode Ask) (permissions ((allow ()) (ask ()) (deny ())))
       (default_model (anthropic/claude-fable-5)) (default_thinking ((On (High))))
       (fallback_models ()) (default_cwd ()) (default_host ())
       (worktrees_dir ~/work/trees) (max_budget_usd ())
@@ -150,7 +146,7 @@ let%expect_test "unknown fields are ignored" =
   [%expect
     {|
     (Ok
-     ((scoped_models (x)) (approval_mode Ask) (default_chat_mode false)
+     ((scoped_models (x)) (approval_mode Ask)
       (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())
       (default_thinking ()) (fallback_models ()) (default_cwd ())
       (default_host ()) (worktrees_dir ~/.prigh/worktrees) (max_budget_usd ())
@@ -232,7 +228,7 @@ let%expect_test
     {|
     config.confirm_tools must be a boolean (in $DIR/.prigh/config.json); prigh ignores the file's settings until it is fixed
     unknown setting "providrs" in $DIR/.prigh/config.json is ignored; did you mean "providers"?
-    unknown setting "colour" in $DIR/.prigh/config.json is ignored (known: providers, forges, adapters, confirm_tools, scoped_models, approval_mode, default_chat_mode, permissions, default_model, default_thinking, chat_model, chat_thinking, fallback_models, default_cwd, default_host, worktrees_dir, max_budget_usd, goal_max_continuations, resume_on_limit_reset, ask_user_timeout_seconds, archive_after_days, notify, snippets, auto_background_seconds, generate_model, mask_observations, computer_screenshots, computer_screenshots_max, computer_native, computer_stop_on_input, computer_stop_keybind, computer_monitor, compact_at_tokens, compaction_model, naming_model, approval_model, memory_note_max_bytes, memory_max_notes, trace)
+    unknown setting "colour" in $DIR/.prigh/config.json is ignored (known: providers, forges, adapters, confirm_tools, scoped_models, approval_mode, permissions, default_model, default_thinking, fallback_models, default_cwd, default_host, worktrees_dir, max_budget_usd, goal_max_continuations, resume_on_limit_reset, ask_user_timeout_seconds, archive_after_days, notify, snippets, auto_background_seconds, generate_model, mask_observations, computer_screenshots, computer_screenshots_max, computer_native, computer_stop_on_input, computer_stop_keybind, computer_monitor, compact_at_tokens, compaction_model, naming_model, approval_model, memory_note_max_bytes, memory_max_notes, trace)
     |}];
   show {|{"archive_after_days": "a week"}|};
   show {|{"archive_after_days": -1}|};
@@ -263,7 +259,7 @@ let%expect_test "null defaults are unset" =
   [%expect
     {|
     (Ok
-     ((scoped_models ()) (approval_mode Auto) (default_chat_mode false)
+     ((scoped_models ()) (approval_mode Auto)
       (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())
       (default_thinking ()) (fallback_models ()) (default_cwd ())
       (default_host ()) (worktrees_dir ~/.prigh/worktrees) (max_budget_usd ())
@@ -277,10 +273,9 @@ let%expect_test "null defaults are unset" =
       (naming_model ()) (approval_model ()) (memory_note_max_bytes ())
       (memory_max_notes ()) (trace Default)))
     (Ok
-     ((scoped_models ()) (approval_mode Auto) (default_chat_mode false)
+     ((scoped_models ()) (approval_mode Auto)
       (permissions ((allow ()) (ask ()) (deny ())))
       (default_model (deepseek/deepseek-flash)) (default_thinking ((On ())))
-      (chat_model deepseek/deepseek-flash) (chat_thinking (On ()))
       (fallback_models ()) (default_cwd ()) (default_host ())
       (worktrees_dir ~/.prigh/worktrees) (max_budget_usd ())
       (goal_max_continuations 20) (resume_on_limit_reset true)
@@ -339,15 +334,14 @@ let%expect_test "a leftover reminders setting says where reminders went" =
     {|
     "reminders" in $DIR/.prigh/config.json is ignored: reminders are per session now; /remind adds one
     Off
-    (reminders notify scoped_models approval_mode default_chat_mode default_model
-     default_thinking chat_model chat_thinking fallback_models default_cwd
-     default_host worktrees_dir max_budget_usd goal_max_continuations
-     resume_on_limit_reset ask_user_timeout_seconds archive_after_days snippets
-     auto_background_seconds generate_model mask_observations
-     computer_screenshots computer_screenshots_max computer_native
-     computer_stop_on_input computer_stop_keybind computer_monitor
-     compact_at_tokens compaction_model naming_model approval_model
-     memory_note_max_bytes memory_max_notes trace)
+    (reminders notify scoped_models approval_mode default_model default_thinking
+     fallback_models default_cwd default_host worktrees_dir max_budget_usd
+     goal_max_continuations resume_on_limit_reset ask_user_timeout_seconds
+     archive_after_days snippets auto_background_seconds generate_model
+     mask_observations computer_screenshots computer_screenshots_max
+     computer_native computer_stop_on_input computer_stop_keybind
+     computer_monitor compact_at_tokens compaction_model naming_model
+     approval_model memory_note_max_bytes memory_max_notes trace)
     |}]
 ;;
 
@@ -371,15 +365,14 @@ let%expect_test
   [%expect
     {|
     Off
-    (notify scoped_models approval_mode default_chat_mode default_model
-     default_thinking chat_model chat_thinking fallback_models default_cwd
-     default_host worktrees_dir max_budget_usd goal_max_continuations
-     resume_on_limit_reset ask_user_timeout_seconds archive_after_days snippets
-     auto_background_seconds generate_model mask_observations
-     computer_screenshots computer_screenshots_max computer_native
-     computer_stop_on_input computer_stop_keybind computer_monitor
-     compact_at_tokens compaction_model naming_model approval_model
-     memory_note_max_bytes memory_max_notes trace)
+    (notify scoped_models approval_mode default_model default_thinking
+     fallback_models default_cwd default_host worktrees_dir max_budget_usd
+     goal_max_continuations resume_on_limit_reset ask_user_timeout_seconds
+     archive_after_days snippets auto_background_seconds generate_model
+     mask_observations computer_screenshots computer_screenshots_max
+     computer_native computer_stop_on_input computer_stop_keybind
+     computer_monitor compact_at_tokens compaction_model naming_model
+     approval_model memory_note_max_bytes memory_max_notes trace)
     |}]
 ;;
 
@@ -698,5 +691,8 @@ let%expect_test "old Chat defaults migrate to Ask and disappear on save" =
          (In_channel.read_all (Config.path ~home:t.dir))
          ~substring:"chat_"
        : bool)];
-  [%expect {| |}]
+  [%expect {|
+    ask
+    false
+    |}]
 ;;

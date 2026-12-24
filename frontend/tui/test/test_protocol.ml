@@ -96,7 +96,6 @@ let%expect_test "state event and messages" =
         (resume_at        ())
         (approval_mode Auto)
         (plan_mode     false)
-        (chat_mode     false)
         (plan          ())
         (session_rules ()))))
     (Event (Message_start (User ((text hi)))))
@@ -453,7 +452,6 @@ let%expect_test "tool host events and state hosts" =
         (resume_at  ())
         (approval_mode Auto)
         (plan_mode     false)
-        (chat_mode     false)
         (plan          ())
         (session_rules ()))))
     |}]
@@ -508,13 +506,8 @@ let%expect_test "state: plan and no-host status ignore obsolete mode fields" =
        base);
   [%expect
     {|
-    ((chat_mode false)
-     (plan_mode false)
-     (no_host ()))
-    ((chat_mode true)
-     (plan_mode true)
-     (no_host ("no tool host connected")))
-    (error (e "field \"chat_mode\": expected bool, got \"yes\""))
+    ((plan_mode false) (no_host ()))
+    ((plan_mode true) (no_host ("no tool host connected")))
     |}]
 ;;
 
@@ -1177,8 +1170,7 @@ let%expect_test "config round trip and config_changed event" =
   [%expect
     {|
     ((scoped_models (anthropic/claude-fable-5-1 deepseek/deepseek-flash))
-     (approval_mode     Ask)
-     (default_chat_mode false)
+     (approval_mode Ask)
      (permissions (
        (allow ())
        (ask   ())
@@ -1206,8 +1198,7 @@ let%expect_test "config round trip and config_changed event" =
      (computer_stop_keybind (Ctrl+Shift+Escape))
      (computer_monitor ()))
     ((scoped_models ())
-     (approval_mode     Auto)
-     (default_chat_mode false)
+     (approval_mode Auto)
      (permissions (
        (allow ())
        (ask   ())
@@ -1235,8 +1226,7 @@ let%expect_test "config round trip and config_changed event" =
      (computer_stop_keybind (Ctrl+Shift+Escape))
      (computer_monitor ()))
     ((scoped_models ())
-     (approval_mode     Auto)
-     (default_chat_mode false)
+     (approval_mode Auto)
      (permissions (
        (allow ())
        (ask   ())
@@ -1265,8 +1255,7 @@ let%expect_test "config round trip and config_changed event" =
      (computer_monitor ()))
     (decode (e "default_model must be a string"))
     ((scoped_models ())
-     (approval_mode     Auto)
-     (default_chat_mode false)
+     (approval_mode Auto)
      (permissions (
        (allow ())
        (ask   ())
@@ -1296,8 +1285,7 @@ let%expect_test "config round trip and config_changed event" =
     (decode (e "fallback_models must be an array of strings"))
     (decode (e "default_cwd must be a string"))
     ((scoped_models ())
-     (approval_mode     Auto)
-     (default_chat_mode false)
+     (approval_mode Auto)
      (permissions (
        (allow ())
        (ask   ())
@@ -1328,8 +1316,7 @@ let%expect_test "config round trip and config_changed event" =
      (computer_monitor ()))
     (decode (e (in snippets[0] "missing field \"text\"")))
     ((scoped_models ())
-     (approval_mode     Auto)
-     (default_chat_mode false)
+     (approval_mode Auto)
      (permissions (
        (allow ())
        (ask   ())
@@ -1358,8 +1345,7 @@ let%expect_test "config round trip and config_changed event" =
      (computer_monitor ()))
     (decode (e "compact_at_tokens must be a whole number"))
     ((scoped_models ())
-     (approval_mode     Auto)
-     (default_chat_mode false)
+     (approval_mode Auto)
      (permissions (
        (allow ())
        (ask   ())
@@ -1388,8 +1374,7 @@ let%expect_test "config round trip and config_changed event" =
      (computer_monitor ()))
     (decode (e "mask_observations must be a boolean"))
     ((scoped_models ())
-     (approval_mode     Auto)
-     (default_chat_mode false)
+     (approval_mode Auto)
      (permissions (
        (allow ())
        (ask   ())
@@ -1417,8 +1402,7 @@ let%expect_test "config round trip and config_changed event" =
      (computer_stop_keybind (Ctrl+Shift+Escape))
      (computer_monitor ()))
     ((scoped_models ())
-     (approval_mode     Auto)
-     (default_chat_mode false)
+     (approval_mode Auto)
      (permissions (
        (allow ())
        (ask   ())
@@ -1447,8 +1431,7 @@ let%expect_test "config round trip and config_changed event" =
      (computer_monitor ()))
     (decode (e "generate_model must be a string"))
     ((scoped_models ())
-     (approval_mode     Smart)
-     (default_chat_mode true)
+     (approval_mode Smart)
      (permissions (
        (allow ())
        (ask   ())
@@ -1475,22 +1458,15 @@ let%expect_test "config round trip and config_changed event" =
      (computer_stop_on_input true)
      (computer_stop_keybind (Ctrl+Shift+Escape))
      (computer_monitor ()))
-    (decode (e "default_chat_mode must be a boolean"))
-    ("round trip"
-      (generate_model    (deepseek/deepseek-flash))
-      (default_chat_mode (true))
-      (equal (Ok true)))
+    ("round trip" (generate_model (deepseek/deepseek-flash)) (equal (Ok true)))
     ((scoped_models (a b))
-     (approval_mode     ask)
-     (default_chat_mode false)
+     (approval_mode ask)
      (permissions (
        (allow ())
        (ask   ())
        (deny  ())))
      (default_model    deepseek/deepseek-flash)
      (default_thinking max)
-     (chat_model       anthropic/claude-sonnet-5)
-     (chat_thinking    low)
      (fallback_models (openai-codex/gpt-6-sol deepseek/deepseek-flash))
      (default_cwd           ~/proj)
      (default_host          host-laptop)
@@ -1516,8 +1492,7 @@ let%expect_test "config round trip and config_changed event" =
     (Event (
       Config_changed (
         (scoped_models (a))
-        (approval_mode     Auto)
-        (default_chat_mode false)
+        (approval_mode Auto)
         (permissions (
           (allow ())
           (ask   ())

@@ -5080,82 +5080,63 @@ page fits: true; overflowing: 0
 === chromium: ui: errors ===
 none
 === chromium: chat: a new session with no tool host ===
-mode: Chat mode
-host chip: (hidden)
-placeholder: Ask anything…
-strip: (none)
-=== chromium: chat: a reply, with no tool host ===
-you: what is a monad? (time)
-prigh: faux reply DeepSeek V4.1 Flash 10 in 5 out (time)
-=== chromium: chat: the model menu's access ===
-Ask questions and discuss attachments (/chat off or Alt+M) (Alt+M cycles, /mode picks)
-Smart Smart: a model decides: edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
-Full access Auto: never asks: tools run without asking
-✓ Chat Chat mode: ask questions and discuss attachments (/chat off or Alt+M)
-=== chromium: chat: mode ask, no tool host ===
-mode: Asks: edits & commands
+mode: Auto: never asks
 host chip: no host
 placeholder: Ask prigh anything…  / commands, @ files
-strip: No tool host connected Chat without a host
-toast: No tool host connected: your message stays here. Chat without a host (over it) sends it as a chat, or connect a tool host and pick it (/host).
+strip: No tool host connected Choose host
+=== chromium: chat: the model menu's access ===
+Tools run without asking (Alt+M cycles, /mode picks)
+Smart Smart: a model decides: edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
+✓ Full access Auto: never asks: tools run without asking
+=== chromium: chat: draft without a host ===
+toast: No tool host connected: your message stays here. Connect a tool host and pick it (/host).
 draft: and a functor?
-messages: 1
-=== chromium: chat: chat without a host: sent ===
-mode: Chat mode
-host chip: (hidden)
-placeholder: Ask anything…
-strip: (none)
-draft: ""
-you: what is a monad? (time) | and a functor? (time)
-replies: 2
-=== chromium: chat: phone 390x844: chat ===
-mode: Chat mode
-host chip: (hidden)
-placeholder: Ask anything…
-strip: (none)
+messages: 0
+=== chromium: chat: phone 390x844: no host ===
+mode: Auto: never asks
+host chip: no host
+placeholder: Ask prigh…  / commands
+strip: No tool host connected Choose host
 audit: ok
 === chromium: chat: phone 390x844: the model sheet's access ===
-Smart | Full access | [Chat]
+Smart | [Full access]
 audit: ok
 === chromium: chat: phone 390x844: mode smart, no tool host ===
 mode: Smart: a model decides
 host chip: no host
 placeholder: Ask prigh…  / commands
-strip: No tool host connected Chat without a host
+strip: No tool host connected Choose host
 audit: ok
-after Chat without a host: strip (none)
-=== chromium: chat: phone 320x640: chat ===
-mode: Chat mode
-host chip: (hidden)
-placeholder: Ask anything…
-strip: (none)
+=== chromium: chat: phone 320x640: no host ===
+mode: Auto: never asks
+host chip: no host
+placeholder: Ask prigh…  / commands
+strip: No tool host connected Choose host
 audit: ok
 === chromium: chat: phone 320x640: the model sheet's access ===
-Smart | Full access | [Chat]
+Smart | [Full access]
 audit: ok
 === chromium: chat: phone 320x640: mode smart, no tool host ===
 mode: Smart: a model decides
 host chip: no host
 placeholder: Ask prigh…  / commands
-strip: No tool host connected Chat anyway
+strip: No tool host connected Choose host
 audit: ok
-after Chat without a host: strip (none)
-=== chromium: chat: phone 390x844-pwa: chat ===
-mode: Chat mode
-host chip: (hidden)
-placeholder: Ask anything…
-strip: (none)
+=== chromium: chat: phone 390x844-pwa: no host ===
+mode: Auto: never asks
+host chip: no host
+placeholder: Ask prigh…  / commands
+strip: No tool host connected Choose host
 audit: ok
 === chromium: chat: phone 390x844-pwa: the model sheet's access ===
-Smart | Full access | [Chat]
+Smart | [Full access]
 audit: ok
 === chromium: chat: phone 390x844-pwa: mode smart, no tool host ===
 mode: Smart: a model decides
 host chip: no host
 placeholder: Ask prigh…  / commands
-strip: No tool host connected Chat without a host
+strip: No tool host connected Choose host
 audit: ok
-after Chat without a host: strip (none)
 === chromium: chat: errors ===
 (none)
 === chromium: quiet desktop: a turn: two runs of steps, the first with a failed step ===

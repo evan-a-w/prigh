@@ -33,5 +33,9 @@ let%expect_test "legacy Chat sessions reopen asking first and require a host" =
     (Approval_mode.to_string state.approval_mode)
     (List.length (Session.messages (Agent.session agent)));
   print_s [%sexp (Agent.prompt agent "hi" : unit Or_error.t)];
-  [%expect {| |}]
+  [%expect {|
+    ask 1
+    (Error
+     "no tool host connected: connect one with `prigh tool-host -connect ...` or a TUI, then pick it with /host")
+    |}]
 ;;

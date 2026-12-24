@@ -17,5 +17,12 @@ let%expect_test
   H.text h ~selector:".toast";
   H.click h ~selector:".no-host-banner-host";
   print_endline (H.model h).draft;
-  [%expect {| |}]
+  [%expect {|
+    (Search) (Code)
+    No tool host connected (Choose host)
+    No tool host connected: your message stays here. Connect a tool host and pick it (/host). (Dismiss)
+    (Run /host)
+    (Focus picker-input)
+    keep this draft
+    |}]
 ;;

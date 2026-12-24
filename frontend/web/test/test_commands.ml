@@ -93,7 +93,6 @@ let%expect_test "every command does something (none is unknown)" =
     /confirm                   picker: Mode, also for new sessions
     /mode                      picker: When tools ask first (Alt+M cycles)
     /plan                      rpc set_mode
-    /chat                      rpc set_mode
     /todos                     toast: No plan: the model has not made one (it makes one with update_plan).
     /permissions               permissions dialog
     /notify                    toast: Notifications are on, but the browser has not been asked yet: /notify on asks it
@@ -268,16 +267,15 @@ let%expect_test "/scoped-models, Ctrl+P and Alt+P" =
     (((scoped_models
        (anthropic/claude-opus-5-5 anthropic/claude-sonnet-5
         deepseek/deepseek-chat))
-      (approval_mode Auto) (default_chat_mode false)
-      (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())
-      (default_thinking ()) (fallback_models ()) (default_cwd ())
-      (default_host ()) (max_budget_usd ()) (resume_on_limit_reset true)
-      (worktrees_dir ()) (archive_after_days 7) (notify bell) (snippets ())
-      (compact_at_tokens 200000) (compaction_model ()) (mask_observations true)
-      (generate_model ()) (naming_model ()) (approval_model ())
-      (memory_note_max_bytes ()) (memory_max_notes ())
-      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
-      (computer_monitor ())))
+      (approval_mode Auto) (permissions ((allow ()) (ask ()) (deny ())))
+      (default_model ()) (default_thinking ()) (fallback_models ())
+      (default_cwd ()) (default_host ()) (max_budget_usd ())
+      (resume_on_limit_reset true) (worktrees_dir ()) (archive_after_days 7)
+      (notify bell) (snippets ()) (compact_at_tokens 200000)
+      (compaction_model ()) (mask_observations true) (generate_model ())
+      (naming_model ()) (approval_model ()) (memory_note_max_bytes ())
+      (memory_max_notes ()) (computer_stop_on_input true)
+      (computer_stop_keybind (Ctrl+Shift+Escape)) (computer_monitor ())))
     |}]
 ;;
 
@@ -1605,8 +1603,8 @@ let%expect_test "/retry-backend-connection, /state, /clear, /quit" =
      (usage ((input 0) (output 0) (cache_read 0))) (cost_usd 0)
      (context_tokens 0) (active_host backend) (active_host_name ()) (hosts ())
      (subagents ()) (jobs ()) (budget_usd ()) (goal ()) (reminders ())
-     (resume_at ()) (approval_mode Auto) (plan_mode false) (chat_mode false)
-     (plan ()) (session_rules ()))
+     (resume_at ()) (approval_mode Auto) (plan_mode false) (plan ())
+     (session_rules ()))
     (Done)
     |}];
   H.key h "Escape" ~target:Page;

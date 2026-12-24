@@ -316,7 +316,6 @@ let%expect_test "the session's mode and a default through it" =
     Smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     Full access tools run without asking
     current
-    Chat ask questions and discuss attachments (/chat off or Alt+M)
     ↑↓ move ↵ set ⌫ back esc close
     |}];
   H.key h "Escape" ~target:Field;
@@ -339,9 +338,7 @@ let%expect_test "the session's mode and a default through it" =
     Dialog_accept
     (Focus editor)
     (Rpc (method_ set_config)
-     (params
-      ((config ((approval_mode auto) (default_chat_mode false)))
-       (defaults_only true)))
+     (params ((config ((approval_mode auto))) (defaults_only true)))
      (tag (Default_set (Mode (Approval Auto)))))
     |}]
 ;;

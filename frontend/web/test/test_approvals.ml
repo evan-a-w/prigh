@@ -56,21 +56,20 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
   [%expect
     {|
     Cycle_mode
-    (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode false) (chat_mode true)))
+    (Rpc (method_ set_mode) (params ((approval_mode smart) (plan_mode false)))
      (tag
       (Mode_set
-       "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
-    Mode Chat mode
+       "Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))")))
+    Mode Smart: a model decides
     |}];
   H.reply h "set_mode" (state ~mode:"smart" ());
   mode_line h;
   toasts h;
   [%expect
     {|
-    (Expire_toast (id 0) (after_ms 4340))
-    Mode Chat mode
-    Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))
+    (Expire_toast (id 0) (after_ms 6000))
+    Mode Smart: a model decides
+    Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))
     |}];
   (* Option+M types a symbol on a Mac: the physical key counts. *)
   H.key h "µ" ~alt:true ~code:"KeyM";
@@ -79,17 +78,10 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
   [%expect
     {|
     Cycle_mode
-    (Rpc (method_ set_mode)
-     (params ((approval_mode smart) (plan_mode false) (chat_mode false)))
-     (tag
-      (Mode_set
-       "Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))")))
-    (Rpc (method_ list_worktrees) (params ())
-     (tag (Worktrees (place  "s1\
-                            \nbackend\
-                            \n/work") (purpose (Sidebar 2)))))
-    Mode Smart: a model decides
-    Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))
+    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode false)))
+     (tag (Mode_set "Mode: auto (tools run without asking)")))
+    Mode Auto: never asks
+    Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))
     |}];
   (* Not taken: said, and the backend's state shown again. *)
   H.fail h "set_mode" "no session";
@@ -99,9 +91,8 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
   [%expect
     {|
     (Rpc (method_ get_state) (params ()) (tag State))
-    (Rpc (method_ get_review) (params ()) (tag (Review Review)))
     Mode Plan mode
-    Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))
+    Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))
     Couldn't set the mode: no session (Dismiss)
     |}];
   (* The model menu's foot opens the modes: what each asks first. *)
@@ -112,16 +103,15 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
     {|
     (Open_chip Model)
     Model_menu_access
-    (Smart Smart: a model decides) (Full access Auto: never asks) (Chat Chat mode)
+    (Smart Smart: a model decides) (Full access Auto: never asks)
     |}];
   H.click h ~selector:".model-access-item" ~nth:1;
   mode_line h;
   [%expect
     {|
     Model_menu_access
-    (Set_mode ((approval Auto) (plan false) (chat false)))
-    (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode false) (chat_mode false)))
+    (Set_mode ((approval Auto) (plan false)))
+    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode false)))
      (tag (Mode_set "Mode: auto (tools run without asking)")))
     (Focus popover-filter)
     Mode Auto: never asks
@@ -142,7 +132,7 @@ let%expect_test "/mode NAME, /plan, /confirm" =
     {|
     (Rpc (method_ push_pref)
      (params ((key history) (value "/mode bogus") (max 500))) (tag Ignore))
-    Unknown mode “bogus”: use smart, auto (full access), chat (/mode picks one). (Dismiss)
+    Unknown mode “bogus”: use smart or auto (full access) (/mode picks one). (Dismiss)
     "/mode bogus"
     |}];
   run h "/mode auto";
@@ -151,8 +141,7 @@ let%expect_test "/mode NAME, /plan, /confirm" =
     {|
     (Rpc (method_ push_pref)
      (params ((key history) (value "/mode auto") (max 500))) (tag Ignore))
-    (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode false) (chat_mode false)))
+    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode false)))
      (tag (Mode_set "Mode: auto (tools run without asking)")))
     Mode Auto: never asks
     |}];
@@ -169,29 +158,25 @@ let%expect_test "/mode NAME, /plan, /confirm" =
     {|
     (Rpc (method_ push_pref) (params ((key history) (value /plan) (max 500)))
      (tag Ignore))
-    (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode true) (chat_mode false)))
+    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode true)))
      (tag
       (Mode_set
        "Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)")))
     Mode Plan mode
     (Rpc (method_ push_pref) (params ((key history) (value /plan) (max 500)))
      (tag Ignore))
-    (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode false) (chat_mode false)))
+    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode false)))
      (tag (Mode_set "Mode: auto (tools run without asking)")))
     Mode Auto: never asks
     (Rpc (method_ push_pref)
      (params ((key history) (value "/plan on") (max 500))) (tag Ignore))
-    (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode true) (chat_mode false)))
+    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode true)))
      (tag
       (Mode_set
        "Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)")))
     (Rpc (method_ push_pref)
      (params ((key history) (value "/plan off") (max 500))) (tag Ignore))
-    (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode false) (chat_mode false)))
+    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode false)))
      (tag (Mode_set "Mode: auto (tools run without asking)")))
     (Rpc (method_ push_pref)
      (params ((key history) (value "/plan maybe") (max 500))) (tag Ignore))
@@ -204,8 +189,7 @@ let%expect_test "/mode NAME, /plan, /confirm" =
     {|
     (Rpc (method_ push_pref)
      (params ((key history) (value "/confirm on") (max 500))) (tag Ignore))
-    (Rpc (method_ set_config)
-     (params ((config ((approval_mode ask) (default_chat_mode false)))))
+    (Rpc (method_ set_config) (params ((config ((approval_mode ask)))))
      (tag
       (Config_saved
        "Mode ask, also for new sessions: bash, job_input, edits and MCP tools ask first")))
@@ -221,7 +205,6 @@ let%expect_test "/mode NAME, /plan, /confirm" =
     Modes ↑↓ Tab Enter Esc   Ctrl+Enter as typed
     smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     auto tools run without asking
-    chat start a conversation; leave Chat to return to the previous mode
     Plan mode ↑↓ Tab Enter Esc   Ctrl+Enter as typed
     on read-only planning until you turn it off
     off leave plan mode

@@ -352,5 +352,8 @@ let%expect_test "an old client cannot enter Chat or enable tools by accident" =
   List.iter [ "new_session"; "set_mode" ] ~f:(fun meth ->
     print_endline
       (field (call a page ~params:{|{"chat_mode":true}|} meth) "error"));
-  [%expect {| |}]
+  [%expect {|
+    Chat mode was removed. Update your client and choose an access level.
+    Chat mode was removed. Update your client and choose an access level.
+    |}]
 ;;

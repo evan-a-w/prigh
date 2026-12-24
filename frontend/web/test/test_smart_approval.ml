@@ -31,8 +31,7 @@ let%expect_test "the mode chip in smart mode, and Alt+M on from it" =
   [%expect
     {|
     Cycle_mode
-    (Rpc (method_ set_mode)
-     (params ((approval_mode smart) (plan_mode false) (chat_mode false)))
+    (Rpc (method_ set_mode) (params ((approval_mode smart) (plan_mode false)))
      (tag
       (Mode_set
        "Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))")))
@@ -40,7 +39,7 @@ let%expect_test "the mode chip in smart mode, and Alt+M on from it" =
     (Open_chip Model)
     (Smart)
     Model_menu_access
-    (Smart Smart: a model decides ✓) (Full access Auto: never asks) (Chat Chat mode)
+    (Smart Smart: a model decides ✓) (Full access Auto: never asks)
     |}];
   H.quiet h (fun () -> H.key h "Escape" ~target:Field);
   H.quiet h (fun () -> H.key h "Escape" ~target:Field);
@@ -50,8 +49,7 @@ let%expect_test "the mode chip in smart mode, and Alt+M on from it" =
     Close_dialog
     Close_dialog
     Cycle_mode
-    (Rpc (method_ set_mode)
-     (params ((approval_mode auto) (plan_mode false) (chat_mode false)))
+    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode false)))
      (tag (Mode_set "Mode: auto (tools run without asking)")))
     |}]
 ;;

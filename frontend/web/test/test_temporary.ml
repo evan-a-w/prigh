@@ -84,8 +84,7 @@ let%expect_test
   [%expect
     {|
     (Set_temporary true)
-    (Rpc (method_ new_session) (params ((chat_mode false) (temporary true)))
-     (tag Reload_state))
+    (Rpc (method_ new_session) (params ((temporary true))) (tag Reload_state))
     (Focus editor)
     <button class="[&.on]:bg-foreground/10 [&.on]:border-foreground/30 [&.on]:text-foreground [&_.icon]:size-4 bg-transparent border-transparent btn flex-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring font-medium gap-[7px] h-[30px] hover:bg-accent hover:text-foreground max-[359px]:px-2.5 ml-auto narrow:min-h-11 on pl-2.5 pr-3 rounded-full temporary-chip text-[13px] text-muted-foreground">
     |}];
@@ -125,8 +124,7 @@ let%expect_test
   [%expect
     {|
     (Set_temporary false)
-    (Rpc (method_ new_session) (params ((chat_mode false) (temporary false)))
-     (tag Reload_state))
+    (Rpc (method_ new_session) (params ((temporary false))) (tag Reload_state))
     (Focus editor)
     |}];
   H.event
@@ -143,8 +141,7 @@ let%expect_test "Ctrl+Shift+O and /temporary" =
   [%expect
     {|
     New_temporary
-    (Rpc (method_ new_session) (params ((chat_mode false) (temporary true)))
-     (tag Reload_state))
+    (Rpc (method_ new_session) (params ((temporary true))) (tag Reload_state))
     (Focus editor)
     |}];
   H.quiet h (fun () -> H.reply h "new_session" (started ()));
@@ -152,8 +149,7 @@ let%expect_test "Ctrl+Shift+O and /temporary" =
   [%expect
     {|
     New_temporary
-    (Rpc (method_ new_session) (params ((chat_mode false) (temporary false)))
-     (tag Reload_state))
+    (Rpc (method_ new_session) (params ((temporary false))) (tag Reload_state))
     (Focus editor)
     |}];
   (* In a session with something in it: a new temporary one. *)

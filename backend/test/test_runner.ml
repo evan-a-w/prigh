@@ -110,12 +110,12 @@ let%expect_test "an agent's runs go to its runner" =
   [%expect
     {|
     state: running=true messages=0
-    (run_turn (context ()) (prompts (first)) (chat false))
+    (run_turn (context ()) (prompts (first)))
     notice: scripted engine at work
     assistant: done it
     state: running=false messages=2
     state: running=true messages=2
-    (run_turn (context (first "done it")) (prompts (second)) (chat false))
+    (run_turn (context (first "done it")) (prompts (second)))
     notice: scripted engine at work
     assistant: done it
     state: running=false messages=4
@@ -153,7 +153,7 @@ module Tool_lister = struct
         t
         (services : Engine_intf.Services.t)
         ~cancel:_
-        (input : Engine_intf.Turn.Input.t)
+        (_ : Engine_intf.Turn.Input.t)
     =
     printf
       "tools: %s\n"
@@ -228,27 +228,21 @@ let%expect_test
   [%expect
     {|
     state: running=true messages=0
-    chat=false tools: reply_to_comment goal_complete
+    tools: reply_to_comment goal_complete
       reply_to_comment -> the user has made no review comments in this session, so there is nothing to reply to: answer in your message instead
     state: running=false messages=1
     state: running=false messages=1
     notice: tools now run on desk in /
     state: running=false messages=1
     state: running=true messages=1
-    chat=false tools: computer reply_to_comment goal_complete
+    tools: computer reply_to_comment goal_complete
       reply_to_comment -> the user has made no review comments in this session, so there is nothing to reply to: answer in your message instead
     state: running=false messages=2
     state: running=false messages=2
     state: running=true messages=2
-    chat=false tools: reply_to_comment goal_complete
+    tools: reply_to_comment goal_complete
       reply_to_comment -> the user has made no review comments in this session, so there is nothing to reply to: answer in your message instead
       computer: not offered
     state: running=false messages=3
-    state: running=false messages=3
-    state: running=true messages=3
-    chat=true tools: reply_to_comment goal_complete
-      reply_to_comment -> reply_to_comment is not available: this is a chat (chat mode), with no access to any machine. Answer without it; only the user can leave chat mode.
-      computer: not offered
-    state: running=false messages=4
     |}]
 ;;

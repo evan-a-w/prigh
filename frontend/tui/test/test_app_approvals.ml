@@ -50,14 +50,13 @@ let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
 
     ▌ earlier question
       earlier answer
-    Mode (Alt+M cycles)  (6)
+    Mode (Alt+M cycles)  (5)
     / ▏
        ask        bash, job_input, edits and MCP tools ask first
     ▸* auto-edit  file edits run; bash, job_input and MCP tools…
        smart      edits in the project run; the approval model …
        auto       tools run without asking
        plan       read-only planning, until you leave it (/plan…
-       chat       ask questions and discuss attachments (/chat …
     ────────────────────────────────────────────────────────────
     >
     DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
@@ -70,8 +69,7 @@ let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
       (method_ set_mode)
       (params (
         (approval_mode auto-edit)
-        (plan_mode     true)
-        (chat_mode     false)))
+        (plan_mode     true)))
       (tag (
         Mode_set
         "mode: plan \226\128\148 read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first")))
@@ -99,8 +97,7 @@ let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
       (method_ set_mode)
       (params (
         (approval_mode auto-edit)
-        (plan_mode     false)
-        (chat_mode     false)))
+        (plan_mode     false)))
       (tag (
         Mode_set
         "mode: auto-edit \226\128\148 file edits run; bash, job_input and MCP tools ask first")))
@@ -108,8 +105,7 @@ let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
       (method_ set_mode)
       (params (
         (approval_mode auto-edit)
-        (plan_mode     true)
-        (chat_mode     false)))
+        (plan_mode     true)))
       (tag (
         Mode_set
         "mode: plan \226\128\148 read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first")))
@@ -117,8 +113,7 @@ let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
       (method_ set_mode)
       (params (
         (approval_mode ask)
-        (plan_mode     false)
-        (chat_mode     false)))
+        (plan_mode     false)))
       (tag (
         Mode_set
         "mode: ask \226\128\148 bash, job_input, edits and MCP tools ask first")))
@@ -981,59 +976,17 @@ let%expect_test "no tool host: Enter keeps the draft" =
   H.show h;
   [%expect
     {|
-    ▌ earlier question
-      earlier answer
-    ┌─ Confirm ────────────────────────────────────────────────┐
-    │ no tool host connected: connect one with `prigh          │
-    │ tool-host -connect ...` or a TUI, then pick it with      │
-    │ /host, or talk without one in chat mode (/mode chat).    │
-    │ Send it as a chat (chat mode: no tool host)? (y/n: keep  │
-    │ it)                                                      │
-    └──────────────────────────────────────────────────────────┘
-    ────────────────────────────────────────────────────────────
-    ? hello▏
-    DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  confirm: y / n
-
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
     ▌ earlier question
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
-    │ not sent: the message stays in the editor (/chat, or a   │
-    │ tool host)                                               │
+    │ no tool host connected: connect one with `prigh          │
+    │ tool-host -connect ...` or a TUI, then pick it with      │
+    │ /host                                                    │
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > hello▏
     DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
-    (Rpc
-      (method_ set_mode)
-      (params (
-        (approval_mode auto)
-        (plan_mode     false)
-        (chat_mode     true)))
-      (tag (
-        Mode_set
-        "mode: chat \226\128\148 ask questions and discuss attachments (/chat off or Alt+M)")))
-    (Rpc (method_ prompt) (params ((text hello))) (tag Show_error))
-    (Append_history hello)
-    (Rpc
-      (method_ push_pref)
-      (params (
-        (key   history)
-        (value hello)
-        (max   500)))
-      (tag Ignore))
-
-
-
-
-
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────
-    > ▏
-    DeepSeek V4.1 Flash  think:off  mode:chat  ctx:0.1%/1.0M
     |}]
 ;;

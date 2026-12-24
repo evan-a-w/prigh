@@ -131,14 +131,12 @@ let%expect_test "thinking and mode: segmented, for new sessions only" =
     {|
     (Set_default (Mode (Approval Smart)))
     (Rpc (method_ set_config)
-     (params
-      ((config ((approval_mode smart) (default_chat_mode false)))
-       (defaults_only true)))
+     (params ((config ((approval_mode smart))) (defaults_only true)))
      (tag (Default_set (Mode (Approval Smart)))))
     (Expire_toast (id 2) (after_ms 3900))
     Mode
-    Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
-    (Smart) (Full access) (Chat)
+    Smart checks risky actions. Full access runs tools without asking.
+    (Smart) (Full access)
     (Back to the built-in: Full access)
     New sessions start in Smart mode (open sessions keep theirs)
     auto
