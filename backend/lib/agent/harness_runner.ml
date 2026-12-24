@@ -45,7 +45,6 @@ let run_turn
     ~approve:services.approve
     ~ask_user:services.ask_user
     ~ui:services.ui
-    ~chat:input.chat
     ~execute:services.execute
     ~background:services.background
     ~transcript:(Session.transcript services.session)
@@ -56,9 +55,10 @@ let run_turn
       | Some inbox ->
         (* Drain late steers before Agent_end. Only a job wake can keep
            the child open beyond this loop. *)
-        if Background_tasks.has_undelivered services.background
-           || Background_tasks.has_running services.background
-           || not (Subagent_inbox.close_if_empty inbox)
+        if
+          Background_tasks.has_undelivered services.background
+          || Background_tasks.has_running services.background
+          || not (Subagent_inbox.close_if_empty inbox)
         then Subagent_inbox.take_all inbox
         else [])
     ~compact:

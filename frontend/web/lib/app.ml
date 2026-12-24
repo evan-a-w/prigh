@@ -244,8 +244,6 @@ module Reply_tag = struct
     | Plan_switched of Context_menu.Plan.t
     | Plan_entered of Context_menu.Plan.t
     | Mode_set of string
-    | Chat_then_send of string
-    (** [set_mode] to chat mode, the draft then sent (with the toast) *)
     | Model_set
     | Filter_saved of string
     | Thinking_set
@@ -464,8 +462,6 @@ module Action = struct
     | Complete_choose of int
     | Complete_close
     | New_session
-    | New_chat
-    | New_code
     | Set_temporary of bool
     | New_temporary
     (** Ctrl+Shift+O: a new temporary session; on the new-session screen,
@@ -511,7 +507,6 @@ module Action = struct
     | Set_model of string
     | Set_thinking of string
     | Set_mode of Session_mode.t
-    | Chat_without_host
     | Open_chip of Chip.t
     | Open_filter (** the transcript filter's menu; again: closes it *)
     | Filter_press of Filter_menu.Row.t option
@@ -1174,7 +1169,6 @@ module Model = struct
   ;;
 
   let focused t = (t.review.open_ || t.code.open_) && not t.narrow
-  let chatting t = Option.exists t.state ~f:(fun s -> s.chat_mode)
   let docked t = t.sidebar_open && not (t.narrow || focused t)
 
   let drawer t =
@@ -2239,20 +2233,6 @@ let refresh_hosts (m : Model.t) =
   | _ -> m
 ;;
 
-(* Closing the panels for Chat isn't a preference change. Do this before
-   retargeting them so they don't list the new session's files or diff. *)
-let close_host_panels (m : Model.t) =
-  { m with
-    files = { m.files with open_ = false }
-  ; terminal = { m.terminal with open_ = false }
-  ; code = { m.code with open_ = false; chip = None }
-  ; review = { m.review with open_ = false }
-  ; git_bar = Git_bar.empty
-  ; worktrees = Worktrees.reset m.worktrees
-  ; completion = None
-  }
-;;
-
 let set_state (m : Model.t) (state : State.t) =
   let old_state = m.state in
   let hosts_changed =
@@ -2280,7 +2260,6 @@ let set_state (m : Model.t) (state : State.t) =
     | Some _ | None -> m, []
   in
   let m = if hosts_changed then refresh_hosts m else m in
-  let m = if state.chat_mode then close_host_panels m else m in
   let m, more = with_files m (Files.set_where m.files (files_where m)) in
   let m =
     { m with
@@ -2299,7 +2278,7 @@ let set_state (m : Model.t) (state : State.t) =
       m
       (Code_review.set_session
          m.review
-         (Option.some_if (not state.chat_mode) state.session_id)
+         (Some state.session_id)
          ~watching:m.files.open_)
   in
   m, cmds @ models @ more @ review
@@ -2962,7 +2941,6 @@ let set_draft (m : Model.t) ?cursor draft =
 let complete_draft (m : Model.t) ~skills =
   match
     Completion.compute
-      ~chat_mode:(Model.chatting m)
       ~skills
       ~snippets:(Option.value_map m.config ~default:[] ~f:(fun c -> c.snippets))
       ~reminders:
@@ -3017,8 +2995,7 @@ let complete_draft (m : Model.t) ~skills =
 let fetch_skills (m : Model.t) =
   match Skills.place m.state with
   | Some place
-    when (not (Model.chatting m))
-         && String.is_prefix m.draft ~prefix:"/skill:"
+    when String.is_prefix m.draft ~prefix:"/skill:"
          && Skills.unknown m.skills ~place ->
     ( { m with skills = Skills.requested ~place }
     , [ call List_skills ~tag:(Skills { place; purpose = Complete }) ] )
@@ -4212,10 +4189,7 @@ let set_default_mode (m : Model.t) (mode : Default_mode.t) =
       { m with
         state =
           Option.map m.state ~f:(fun s ->
-            { s with
-              approval_mode = config.approval_mode
-            ; chat_mode = config.default_chat_mode
-            })
+            { s with approval_mode = config.approval_mode })
       }
   in
   save_config
@@ -4237,30 +4211,21 @@ let mode_text (mode : Session_mode.t) =
   sprintf "Mode: %s (%s)" (Session_mode.label mode) (Session_mode.describe mode)
 ;;
 
-(* Shown at once; [set_mode]'s reply is the backend's state ([then_send]:
-   the draft is sent then). *)
-let set_mode ?(then_send = false) (m : Model.t) (mode : Session_mode.t) =
+(* Shown at once; [set_mode]'s reply is the backend's state. *)
+let set_mode (m : Model.t) (mode : Session_mode.t) =
   current_state m ~f:(fun s ->
     let m =
       { m with
         state =
-          Some
-            { s with
-              approval_mode = mode.approval
-            ; plan_mode = mode.plan
-            ; chat_mode = mode.chat
-            }
+          Some { s with approval_mode = mode.approval; plan_mode = mode.plan }
       ; pending = { m.pending with mode = Some mode }
       }
     in
-    ( (if mode.chat then close_host_panels m else m)
+    ( m
     , [ rpc
           "set_mode"
           (Session_mode.params mode)
-          ~tag:
-            (if then_send
-             then Chat_then_send (mode_text mode)
-             else Mode_set (mode_text mode))
+          ~tag:(Mode_set (mode_text mode))
       ] ))
 ;;
 
@@ -4273,10 +4238,8 @@ let modes_picker (state : State.t) =
   let current = Session_mode.of_state state in
   Picker.create
     ~title:"When tools ask first (Alt+M cycles)"
-    (List.map (Web_mode.choices current) ~f:(fun mode ->
-       let name =
-         Web_mode.label (if mode.chat then Chat else Approval mode.approval)
-       in
+    (List.map Web_mode.choices ~f:(fun mode ->
+       let name = Web_mode.label (Approval mode.approval) in
        Picker.Item.create
          ~id:(Session_mode.label mode)
          ~detail:(Session_mode.describe mode)
@@ -4348,10 +4311,7 @@ let has_pending_host_models (m : Model.t) =
 ;;
 
 let probe_host_if_needed (m : Model.t) mode =
-  if
-    (not (Model.chatting m))
-    && Engine_mode.equal mode Host
-    && has_pending_host_models m
+  if Engine_mode.equal mode Host && has_pending_host_models m
   then [ rpc "list_models" [ "probe_host", `True ] ~tag:Models ]
   else []
 ;;
@@ -4504,7 +4464,6 @@ let hub_keeps_focus (before : Model.t) ((m : Model.t), cmds) =
 (* ← → and Tab: the neighbouring chip's menu, as in a menu bar. *)
 let step_chip (m : Model.t) delta =
   match m.dialog, m.state with
-  | _, Some s when s.chat_mode -> m, []
   | Some (Popover { chip = Attach; _ }), _ -> m, []
   | Some (Popover { chip; _ }), Some _ ->
     let row = chip_row chip in
@@ -4545,7 +4504,7 @@ let mode_by_name (m : Model.t) name =
         (sprintf
            "Unknown mode “%s”: use %s (/mode picks one)."
            name
-           "smart, auto (full access), chat"))
+           "smart or auto (full access)"))
 ;;
 
 let plan_mode (m : Model.t) arg =
@@ -4553,30 +4512,15 @@ let plan_mode (m : Model.t) arg =
     let mode = Session_mode.of_state s in
     match arg with
     | "" ->
-      let on = s.chat_mode || not s.plan_mode in
-      set_mode m { mode with plan = on; chat = mode.chat && not on }
-    | "on" -> set_mode m { mode with plan = true; chat = false }
+      let on = not s.plan_mode in
+      set_mode m { mode with plan = on }
+    | "on" -> set_mode m { mode with plan = true }
     | "off" -> set_mode m { mode with plan = false }
     | other ->
       error
         m
         (sprintf
            "Unknown argument “%s”: use /plan on, /plan off, or /plan to toggle."
-           other))
-;;
-
-let chat_mode (m : Model.t) arg =
-  current_state m ~f:(fun s ->
-    let mode = Session_mode.of_state s in
-    match arg with
-    | "" when s.chat_mode -> set_mode m (Session_mode.leaving_chat mode)
-    | "" | "on" -> set_mode m { mode with chat = true }
-    | "off" -> set_mode m (Session_mode.leaving_chat mode)
-    | other ->
-      error
-        m
-        (sprintf
-           "Unknown argument “%s”: use /chat on, /chat off, or /chat to toggle."
            other))
 ;;
 
@@ -4826,16 +4770,6 @@ let default_set_notice
   let next = " (open sessions keep theirs)" in
   match change with
   | Model None -> "New sessions start with the backend's choice of model" ^ next
-  | Chat_model None ->
-    "New chats start with the backend's choice of model" ^ next
-  | Chat_model (Some key) ->
-    sprintf "New chats start with %s%s" (model_display m key) next
-  | Chat_thinking level ->
-    sprintf
-      "New chats think at %s%s"
-      (Thinking.label
-         (Option.value level ~default:New_default.builtin_thinking))
-      next
   | Model (Some key) ->
     sprintf "New sessions start with %s%s" (model_display m key) next
   | Thinking None ->
@@ -4849,11 +4783,6 @@ let default_set_notice
     sprintf
       "New sessions start in %s mode%s"
       (String.capitalize (Default_mode.to_string mode))
-      next
-  | Mode Chat ->
-    sprintf
-      "New sessions start in Chat mode, leaving it for %s%s"
-      (String.capitalize (Approval_mode.to_string config.approval_mode))
       next
   | Host None -> "New sessions start where your session is" ^ next
   | Host (Some id) ->
@@ -4871,8 +4800,6 @@ let default_set_notice
 let default_set_failed (change : New_default.t) =
   match change with
   | Model _ -> "the default model"
-  | Chat_model _ -> "the Chat model"
-  | Chat_thinking _ -> "the Chat thinking level"
   | Thinking _ -> "the default thinking level"
   | Mode _ -> "the default mode"
   | Host _ -> "the default host"
@@ -4896,14 +4823,7 @@ let set_default (m : Model.t) (change : New_default.t) =
       | Budget now ->
         let usd = Option.value ~default:0. in
         remember_on m Budget ~was:(usd was.max_budget_usd) ~now:(usd now)
-      | Model _
-      | Thinking _
-      | Chat_model _
-      | Chat_thinking _
-      | Mode _
-      | Host _
-      | Dir _
-      | Fallback _ -> m
+      | Model _ | Thinking _ | Mode _ | Host _ | Dir _ | Fallback _ -> m
     in
     let config, fields = New_default.apply change was in
     ( { m with config = Some config }
@@ -4911,19 +4831,22 @@ let set_default (m : Model.t) (change : New_default.t) =
       ] ))
 ;;
 
-let default_models_picker (m : Model.t) ~title ~current =
-  models_picker
-    m
-    ~title
-    ~current
-    ~leading:
-      [ Picker.Item.create
-          ~id:"builtin"
-          ~detail:"From signed-in providers"
-          ~search:"auto builtin default backend"
-          ~marked:(Option.is_none current)
-          "Auto"
-      ]
+let default_models_picker (m : Model.t) (config : Config.t) ~fallback =
+  if fallback
+  then models_picker m ~title:"Add a fallback model" ~current:None
+  else
+    models_picker
+      m
+      ~title:"New sessions' model"
+      ~current:config.default_model
+      ~leading:
+        [ Picker.Item.create
+            ~id:"builtin"
+            ~detail:"From signed-in providers"
+            ~search:"auto builtin default backend"
+            ~marked:(Option.is_none config.default_model)
+            "Auto"
+        ]
 ;;
 
 let default_hosts_picker (m : Model.t) (config : Config.t) =
@@ -4976,14 +4899,8 @@ let default_modes_picker (config : Config.t) =
 
 let default_picker (m : Model.t) (config : Config.t) : New_default.Picker.t -> _
   = function
-  | Model ->
-    default_models_picker
-      m
-      ~title:"New sessions' model"
-      ~current:config.default_model
-  | Chat_model ->
-    default_models_picker m ~title:"New chats' model" ~current:config.chat_model
-  | Fallback -> models_picker m ~title:"Add a fallback model" ~current:None
+  | Model -> default_models_picker m config ~fallback:false
+  | Fallback -> default_models_picker m config ~fallback:true
   | Host -> default_hosts_picker m config
   | Thinking -> default_thinking_picker config
   | Mode -> default_modes_picker config
@@ -5005,7 +4922,6 @@ let default_picked (m : Model.t) (which : New_default.Picker.t) id =
   let builtin = String.equal id "builtin" in
   match which with
   | Model -> set_default m (Model (Option.some_if (not builtin) id))
-  | Chat_model -> set_default m (Chat_model (Option.some_if (not builtin) id))
   | Host -> set_default m (Host (Option.some_if (not builtin) id))
   | Thinking -> set_default m (Thinking (Some id))
   | Mode ->
@@ -6429,7 +6345,7 @@ let open_worktree (m : Model.t) (w : Worktree.t) ~new_session =
         }
       , [ rpc
             "new_session"
-            [ "chat_mode", Json.bool false ]
+            []
             ~tag:
               (Worktree_session
                  { path = w.path; notice = "New session in " ^ where })
@@ -6528,7 +6444,7 @@ let new_session_in (m : Model.t) path =
     }
   , [ rpc
         "new_session"
-        [ "chat_mode", Json.bool false ]
+        []
         ~tag:(Worktree_session { path; notice = "New session in " ^ path })
     ] )
 ;;
@@ -7063,13 +6979,11 @@ let switch_adapter (m : Model.t) (c : Deployed_engines.Choice.t) =
     m, call (Set_adapter { adapter = target }) :: toast
 ;;
 
-let new_session ?chat_mode ?engine ?temporary (m : Model.t) =
+let new_session ?engine ?temporary (m : Model.t) =
   let params =
     (match engine with
      | None -> []
      | Some choice -> Deployed_engines.Choice.params choice)
-    @ Option.to_list
-        (Option.map chat_mode ~f:(fun on -> "chat_mode", Json.bool on))
     @ Option.to_list
         (Option.map temporary ~f:(fun on -> "temporary", Json.bool on))
   in
@@ -7107,11 +7021,7 @@ let fresh (m : Model.t) =
   | None -> false
 ;;
 
-let replacing_mode m = Option.some_if (fresh m) (Model.chatting m)
-
-let new_temporary_session (m : Model.t) ~temporary =
-  new_session ?chat_mode:(replacing_mode m) ~temporary m
-;;
+let new_temporary_session (m : Model.t) ~temporary = new_session ~temporary m
 
 (* The Temporary chip of the new-session screen: the empty session shown
    gives way to one of the other kind (an empty session leaves nothing). *)
@@ -7125,7 +7035,7 @@ let set_temporary (m : Model.t) on =
    gives way to it, staying temporary if it was (as the Temporary chip). *)
 let new_session_on (m : Model.t) (c : Deployed_engines.Choice.t) =
   let temporary = Option.some_if (fresh m && temporary_shown m) true in
-  new_session ?chat_mode:(replacing_mode m) ~engine:c ?temporary m
+  new_session ~engine:c ?temporary m
 ;;
 
 let engine_chosen (m : Model.t) ~switch arg =
@@ -7336,8 +7246,7 @@ let follow_worktrees (before : Model.t) ((m : Model.t), cmds) =
       })
   in
   match m.connection, m.state with
-  | Connected, Some state
-    when (not state.chat_mode) && Option.is_none m.session_gone ->
+  | Connected, Some state when Option.is_none m.session_gone ->
     let m, own =
       match Worktrees.wanted m.worktrees m.state with
       | Some place ->
@@ -8073,8 +7982,6 @@ let run_command_unchecked (m : Model.t) ({ name; rest } : Slash.Parsed.t) =
     String.split rest ~on:' ' |> List.filter ~f:(Fn.non String.is_empty)
   in
   match name, rest with
-  | name, _ when Model.chatting m && Slash.needs_host name ->
-    error m (sprintf "/%s needs Code. Use /chat off first." name)
   | ("model" | "thinking" | "host" | "cd" | "worktree"), _
     when Option.is_some (Model.shown_subagent m) ->
     subagent_fixed
@@ -8186,7 +8093,6 @@ let run_command_unchecked (m : Model.t) ({ name; rest } : Slash.Parsed.t) =
   | "mode", "" -> mode_picker m
   | "mode", name -> mode_by_name m name
   | "plan", arg -> plan_mode m arg
-  | "chat", arg -> chat_mode m arg
   | "todos", _ -> show_plan m
   | "permissions", _ -> show_permissions m
   | "confirm", ("on" | "true") -> set_confirm m true
@@ -8198,7 +8104,7 @@ let run_command_unchecked (m : Model.t) ({ name; rest } : Slash.Parsed.t) =
        error
          m
          (sprintf
-            "Unknown setting “%s”: use smart, auto (full access) or chat."
+            "Unknown setting “%s”: use smart or auto (full access)."
             other))
   | "budget", "" ->
     current_state m ~f:(fun s ->
@@ -10110,7 +10016,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
     (* Shown removed at once: the backend's queue is the truth. *)
     let m, cmds = error m (String.capitalize e) in
     m, cmds @ [ rpc "get_pending" [] ~tag:Pending ]
-  | (Mode_set _ | Chat_then_send _), Error e ->
+  | Mode_set _, Error e ->
     (* The mode shown at once was not taken (the draft stays). *)
     let m, cmds =
       error
@@ -10676,11 +10582,6 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
       let m, cmds = set_state m state in
       let m, toast_cmds = toast m ~replaces:[ "Mode: " ] notice in
       m, cmds @ toast_cmds)
-  | Chat_then_send notice, Ok json ->
-    decode m json State.of_json ~f:(fun state ->
-      let m, cmds = set_state m state in
-      let m, toast_cmds = toast m ~replaces:[ "Mode: " ] notice in
-      m, cmds @ toast_cmds)
   | Job_started, Ok json ->
     (match Json.string_field json "job_id" with
      | Ok id ->
@@ -10921,16 +10822,13 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
       toast { m with config = Some config } (memory_limit_summary config field))
   | Default_saved, Ok json ->
     decode m json Config.of_json ~f:(fun config ->
-      let chat = Option.exists m.state ~f:(fun s -> s.chat_mode) in
       let show = Option.value ~default:"?" in
       toast
         { m with config = Some config }
         (sprintf
-           "New %s start with %s, thinking %s"
-           (if chat then "chats" else "sessions")
-           (show (if chat then config.chat_model else config.default_model))
-           (show
-              (if chat then config.chat_thinking else config.default_thinking))))
+           "New sessions start with %s, thinking %s"
+           (show config.default_model)
+           (show config.default_thinking)))
   | Session_stats, Ok json ->
     decode m json Session_stats.of_json ~f:(fun stats ->
       open_dialog m (Session stats))
@@ -11412,7 +11310,7 @@ let event (m : Model.t) (e : Event.t) =
   in
   let m, cmds = main_event m e in
   let m, review =
-    if touches_files e && not (Model.chatting m)
+    if touches_files e
     then (
       let m, review =
         with_review
@@ -11537,11 +11435,11 @@ let no_host_headline reason =
        (Option.value_map (String.lsplit2 reason ~on:':') ~default:reason ~f:fst))
 ;;
 
-(* Why a message cannot start a run: no tool host, outside chat mode. *)
+(* Why a message cannot start a run: no tool host, keep the draft. *)
 let no_host (m : Model.t) =
   match m.state with
-  | Some s when not s.chat_mode -> s.no_host
-  | Some _ | None -> None
+  | Some s -> s.no_host
+  | None -> None
 ;;
 
 let send_draft (m : Model.t) ~follow_up =
@@ -11644,8 +11542,7 @@ let send_draft (m : Model.t) ~follow_up =
     error
       m
       (sprintf
-         "%s: your message stays here. Chat without a host (over it) sends it \
-          as a chat, or connect a tool host and pick it (/host)."
+         "%s: your message stays here. Connect a tool host and pick it (/host)."
          (no_host_headline (Option.value_exn (no_host m))))
   | _ when attached && Or_error.is_error (Files.prompt_attachments m.files) ->
     (match Files.prompt_attachments m.files with
@@ -11815,7 +11712,6 @@ let message_chosen (m : Model.t) n (item : Context_menu.Item.t) =
       | Open_window
       | Rename
       | Fork
-      | Switch_mode
       | New_worktree
       | Switch_back
       | Switch_here
@@ -11875,7 +11771,6 @@ let review_files_chosen (m : Model.t) paths (item : Context_menu.Item.t) =
     | Open_window
     | Rename
     | Fork
-    | Switch_mode
     | New_worktree
     | Switch_back
     | Switch_here
@@ -11939,7 +11834,6 @@ let menu_chosen (m : Model.t) (menu : Context_menu.t) id =
      | Open_window -> m, [ Command.Open_window s.id ]
      | Rename -> plan ~run:"/name" ()
      | Fork -> plan ~run:"/fork" ()
-     | Switch_mode -> if is_current_path m s.path then chat_mode m "" else m, []
      | New_worktree -> plan ~run:"/worktree new" ()
      | Switch_back -> plan ~run:"/worktree back" ()
      | Switch_here ->
@@ -12423,7 +12317,6 @@ let control_settings (m : Model.t) =
   List.filter_map Control_setting.all ~f:(fun setting ->
     if
       (Control_setting.superuser_only setting && not (superuser m))
-      || (Model.chatting m && Control_setting.equal setting Host)
       || (Control_setting.composer_only setting && not (composer_engine m))
     then None
     else
@@ -12442,14 +12335,11 @@ let control_settings (m : Model.t) =
 
 let describe_session (m : Model.t) (s : Session_summary.t) =
   let where =
-    if Model.chatting m
-    then ""
-    else Tilde.of_path ?host_home:(Tilde.session_host_home m.state s) s.cwd
+    Tilde.of_path ?host_home:(Tilde.session_host_home m.state s) s.cwd
   in
   match
     m.now, Rel_time.parse (Option.value s.updated_at ~default:s.created_at)
   with
-  | Some now, Some time when Model.chatting m -> Rel_time.ago ~now time
   | Some now, Some time -> sprintf "%s · %s" (Rel_time.ago ~now time) where
   | _ -> where
 ;;
@@ -12464,8 +12354,7 @@ let control_rows (m : Model.t) (root : Control_centre.t) =
          String.equal h.query (String.strip root.query)))
     ~current:(Option.map m.state ~f:(fun s -> s.session_path))
     ~describe:(describe_session m)
-    ~commands:
-      (Slash.available ~chat_mode:(Model.chatting m) ~superuser:(superuser m))
+    ~commands:(Slash.all ~superuser:(superuser m))
     ()
 ;;
 
@@ -12879,30 +12768,6 @@ let sent_to_bottom ((m : Model.t), cmds) =
 
 let update_connected (m : Model.t) (action : Action.t) =
   match action with
-  | Open_chip Attach when Model.chatting m ->
-    with_files m (Files.update m.files (Pick Chat))
-  | Files (Chosen { dest = Here; files }) when Model.chatting m ->
-    m, List.map files ~f:(fun f -> Command.Files (Forget f.file))
-  | Open_chip Host
-  | Toggle_terminal | New_shell
-  | Files (Toggle | Open _ | Pick Here | Attach _)
-  | Code _
-  | Review _
-  | Git _
-  | Review_pick _
-  | Review_direct _
-  | Compose_commit
-  | Review_checkout
-  | Review_worktree _
-  | New_worktree
-  | Open_worktree _
-  | Ask_remove_worktree _
-  | Remove_worktree _
-  | New_session_in _
-  | Pr_open _
-  | Pr_checkout _
-  | New_pr
-    when Model.chatting m -> toast m "Use /chat off to work in Code."
   | Start -> m, start_commands m
   | Hello hello -> { m with hello = Some hello; nix_gc = Nix_gc.empty }, []
   | Saved_login -> { m with saved_login = true }, []
@@ -13011,11 +12876,6 @@ let update_connected (m : Model.t) (action : Action.t) =
            ] ))
   | Reply ((Resync _ as tag), result) ->
     reply { m with drops = Drops.resynced m.drops } tag result
-  (* Chat mode taken: the message that waited for it goes. *)
-  | Reply ((Chat_then_send _ as tag), (Ok _ as result)) ->
-    let m, cmds = reply m tag result in
-    let m, sent = sent_to_bottom (send m ~follow_up:false) in
-    m, cmds @ sent
   | Reply (tag, result) -> reply m tag result
   (* The ages in the sidebar; the list itself follows [sessions_changed]. *)
   | Tick now -> { m with now = Some now }, []
@@ -13107,8 +12967,6 @@ let update_connected (m : Model.t) (action : Action.t) =
        accept_completion { m with completion = Some c } ~run:true)
   | Complete_close -> { m with completion = None }, []
   | New_session -> new_session m
-  | New_chat -> new_session ~chat_mode:true m
-  | New_code -> new_session ~chat_mode:false m
   | Set_temporary on -> set_temporary m on
   | New_temporary when fresh m -> set_temporary m (not (temporary_shown m))
   | New_temporary -> new_temporary_session m ~temporary:true
@@ -13198,9 +13056,6 @@ let update_connected (m : Model.t) (action : Action.t) =
   | Set_model key -> set_model m key
   | Set_thinking level -> hub_keeps_focus m (set_thinking m level)
   | Set_mode mode -> hub_keeps_focus m (set_mode m mode)
-  | Chat_without_host ->
-    current_state m ~f:(fun s ->
-      set_mode m ~then_send:true { (Session_mode.of_state s) with chat = true })
   | Open_chip chip -> open_chip m chip
   | Open_filter -> open_filter m
   | Filter_press row -> filter_press m row
@@ -13600,7 +13455,6 @@ let update_connected (m : Model.t) (action : Action.t) =
               { kind = Menu menu
               ; picker =
                   Context_menu.picker
-                    ~chat_mode:(Model.chatting m)
                     ?host_home:(Tilde.session_host_home m.state s)
                     menu.target
                     (match m.state with

@@ -22,7 +22,6 @@ let popup (m : App.Model.t) ~inject =
       | Argument Confirm -> "Mode, also for new sessions"
       | Argument Mode -> "Modes"
       | Argument Plan -> "Plan mode"
-      | Argument Chat -> "Chat mode"
       | Argument Session -> "Sessions"
       | Argument Host -> "Hosts"
       | Argument User -> "Users"
@@ -304,8 +303,7 @@ let model_chip (m : App.Model.t) (state : State.t) ~fixed ~inject =
 ;;
 
 (* Where tools run, always named, also while that host is disconnected (its
-   server struck through, "offline" beside it); no host at all is lit. A
-   chat uses none. *)
+   server struck through, "offline" beside it). *)
 let host_chip (m : App.Model.t) (state : State.t) ~fixed ~inject =
   let cls, title, aria, content =
     match Active_host.of_state state with
@@ -362,18 +360,13 @@ let chips (m : App.Model.t) ~inject =
             [ "composer-controls" ]
             [ "menu-open", Session_chips_view.menu_open m [ Model; Host ] ]
         ; Attr.role "group"
-        ; Attr.create
-            "aria-label"
-            (if App.Model.chatting m then "Model" else "Host and model")
+        ; Attr.create "aria-label" "Host and model"
         ]
-      [ (if App.Model.chatting m
-         then Node.none
-         else
-           Session_chips_view.anchor
-             m
-             Host
-             (host_chip m state ~fixed ~inject)
-             ~inject)
+      [ Session_chips_view.anchor
+          m
+          Host
+          (host_chip m state ~fixed ~inject)
+          ~inject
       ; Session_chips_view.anchor
           m
           Model
@@ -395,22 +388,14 @@ let plus (m : App.Model.t) ~inject =
         Attach
         (button
            ~cls:"icon ghost round plus attach"
-           ~title:
-             (if App.Model.chatting m
-              then
-                "Add, paste or drop images or text files (1 MiB of text per \
-                 message)"
-              else "Add files or images (or paste, or drop them here)")
+           ~title:"Add files or images (or paste, or drop them here)"
            ~label:"Add files or images"
            ~attrs:
-             (if App.Model.chatting m
-              then []
-              else
-                [ Attr.create "aria-haspopup" "menu"
-                ; Attr.create
-                    "aria-expanded"
-                    (Bool.to_string (Session_chips_view.menu_open m [ Attach ]))
-                ])
+             [ Attr.create "aria-haspopup" "menu"
+             ; Attr.create
+                 "aria-expanded"
+                 (Bool.to_string (Session_chips_view.menu_open m [ Attach ]))
+             ]
            ~on_click:(inject (Action.Open_chip Attach))
            [ icon Paperclip ])
         ~inject
@@ -434,12 +419,7 @@ let connected (m : App.Model.t) =
 
 (* One line at any width (CSS cuts it with an ellipsis, never wraps it). *)
 let planning (m : App.Model.t) =
-  Option.value_map m.state ~default:false ~f:(fun (s : State.t) ->
-    s.plan_mode && not s.chat_mode)
-;;
-
-let chatting (m : App.Model.t) =
-  Option.value_map m.state ~default:false ~f:(fun (s : State.t) -> s.chat_mode)
+  Option.value_map m.state ~default:false ~f:(fun (s : State.t) -> s.plan_mode)
 ;;
 
 let placeholder (m : App.Model.t) =
@@ -467,7 +447,6 @@ let placeholder (m : App.Model.t) =
     | None when App.Model.running m && cramped -> text "Steer the agent…"
     | None when App.Model.running m ->
       text "Steer (Enter) or queue a follow-up (Alt+Enter)…"
-    | None when chatting m -> text "Ask anything…"
     | None when planning m && cramped ->
       text "Plan mode: /plan off to implement"
     | None when planning m ->

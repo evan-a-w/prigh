@@ -658,8 +658,8 @@ let view (m : App.Model.t) ~inject =
     Session_list.sections m.sessions
   in
   let session = session m ~inject ~current in
-  let new_session cls label glyph action =
-    let name = "New " ^ label in
+  let new_session =
+    let name = "New Code" in
     let starting =
       match m.pending.session with
       | Some Starting -> true
@@ -669,8 +669,7 @@ let view (m : App.Model.t) ~inject =
       ~variant:Ghost
       ~size:Sm
       ~class_:
-        ("new-session gap-1.5 px-2 narrow:h-11 narrow:px-1.5 "
-         ^ cls
+        ("new-session gap-1.5 px-2 narrow:h-11 narrow:px-1.5 new-code"
          ^ if starting then " opening" else "")
       ~disabled:starting
       ~attrs:
@@ -678,8 +677,8 @@ let view (m : App.Model.t) ~inject =
          ; Attr.create "aria-label" name
          ]
          @ if starting then [ Attr.create "aria-busy" "true" ] else [])
-      ~on_click:(inject action)
-      [ Loon.Icon.view glyph; Node.text label ]
+      ~on_click:(inject Action.New_session)
+      [ Loon.Icon.view Code_xml; Node.text "Code" ]
   in
   Node.aside
     ~attrs:
@@ -717,8 +716,7 @@ let view (m : App.Model.t) ~inject =
               ]
             ~on_click:(inject Action.Open_control)
             [ icon Search; Node.text "Search" ]
-        ; new_session "new-chat" "Chat" Message_circle Action.New_chat
-        ; new_session "new-code" "Code" Code_xml Action.New_code
+        ; new_session
         ]
     ; (match m.sessions with
        | [] -> Node.none

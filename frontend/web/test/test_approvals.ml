@@ -20,7 +20,6 @@ let toasts h = H.text h ~selector:".toast"
 let state
       ?(mode = "auto")
       ?(plan_mode = false)
-      ?(chat_mode = false)
       ?plan
       ?(rules = [])
       ?(allowed_calls = [])
@@ -29,7 +28,6 @@ let state
   H.state_json
     ~fields:
       ([ "approval_mode", `String mode
-       ; ("chat_mode", if chat_mode then `True else `False)
        ; ("plan_mode", if plan_mode then `True else `False)
        ; "session_rules", `Array (List.map rules ~f:(fun r -> `String r))
        ; ( "allowed_calls"
@@ -65,7 +63,7 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
        "Mode: chat (ask questions and discuss attachments (/chat off or Alt+M))")))
     Mode Chat mode
     |}];
-  H.reply h "set_mode" (state ~mode:"auto" ~chat_mode:true ());
+  H.reply h "set_mode" (state ~mode:"smart" ());
   mode_line h;
   toasts h;
   [%expect

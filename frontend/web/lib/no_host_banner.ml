@@ -4,7 +4,7 @@ open Html
 
 let reason (m : App.Model.t) =
   match m.connection, App.Model.shown_state m with
-  | Connected, Some s when not s.chat_mode -> s.no_host
+  | Connected, Some s -> s.no_host
   | _ -> None
 ;;
 
@@ -34,14 +34,11 @@ let view m ~inject =
             ]
           [ Node.text (App.no_host_headline reason) ]
       ; button
-          ~cls:"no-host-banner-chat shrink-0 gap-1.5 text-primary narrow:h-11"
+          ~cls:"no-host-banner-host shrink-0 gap-1.5 text-primary narrow:h-11"
           ~variant:Outline
           ~size:Sm
-          ~title:"Switch to Chat and send your message"
-          ~on_click:(inject App.Action.Chat_without_host)
-          [ icon Message
-          ; span ~cls:"long max-[359px]:hidden" "Chat without a host"
-          ; span ~cls:"short hidden max-[359px]:inline" "Chat anyway"
-          ]
+          ~title:"Choose a tool host (/host)"
+          ~on_click:(inject (App.Action.Run "/host"))
+          [ Node.text "Choose host" ]
       ]
 ;;

@@ -51,15 +51,14 @@ let session ?deployed ?unavailable ?(fields = []) () =
 
 let toasts h = H.text h ~selector:".toast"
 
-let%expect_test "new chats and code use their own defaults from a Codex session"
-  =
+let%expect_test "new sessions use the default from a Codex session" =
   let start narrow action =
     let h = session () in
     H.quiet h (fun () -> H.act h (Set_narrow narrow));
     H.act h action
   in
-  start true New_chat;
-  start false New_code;
+  start true New_session;
+  start false New_session;
   [%expect
     {|
     (Rpc (method_ new_session) (params ((chat_mode true))) (tag Reload_state))
@@ -857,7 +856,7 @@ let%expect_test "Settings -> New sessions default_model shows @ mode tags" =
          ( Config
          , Ok
              (Jsonaf.of_string
-                {|{"approval_mode":"auto","default_model":"backend:acp:antigravity/gemini-4-neon","default_chat_mode":false,"fallback_models":["codex/gpt-6.2-sol"]}|})
+                {|{"approval_mode":"auto","default_model":"backend:acp:antigravity/gemini-4-neon","fallback_models":["codex/gpt-6.2-sol"]}|})
          )));
   H.text h ~selector:".setting.default-model";
   H.text h ~selector:".setting.default-fallback";

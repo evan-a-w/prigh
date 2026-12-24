@@ -3582,11 +3582,6 @@ let set_default_mode m ?enabled (mode : Default_mode.t) =
       sprintf
         "approval mode %s, also for new sessions"
         (P.Approval_mode.to_string approval)
-    | None, Chat, Some config ->
-      sprintf
-        "chat mode, also for new sessions (leaving it: %s)"
-        (P.Approval_mode.to_string config.approval_mode)
-    | None, Chat, None -> "chat mode, also for new sessions"
   in
   let config =
     Default_mode.apply mode (Option.value m.config ~default:P.Config.default)
@@ -3610,12 +3605,7 @@ let set_mode m (mode : Session_mode.t) =
     let m =
       { m with
         state =
-          Some
-            { s with
-              approval_mode = mode.approval
-            ; plan_mode = mode.plan
-            ; chat_mode = mode.chat
-            }
+          Some { s with approval_mode = mode.approval; plan_mode = mode.plan }
       }
     in
     ( m
@@ -3631,21 +3621,11 @@ let set_mode m (mode : Session_mode.t) =
       ] )
 ;;
 
-(* Plan mode leaves chat mode: planning needs the project. *)
 let set_plan m (s : P.State.t) ~on =
   let mode = Session_mode.of_state s in
   set_mode
     m
-    (if on
-     then { mode with plan = true; chat = false }
-     else { mode with plan = false })
-;;
-
-let set_chat m (s : P.State.t) ~on =
-  let mode = Session_mode.of_state s in
-  set_mode
-    m
-    (if on then { mode with chat = true } else Session_mode.leaving_chat mode)
+    (if on then { mode with plan = true } else { mode with plan = false })
 ;;
 
 let cycle_mode m =
@@ -5084,7 +5064,7 @@ let run_command_unchecked m (cmd : Commands.Parsed.t) =
            m
            (sprintf
               "mode: %s — %s%s (/confirm MODE sets both: on, off, ask, \
-               auto-edit, smart, auto or chat; /mode only this session's)"
+               auto-edit, smart or auto; /mode only this session's)"
               (Session_mode.label mode)
               (Session_mode.describe mode)
               (Option.value_map m.config ~default:"" ~f:(fun c ->
@@ -5096,27 +5076,12 @@ let run_command_unchecked m (cmd : Commands.Parsed.t) =
   | "plan", [] ->
     (match m.state with
      | None -> notice m "not connected", []
-     | Some s -> set_plan m s ~on:(s.chat_mode || not s.plan_mode))
+     | Some s -> set_plan m s ~on:(not s.plan_mode))
   | "plan", (("on" | "off") as on) :: _ ->
     (match m.state with
      | None -> notice m "not connected", []
      | Some s -> set_plan m s ~on:(String.equal on "on"))
   | "plan", other :: _ ->
-    ( error
-        m
-        (sprintf
-           "unknown argument %S; use on or off (or nothing to toggle)"
-           other)
-    , [] )
-  | "chat", [] ->
-    (match m.state with
-     | None -> notice m "not connected", []
-     | Some s -> set_chat m s ~on:(not s.chat_mode))
-  | "chat", (("on" | "off") as on) :: _ ->
-    (match m.state with
-     | None -> notice m "not connected", []
-     | Some s -> set_chat m s ~on:(String.equal on "on"))
-  | "chat", other :: _ ->
     ( error
         m
         (sprintf
@@ -5142,8 +5107,7 @@ let run_command_unchecked m (cmd : Commands.Parsed.t) =
        ( error
            m
            (sprintf
-              "unknown argument %S; use on, off, ask, auto-edit, smart, auto \
-               or chat"
+              "unknown argument %S; use on, off, ask, auto-edit, smart or auto"
               other)
        , [] ))
   | "notify", [] -> notice m (notify_summary m), []
@@ -5597,15 +5561,10 @@ let shown_queued m (kind : Queued_message.Kind.t) text =
   m.queued_messages @ [ { Queued_message.kind; index; text } ]
 ;;
 
-let no_host_question reason =
-  reason ^ ". Send it as a chat (chat mode: no tool host)? (y/n: keep it)"
-;;
-
-(* Why a message cannot run now, outside chat mode: no tool host. *)
 let needs_host m =
   match m.state with
-  | Some (s : P.State.t) when not s.chat_mode -> s.no_host
-  | Some _ | None -> None
+  | Some (s : P.State.t) -> s.no_host
+  | None -> None
 ;;
 
 let send_prompt m text =
@@ -5634,15 +5593,9 @@ let submit ?(kind = Queued_message.Kind.Steer) m =
       when (not (String.is_prefix text ~prefix:"!"))
            && (not (Model.running m))
            && Option.is_some (needs_host m) ->
-      (* Kept in the editor: Esc leaves it there. *)
-      ( { m with
-          editor = Editor.set_text m.editor text
-        ; mode =
-            Confirm
-              { question = no_host_question (Option.value_exn (needs_host m))
-              ; action = Chat_without_host text
-              }
-        }
+      ( notice
+          { m with editor = Editor.set_text m.editor text }
+          (Option.value_exn (needs_host m))
       , [] )
     | Some { name = "skill:"; _ }, _ -> open_skills m
     | Some { name; _ }, _ when String.is_prefix name ~prefix:"skill:" ->
@@ -7192,17 +7145,6 @@ let confirm m ~(action : Mode.Confirm_action.t) (intent : Intent.t) =
             (Set_user_info { form = P.User_info.Form.empty })
             ~tag:(User_info_saved "")
         ] )
-    | Chat_without_host text ->
-      (match m.state with
-       | None -> notice m "not connected", []
-       | Some s ->
-         let m, mode_cmds =
-           set_mode m { (Session_mode.of_state s) with chat = true }
-         in
-         let m, send_cmds =
-           send_prompt { m with editor = Editor.clear m.editor } text
-         in
-         m, mode_cmds @ send_cmds)
     | Remove_worktree { worktree; force; back = _ } ->
       ( notice m (sprintf "removing the worktree at %s…" worktree.path)
       , [ call
@@ -7220,11 +7162,6 @@ let confirm m ~(action : Mode.Confirm_action.t) (intent : Intent.t) =
     | Forget_memory { back; _ } -> back_to m back, []
     | Remove_custom_instruction { back; _ } -> back_to m back, []
     | Clear_user_info -> notice m "kept what you set about yourself", []
-    | Chat_without_host _ ->
-      ( notice
-          m
-          "not sent: the message stays in the editor (/chat, or a tool host)"
-      , [] )
     | Create_dir { path; _ } -> notice m (sprintf "not created: %s" path), []
     | Cd_to_checkout path ->
       notice m (sprintf "staying here; /cd %s goes there" path), []
@@ -8609,18 +8546,13 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
          , [] ))
      | Default_saved ->
        decode json ~f:P.Config.of_json (fun config ->
-         let chat = Option.exists m.state ~f:(fun s -> s.chat_mode) in
          let model =
            Option.value_map
-             (if chat then config.chat_model else config.default_model)
+             config.default_model
              ~default:"?"
              ~f:(format_model_key m)
          in
-         let thinking =
-           Option.value
-             (if chat then config.chat_thinking else config.default_thinking)
-             ~default:"?"
-         in
+         let thinking = Option.value config.default_thinking ~default:"?" in
          ( notice
              { m with config = Some config }
              (sprintf "default: %s, thinking %s" model thinking)

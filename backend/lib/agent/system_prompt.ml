@@ -99,22 +99,7 @@ let subagent_waiting ~has ~auto_background =
     @ [ "" ]
 ;;
 
-let chat_intro =
-  [ "You are prigh, an assistant chatting with the user."
-  ; ""
-  ; "This is a chat (chat mode): you have no access to any machine. There is \
-     no project, working directory, shell or file system, so do not offer to \
-     run commands, read or change files or look at code you have not been \
-     shown. Answer from what you know, what the user tells you and the tools \
-     below. If something needs a machine, say so briefly: only the user can \
-     leave chat mode."
-  ; ""
-  ; "Guidelines:"
-  ; "- Be concise. Explain non-trivial points briefly. No filler."
-  ]
-;;
-
-let base ?(chat = false) ~nix ~auto_background ~(role : Role.t) ~tools () =
+let base ~nix ~auto_background ~(role : Role.t) ~tools () =
   let tool_list =
     String.concat
       ~sep:"\n"
@@ -137,30 +122,27 @@ let base ?(chat = false) ~nix ~auto_background ~(role : Role.t) ~tools () =
   in
   String.concat
     ~sep:"\n"
-    ((if chat
-      then chat_intro
-      else
-        [ (match role with
-           | Main | Subagent ->
-             "You are prigh, a coding agent working in the user's project from \
-              the command line."
-           | External_backend ->
-             "You are prigh, a coding agent working in the user's project: \
-              your tools are those of the prigh MCP server, which run on the \
-              user's tool host.")
-        ; ""
-        ; "Guidelines:"
-        ; "- Use the tools to inspect and change the project; do not guess \
-           file contents."
-        ; sprintf
-            "- Prefer %s over write for existing files. Keep changes minimal \
-             and focused."
-            (if has "apply_patch" then "apply_patch" else "edit")
-        ; "- After making changes, verify them (build, tests) when a way to do \
-           so exists."
-        ; "- Be concise. Explain non-trivial decisions briefly. No filler."
-        ; "- Ask before destructive or irreversible actions."
-        ])
+    ([ (match role with
+        | Main | Subagent ->
+          "You are prigh, a coding agent working in the user's project from \
+           the command line."
+        | External_backend ->
+          "You are prigh, a coding agent working in the user's project: your \
+           tools are those of the prigh MCP server, which run on the user's \
+           tool host.")
+     ; ""
+     ; "Guidelines:"
+     ; "- Use the tools to inspect and change the project; do not guess file \
+        contents."
+     ; sprintf
+         "- Prefer %s over write for existing files. Keep changes minimal and \
+          focused."
+         (if has "apply_patch" then "apply_patch" else "edit")
+     ; "- After making changes, verify them (build, tests) when a way to do so \
+        exists."
+     ; "- Be concise. Explain non-trivial decisions briefly. No filler."
+     ; "- Ask before destructive or irreversible actions."
+     ]
      @ (if has Tool_computer.name then [ "- " ^ Tool_computer.guidance ] else [])
      @ (if has Tool_on_host.name
         then
@@ -238,7 +220,7 @@ let base ?(chat = false) ~nix ~auto_background ~(role : Role.t) ~tools () =
                | [] -> "")
               (if List.length uses = 1 then "it signs in" else "they sign in")
           ])
-     @ (if Role.is_main role && has "subagent" && not chat
+     @ (if Role.is_main role && has "subagent"
         then
           [ "- You are the orchestrator: for substantial work (implementing a \
              feature, a multi-file change, a long investigation), spawn \
@@ -349,7 +331,6 @@ let build
       ?user_info
       ?session
       ?(custom_instructions = [])
-      ?(chat = false)
       ?host
       ~cwd
       ~home
@@ -372,37 +353,32 @@ let build
            another) in a reply, link it: [its title](?session=ID)."
           (Session_link.href id)
     in
-    if chat
-    then sprintf "Environment:\n- Date: %s%s" date link
-    else (
-      match host with
-      | Some host ->
-        sprintf
-          "Environment:\n\
-           - Tool host: %s, another machine than the session's own: all your \
-           tools run there, and paths are on it\n\
-           - Working directory: %s (on %s)\n\
-           - Date: %s%s"
-          host
-          cwd
-          host
-          date
-          link
-      | None ->
-        sprintf
-          "Environment:\n- Working directory: %s\n- Date: %s\n- OS: %s%s"
-          cwd
-          date
-          (Core_unix.Utsname.sysname (Core_unix.uname ()))
-          link)
+    match host with
+    | Some host ->
+      sprintf
+        "Environment:\n\
+         - Tool host: %s, another machine than the session's own: all your \
+         tools run there, and paths are on it\n\
+         - Working directory: %s (on %s)\n\
+         - Date: %s%s"
+        host
+        cwd
+        host
+        date
+        link
+    | None ->
+      sprintf
+        "Environment:\n- Working directory: %s\n- Date: %s\n- OS: %s%s"
+        cwd
+        date
+        (Core_unix.Utsname.sysname (Core_unix.uname ()))
+        link
   in
   let instructions =
     match instructions with
-    | _ when chat -> []
     | Some files -> files
     | None -> read_instructions ~cwd ~home
   in
-  let nix = nix && not chat in
   let instructions =
     List.map instructions ~f:(fun (path, text) ->
       sprintf "Instructions from %s:\n%s" path text)
@@ -415,7 +391,7 @@ let build
   in
   String.concat
     ~sep:"\n\n"
-    ([ base ~chat ~nix ~auto_background ~role ~tools () ]
+    ([ base ~nix ~auto_background ~role ~tools () ]
      @ skills
      @ [ environment ]
      @ instructions
@@ -490,25 +466,17 @@ let plan_mode_note ~on =
      user's approval mode allows.]"
 ;;
 
-let chat_mode_note ~on ~host ~cwd =
-  if on
-  then
-    "[Chat mode is on: this is now a chat, with no access to any machine. The \
-     tool host, the working directory, the shell, the file and project tools \
-     and the project instructions are gone: only the tools you are now offered \
-     remain, and calls to others are refused. Do not offer to run commands or \
-     touch files. Only the user leaves chat mode.]"
-  else
-    sprintf
-      "[Chat mode is off: you work on a machine again. %s Your tools are back. \
-       Project instructions (AGENTS.md/CLAUDE.md) may apply there: read them \
-       if the task involves the project.]"
-      (match host with
-       | Some host ->
-         sprintf "The tool host is %s and the working directory %s." host cwd
-       | None ->
-         "No tool host is connected yet: tools fail until one is (the user \
-          connects one).")
+let legacy_chat_ended_note ~host ~cwd =
+  sprintf
+    "[Chat mode is off: you work on a machine again. %s Your tools are back. \
+     Project instructions (AGENTS.md/CLAUDE.md) may apply there: read them if \
+     the task involves the project.]"
+    (match host with
+     | Some host ->
+       sprintf "The tool host is %s and the working directory %s." host cwd
+     | None ->
+       "No tool host is connected yet: tools fail until one is (the user \
+        connects one).")
 ;;
 
 let client_note (client : Client_kind.t) =

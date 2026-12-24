@@ -92,26 +92,6 @@ let%expect_test "model: picked, shown, reset" =
     |}]
 ;;
 
-let%expect_test "Chat settings patch just the Chat defaults" =
-  let h = section () in
-  H.click h ~selector:".setting.chat-thinking .segment:nth-child(4)";
-  [%expect
-    {|
-    (Set_default (Chat_thinking (low)))
-    (Rpc (method_ set_config)
-     (params ((config ((chat_thinking low))) (defaults_only true)))
-     (tag (Default_set (Chat_thinking (low)))))
-    |}];
-  H.quiet h (fun () ->
-    H.reply h "set_config" (config [ "chat_thinking", `String "low" ]));
-  H.click h ~selector:".chat-model-choice";
-  [%expect
-    {|
-    (Pick_default Chat_model)
-    (Focus picker-input)
-    |}]
-;;
-
 let%expect_test "thinking and mode: segmented, for new sessions only" =
   let h = section () in
   H.click h ~selector:".setting.default-thinking .segment:nth-child(4)";
@@ -162,82 +142,6 @@ let%expect_test "thinking and mode: segmented, for new sessions only" =
     (Back to the built-in: Full access)
     New sessions start in Smart mode (open sessions keep theirs)
     auto
-    |}]
-;;
-
-let%expect_test "mode: chat, over the approval mode, which another mode leaves" =
-  let h = section () in
-  H.click h ~selector:".setting.default-mode .segment:nth-child(1)";
-  H.reply h "set_config" (config [ "approval_mode", `String "smart" ]);
-  H.click h ~selector:".setting.default-mode .segment:nth-child(3)";
-  H.reply
-    h
-    "set_config"
-    (config [ "approval_mode", `String "smart"; "default_chat_mode", `True ]);
-  H.text h ~selector:".setting.default-mode";
-  H.text h ~selector:".toast:last-child";
-  (* This session keeps its mode. *)
-  print_endline
-    (Option.value_map (H.model h).state ~default:"?" ~f:(fun s ->
-       sprintf
-         "%s chat=%b"
-         (Prigh_protocol.Approval_mode.to_string s.approval_mode)
-         s.chat_mode));
-  [%expect
-    {|
-    (Set_default (Mode (Approval Smart)))
-    (Rpc (method_ set_config)
-     (params
-      ((config ((approval_mode smart) (default_chat_mode false)))
-       (defaults_only true)))
-     (tag (Default_set (Mode (Approval Smart)))))
-    (Expire_toast (id 0) (after_ms 3900))
-    (Set_default (Mode Chat))
-    (Rpc (method_ set_config)
-     (params ((config ((default_chat_mode true))) (defaults_only true)))
-     (tag (Default_set (Mode Chat))))
-    (Expire_toast (id 1) (after_ms 4740))
-    Mode
-    New sessions start in Chat. Leaving Chat switches to Smart mode.
-    (Smart) (Full access) (Chat)
-    (Back to the built-in: Full access)
-    New sessions start in Chat mode, leaving it for Smart (open sessions keep theirs)
-    auto chat=false
-    |}];
-  (* Another mode leaves chat; Reset goes back to the built-in, Auto. *)
-  H.click h ~selector:".setting.default-mode .segment:nth-child(2)";
-  H.reply h "set_config" (config [ "approval_mode", `String "auto" ]);
-  H.text h ~selector:".setting.default-mode";
-  H.click h ~selector:".setting.default-mode .segment:nth-child(3)";
-  H.reply
-    h
-    "set_config"
-    (config
-       [ "approval_mode", `String "auto"; "default_chat_mode", `True ]);
-  H.click h ~selector:".setting.default-mode .default-reset";
-  [%expect
-    {|
-    (Set_default (Mode (Approval Auto)))
-    (Rpc (method_ set_config)
-     (params
-      ((config ((approval_mode auto) (default_chat_mode false)))
-       (defaults_only true)))
-     (tag (Default_set (Mode (Approval Auto)))))
-    (Expire_toast (id 2) (after_ms 3860))
-    Mode
-    Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
-    (Smart) (Full access) (Chat)
-    (Set_default (Mode Chat))
-    (Rpc (method_ set_config)
-     (params ((config ((default_chat_mode true))) (defaults_only true)))
-     (tag (Default_set (Mode Chat))))
-    (Expire_toast (id 3) (after_ms 4700))
-    (Set_default (Mode (Approval Auto)))
-    (Rpc (method_ set_config)
-     (params
-      ((config ((approval_mode auto) (default_chat_mode false)))
-       (defaults_only true)))
-     (tag (Default_set (Mode (Approval Auto)))))
     |}]
 ;;
 

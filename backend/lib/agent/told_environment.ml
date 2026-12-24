@@ -16,17 +16,15 @@ type t =
 [@@deriving sexp, jsonaf, equal]
 
 let note (kind : Injected.Note.Kind.t) text = Some { Injected.Note.kind; text }
-let chat_changed ~told now = not (Bool.equal told.chat_mode now.chat_mode)
 
 let mode_notes ~told now ~host_name =
   let chat =
-    if not (chat_changed ~told now)
+    if not told.chat_mode
     then None
     else
       note
-        (Chat_mode { on = now.chat_mode })
-        (System_prompt.chat_mode_note
-           ~on:now.chat_mode
+        (Chat_mode { on = false })
+        (System_prompt.legacy_chat_ended_note
            ~host:
              (Option.some_if
                 (not (String.is_empty now.host))
@@ -34,7 +32,7 @@ let mode_notes ~told now ~host_name =
            ~cwd:now.cwd)
   in
   let plan_mode =
-    if Bool.equal told.plan_mode now.plan_mode || now.chat_mode
+    if Bool.equal told.plan_mode now.plan_mode
     then None
     else
       note
@@ -45,22 +43,21 @@ let mode_notes ~told now ~host_name =
 ;;
 
 let told_modes ~told now =
-  if chat_changed ~told now
+  if told.chat_mode
   then
     { told with
       host = now.host
     ; cwd = now.cwd
     ; tools = now.tools
-    ; chat_mode = now.chat_mode
+    ; chat_mode = false
     ; plan_mode = now.plan_mode
     }
   else { told with plan_mode = now.plan_mode }
 ;;
 
 let notes ~told now ~host_name =
-  (* Entering or leaving chat mode tells the machine (or its absence) and the
-     tools in its own note. *)
-  let quiet = chat_changed ~told now || now.chat_mode in
+  (* A legacy session's migration note includes the host and tools. *)
+  let quiet = told.chat_mode in
   let host =
     if String.equal told.host now.host || String.is_empty now.host || quiet
     then None
@@ -80,7 +77,7 @@ let notes ~told now ~host_name =
     and after = String.Set.of_list now.tools in
     let added = Set.to_list (Set.diff after before)
     and removed = Set.to_list (Set.diff before after) in
-    if (List.is_empty added && List.is_empty removed) || chat_changed ~told now
+    if (List.is_empty added && List.is_empty removed) || quiet
     then None
     else
       note

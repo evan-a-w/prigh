@@ -205,7 +205,6 @@ let create
         let input : Engine_intf.Turn.Input.t =
           { context = Session.messages session
           ; prompts
-          ; chat = context.chat
           ; thinking
           ; approval
           ; plan

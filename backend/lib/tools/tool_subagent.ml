@@ -989,20 +989,16 @@ let execute
           | Some _ | None -> instructions
         in
         let { Host_ops.Instructions.files; nix; skills } =
-          if context.chat
-          then { Host_ops.Instructions.files = []; nix = false; skills = [] }
-          else
-            Host_ops.instructions_of_result
-              (Tool.execute_via
-                 { context with cwd = p.cwd; on_output = ignore }
-                 Host_ops.instructions_tool
-                 (Host_ops.instructions_args ~home))
+          Host_ops.instructions_of_result
+            (Tool.execute_via
+               { context with cwd = p.cwd; on_output = ignore }
+               Host_ops.instructions_tool
+               (Host_ops.instructions_args ~home))
         in
         Some
           (base
            ^ "\n\n"
            ^ System_prompt.build
-               ~chat:context.chat
                ~instructions:files
                ~nix
                ~skills
@@ -1105,18 +1101,14 @@ let execute
         if Adapter_id.on_backend adapter
         then (
           let { Host_ops.Instructions.files; nix; skills } =
-            if context.chat
-            then { Host_ops.Instructions.files = []; nix = false; skills = [] }
-            else
-              Host_ops.instructions_of_result
-                (Tool.execute_via
-                   { context with cwd = p.cwd; on_output = ignore }
-                   Host_ops.instructions_tool
-                   (Host_ops.instructions_args ~home))
+            Host_ops.instructions_of_result
+              (Tool.execute_via
+                 { context with cwd = p.cwd; on_output = ignore }
+                 Host_ops.instructions_tool
+                 (Host_ops.instructions_args ~home))
           in
           let system =
             System_prompt.build
-              ~chat:context.chat
               ~instructions:files
               ~nix
               ~skills

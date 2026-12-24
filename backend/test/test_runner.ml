@@ -37,8 +37,7 @@ module Scripted = struct
       [%message
         "run_turn"
           ~context:(List.map input.context ~f:text : string list)
-          ~prompts:(List.map input.prompts ~f:text : string list)
-          ~chat:(input.chat : bool)];
+          ~prompts:(List.map input.prompts ~f:text : string list)];
     services.notice "scripted engine at work";
     let reply =
       Message.Assistant
@@ -157,8 +156,7 @@ module Tool_lister = struct
         (input : Engine_intf.Turn.Input.t)
     =
     printf
-      "chat=%b tools: %s\n"
-      input.chat
+      "tools: %s\n"
       (String.concat ~sep:" " (List.map services.tools ~f:Tool.name));
     let context = Tool.Context.create ~env:services.env ~cwd:services.cwd () in
     let call name args =
@@ -226,8 +224,6 @@ let%expect_test
   turn ();
   Agent.set_hosts agent [ host None ];
   lister.call_computer <- true;
-  turn ();
-  Agent.set_mode agent ~chat:true;
   turn ();
   [%expect
     {|

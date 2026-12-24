@@ -22,7 +22,6 @@ module Argument : sig
     | Confirm
     | Mode
     | Plan
-    | Chat
     | Notify (** [on] or [off] *)
     | Memory (** [on] or [off] *)
     | Instructions (** [on] or [off] *)
@@ -70,8 +69,6 @@ end
     have ([/nix-gc]), which to everyone else do not exist. *)
 val all : superuser:bool -> Spec.t list
 
-val needs_host : string -> bool
-val available : chat_mode:bool -> superuser:bool -> Spec.t list
 val find : superuser:bool -> string -> Spec.t option
 
 (** The command with the nearest name (within two edits, or a prefix). *)

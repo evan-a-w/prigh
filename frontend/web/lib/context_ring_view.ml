@@ -191,7 +191,6 @@ let card (m : App.Model.t) (state : State.t) ~inject =
     ; line "Model" (Llm.display_name state.model)
     ; Node.fragment (Login_usage_view.card_lines m state ~line)
     ; (match state.git_branch with
-       | _ when App.Model.chatting m -> Node.none
        | Some branch -> line ~cls:"branch-line" "Branch" branch
        | None -> Node.none)
     ; div

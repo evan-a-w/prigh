@@ -77,7 +77,7 @@ module Approval_reply : sig
   [@@deriving sexp_of, equal]
 
   (** The answer to a call prigh's approvals refused ([Some]) or let run
-      ([None]: [Allow]): a refusal of prigh's own (a rule, plan or chat
+      ([None]: [Allow]): a refusal of prigh's own (a rule, plan
       mode) is a denial with its text as the reason. *)
   val of_refusal : Tool_refusal.t option -> t
 end

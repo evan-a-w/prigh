@@ -4,8 +4,6 @@ open! Import
 type t =
   | Model of string option
   | Thinking of string option
-  | Chat_model of string option
-  | Chat_thinking of string option
   | Mode of Default_mode.t
   | Host of string option
   | Dir of string option
@@ -20,9 +18,6 @@ let budget_usd = 5.
 let apply t (config : Config.t) =
   match t with
   | Model default_model -> { config with default_model }, [ "default_model" ]
-  | Chat_model chat_model -> { config with chat_model }, [ "chat_model" ]
-  | Chat_thinking chat_thinking ->
-    { config with chat_thinking }, [ "chat_thinking" ]
   | Thinking default_thinking ->
     { config with default_thinking }, [ "default_thinking" ]
   | Mode mode -> Default_mode.apply mode config, Default_mode.fields mode
@@ -37,7 +32,6 @@ let apply t (config : Config.t) =
 module Picker = struct
   type t =
     | Model
-    | Chat_model
     | Fallback
     | Host
     | Thinking

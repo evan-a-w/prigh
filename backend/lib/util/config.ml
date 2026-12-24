@@ -27,12 +27,9 @@ end
 type t =
   { scoped_models : string list
   ; approval_mode : Approval_mode.t
-  ; default_chat_mode : bool
   ; permissions : Approval.Rules.t
   ; default_model : string option
   ; default_thinking : Thinking.t option
-  ; chat_model : string option [@sexp.option]
-  ; chat_thinking : Thinking.t option [@sexp.option]
   ; fallback_models : string list
   ; default_cwd : string option
   ; default_host : string option
@@ -191,12 +188,9 @@ let validate_computer_stop_keybind s =
 let default =
   { scoped_models = []
   ; approval_mode = Auto
-  ; default_chat_mode = false
   ; permissions = Approval.Rules.empty
   ; default_model = None
   ; default_thinking = None
-  ; chat_model = None
-  ; chat_thinking = None
   ; fallback_models = []
   ; default_cwd = None
   ; default_host = None
@@ -241,12 +235,8 @@ let ask_user_timeout t =
 
 let compact_at t = Option.some_if (t.compact_at_tokens > 0) t.compact_at_tokens
 
-let start_model ?chat t =
-  match
-    if Option.value chat ~default:t.default_chat_mode
-    then t.chat_model
-    else t.default_model
-  with
+let start_model t =
+  match t.default_model with
   | Some _ as model -> model
   | None -> List.hd t.fallback_models
 ;;
@@ -258,14 +248,10 @@ let to_json t =
   `Object
     [ "scoped_models", `Array (List.map t.scoped_models ~f:(fun s -> `String s))
     ; "approval_mode", `String (Approval_mode.to_string t.approval_mode)
-    ; ("default_chat_mode", if t.default_chat_mode then `True else `False)
     ; "permissions", Approval.Rules.to_json t.permissions
     ; "default_model", option (fun s -> `String s) t.default_model
     ; ( "default_thinking"
       , option (fun th -> `String (Thinking.to_string th)) t.default_thinking )
-    ; "chat_model", option (fun s -> `String s) t.chat_model
-    ; ( "chat_thinking"
-      , option (fun th -> `String (Thinking.to_string th)) t.chat_thinking )
     ; ( "fallback_models"
       , `Array (List.map t.fallback_models ~f:(fun s -> `String s)) )
     ; "default_cwd", option (fun s -> `String s) t.default_cwd
@@ -359,15 +345,11 @@ let of_json json =
       | None, Some _ ->
         Or_error.error_string "config.confirm_tools must be a boolean"
     in
-    let%bind default_chat_mode =
+    (* A legacy chat could have Full access underneath it. *)
+    let approval_mode =
       match find "default_chat_mode" with
-      | None | Some `Null -> Ok default.default_chat_mode
-      | Some `True -> Ok true
-      | Some `False -> Ok false
-      | Some _ ->
-        Or_error.error_string
-          "config.default_chat_mode must be a boolean (true: new sessions \
-           start in chat mode)"
+      | Some `True -> Approval_mode.Ask
+      | _ -> approval_mode
     in
     let%bind permissions =
       Or_error.map
@@ -416,17 +398,12 @@ let of_json json =
          | Some _ | None -> error ())
       | Some _ -> error ()
     in
-    (* Missing in old files: copy the formerly shared defaults. Explicit
-       null resets just that mode, including after a save and reload. *)
-    let model key ~missing =
-      match find key with
-      | None -> Ok missing
-      | Some `Null -> Ok None
+    let%bind default_model =
+      match find "default_model" with
+      | None | Some `Null -> Ok None
       | Some (`String s) -> Ok (Some s)
-      | Some _ -> Or_error.errorf "config.%s must be a string" key
+      | Some _ -> Or_error.error_string "config.default_model must be a string"
     in
-    let%bind default_model = model "default_model" ~missing:None in
-    let%bind chat_model = model "chat_model" ~missing:default_model in
     let%bind generate_model =
       match find "generate_model" with
       | None | Some `Null | Some (`String "") -> Ok None
@@ -636,27 +613,20 @@ let of_json json =
         Or_error.error_string
           "config.trace must be \"off\", \"default\" or \"detailed\""
     in
-    let thinking key ~missing =
-      match find key with
-      | None -> Ok missing
-      | Some `Null -> Ok None
+    let%map default_thinking =
+      match find "default_thinking" with
+      | None | Some `Null -> Ok None
       | Some (`String s) ->
         Or_error.map (Thinking.of_string s) ~f:Option.some
-        |> Or_error.tag ~tag:("config." ^ key)
-      | Some _ -> Or_error.errorf "config.%s must be a string" key
-    in
-    let%bind default_thinking = thinking "default_thinking" ~missing:None in
-    let%map chat_thinking =
-      thinking "chat_thinking" ~missing:default_thinking
+        |> Or_error.tag ~tag:"config.default_thinking"
+      | Some _ ->
+        Or_error.error_string "config.default_thinking must be a string"
     in
     { scoped_models
     ; approval_mode
-    ; default_chat_mode
     ; permissions
     ; default_model
     ; default_thinking
-    ; chat_model
-    ; chat_thinking
     ; fallback_models
     ; default_cwd
     ; default_host
@@ -735,7 +705,9 @@ let known_fields =
 
 (* Settings of features since removed: ignored without a word, and dropped
    when the file is next saved. *)
-let retired_fields = [ "dictation_model" ]
+let retired_fields =
+  [ "dictation_model"; "default_chat_mode"; "chat_model"; "chat_thinking" ]
+;;
 
 let problems ~home =
   match read_fields ~home with

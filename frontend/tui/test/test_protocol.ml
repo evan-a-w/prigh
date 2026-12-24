@@ -487,14 +487,13 @@ let%expect_test "state lists background subagents (absent means none)" =
     |}]
 ;;
 
-let%expect_test "state: chat mode and why no tool host can run a message" =
+let%expect_test "state: plan and no-host status ignore obsolete mode fields" =
   let modes json =
     match Json.parse json |> Or_error.bind ~f:State.of_json with
     | Ok state ->
       print_s
         [%sexp
-          { chat_mode : bool = state.chat_mode
-          ; plan_mode : bool = state.plan_mode
+          { plan_mode : bool = state.plan_mode
           ; no_host : string option = state.no_host
           }]
     | Error e -> print_s [%message "error" (e : Error.t)]
@@ -507,7 +506,6 @@ let%expect_test "state: chat mode and why no tool host can run a message" =
     (sprintf
        {|{%s,"plan_mode":true,"chat_mode":true,"no_host":"no tool host connected"}|}
        base);
-  modes (sprintf {|{%s,"chat_mode":"yes"}|} base);
   [%expect
     {|
     ((chat_mode false)
@@ -1126,14 +1124,10 @@ let%expect_test "config round trip and config_changed event" =
   show
     (fun j -> Or_error.map (Config.of_json j) ~f:Config.sexp_of_t)
     {|{"approval_mode":"smart","default_chat_mode":true}|};
-  show
-    (fun j -> Or_error.map (Config.of_json j) ~f:Config.sexp_of_t)
-    {|{"default_chat_mode":"yes"}|};
   let config =
     { Config.default with
       generate_model = Some "deepseek/deepseek-flash"
     ; naming_model = Some "anthropic/claude-haiku-4-5"
-    ; default_chat_mode = true
     }
   in
   print_s
@@ -1141,9 +1135,6 @@ let%expect_test "config round trip and config_changed event" =
       "round trip"
         ~generate_model:
           (Json.field (Config.to_json config) "generate_model" : Json.t option)
-        ~default_chat_mode:
-          (Json.field (Config.to_json config) "default_chat_mode"
-           : Json.t option)
         ~equal:
           (Or_error.map
              (Config.of_json (Config.to_json config))
@@ -1154,12 +1145,9 @@ let%expect_test "config round trip and config_changed event" =
       (Config.to_json
          { Config.scoped_models = [ "a"; "b" ]
          ; approval_mode = Ask
-         ; default_chat_mode = false
          ; permissions = Config.Permissions.empty
          ; default_model = Some "deepseek/deepseek-flash"
          ; default_thinking = Some "max"
-         ; chat_model = Some "anthropic/claude-sonnet-5"
-         ; chat_thinking = Some "low"
          ; fallback_models =
              [ "openai-codex/gpt-6-sol"; "deepseek/deepseek-flash" ]
          ; default_cwd = Some "~/proj"

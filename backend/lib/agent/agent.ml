@@ -8,7 +8,6 @@ module Queued = struct
       (** what the model gets instead: a skill's or a command's prompt *)
     ; source : Injected.Source.t option
     ; attachments : string list
-    ; chat_files : (string * string) list
     ; pasted : string list
     ; images : Image.t list
     ; client : Client_kind.t option
@@ -115,7 +114,6 @@ module State = struct
     ; resume_at : float option
     ; approval_mode : Approval_mode.t
     ; plan_mode : bool
-    ; chat_mode : bool
     ; no_host : string option
     ; computer_control : string option
     ; plan : Plan.t option
@@ -272,7 +270,6 @@ type t =
   ; models : Model_registry.t
   ; backend_host_enabled : bool
   ; mutable session : Session.t
-  ; mutable chat_uploads : Chat_upload.t
   ; mutable cwd : string
   ; mutable git_branch : string option
   ; mutable repo_asked : (string * string) option
@@ -310,7 +307,6 @@ type t =
       (Pending_question.t * User_question.Reply.t Promise.u) String.Table.t
   ; mutable approval_mode : Approval_mode.t
   ; mutable plan_mode : bool
-  ; mutable chat_mode : bool
   ; mutable session_rules : Approval_rule.t list
   ; mutable plan : Plan.t option
   ; mutable shell_seq : int
@@ -405,14 +401,15 @@ let restore_approvals t =
   (match Session.approval t.session with
    | Some { approval; plan; chat } ->
      t.approval_mode
-     <- Result.ok (Approval_mode.of_string approval)
-        |> Option.value ~default:t.config.approval_mode;
-     t.plan_mode <- plan;
-     t.chat_mode <- chat
+     <- (if chat
+         then Ask
+         else
+           Result.ok (Approval_mode.of_string approval)
+           |> Option.value ~default:t.config.approval_mode);
+     t.plan_mode <- plan
    | None ->
      t.approval_mode <- t.config.approval_mode;
-     t.plan_mode <- false;
-     t.chat_mode <- false);
+     t.plan_mode <- false);
   Hashtbl.clear t.allowed_calls;
   List.iter (Session.allowed_calls t.session) ~f:(fun (a : Allowed_call.t) ->
     Hashtbl.set t.allowed_calls ~key:a.call ~data:a);
@@ -526,17 +523,12 @@ let host_computer t ~host =
       ~f:(fun h -> h.computer)
 ;;
 
-(* The built-in tools, with [computer] while the active host runs it; in
-   chat mode only those that need no host. *)
 let own_tools t =
   let tools = List.filter t.tools ~f:t.offered in
-  if t.chat_mode
-  then Chat_mode.tools ~allow_local:t.backend_host_enabled tools
-  else (
-    match active_computer t with
-    | Some info ->
-      tools @ [ Tool_computer.for_screen ~native:t.config.computer_native info ]
-    | None -> tools)
+  match active_computer t with
+  | Some info ->
+    tools @ [ Tool_computer.for_screen ~native:t.config.computer_native info ]
+  | None -> tools
 ;;
 
 let find_branch t ~cwd =
@@ -704,12 +696,9 @@ let budget_exhausted t =
   | None -> None
 ;;
 
-let chat_hint = "or talk without one in chat mode (/mode chat)"
-
 let no_host_message =
   "no tool host connected: connect one with `prigh tool-host -connect ...` or \
-   a TUI, then pick it with /host, "
-  ^ chat_hint
+   a TUI, then pick it with /host"
 ;;
 
 (* Why a message cannot run on a tool host now, if so: none is connected,
@@ -730,11 +719,10 @@ let no_host t =
   else
     Some
       (sprintf
-         "tool host %S is not connected: /host picks another, %s"
+         "tool host %S is not connected: /host picks another"
          (if String.is_empty t.active_host_name
           then t.active_host
-          else t.active_host_name)
-         chat_hint)
+          else t.active_host_name))
 ;;
 
 let describe_allowed t =
@@ -952,7 +940,6 @@ let state t =
   ; resume_at = Option.map t.resume ~f:(fun r -> r.at)
   ; approval_mode = t.approval_mode
   ; plan_mode = t.plan_mode
-  ; chat_mode = t.chat_mode
   ; no_host = no_host t
   ; computer_control =
       Option.map (Computer_consent.granted t.computer_consent) ~f:(fun id ->
@@ -1001,7 +988,7 @@ let record_approval t =
        t.session
        ~mode:(Approval_mode.to_string t.approval_mode)
        ~plan:t.plan_mode
-       ~chat:t.chat_mode
+       ~chat:false
      : Session.Entry.t)
 ;;
 
@@ -1016,13 +1003,13 @@ let recheck_confirms t =
 ;;
 
 let environment t =
-  { Told_environment.host = (if t.chat_mode then "" else t.active_host)
-  ; cwd = (if t.chat_mode then "" else t.cwd)
+  { Told_environment.host = t.active_host
+  ; cwd = t.cwd
   ; tools =
       List.map (Tools.for_model t.model (own_tools t)) ~f:Tool.name
       |> List.dedup_and_sort ~compare:String.compare
-  ; plan_mode = t.plan_mode && not t.chat_mode
-  ; chat_mode = t.chat_mode
+  ; plan_mode = t.plan_mode
+  ; chat_mode = false
   ; client = Some (Option.value t.client ~default:Other)
   ; user_info = Option.bind t.user_info ~f:User_info.text
   ; custom_instructions =
@@ -1064,28 +1051,16 @@ let tell t told =
   record_told t
 ;;
 
-(* Entering chat mode wakes the calls waiting for a host that went away
-   (they are refused now: see [await_host]) and ends control of a screen. *)
-let switch_mode ?approval ?plan ?chat t =
+let switch_mode ?approval ?plan t =
   let approval = Option.value approval ~default:t.approval_mode in
   let plan = Option.value plan ~default:t.plan_mode in
-  let chat = Option.value chat ~default:t.chat_mode in
   if
     not
       (Approval_mode.equal approval t.approval_mode
-       && Bool.equal plan t.plan_mode
-       && Bool.equal chat t.chat_mode)
+       && Bool.equal plan t.plan_mode)
   then (
-    let entering_chat = chat && not t.chat_mode in
     t.approval_mode <- approval;
     t.plan_mode <- plan;
-    t.chat_mode <- chat;
-    if entering_chat
-    then (
-      ignore (Computer_consent.revoke t.computer_consent : bool);
-      let _, resolver = t.hosts_changed in
-      t.hosts_changed <- Promise.create ();
-      Promise.resolve resolver ());
     environment_changed t;
     record_approval t;
     recheck_confirms t;
@@ -1093,7 +1068,7 @@ let switch_mode ?approval ?plan ?chat t =
     state_changed t)
 ;;
 
-(* The notes for the model when chat or plan mode changed since it was last
+(* The notes for the model when plan mode changed since it was last
    told. *)
 let mode_notes t =
   let now = environment t in
@@ -1468,26 +1443,22 @@ let set_config ?(session_mode = true) t (config : Config.t) =
   in
   let%map () = Config.save ~home:t.home config in
   let mode_changed =
-    not
-      (Approval_mode.equal config.approval_mode t.config.approval_mode
-       && Bool.equal config.default_chat_mode t.config.default_chat_mode)
+    not (Approval_mode.equal config.approval_mode t.config.approval_mode)
   in
   adopt_config t config;
   (* [/confirm MODE] changes the default and the session at once. *)
   if session_mode && mode_changed
-  then
-    switch_mode t ~approval:config.approval_mode ~chat:config.default_chat_mode
+  then switch_mode t ~approval:config.approval_mode
 ;;
 
 let save_as_default t =
   Or_error.bind (Config.load ~home:t.home) ~f:(fun config ->
-    let model = Some (Model.key t.model) in
-    let thinking = Some t.thinking in
     set_config
       t
-      (if t.chat_mode
-       then { config with chat_model = model; chat_thinking = thinking }
-       else { config with default_model = model; default_thinking = thinking }))
+      { config with
+        default_model = Some (Model.key t.model)
+      ; default_thinking = Some t.thinking
+      })
 ;;
 
 (* ---- tool hosts ------------------------------------------------------- *)
@@ -1800,27 +1771,6 @@ let host_unavailable_message t =
       t.active_host_name
 ;;
 
-let chat_without_host t =
-  if
-    (not t.chat_mode)
-    && List.is_empty (hosts t)
-    && Option.is_none (Session.approval t.session)
-    && List.is_empty (Session.messages t.session)
-  then switch_mode t ~chat:true
-;;
-
-(* Only a session made just now: one from disk, or one that already has a
-   mode or a message, keeps its own. *)
-let start_in_default_mode t =
-  if
-    t.config.default_chat_mode
-    && (not t.chat_mode)
-    && (not (Session.persisted t.session))
-    && Option.is_none (Session.approval t.session)
-    && List.is_empty (Session.messages t.session)
-  then switch_mode t ~chat:true
-;;
-
 (* A session stays on its host when the host goes away, and resumes there,
    in the same cwd, when it comes back: only [set_active_host] moves it.
    Without the backend host, a session that never had a host adopts the
@@ -1828,8 +1778,7 @@ let start_in_default_mode t =
 let set_hosts ?(returning = String.Map.empty) t clients =
   t.host_returns <- returning;
   hosts_changed t;
-  (* Chat mode does not use the host: its comings and goings are not news. *)
-  let notice text = if not t.chat_mode then broadcast t (Notice text) in
+  let notice text = broadcast t (Notice text) in
   if not (List.equal Host.equal t.hosts clients)
   then (
     let was_connected = active_host_connected t in
@@ -1926,9 +1875,7 @@ let await_host ?id t ~wait ~cancel =
   in
   let moved = host_unavailable_message t in
   let rec loop () =
-    if wait && t.chat_mode
-    then Error (Chat_mode.refusal "the tool host")
-    else if active && not (String.equal t.active_host id)
+    if active && not (String.equal t.active_host id)
     then Error moved
     else (
       match find_host t id, Map.find t.host_returns id with
@@ -2636,46 +2583,16 @@ let other_host t tool args =
   else None
 ;;
 
-let wants_external_engine t args =
-  match Subagent_spec.wanted_engine args, t.subagent_engines with
-  | Some raw, Some ext ->
-    (match Engines.resolve ext.deployed raw with
-     | Ok
-         { engine = Composer
-         ; adapter = Some (Codex | Claude | Acp _ | Backend _)
-         } -> true
-     | Ok _ | Error _ -> false)
-  | _ -> false
-;;
-
-(* Chat mode refuses what needs a machine before anything is asked. *)
 let approve t : Tool.approver =
   fun context tool args ->
-  let name = Tool.name tool in
-  if
-    t.chat_mode
-    && ((not (Chat_mode.allowed name))
-        || (String.equal name Subagent_spec.name
-            && (Subagent_spec.wants_worktree args
-                || Option.is_some (Json.member "host" args)
-                || wants_external_engine t args)))
-  then
-    Some
-      (Tool_refusal.Refused
-         (if Chat_mode.allowed name
-          then
-            "a subagent cannot have an external engine, a worktree or a tool \
-             host in chat mode, which has no machine: start it without them"
-          else Chat_mode.refusal name))
-  else (
-    (* Starting work on another host is approved as a call there: held
+  (* Starting work on another host is approved as a call there: held
        until the user permits the host, which approving it does. *)
-    let context =
-      match other_host t tool args with
-      | Some host -> { context with host = Some host.id }
-      | None -> context
-    in
-    approve_on_host t context tool args)
+  let context =
+    match other_host t tool args with
+    | Some host -> { context with host = Some host.id }
+    | None -> context
+  in
+  approve_on_host t context tool args
 ;;
 
 (* Where [path] would take the session on [host], creating it or asking
@@ -2773,10 +2690,6 @@ let moving_home t ~worktree ~to_ ~move =
 let ui_host t ~cancel =
   let read_head path ~length : (int * string, Ui_host.Problem.t) Result.t =
     match await_host t ~wait:false ~cancel with
-    | _ when t.chat_mode ->
-      Error
-        (Host
-           "this is a chat (chat mode): there is no tool host to read files on")
     | Error message -> Error (Host message)
     | Ok host ->
       let call name arguments : (Json.t, Ui_host.Problem.t) Result.t =
@@ -2842,22 +2755,7 @@ let ui_host t ~cancel =
   }
 ;;
 
-let rec executor t : Tool.executor =
-  fun context tool arguments ->
-  let name = Tool.name tool in
-  if t.chat_mode && tool.spec.on_host
-  then
-    if String.equal name Tool_web_fetch.name
-    then
-      executor
-        t
-        context
-        (Tool_web_fetch.in_backend ~allow_local:t.backend_host_enabled)
-        arguments
-    else Tool.Result.error (Chat_mode.refusal name)
-  else host_executor t context tool arguments
-
-and host_executor t : Tool.executor =
+let executor t : Tool.executor =
   fun context tool arguments ->
   let host = Option.value context.host ~default:t.active_host in
   let elsewhere = not (String.equal host t.active_host) in
@@ -2977,9 +2875,7 @@ let mcp_tools t =
 (* Built once per conversation and recorded in the session, so the prompt
    prefix stays cacheable; later cwd/host changes reach the model as notes on
    the next user message instead. *)
-let tools t =
-  Tools.for_model t.model (own_tools t @ if t.chat_mode then [] else mcp_tools t)
-;;
+let tools t = Tools.for_model t.model (own_tools t @ mcp_tools t)
 
 let build_system_prompt
       ?(cancel = Cancellation.never)
@@ -2987,9 +2883,7 @@ let build_system_prompt
       t
   =
   let { Host_ops.Instructions.files; nix; skills } =
-    if t.chat_mode
-    then { Host_ops.Instructions.files = []; nix = false; skills = [] }
-    else instructions t ~cancel ~cwd:t.cwd
+    instructions t ~cancel ~cwd:t.cwd
   in
   (* Recorded for the conversation, the prompt's role is the engine's when it
      is built: another engine taken over later still has every tool's
@@ -3002,7 +2896,6 @@ let build_system_prompt
   in
   System_prompt.build
     ~role
-    ~chat:t.chat_mode
     ~instructions:files
     ~nix
     ~skills
@@ -3189,7 +3082,7 @@ let mcp_servers ?(reconnect = false) t =
 ;;
 
 let mcp_settings_changed t =
-  if Option.is_some t.mcp && not t.chat_mode
+  if Option.is_some t.mcp
   then
     Mcp_refresh.start
       t.mcp_refresh
@@ -3434,9 +3327,7 @@ let reply_tool t =
 ;;
 
 let reply_tools t =
-  if List.is_empty t.review.comments || t.chat_mode
-  then []
-  else [ reply_tool t ]
+  if List.is_empty t.review.comments then [] else [ reply_tool t ]
 ;;
 
 (* Offered only while a goal is active, and never to subagents. *)
@@ -3667,28 +3558,23 @@ let set_unavailable t why =
 
 (* The text with the attachments' [<file>] blocks, what they are, and their
    images. *)
-let with_attachments t ~cancel ~chat_files text attachments =
+let with_attachments t ~cancel text attachments =
   match attachments with
   | [] -> text, [], []
   | _ ->
     let block path =
-      let result : Tool.Result.t =
-        match List.Assoc.find chat_files ~equal:String.equal path with
-        | Some text -> Tool.Result.ok text
-        | None when t.chat_mode || Chat_upload.is_handle path ->
-          Tool.Result.error "Not uploaded to this chat"
-        | None ->
-          host_exec
-            t
-            ~cancel
-            ~on_output:ignore
-            ~call_id:"attachment"
-            ~cwd:t.cwd
-            ~name:Host_ops.read_file_op
-            ~arguments:
-              (Seen_files.with_scope
-                 (`Object [ "path", `String path ])
-                 ~scope:(seen_scope t ~host:t.active_host))
+      let result =
+        host_exec
+          t
+          ~cancel
+          ~on_output:ignore
+          ~call_id:"attachment"
+          ~cwd:t.cwd
+          ~name:Host_ops.read_file_op
+          ~arguments:
+            (Seen_files.with_scope
+               (`Object [ "path", `String path ])
+               ~scope:(seen_scope t ~host:t.active_host))
       in
       match result with
       | { is_error = true; text; images = _ } ->
@@ -3746,7 +3632,7 @@ let user_message ~cancel t (q : Queued.t) =
     let text = Option.value q.expanded ~default:q.text in
     let text, pasted = with_pasted text q.pasted in
     let text, attachments, attached =
-      with_attachments t ~cancel ~chat_files:q.chat_files text q.attachments
+      with_attachments t ~cancel text q.attachments
     in
     let notes = take_notes t in
     let origin = { Injected.notes; pasted; attachments; source = q.source } in
@@ -4337,8 +4223,7 @@ let name_subagent t ~task ~siblings ~cancel =
    cache). The tools it was served stay served ([Injected_tools]), refused
    when they no longer apply; these are offered throughout, refusing when
    called out of place, so that they never add one: [goal_complete] when no
-   goal is active, [reply_to_comment] without comments, and the machine's
-   tools in chat mode ([approve], [executor]). [computer] is offered while
+   goal is active and [reply_to_comment] without comments. [computer] is offered while
    the active host runs it, and refused on a host without it. *)
 let external_tools t =
   Tools.for_model
@@ -4358,7 +4243,6 @@ let run_tools t =
 let turn_input t ~context ~prompts ~kind : Engine_intf.Turn.Input.t =
   { context
   ; prompts
-  ; chat = t.chat_mode
   ; thinking = t.thinking
   ; approval = t.approval_mode
   ; plan = t.plan_mode
@@ -4408,7 +4292,6 @@ let rec prewarm_with ~mcp_listed t =
       (not mcp_listed)
       && on_backend_composer t
       && Option.is_some t.mcp
-      && (not t.chat_mode)
       && not
            (Mcp_refresh.current
               t.mcp_refresh
@@ -4474,7 +4357,7 @@ let rec start_run
 
 and run_now ~kind ~tried ~then_ t prompts =
   let root = Option.is_none t.dependency in
-  if root && not t.chat_mode then refresh_location t;
+  if root then refresh_location t;
   cancel_resume_timer t;
   close_interrupted t;
   (* A run starts without control of the screen, even when a background
@@ -4545,7 +4428,6 @@ and run_now ~kind ~tried ~then_ t prompts =
              in
              if
                root
-               && (not t.chat_mode)
                && (not is_autonomous)
                && (own_loop t || on_backend_composer t)
              then
@@ -4573,7 +4455,7 @@ and run_now ~kind ~tried ~then_ t prompts =
                        let l = Steer_queue.take_steers t.queue in
                        if not (List.is_empty l) then queue_update t;
                        let queued = List.map l ~f:(user_message ~cancel t) in
-                       (* A chat or plan mode switched during the run is told
+                       (* A plan mode switched during the run is told
                           between turns. *)
                        let note =
                          if List.is_empty queued
@@ -5444,24 +5326,15 @@ let create_internal
        | Ok config -> config
        | Error _ -> Config.default)
   in
-  let chat =
-    match Option.bind session ~f:Session.approval with
-    | Some mode -> mode.chat
-    | None -> config.default_chat_mode
-  in
   let model =
     match model with
     | Some model -> model
     | None ->
-      Option.bind
-        (Config.start_model ~chat config)
-        ~f:(Model_registry.find models)
+      Option.bind (Config.start_model config) ~f:(Model_registry.find models)
       |> Option.value ~default:fallback_model
   in
   let thinking =
-    Option.first_some
-      thinking
-      (if chat then config.chat_thinking else config.default_thinking)
+    Option.first_some thinking config.default_thinking
     |> Option.value ~default:Thinking.default
     |> settle_thinking model
   in
@@ -5473,7 +5346,6 @@ let create_internal
         match Option.map config.default_cwd ~f:Tool.expand_home with
         | Some dir
           when use_default_cwd
-               && (not chat)
                && ((not backend_host) || Sys_unix.is_directory_exn dir) -> dir
         | Some _ | None -> cwd
       in
@@ -5540,8 +5412,6 @@ let create_internal
     ; pending_questions = String.Table.create ()
     ; approval_mode = config.approval_mode
     ; plan_mode = false
-    ; chat_mode = false
-    ; chat_uploads = Chat_upload.create ()
     ; session_rules = []
     ; plan = None
     ; shell_seq = 0
@@ -5646,20 +5516,10 @@ let check_pasted pasted =
       (megabytes Injected.Pasted.max_bytes)
 ;;
 
-let stage_chat_upload t ~session_id ~path data =
-  if t.chat_mode && String.equal session_id (Session.id t.session)
-  then Chat_upload.add t.chat_uploads ~path data
-  else Or_error.error_string "Chat session changed. Attach the file again."
-;;
-
 (* What [prompt], [steer] and [follow_up] queue: the text with its skill
    expanded, or the answer through a component. *)
 let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
   match ui_action with
-  | None when t.chat_mode && Option.is_some (Skill.invocation text) ->
-    Or_error.error_string
-      "skills are read on the tool host, and chat mode has none: leave chat \
-       mode (/mode) to use one"
   | Some _
     when not
            (List.is_empty attachments
@@ -5676,7 +5536,6 @@ let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
         ; expanded = None
         ; source = None
         ; attachments = []
-        ; chat_files = []
         ; pasted = []
         ; images = []
         ; client
@@ -5684,15 +5543,11 @@ let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
         })
   | None ->
     let%bind.Or_error () = check_pasted pasted in
-    let%bind.Or_error chat_files =
-      Chat_upload.resolve t.chat_uploads ~chat:t.chat_mode attachments
-    in
     Or_error.map (expand_skill t text) ~f:(fun expanded ->
       { Queued.text
       ; expanded
       ; source = None
       ; attachments
-      ; chat_files
       ; pasted
       ; images
       ; client
@@ -5700,7 +5555,7 @@ let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
       })
 ;;
 
-(* Why a message cannot start a run now: outside chat mode, it needs a
+(* Why a message cannot start a run now: it needs a
    tool host. *)
 let cannot_start t =
   match t.unavailable with
@@ -5708,7 +5563,7 @@ let cannot_start t =
   | None ->
     (match budget_exhausted t with
      | Some _ as exhausted -> exhausted
-     | None -> if t.chat_mode then None else no_host t)
+     | None -> no_host t)
 ;;
 
 let prompt
@@ -5952,7 +5807,6 @@ let run_child
       ~home:""
       ()
   in
-  t.chat_mode <- caller.chat;
   subscribe t ~f:(function
     | Loop event -> emit event
     | _ -> ());
@@ -6349,7 +6203,6 @@ let command_prompt ?client t ~text ~expanded ~source =
       ; expanded = Some expanded
       ; source = Some source
       ; attachments = []
-      ; chat_files = []
       ; pasted = []
       ; images = []
       ; client
@@ -6421,7 +6274,6 @@ let submit_review ?client ?root t =
           ; expanded = Some text
           ; source = Some (Review_comments { count })
           ; attachments = []
-          ; chat_files = []
           ; pasted = []
           ; images = []
           ; client
@@ -6602,9 +6454,9 @@ let clear_reminders t =
 
 (* Leaving plan mode while idle carries on an active goal, which waited for
    the user to leave it. *)
-let set_mode ?approval ?plan ?chat t =
+let set_mode ?approval ?plan t =
   let was_planning = t.plan_mode in
-  switch_mode ?approval ?plan ?chat t;
+  switch_mode ?approval ?plan t;
   match t.goal with
   | Some goal
     when was_planning
@@ -6770,7 +6622,6 @@ let replace_session t session ~keep_host =
   t.unavailable <- None;
   t.aux_noted <- false;
   t.session <- session;
-  t.chat_uploads <- Chat_upload.create ();
   Hashtbl.clear t.judgements;
   t.tracer <- tracer_for ~clock:t.trace_clock ~config:t.config session;
   Reminder.Tracker.reset t.reminder_tracker;
@@ -6794,8 +6645,7 @@ let new_session t =
   replace_session
     t
     (Session.create ~dir:t.sessions_dir ~cwd:t.cwd ())
-    ~keep_host:true;
-  start_in_default_mode t
+    ~keep_host:true
 ;;
 
 let switch_session t ~path =

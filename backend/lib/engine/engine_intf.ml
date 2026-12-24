@@ -53,7 +53,6 @@ module Turn = struct
     type t =
       { context : Message.t list (** the session's context before [prompts] *)
       ; prompts : Message.t list (** already in the session *)
-      ; chat : bool (** chat mode: no tools *)
       ; thinking : Thinking.t
       ; approval : Approval_mode.t
       ; plan : bool (** plan mode *)

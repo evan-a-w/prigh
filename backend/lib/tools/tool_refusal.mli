@@ -9,7 +9,7 @@ type t =
   | Cancelled (** the call's turn was cancelled while it waited *)
   | Denied of string option (** by the user, with their reason if any *)
   | Refused of string
-  (** by prigh itself (a rule, plan or chat mode, computer use's consent):
+  (** by prigh itself (a rule, plan mode, computer use's consent):
       the text tells the model why and what to do *)
 [@@deriving sexp_of, equal]
 

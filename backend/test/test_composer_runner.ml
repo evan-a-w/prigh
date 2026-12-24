@@ -1687,9 +1687,7 @@ let%expect_test
             {|{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{"models":[{"value":"claude-sonnet-4-6","displayName":"Sonnet 4.6"}]}}}|}
             id)
      | None -> ());
-    (* Turn 1 (chat_mode=true): the tools are those of every turn (a change
-       would cost the harness its prompt cache); bash and reply_to_comment
-       refuse. *)
+    (* Turn 1: the tool list must stay stable across mode changes. *)
     ignore (read () : Json.t option);
     Line_transport.Peer.write_line
       p
@@ -1698,15 +1696,12 @@ let%expect_test
       "turn1 tools/list"
       {|{"type":"control_request","request_id":"m1","request":{"subtype":"mcp_message","server_name":"prigh","message":{"jsonrpc":"2.0","id":1,"method":"tools/list"}}}|};
     send_and_expect
-      "turn1 call bash"
-      {|{"type":"control_request","request_id":"m1b","request":{"subtype":"mcp_message","server_name":"prigh","message":{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"bash","arguments":{"command":"pwd"}}}}}|};
-    send_and_expect
       "turn1 call reply_to_comment"
       {|{"type":"control_request","request_id":"m1c","request":{"subtype":"mcp_message","server_name":"prigh","message":{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"reply_to_comment","arguments":{"id":"c1","text":"ok"}}}}}|};
     Line_transport.Peer.write_line
       p
       {|{"type":"result","subtype":"success","is_error":false,"result":"turn 1 ok","session_id":"s-be","usage":{"input_tokens":1,"output_tokens":1}}|};
-    (* Turn 2: chat_mode=false + plan mode toggled on; no set_permission_mode
+    (* Turn 2: plan mode toggled on; no set_permission_mode
        sent, the same tools, bash now callable; reply_to_comment still has
        no comment to reply to *)
     (match read () with
@@ -1751,7 +1746,7 @@ let%expect_test
       ()
   in
   Agent.set_engine agent { engine = Composer; adapter = Some (Backend Claude) };
-  Agent.set_mode agent ~approval:Auto ~chat:true;
+  Agent.set_mode agent ~approval:Auto;
   Agent.subscribe agent ~f:(function
     | Loop (Agent_waiting { agent; starting }) ->
       printf "waiting agent=%s starting=%b\n" agent starting
@@ -1764,7 +1759,7 @@ let%expect_test
          ~default:[]
        |> List.map ~f:(fun (m : Model.t) -> m.provider, m.id)
        : (Provider_id.t * string) list)];
-  Agent.set_mode agent ~chat:false ~plan:true;
+  Agent.set_mode agent ~plan:true;
   prompt agent "second";
   Composer_runner.close composer;
   [%expect

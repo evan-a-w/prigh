@@ -112,62 +112,43 @@ let upload agent params =
     else Ok ()
   in
   let%bind kind =
-    let state = Agent.state agent in
-    if state.chat_mode
-    then
-      if Option.is_some dir || overwrite
-      then
-        Or_error.error_string
-          "Attach a file without a directory or overwrite in Chat."
-      else if size > Chat_upload.max_size || String.length name > 255
-      then
-        Or_error.error_string
-          "Choose a Chat file up to 1 MiB with a name up to 255 bytes."
-      else
-        Ok
-          (File_tickets.Kind.Chat_upload
-             { path = Chat_upload.handle name
-             ; size
-             ; session_id = state.session_id
-             })
-    else (
-      match dir with
-      | None ->
-        let cwd = state.cwd in
-        Ok
-          (File_tickets.Kind.Upload
-             { path =
-                 Filename.concat (Filename.concat cwd File_ops.uploads_dir) name
-             ; conflict = Rename
-             ; size
-             ; make_dir = true
-             })
-      | Some dir ->
-        let path = Filename.concat dir name in
-        let%map () =
-          if overwrite
-          then Ok ()
-          else (
-            match
-              File_ops.call agent Host_files.stat_op [ "path", `String path ]
-            with
-            | Ok _ ->
-              Or_error.errorf
-                "%s already exists in %s: overwrite it or rename the upload"
-                name
-                dir
-            | Error _ -> Ok ())
-        in
-        File_tickets.Kind.Upload
-          { path
-          ; conflict = (if overwrite then Overwrite else Fail)
-          ; size
-          ; make_dir = false
-          })
+    match dir with
+    | None ->
+      let cwd = (Agent.state agent).cwd in
+      Ok
+        (File_tickets.Kind.Upload
+           { path =
+               Filename.concat (Filename.concat cwd File_ops.uploads_dir) name
+           ; conflict = Rename
+           ; size
+           ; make_dir = true
+           })
+    | Some dir ->
+      let path = Filename.concat dir name in
+      let%map () =
+        if overwrite
+        then Ok ()
+        else (
+          match
+            File_ops.call agent Host_files.stat_op [ "path", `String path ]
+          with
+          | Ok _ ->
+            Or_error.errorf
+              "%s already exists in %s: overwrite it or rename the upload"
+              name
+              dir
+          | Error _ -> Ok ())
+      in
+      File_tickets.Kind.Upload
+        { path
+        ; conflict = (if overwrite then Overwrite else Fail)
+        ; size
+        ; make_dir = false
+        }
   in
   let path =
     match kind with
-    | Upload { path; _ } | Chat_upload { path; _ } -> path
+    | Upload { path; _ } -> path
     | Download _ | Inline _ | Archive _ -> ""
   in
   return (`Object [ "url", ticket agent kind; "path", `String path ])

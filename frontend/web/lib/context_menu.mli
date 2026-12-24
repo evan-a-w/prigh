@@ -50,7 +50,6 @@ module Item : sig
         in the desktop app *)
     | Rename
     | Fork
-    | Switch_mode
     | New_worktree
     | Switch_back (** the session goes back to its home ([/worktree back]) *)
     | Switch_here (** the session moves into the worktree *)
@@ -97,8 +96,7 @@ end
     pass the current session's from its state) offers to switch back first;
     [host_home] is the home directory of the tool host its cwd is on. *)
 val picker
-  :  ?chat_mode:bool
-  -> ?host_home:string
+  :  ?host_home:string
   -> Target.t
   -> Session_summary.t
   -> current:bool

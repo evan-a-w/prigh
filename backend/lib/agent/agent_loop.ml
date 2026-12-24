@@ -151,7 +151,6 @@ let execute_tool
       ?approve
       ?ask_user
       ?ui
-      ?chat
       ?host
       ?execute
       ?background
@@ -176,7 +175,6 @@ let execute_tool
              ?approve
              ?ask_user
              ?ui
-             ?chat
              ?host
              ~on_output:(fun chunk ->
                emit (Agent_event.Tool_output { call_id = call.id; chunk }))
@@ -319,7 +317,6 @@ let run
       ?approve
       ?ask_user
       ?ui
-      ?chat
       ?host
       ?execute
       ?background
@@ -684,7 +681,6 @@ let run
                 ?approve
                 ?ask_user
                 ?ui
-                ?chat
                 ?host
                 ?execute
                 ?background

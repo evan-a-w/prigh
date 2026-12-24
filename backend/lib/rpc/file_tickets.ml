@@ -9,11 +9,6 @@ module Kind = struct
         ; mime : string
         }
     | Archive of { path : string }
-    | Chat_upload of
-        { path : string
-        ; size : int
-        ; session_id : string
-        }
     | Upload of
         { path : string
         ; conflict : File_ops.Conflict.t
@@ -48,7 +43,7 @@ let issue ?(now = clock ()) agent kind =
 ;;
 
 let is_upload : Kind.t -> bool = function
-  | Chat_upload _ | Upload _ -> true
+  | Upload _ -> true
   | Download _ | Inline _ | Archive _ -> false
 ;;
 
@@ -61,13 +56,12 @@ let take ?(now = clock ()) ~upload id =
   | Some ticket ->
     (match ticket.kind with
      | Inline _ -> ()
-     | Download _ | Archive _ | Chat_upload _ | Upload _ ->
-       Hashtbl.remove tickets id);
+     | Download _ | Archive _ | Upload _ -> Hashtbl.remove tickets id);
     Ok ticket
 ;;
 
 let url (kind : Kind.t) id =
   match kind with
-  | Chat_upload _ | Upload _ -> "/files/upload?ticket=" ^ id
+  | Upload _ -> "/files/upload?ticket=" ^ id
   | Download _ | Inline _ | Archive _ -> "/files/download?ticket=" ^ id
 ;;

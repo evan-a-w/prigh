@@ -1,15 +1,4 @@
-// Chat mode on a backend with no tool host (`prigh serve -no-backend-host`,
-// none connected): a new session starts in chat mode (the ring's card says
-// so, no host chip or working directory) and a
-// message gets the model's reply; the model menu's access modes; another
-// mode can't send (the strip over the composer says why, the message
-// stays) until "Chat without a host" switches back and sends it. On a
-// desktop, then on phones (390x844, 320x640; touch, and Chromium as an
-// installed PWA with the notch's insets): the model sheet's access modes,
-// the strip, nothing sideways or under 40px in the composer. Run by prigh_web.sh; prints normalised
-// snapshots (the expected output is in ENGINE.expected) and, with SHOTS,
-// screenshots.
-//
+// Draft retention and access controls without a tool host, on desktop and phones.
 // Environment: PLAYWRIGHT_MODULE, PRIGH_BACKEND, SITE, TEST_DIR, TOKEN and
 // optionally SHOTS.
 import { spawn } from "node:child_process";
@@ -87,10 +76,6 @@ const signIn = async (p, at = url) => {
   await p.locator("form button[type=submit]").click();
   await composer(p).waitFor();
 };
-const run = async (p, command) => {
-  await composer(p).fill(command);
-  await composer(p).press("Control+Enter");
-};
 // Times of day masked.
 const plain = s => s.replace(/\b\d\d:\d\d\b/g, "(time)").replace(/\s+/g, " ").trim();
 const text = async (p, selector) =>
@@ -104,7 +89,6 @@ const where = async p => {
   console.log(`placeholder: ${(await composer(p).getAttribute("placeholder")).replace(cwd, "$CWD")}`);
   console.log(`strip: ${await text(p, ".no-host-banner")}`);
 };
-const replies = p => p.locator("#chat .msg.assistant");
 // From mobile.mjs: sideways overflow, controls off screen, covered or
 // under 44px (40px in the composer), inputs under 16px.
 const dense = ".composer";
@@ -163,38 +147,14 @@ const audit = page => page.evaluate(dense => {
 const page = await open({ width: 1280, height: 800 });
 try {
   await signIn(page);
-  await page.locator(".tray-chat").waitFor();
-  await page.getByRole("button", { name: "New Chat", exact: true }).click();
-  await page.locator(".new-chat.opening").waitFor({ state: "detached" });
-  await page.locator(".tray-chat").waitFor();
+  await page.locator(".no-host-banner").waitFor();
+  if (await page.locator(".new-chat").count()) throw new Error("Unexpected Chat button");
+  await page.getByRole("button", { name: "New Code", exact: true }).click();
+  await page.locator(".new-code.opening").waitFor({ state: "detached" });
+  await page.locator(".no-host-banner").waitFor();
   section("a new session with no tool host");
   await where(page);
   await screenshot(page, "new");
-
-  // A Chat attachment needs neither a connected tool host nor a folder picker.
-  const picker = page.waitForEvent("filechooser");
-  await page.locator(".composer .attach").click();
-  await (await picker).setFiles({
-    name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Session notes"),
-  });
-  const chip = page.locator(".attach-chip.ready");
-  await chip.waitFor();
-  if ((await chip.locator(".attach-chip-name").innerText()) !== "notes.txt" ||
-      (await chip.innerHTML()).includes("chat-upload:"))
-    throw new Error("Expected just the uploaded filename, without an internal handle");
-  await screenshot(page, "attachment");
-  await chip.locator(".attach-chip-remove").click();
-  await chip.waitFor({ state: "detached" });
-
-  await composer(page).fill("what is a monad?");
-  await composer(page).press("Enter");
-  // Streamed: finished once it shows its usage.
-  await replies(page).first().locator(".meta").waitFor();
-  const sessionUrl = page.url();
-  section("a reply, with no tool host");
-  console.log(`you: ${await text(page, "#chat .msg.user")}`);
-  console.log(`prigh: ${await text(page, "#chat .msg.assistant")}`);
-  await screenshot(page, "replied");
 
   await page.locator(".model-chip").click();
   await page.locator("#chip-popover .model-access-button").click();
@@ -210,12 +170,7 @@ try {
   await page.keyboard.press("Escape");
   await page.locator("#chip-popover").waitFor({ state: "detached" });
 
-  // Out of chat mode, nothing can run the message: said before sending,
-  // and sending keeps it.
-  await run(page, "/mode ask");
-  await page.locator(".no-host-banner").waitFor();
-  section("mode ask, no tool host");
-  await where(page);
+  section("draft without a host");
   await composer(page).fill("and a functor?");
   await composer(page).press("Enter");
   await page.locator(".toast.error").waitFor();
@@ -224,23 +179,16 @@ try {
   console.log(`messages: ${await page.locator("#chat .msg.user").count()}`);
   await screenshot(page, "no-host");
 
-  await page.locator(".no-host-banner-chat").click();
-  await replies(page).nth(1).waitFor();
-  await page.locator(".no-host-banner").waitFor({ state: "detached" });
-  section("chat without a host: sent");
-  await where(page);
-  console.log(`draft: "${await composer(page).inputValue()}"`);
-  console.log(`you: ${(await page.locator("#chat .msg.user").evaluateAll(es => es.map(e => e.innerText))).map(plain).join(" | ")}`);
-  console.log(`replies: ${await replies(page).count()}`);
-  await screenshot(page, "chatted");
+  await page.locator(".no-host-banner-host").click();
+  if (await composer(page).inputValue() !== "and a functor?") throw new Error("Draft lost");
 
   for (const [w, h, safe] of [[390, 844, false], [320, 640, false], ...(engineName === "chromium" ? [[390, 844, true]] : [])]) {
     const tag = `${w}x${h}${safe ? "-pwa" : ""}`;
     const phone = await open({ width: w, height: h }, { phone: true, safe });
-    await signIn(phone, sessionUrl);
+    await signIn(phone);
     await phone.addStyleTag({ content: ".toasts, .toast { display: none !important; } *, *::before, *::after { animation: none !important; transition: none !important; }" });
-    await replies(phone).first().waitFor();
-    section(`phone ${tag}: chat`);
+    await phone.locator(".no-host-banner").waitFor();
+    section("phone " + tag + ": no host");
     await where(phone);
     console.log(`audit: ${await audit(phone)}`);
     await screenshot(phone, `phone-${tag}`);
@@ -263,10 +211,6 @@ try {
     await where(phone);
     console.log(`audit: ${await audit(phone)}`);
     await screenshot(phone, `phone-${tag}-no-host`);
-    await phone.locator(".no-host-banner-chat").tap();
-    await phone.locator(".host-chip").waitFor({ state: "detached" });
-    await phone.locator(".no-host-banner").waitFor({ state: "detached" });
-    console.log(`after Chat without a host: strip ${await text(phone, ".no-host-banner")}`);
     await phone.context().close();
   }
 

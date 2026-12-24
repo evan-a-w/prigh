@@ -89,8 +89,7 @@ module Entry : sig
           ; plan : bool
           ; chat : bool
           }
-      (** the session's approval mode and whether it is in plan mode and in
-          chat mode (which overrides both) *)
+      (** Approval and plan mode. [chat] is only true in legacy sessions. *)
       | Allow_rule of { rule : string }
       | Allowed_call of Allowed_call.t
       (** an [Approval_rule] the user allowed for the session *)

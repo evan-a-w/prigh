@@ -20,18 +20,11 @@ type t =
   ; approval_mode : Approval_mode.t
     (** the mode new sessions start in; [confirm_tools] (true: [ask], false:
         [auto]) in files written before it, replaced by it on save *)
-  ; default_chat_mode : bool
-    (** whether new sessions start in chat mode, over [approval_mode] (which
-        leaving chat returns to); sessions from disk keep their own mode *)
   ; permissions : Approval.Rules.t
     (** [permissions]: allow/ask/deny rules for every session *)
   ; default_model : string option
     (** model key for new sessions, set by [/change_default] *)
   ; default_thinking : Thinking.t option
-  ; chat_model : string option [@sexp.option]
-  ; chat_thinking : Thinking.t option [@sexp.option]
-    (** Chat counterparts of the Code defaults above. Missing fields in
-        old files inherit the shared values; null means built-in. *)
   ; fallback_models : string list
     (** model keys, in order: when a model's usage runs out (or it has no
         credentials), a run hands over to the next one after it *)
@@ -139,9 +132,9 @@ val ask_user_timeout : t -> float option
 (** [compact_at_tokens], [None] when off. *)
 val compact_at : t -> int option
 
-(** The model for Chat or Code (default: [default_chat_mode]), else the
-    first of [fallback_models]. *)
-val start_model : ?chat:bool -> t -> string option
+(** The model for new sessions: [default_model], else the first of
+    [fallback_models]. *)
+val start_model : t -> string option
 
 (** Reads [~/.prigh/config.json] under [home]. A missing file yields
     {!default}; unknown fields are ignored. *)

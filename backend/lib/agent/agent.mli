@@ -80,12 +80,8 @@ module State : sig
           epoch) *)
     ; approval_mode : Approval_mode.t
     ; plan_mode : bool
-    ; chat_mode : bool
-      (** a chat with no tool host ({!Chat_mode}); overrides [plan_mode] *)
     ; no_host : string option
-      (** why a message outside chat mode cannot run now (no tool host is
-          connected, or the session's is gone for good), naming what to do,
-          chat mode included *)
+      (** Why the selected host is unavailable and how to reconnect. *)
     ; computer_control : string option
       (** the host (its name) whose screen the user allowed prigh to
           control, while that lasts ({!Computer_consent}) *)
@@ -184,7 +180,6 @@ module Queued : sig
         command's prompt *)
     ; source : Injected.Source.t option
     ; attachments : string list
-    ; chat_files : (string * string) list
     ; pasted : string list
     ; images : Image.t list
     ; client : Client_kind.t option
@@ -284,9 +279,9 @@ val create
   -> home:string
   -> ?session:Session.t
   -> ?model:Model.t
-       (** default: the configured model for Chat or Code, else [fallback_model] *)
+       (** default: the config's [default_model], else [fallback_model] *)
   -> ?thinking:Thinking.t
-       (** default: the configured thinking for Chat or Code, else [Thinking.default] *)
+       (** default: the config's [default_thinking], else [Off] *)
   -> ?fallback_model:Model.t (** default: [Model.default] *)
   -> ?models:Model_registry.t
        (** resolves the session's and the config's model keys *)
@@ -435,9 +430,8 @@ val session : t -> Session.t
 val env : t -> Env.t
 val messages : t -> Message.t list
 
-(** Attachments append [<file>] blocks. Chat accepts only handles issued by
-    [fs_upload] for this session and snapshots their text on enqueue. Code
-    also accepts paths relative to the agent cwd or absolute, read with
+(** Attachments are paths (relative to the agent cwd or absolute) whose
+    contents are appended to the user message as [<file>] blocks, read with
     [Tool_read] limits (image files are attached as images, like [images]).
 
     [pasted] are texts the user pasted, sent in full as [<pasted_text>]
@@ -496,8 +490,7 @@ val skills : t -> Skill.t list Or_error.t
 val mcp_servers : ?reconnect:bool -> t -> Mcp_tools.Listing.t Or_error.t
 
 (** The settings' MCP servers changed: the host starts and stops what
-    changed, and the session's tools follow (in the background; in chat
-    mode, which uses no host, at the first turn after it). *)
+    changed, and the session's tools follow in the background. *)
 val mcp_settings_changed : t -> unit
 
 (** Whether the user is signed in to the HTTP MCP server at [url]. *)
@@ -716,8 +709,7 @@ val set_thinking : t -> Thinking.t -> unit Or_error.t
 val config : t -> Config.t
 
 (** Writes the configuration and emits [Event.Config_changed]. A changed
-    [approval_mode] or [default_chat_mode] also puts this session in that
-    mode (chat or not, over that approval mode), unless [~session_mode:false]
+    [approval_mode] also puts this session in that mode unless [~session_mode:false]
     (only the default for new sessions). A changed
     [default_host] is a connected host's id or name, stored as its id. *)
 val set_config : ?session_mode:bool -> t -> Config.t -> unit Or_error.t
@@ -760,12 +752,7 @@ val save_as_default : t -> unit Or_error.t
     turns of a running loop). Only the user leaves plan mode
     ({!set_mode}): the model presents its plan and waits.
 
-    Chat mode ({!Chat_mode}) ignores the tool host: the model is offered only
-    the tools that need none ([web_fetch] then runs in the backend), the
-    system prompt has no working directory or project instructions, any
-    other call is refused, and nothing waits for a host. Switching it is told
-    like plan mode ({!System_prompt.chat_mode_note}). Outside chat mode a
-    message is refused while no host can run it ([no_host]). *)
+    Messages require a connected tool host ([no_host]). *)
 
 (** Computer use asks the user first in every approval mode (a
     [Tool_confirm] of kind {!Confirm_kind.Computer_use}, timing out after
@@ -809,24 +796,7 @@ val forget_allowed_calls : t -> string option -> unit Or_error.t
     session. Pending confirmations the new mode lets through are allowed;
     leaving plan mode, when idle, carries on an active goal (see
     {!set_goal}). *)
-val set_mode
-  :  ?approval:Approval_mode.t
-  -> ?plan:bool
-  -> ?chat:bool
-  -> t
-  -> unit
-
-(** Puts a brand-new session (no messages, no mode chosen) in chat mode when
-    no tool host is connected, so that it can be used at once; leaving chat
-    mode, also once a host connects, is the user's choice. *)
-val chat_without_host : t -> unit
-
-(** Puts a session made just now (not from disk, no messages, no mode chosen)
-    in chat mode when the config's [default_chat_mode] says so, over the
-    approval mode it started in. [new_session] calls it, and [Rpc_server]
-    for the sessions it makes for clients; [create] does not, so that
-    [prigh run] keeps the approval mode. *)
-val start_in_default_mode : t -> unit
+val set_mode : ?approval:Approval_mode.t -> ?plan:bool -> t -> unit
 
 (** Answers a pending [ask_user] call ([Answered], one list per question, or
     [Declined]). Unanswered, it times out at its deadline: the model gets
@@ -1333,14 +1303,6 @@ val keep : t -> unit
 (** Records a file uploaded to [path] on the active host (a temporary
     session's only). *)
 val note_upload : t -> path:string -> unit
-
-(** Stage text from a Chat upload ticket, checking the session again at PUT. *)
-val stage_chat_upload
-  :  t
-  -> session_id:string
-  -> path:string
-  -> string
-  -> unit Or_error.t
 
 (** Records what an earlier run of the session left (a temporary
     session's only). *)

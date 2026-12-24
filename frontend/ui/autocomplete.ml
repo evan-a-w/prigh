@@ -368,7 +368,7 @@ let argument_items
     Some
       (List.map Default_mode.arguments ~f:(fun (name, detail) ->
          Picker.Item.create ~id:name ~detail name))
-  | Plan | Chat | Memory -> Some (confirm_items ())
+  | Plan | Memory -> Some (confirm_items ())
   | Mode -> Some (mode_items ())
   | Notify -> Some (notify_items ())
   | Login ->

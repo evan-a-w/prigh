@@ -33,12 +33,9 @@ let%expect_test "save then load round trips" =
   let config =
     { Config.scoped_models = [ "anthropic/claude-fable-5"; "deepseek-v4-pro" ]
     ; approval_mode = Ask
-    ; default_chat_mode = true
     ; permissions = Approval.Rules.empty
     ; default_model = Some "anthropic/claude-fable-5"
     ; default_thinking = Some (On (Some High))
-    ; chat_model = None
-    ; chat_thinking = None
     ; fallback_models = []
     ; default_cwd = None
     ; default_host = None
@@ -188,8 +185,6 @@ let%expect_test "malformed JSON and wrong types are errors" =
   print_s [%sexp (Config.load ~home:t.dir : Config.t Or_error.t)];
   write t ".prigh/config.json" {|{"default_thinking": true}|};
   print_s [%sexp (Config.load ~home:t.dir : Config.t Or_error.t)];
-  write t ".prigh/config.json" {|{"default_chat_mode": "yes"}|};
-  print_s [%sexp (Config.load ~home:t.dir : Config.t Or_error.t)];
   [%expect
     {|
     (Error
@@ -201,8 +196,6 @@ let%expect_test "malformed JSON and wrong types are errors" =
      (config.default_thinking
       "thinking must be one of: off, default, minimal, low, medium, high, xhigh, max"))
     (Error "config.default_thinking must be a string")
-    (Error
-     "config.default_chat_mode must be a boolean (true: new sessions start in chat mode)")
     |}]
 ;;
 
@@ -211,9 +204,7 @@ let%expect_test "a fallback config cannot overwrite a broken file" =
   @@ fun t ->
   let file = ".prigh/config.json" in
   write t file {|{"approval_mode":"ask","notify":"loud"}|};
-  (match
-     Config.save ~home:t.dir { Config.default with default_chat_mode = true }
-   with
+  (match Config.save ~home:t.dir Config.default with
    | Error e -> print_endline (mask t (Error.to_string_hum e))
    | Ok () -> print_endline "saved");
   print_endline (In_channel.read_all (Config.path ~home:t.dir));
@@ -689,4 +680,23 @@ let%expect_test "float settings are strict JSON numbers that round trip" =
     config.archive_after_days must be a number of days (0: never)
     config.auto_background_seconds must be a number of seconds (0: only after 4m50s)
     |}]
+;;
+
+let%expect_test "old Chat defaults migrate to Ask and disappear on save" =
+  with_sandbox
+  @@ fun t ->
+  write
+    t
+    ".prigh/config.json"
+    {|{"default_chat_mode":true,"approval_mode":"auto","chat_model":"x","chat_thinking":"high"}|};
+  let config = Or_error.ok_exn (Config.load ~home:t.dir) in
+  print_endline (Approval_mode.to_string config.approval_mode);
+  Or_error.ok_exn (Config.save ~home:t.dir config);
+  print_s
+    [%sexp
+      (String.is_substring
+         (In_channel.read_all (Config.path ~home:t.dir))
+         ~substring:"chat_"
+       : bool)];
+  [%expect {| |}]
 ;;

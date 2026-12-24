@@ -49,12 +49,8 @@ let reset ~name ~builtin ~set ~on_click =
 
 let set_default ~inject change = inject (Action.Set_default change)
 
-let model (m : App.Model.t) (config : Config.t option) ~chat ~inject =
-  let key =
-    Option.bind config ~f:(fun c ->
-      if chat then c.chat_model else c.default_model)
-  in
-  let sessions = if chat then "New chats" else "New sessions" in
+let model (m : App.Model.t) (config : Config.t option) ~inject =
+  let key = Option.bind config ~f:(fun c -> c.default_model) in
   let current = Option.value_map key ~default:"Auto" ~f:(model_name m) in
   let this =
     Option.map m.state ~f:(fun s ->
@@ -64,110 +60,78 @@ let model (m : App.Model.t) (config : Config.t option) ~chat ~inject =
       else name)
   in
   row
-    ~cls:(if chat then "chat-model" else "default-model")
+    ~cls:"default-model"
     ~name:"Model"
     ~about:
-      (if chat
-       then "The model for new conversations."
-       else (
-         match key with
-         | Some _ -> sprintf "New sessions start with %s." current
-         | None -> "The backend picks a model from your signed-in providers."))
+      (match key with
+       | Some _ -> sprintf "New sessions start with %s." current
+       | None -> "The backend picks a model from your signed-in providers.")
     ?note:(Option.value_map config ~default:(Some waiting) ~f:(fun _ -> None))
     [ select
-        ~cls:(if chat then "chat-model-choice" else "default-model-choice")
-        ~title:
-          (if chat
-           then "Choose the model new chats start with"
-           else "Choose the model new sessions start with")
-        ~label:(sessions ^ "' model: " ^ current)
+        ~cls:"default-model-choice"
+        ~title:"Choose the model new sessions start with"
+        ~label:("New sessions' model: " ^ current)
         ~disabled:(Option.is_none config)
-        ~on_click:
-          (inject (Action.Pick_default (if chat then Chat_model else Model)))
+        ~on_click:(inject (Action.Pick_default Model))
         current
-    ; (if not (Option.exists m.state ~f:(fun s -> Bool.equal chat s.chat_mode))
-       then Node.none
-       else
-         button
-           ~cls:"small ghost default-model-this"
-           ~title:
-             (match this with
-              | Some this ->
-                sprintf
-                  "Start new sessions with %s, its thinking level too \
-                   (/change_default)"
-                  this
-              | None -> "/change_default")
-           ~disabled:(Option.is_none config || Option.is_none m.state)
-           ~on_click:(inject (Action.Run "/change_default"))
-           [ Node.text "This session’s" ])
+    ; button
+        ~cls:"small ghost default-model-this"
+        ~title:
+          (match this with
+           | Some this ->
+             sprintf
+               "Start new sessions with %s, its thinking level too \
+                (/change_default)"
+               this
+           | None -> "/change_default")
+        ~disabled:(Option.is_none config || Option.is_none m.state)
+        ~on_click:(inject (Action.Run "/change_default"))
+        [ Node.text "This session’s" ]
     ; reset
-        ~name:(if chat then "Chat model" else "Model")
+        ~name:"Model"
         ~builtin:"Auto"
         ~set:(Option.is_some key)
-        ~on_click:
-          (set_default ~inject (if chat then Chat_model None else Model None))
+        ~on_click:(set_default ~inject (Model None))
     ]
 ;;
 
-let thinking (config : Config.t option) ~chat ~inject =
-  let set =
-    Option.bind config ~f:(fun c ->
-      if chat then c.chat_thinking else c.default_thinking)
-  in
-  let sessions = if chat then "New chats" else "New sessions" in
-  let change level =
-    set_default ~inject (if chat then Chat_thinking level else Thinking level)
-  in
+let thinking (config : Config.t option) ~inject =
+  let set = Option.bind config ~f:(fun c -> c.default_thinking) in
   let current =
     Thinking.normalize (Option.value set ~default:New_default.builtin_thinking)
   in
   row
-    ~cls:(if chat then "chat-thinking" else "default-thinking")
+    ~cls:"default-thinking"
     ~name:"Thinking"
     ~about:
-      (if chat
-       then "How much reasoning to use in a new chat."
-       else
-         "How hard new sessions think, on models that can. A model without the \
-          level takes its nearest one.")
+      "How hard new sessions think, on models that can. A model without the \
+       level takes its nearest one."
     ?note:(Option.value_map config ~default:(Some waiting) ~f:(fun _ -> None))
     [ choice_list
         ~disabled:(Option.is_none config)
-        ~label:(sessions ^ "' thinking")
+        ~label:"New sessions' thinking"
         (List.map Thinking.all ~f:(fun level ->
            ( String.capitalize (Thinking.label level)
            , Thinking.description level
-           , sprintf "%s think at %s" sessions (Thinking.label level)
+           , sprintf "New sessions think at %s" (Thinking.label level)
            , Option.is_some config && String.equal level current
-           , change (Some level) )))
+           , set_default ~inject (Thinking (Some level)) )))
     ; reset
-        ~name:(if chat then "Chat thinking" else "Thinking")
+        ~name:"Thinking"
         ~builtin:(Thinking.label New_default.builtin_thinking)
         ~set:(Option.is_some set)
-        ~on_click:(change None)
+        ~on_click:(set_default ~inject (Thinking None))
     ]
 ;;
 
 let mode_label mode = Web_mode.label mode
 
-(* The mode changes only for new sessions here; /confirm changes this
-   session's too. Plan is a session's, not a default: the composer's chip.
-   Chat keeps the approval mode under it, which leaving a chat gives. *)
 let mode (config : Config.t option) ~inject =
   let current = Option.map config ~f:Default_mode.of_config in
   row
     ~cls:"default-mode"
     ~name:"Mode"
-    ~about:
-      (match config with
-       | Some ({ default_chat_mode = true; _ } as c) ->
-         sprintf
-           "New sessions start in Chat. Leaving Chat switches to %s mode."
-           (String.capitalize (Approval_mode.to_string c.approval_mode))
-       | Some _ | None ->
-         "Smart checks risky actions. Full access runs tools without asking. \
-          Chat starts a conversation.")
+    ~about:"Smart checks risky actions. Full access runs tools without asking."
     ?note:(Option.value_map current ~default:(Some waiting) ~f:(fun _ -> None))
     [ segmented
         ~disabled:(Option.is_none current)
@@ -403,16 +367,9 @@ let groups (m : App.Model.t) ~inject =
   [ group
       ~title:"Start with"
       ~note:"From the next new session"
-      [ mode config ~inject ]
-  ; group
-      ~title:"Chat"
-      ~note:"Conversations and attachments"
-      [ model m config ~chat:true ~inject; thinking config ~chat:true ~inject ]
-  ; group
-      ~title:"Code"
-      ~note:"With a tool host"
-      [ model m config ~chat:false ~inject
-      ; thinking config ~chat:false ~inject
+      [ model m config ~inject
+      ; thinking config ~inject
+      ; mode config ~inject
       ; host m config ~inject
       ; dir m config ~inject
       ]

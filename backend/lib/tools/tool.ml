@@ -33,7 +33,6 @@ and context =
       -> User_question.Reply.t
   ; ui : Ui_host.t
   ; host : string option
-  ; chat : bool
   ; wait_limit : float option
   }
 
@@ -82,7 +81,6 @@ module Context = struct
             User_question.Reply.Unavailable "no user to ask")
         ?(ui = Ui_host.none)
         ?host
-        ?(chat = false)
         ?wait_limit
         ~env
         ~cwd
@@ -110,7 +108,6 @@ module Context = struct
     ; ask_user
     ; ui
     ; host
-    ; chat
     ; wait_limit
     }
   ;;
