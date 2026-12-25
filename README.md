@@ -134,7 +134,7 @@ prigh-tui -connect server:7790 -token sekrit -cwd ~/proj   # terminals use the s
 
 Beyond the TUI it has:
 
-- **Code** beside Search starts a new session with your defaults, as does `/new`.
+- **New** beside Search starts a new session with your defaults, as does `/new`.
 - a sessions sidebar (on phones, swipe left a little to pin or unpin,
   further to see Archive and Delete, or right-click or long-press
   for menus) and the control centre

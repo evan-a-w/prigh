@@ -667,7 +667,7 @@ let view (m : App.Model.t) ~inject =
   in
   let session = session m ~inject ~current in
   let new_session =
-    let name = "New Code" in
+    let name = "New session" in
     let starting =
       match m.pending.session with
       | Some Starting -> true
@@ -677,7 +677,7 @@ let view (m : App.Model.t) ~inject =
       ~variant:Ghost
       ~size:Sm
       ~class_:
-        ("new-session gap-1.5 px-2 narrow:h-11 narrow:px-1.5 new-code"
+        ("new-session gap-1.5 px-2 narrow:h-11 narrow:px-1.5"
          ^ if starting then " opening" else "")
       ~disabled:starting
       ~attrs:
@@ -686,7 +686,7 @@ let view (m : App.Model.t) ~inject =
          ]
          @ if starting then [ Attr.create "aria-busy" "true" ] else [])
       ~on_click:(inject Action.New_session)
-      [ Loon.Icon.view Code_xml; Node.text "Code" ]
+      [ Loon.Icon.view Plus; Node.text "New" ]
   in
   Node.aside
     ~attrs:

@@ -12,6 +12,7 @@ open! Import
     (default none). *)
 val view
   :  ?ui:Ui_context.Page.t
+  -> ?linked:bool (** grouped command and output share one inspector *)
   -> ?started:Time_ns.t
        (** when its message ended: its row shows how long it took from
            then to its result *)
@@ -22,6 +23,9 @@ val view
   -> Tool_call.t
   -> Chat.Tool.t option
   -> Node.t
+
+(** Whether a command launched the job read by the following call. *)
+val linked_output : Chat.t -> Tool_call.t -> Tool_call.t -> bool
 
 (** The short name of the subagent [id] started in [chat], if it is there. *)
 val agent_name : Chat.t -> string -> string option
