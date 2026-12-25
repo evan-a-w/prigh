@@ -539,7 +539,7 @@ let%expect_test "plan mode: the composer says how to leave it" =
               @on_input> </textarea>
     <textarea id="editor"
               data-slot="input-group-control"
-              placeholder="Ask prigh…  / commands"
+              placeholder="Ask prigh…"
               aria-label="Message"
               dir="auto"
               rows="1"

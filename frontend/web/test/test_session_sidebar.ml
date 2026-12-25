@@ -898,9 +898,9 @@ let%expect_test
   H.elements h ~selector:".session-home";
   [%expect
     {|
-    (prigh 2m Login form) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (site 2m Notes) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (site 2m Landing page) (More (right-click, Shift+F10)) (Archive) (Delete)
+    (prigh 2m Login form) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Landing page) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}];
   H.right_click h ~selector:".session" ~nth:0;
   menu h;
@@ -1063,9 +1063,9 @@ let%expect_test "Switch back runs /worktree back; the session's home goes" =
              (branch (main)) (main true))))))))))
     (Expire_toast (id 0) (after_ms 2540))
     Back in main (~/src/prigh)
-    (prigh 2m Login form) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (site 2m Notes) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (site 2m Landing page) (More (right-click, Shift+F10)) (Archive) (Delete)
+    (prigh 2m Login form) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Landing page) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}]
 ;;
 

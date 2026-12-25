@@ -472,7 +472,7 @@ let%expect_test "the context ring: idle, running, and what applies" =
     {|
     button "Context 65% full, $0.42: details"
     <div class="context-ring-anchor flex relative shrink-0">
-    <button class="-my-1 [&.hot]:text-destructive [&.warm]:text-(--accent-orange) context-ring cursor-pointer focus-visible:ring-2 focus-visible:ring-ring grid hover:bg-accent in-[.open]:bg-accent narrow:-mx-0.5 narrow:-my-1.5 narrow:size-11 outline-none place-items-center relative rounded-full size-9 text-primary warm">
+    <button class="-my-1 [&.hot]:text-destructive [&.warm]:text-(--accent-orange) context-ring cursor-pointer flex focus-visible:ring-2 focus-visible:ring-ring h-9 hover:bg-accent in-[.open]:bg-accent narrow:-mx-0.5 narrow:-my-1.5 narrow:h-11 outline-none place-items-center relative rounded-full text-primary warm">
     Ready
     |}];
   H.event
@@ -500,7 +500,7 @@ let%expect_test "the context ring: idle, running, and what applies" =
     {|
     button "Context 90% full, $0.00: details"
     <div class="context-ring-anchor flex relative shrink-0">
-    <button class="-my-1 [&.hot]:text-destructive [&.warm]:text-(--accent-orange) context-ring cursor-pointer focus-visible:ring-2 focus-visible:ring-ring grid hot hover:bg-accent in-[.open]:bg-accent narrow:-mx-0.5 narrow:-my-1.5 narrow:size-11 outline-none place-items-center relative rounded-full size-9 text-primary">
+    <button class="-my-1 [&.hot]:text-destructive [&.warm]:text-(--accent-orange) context-ring cursor-pointer flex focus-visible:ring-2 focus-visible:ring-ring h-9 hot hover:bg-accent in-[.open]:bg-accent narrow:-mx-0.5 narrow:-my-1.5 narrow:h-11 outline-none place-items-center relative rounded-full text-primary">
     Working
     (Goal 2/20)
     |}];

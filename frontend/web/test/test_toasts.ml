@@ -188,9 +188,9 @@ let%expect_test "toasts are not under a dialog's inert page" =
     <aside class="bg-sidebar loon sidebar text-sidebar-foreground text-sm">
     <div class="chat-frame">
     <div class="editor-wrap">
-    <div class="context-ring-anchor flex relative shrink-0">
     <div class="composer-buttons">
-    <div class="-mt-1.5 bg-card/50 border border-border border-t-0 flex gap-0.5 items-center min-h-[34px] min-w-0 mx-3.5 narrow:min-h-11 narrow:mx-1 narrow:pt-1 narrow:px-0.5 pl-2 pr-1.5 py-0.5 relative rounded-b-[14px] text-[13px] text-muted-foreground tray">
+    <div class="flex gap-1 items-center min-h-[34px] min-w-0 narrow:min-h-11 relative text-[13px] text-muted-foreground tray">
+    <div class="context-ring-anchor flex relative shrink-0">
     <div class="bg-popover border border-border flex gap-2 items-start leading-normal px-3.5 py-2.5 rounded-lg shadow-lg text-[13px] text-popover-foreground toast">
     |}]
 ;;

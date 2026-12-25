@@ -451,10 +451,7 @@ let placeholder (m : App.Model.t) =
       text "Plan mode: /plan off to implement"
     | None when planning m ->
       text (sprintf "Plan mode: %s to implement" Session_mode.leave)
-    | None ->
-      if cramped
-      then text "Ask prigh…  / commands"
-      else text "Ask prigh anything…  / commands, @ files")
+    | None -> text "Ask prigh…")
 ;;
 
 let view (m : App.Model.t) ~inject =
@@ -576,8 +573,6 @@ let view (m : App.Model.t) ~inject =
                   ; Attr.create "data-align" "block-end"
                   ]
                 [ plus m ~inject
-                ; rest (Context_ring_view.view m ~inject)
-                ; chips m ~inject
                 ; rest
                   @@ div
                        ~cls:"composer-buttons"
@@ -625,12 +620,18 @@ let view (m : App.Model.t) ~inject =
                 ]
             ]
         ]
-    ; (if App.fresh m
-       then rest (Temporary_view.tray m ~inject)
-       else
-         Option.value_map
-           (Composer_where.of_model m)
-           ~default:Node.none
-           ~f:(fun where -> rest (Composer_where.view where ~inject)))
+    ; div
+        ~cls:"composer-footer"
+        ~attrs:[ Attr.create "data-popover-box" "" ]
+        [ (if App.fresh m
+           then rest (Temporary_view.tray m ~inject)
+           else
+             Option.value_map
+               (Composer_where.of_model m)
+               ~default:Node.none
+               ~f:(fun where -> rest (Composer_where.view where ~inject)))
+        ; chips m ~inject
+        ; rest (Context_ring_view.view m ~inject)
+        ]
     ]
 ;;

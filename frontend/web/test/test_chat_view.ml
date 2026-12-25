@@ -469,3 +469,50 @@ let%expect_test "an image the model refused as too large: downsize and retry" =
     errors: 1, actions: 0
     |}]
 ;;
+
+let%expect_test "tool offsets use the current prompt and reset on a new turn" =
+  let prompt at =
+    sprintf
+      {|{"event":"message_start","message":{"role":"user","text":"Check","at":%s}}|}
+      at
+  in
+  let call id at =
+    sprintf
+      {|{"event":"message_end","message":{"role":"assistant","at":%s,"content":[{"type":"tool_call","name":"read","id":"%s","arguments":"{}"}],"stop_reason":{"type":"tool_use"},"usage":{"input":1,"output":1,"cache_read":0},"model":"m"}}|}
+      at
+      id
+  in
+  Chat_harness.chat
+    [ prompt "1791194280000"
+    ; call "a" "1791194285000"
+    ; {|{"event":"message_end","message":{"role":"assistant","at":1791194291000,"content":[{"type":"server_tool","name":"web_search","id":"search","input":"{}","output":"[]"}],"stop_reason":{"type":"tool_use"},"usage":{"input":1,"output":1,"cache_read":0},"model":"m"}}|}
+    ; call "b" "1791194342000"
+    ; prompt "1791194350000"
+    ; call "c" "1791194351000"
+    ; call "d" "1791194349000"
+    ]
+  |> Chat_view.view
+       ~fold:
+         (Fold.create
+            ~cards_open:true
+            ~verbosity:Normal
+            ~toggled:String.Set.empty
+            ())
+       Chat_harness.times
+  |> Render.select ~selector:".tool"
+  |> List.iter ~f:(function
+    | Virtual_dom_test_helpers.Node_helpers.Element e ->
+      print_endline
+        (Option.value
+           (List.Assoc.find e.attributes ~equal:String.equal "data-elapsed")
+           ~default:"-")
+    | _ -> ());
+  [%expect
+    {|
+    0:05
+    0:11
+    1:02
+    0:01
+    -
+    |}]
+;;

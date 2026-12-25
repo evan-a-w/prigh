@@ -1,11 +1,10 @@
-// The composer's row (attach and the context ring at the left; the host,
-// the model and send at the right), the model's menu (opaque from its first
+// The composer (attach and send above the host, model and context ring), the model's menu (opaque from its first
 // frame; its reasoning and access mode) and the ring's card, on a desktop
 // by mouse and keyboard and on phones by touch, and the phone's drags. It
 // prints, as stable lines:
 //
-// - desktop (1280 and 700 wide): the row's buttons in order, the chips
-//   apart from the ring, the model's name whole; the model's menu opaque as
+// - desktop (1280 and 700 wide): controls in order, chips below the editor,
+//   the model's name whole; the model's menu opaque as
 //   it opens; the reasoning and the mode picked in it by the mouse and by
 //   the keyboard (Alt+T, Alt+M: the chip and the ring's card say the
 //   choice); each menu (model, host, +) closed by a click outside, which
@@ -91,21 +90,23 @@ const popoverGone = () => page.locator("#chip-popover").waitFor({ state: "detach
 // The model chip as it shows: its short name.
 const modelChip = () => page.locator(".composer .model-chip").evaluate(b =>
   [...b.querySelectorAll(".chip-label")].filter(e => getComputedStyle(e).display !== "none").map(e => e.textContent.trim()).join(" · "));
-// The row's buttons left to right, and whether they are in the order wanted.
-// On a desktop the chips are apart from the ring (a phone's row is full).
+// Read the message actions first, then the footer controls from left to right.
 const rowOrder = ({ apart = false } = {}) => page.evaluate(apart => {
-  const bs = [...document.querySelectorAll(".composer-row button")]
+  const bs = [...document.querySelectorAll(".composer-row button, .composer-controls button, .context-ring-anchor > button.context-ring")]
     .filter(b => b.getBoundingClientRect().width > 0 && !b.closest("#chip-popover, .context-card"))
-    .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+    .sort((a, b) => {
+      const row = Number(!!a.closest(".composer-footer")) - Number(!!b.closest(".composer-footer"));
+      return row || a.getBoundingClientRect().left - b.getBoundingClientRect().left;
+    });
   const kind = b => b.matches(".plus") ? "attach" : b.matches(".host-chip") ? "host"
     : b.matches(".model-chip") ? "model" : b.matches(".context-ring") ? "ring" : b.matches(".send, .stop") ? "send"
     : (b.getAttribute("aria-label") || b.className.split(" ")[0]);
   const kinds = bs.map(kind);
-  const want = ["attach", "ring", "host", "model", "send"];
+  const want = ["attach", "send", "host", "model", "ring"];
   const inOrder = want.every(k => kinds.includes(k)) && want.every((k, i) => i === 0 || kinds.indexOf(want[i - 1]) < kinds.indexOf(k));
   const at = k => bs[kinds.indexOf(k)]?.getBoundingClientRect();
-  const gap = at("ring") && at("host") ? at("host").left - at("ring").right : 0;
-  return `the row: ${kinds.join(", ")}; in order: ${inOrder}${apart ? `; the chips at the right, apart from the ring: ${gap > 24}` : ""}`;
+  const below = at("send") && at("host") && at("host").top >= at("send").bottom;
+  return `the row: ${kinds.join(", ")}; in order: ${inOrder}${apart ? `; settings below send: ${below}` : ""}`;
 }, apart);
 // The model's name whole: its label not cut.
 const nameWhole = () => page.locator(".composer .model-chip .chip-label").evaluate(e => e.scrollWidth <= e.clientWidth + 0.5);
@@ -164,7 +165,7 @@ const overlaps = (a, b) => !!a && !!b && a.x < b.x + b.width - 0.5 && b.x < a.x 
 // The composer's row: nothing past the composer, no button on another.
 const rowFits = () => page.evaluate(() => {
   const c = document.querySelector(".composer-box").getBoundingClientRect();
-  const leaves = [...document.querySelectorAll(".composer-row button")]
+  const leaves = [...document.querySelectorAll(".composer-row button, .composer-controls button, .context-ring-anchor > button.context-ring")]
     .filter(e => e.getBoundingClientRect().width > 0 && !e.closest("#chip-popover, .context-card"));
   const name = e => (e.getAttribute("aria-label") || e.className.split(" ")[0]).slice(0, 30);
   const past = leaves.filter(e => e.getBoundingClientRect().right > c.right + 0.5 || e.getBoundingClientRect().left < c.left - 0.5).map(name);
@@ -286,8 +287,8 @@ const desktop = async () => {
   await shoot("desktop-details");
   await page.mouse.move(640, 200);
   await page.locator(".context-card").waitFor({ state: "hidden" });
-  // By the keyboard (focus that shows): on from the paperclip.
-  await page.locator(".composer .composer-plus .plus").focus();
+  // By the keyboard (focus that shows): on from the model.
+  await page.locator(".composer .model-chip").focus();
   await page.keyboard.press("Tab");
   await page.locator(".context-card").waitFor({ state: "visible" });
   say(`on keyboard focus (${await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.split(":")[0])}): ${await cardShown()}`);
@@ -345,7 +346,7 @@ const phone = async (w, h, { pwa = false } = {}) => {
   say(await rowFits());
   say(await rowOrder());
   say(`the model: ${await modelChip()}; whole: ${await nameWhole()}`);
-  const small = await page.locator(".composer-row button:visible").evaluateAll(bs => bs
+  const small = await page.locator(".composer-row button, .composer-controls button, .context-ring-anchor > button.context-ring:visible").evaluateAll(bs => bs
     .filter(b => !b.closest("#chip-popover, .context-card"))
     .filter(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height) < 39.5)
     .map(b => b.getAttribute("aria-label") || b.className));
@@ -413,8 +414,24 @@ const phone = async (w, h, { pwa = false } = {}) => {
   await swipe(4, h / 2, w * 0.8, h / 2);
   say(`from the left edge: the drawer opens: ${await drawerOpen()}`);
   await shoot(`${tag}-drawer`);
-  const row = await box(".sidebar .session");
-  await swipe(row.x + row.width - 30, row.y + row.height / 2, row.x + 20, row.y + row.height / 2);
+  const swipeRow = async dx => {
+    const row = await box(".sidebar .session.selected");
+    const x = row.x + row.width - 30;
+    const y = row.y + row.height / 2;
+    await swipe(x, y, dx ? x - dx : row.x + 20, y);
+  };
+  await swipeRow(70);
+  await settle();
+  await page.locator(".session.swiped.pin-only .session-swipe-action.pin").waitFor();
+  if (await page.locator(".session.swiped .session-swipe-action:visible").count() !== 1)
+    throw new Error("Expected only the pin action after a short swipe");
+  await shoot(tag + "-pin");
+  await page.locator(".session.swiped .pin").tap();
+  await page.locator(".session.selected .session-pin").waitFor();
+  await swipeRow(70);
+  await page.locator(".session.swiped .pin", { hasText: "Unpin" }).tap();
+  await page.locator(".session.selected .session-pin").waitFor({ state: "detached" });
+  await swipeRow();
   await settle();
   say(`a row to the left: its actions: ${await page.locator(".session.swiped .session-swipe-action").evaluateAll(bs => bs.map(b => b.innerText.trim()).join(", "))}`);
   await shoot(`${tag}-row`);

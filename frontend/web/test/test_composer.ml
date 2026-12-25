@@ -8,11 +8,16 @@ let%expect_test
   =
   let h = H.create () in
   H.text h ~selector:".composer-box";
+  H.text h ~selector:".composer-footer";
   [%expect
     {|
     []
     (Add files or images (or paste, or drop them here))
-    () Ready
+    (Send (Enter))
+    (/work work) (main) (Temporary)
+    (backend)
+    (Opus 5.5)
+    (0%) Ready
     Context 0 / 200k
     0% used · compacts at 160k (80%)
     This session $0.00
@@ -23,9 +28,6 @@ let%expect_test
     Model Claude Opus 5.5
     Branch main
     /compact to free context (Details)
-    (backend)
-    (Opus 5.5)
-    (Send (Enter))
     |}];
   H.show h ~selector:".send";
   [%expect

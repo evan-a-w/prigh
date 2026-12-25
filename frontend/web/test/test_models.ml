@@ -222,20 +222,6 @@ let%expect_test "aborting brings the queued prompts back into the editor" =
                             \nc7\
                             \n/work") (purpose (Sidebar 2)))))
     (Add files or images (or paste, or drop them here))
-    () Working
-    Context 150k / 200k
-    75% used · compacts at 160k (80%)
-    This session $1.23
-    Cache hits 81%
-    Tokens 123k in · 7.9k out
-    Status Working
-    Reasoning Medium
-    Mode Auto: never asks
-    Model Claude Opus 5.5
-    Branch main
-    (Compact) (Details)
-    (laptop)
-    (Opus 5.5)
     (Stop (Esc))
     |}];
   H.type_ h "half-written";

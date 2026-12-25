@@ -432,10 +432,7 @@ kbd {
   gap: 6px;
   --composer-inset: 14px; /* one left edge: the text, the +, the chips */
 }
-/* One card, one surface: what you write, then one row right under it: the
-   + and where the message goes (model, host) on the left, the status and
-   send on the right. The accent is spent on send alone; focus brightens
-   the edge rather than painting it. */
+/* Keep the attachment and send actions inside the editor surface. */
 .composer-stack {
   position: relative;
   display: flex;
@@ -1121,7 +1118,7 @@ kbd {
 .composer-controls { position: relative; }
 .composer-controls.menu-open { z-index: var(--z-menu-anchor); }
 .chip-anchor.open > .chip-button,
-.composer-box:focus-within .chip-anchor.open > .chip-button { background: var(--muted); color: var(--foreground); }
+.composer:focus-within .chip-anchor.open > .chip-button { background: var(--muted); color: var(--foreground); }
 .chip-anchor.open > .chip-button .chevron { opacity: 1; transform: rotate(180deg); }
 .chip-popover {
   position: absolute;
@@ -1220,10 +1217,40 @@ kbd {
 
 /* {1 The composer's row}
 
-   The paperclip and the context ring at the left; at the right the host,
-   the model (its provider's mark, its short name, the reasoning level
-   quieter) and send. */
-.composer-row > .composer-buttons { margin-left: 0; }
+   Keep the actions inside the field and the session settings below it. */
+.composer-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-inline: 4px;
+}
+.composer-footer .composer-controls { flex-shrink: 0; max-width: 50%; }
+.composer-footer .context-ring-anchor { padding-left: 7px; }
+.composer-footer .context-ring-anchor::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 15%;
+  height: 70%;
+  border-left: 1px solid var(--border);
+}
+.composer-footer .context-ring {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 36px;
+  padding-inline: 6px;
+  gap: 6px;
+}
+.context-percent { color: var(--muted-foreground); font: 12px var(--mono); }
+@container composer (width < 600px) {
+  .composer-footer { flex-wrap: wrap; gap: 0; }
+  .composer-footer :is(.tray, .composer-where) { order: 1; flex-basis: 100%; }
+  .composer-footer .composer-controls { max-width: calc(100% - 84px); margin: 0 auto 0 0; }
+  .composer-footer :is(.temporary-chip, .where-branch) { margin-left: auto; }
+}
 .composer-controls { flex: 0 1 auto; margin-left: auto; display: flex; align-items: center; gap: 2px; min-width: 0; }
 .composer-controls .model-chip { gap: 6px; font-weight: 400; }
 .model-chip .provider-mark { width: 14px; height: 14px; color: var(--muted-foreground); }
@@ -1231,9 +1258,12 @@ kbd {
 /* A provider without a logo: its initial, in the logo's square. */
 .provider-letter { display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; line-height: 1; border-radius: 3px; box-shadow: inset 0 0 0 1.25px currentColor; }
 
-/* The context ring's card (Context_ring_view), by the paperclip: it opens
-   rightward, pointed at or focused (with a moment's delay), or tapped open. */
-.context-card { left: -8px; right: auto; pointer-events: auto; }
+/* The context card opens towards the transcript from its right edge. */
+.context-card { left: auto; right: 0; pointer-events: auto; }
+/* Keep Send reachable while the pointer leaves the ring. */
+@container composer (width >= 340px) {
+  .app:not(.narrow) .context-card { right: 54px; }
+}
 @media (hover: hover) {
   .context-ring-anchor:is(:hover, :focus-within) > .context-card {
     visibility: visible;

@@ -138,13 +138,13 @@ let%expect_test "typing keeps it; no cwd yet, temporary, new: no line" =
   [%expect
     {|
     textarea "Message"
-    <div class="composer-where flex font-mono gap-4 items-center loon min-w-0 pt-1.5 px-2 text-muted-foreground text-xs">
+    <div class="composer-where flex font-mono gap-1 items-center loon min-w-0 text-muted-foreground text-xs">
     textarea "Message"
     textarea "Message"
     textarea "Message"
     textarea "Message"
     textarea "Message"
-    <div class="composer-where flex font-mono gap-4 items-center loon min-w-0 pt-1.5 px-2 text-muted-foreground text-xs">
+    <div class="composer-where flex font-mono gap-1 items-center loon min-w-0 text-muted-foreground text-xs">
     textarea "Message"
     |}]
 ;;

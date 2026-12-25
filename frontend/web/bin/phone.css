@@ -311,11 +311,8 @@
 
 /* {1 The composer's row on a phone}
 
-   The paperclip · the context ring | the host's mark · the model (its
-   name has the room) · send, in one row. The reasoning
-   level and the mode are in the model's sheet; the verbosity in the ⋯
-   sheet. */
-.app.narrow .composer-controls { flex: 0 1 auto; }
+   The field keeps the paperclip and send controls. Workspace settings
+   wrap below the host, model and context on small screens. */
 /* Leave room for Stop beside Steer when a draft is present. */
 .app.narrow :is(.composer-row, .composer-buttons) { gap: 2px; }
 .app.narrow .composer-plus .btn.plus { width: 40px; height: 40px; }
@@ -469,7 +466,7 @@
   overflow: hidden;
   justify-content: flex-end;
 }
-.app.narrow .session.swiped > .session-swipe { width: 148px; transition: width 0.2s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.app.narrow .session.swiped > .session-swipe { transition: width 0.2s cubic-bezier(0.2, 0.7, 0.2, 1); }
 .session-swipe-action {
   flex: none;
   width: 74px;
@@ -484,6 +481,18 @@
   background: var(--muted);
 }
 .session-swipe-action .icon { width: 18px; height: 18px; }
+.session-swipe-action.pin {
+  width: 68px;
+  color: var(--accent-orange);
+  background: color-mix(in srgb, var(--accent-orange) 21%, var(--sidebar));
+}
+.app.narrow .session.pin-only:not(.swiping) .session-swipe-action:not(.pin) { display: none; }
+.app.narrow .session.pin-only:not(.swiping) > .session-open {
+  max-width: calc(100% - 68px);
+  padding-right: 10px !important;
+  transform: none;
+}
+.app.narrow .session.pin-only > .session-actions { display: none; }
 .session-swipe-action.delete { background: var(--destructive); color: #fff; }
 .app.narrow .sidebar { touch-action: pan-y; }
 .app.narrow .scrim { touch-action: none; }

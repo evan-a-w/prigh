@@ -59,7 +59,7 @@ let chip (m : App.Model.t) ~inject =
     ~attrs:
       [ classes
           [ "btn"
-          ; "temporary-chip ml-auto h-[30px] flex-none gap-[7px] rounded-full \
+          ; "temporary-chip h-[30px] flex-none gap-[7px] rounded-full \
              border-transparent bg-transparent pr-3 pl-2.5 text-[13px] \
              font-medium text-muted-foreground hover:bg-accent \
              hover:text-foreground focus-visible:outline-2 \
@@ -92,10 +92,8 @@ let tray (m : App.Model.t) ~inject =
     in
     div
       ~cls:
-        "tray relative mx-3.5 -mt-1.5 min-h-[34px] rounded-b-[14px] border \
-         border-t-0 border-border bg-card/50 py-0.5 pr-1.5 pl-2 narrow:mx-1 \
-         narrow:min-h-11 narrow:px-0.5 narrow:pt-1 flex min-w-0 items-center \
-         gap-0.5 text-[13px] text-muted-foreground"
+        "tray relative flex min-h-[34px] min-w-0 items-center gap-1 \
+         text-[13px] text-muted-foreground narrow:min-h-11"
       [ button
           ~cls:
             "ghost tray-where h-[30px] min-w-0 gap-1.5 border-transparent \

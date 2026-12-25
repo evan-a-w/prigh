@@ -111,7 +111,7 @@ const clean = text =>
 // The composer's chips, by row (they wrap rather than spill), with anything
 // outside the composer or cut off without an ellipsis.
 const chips = () => page.evaluate(() => {
-  const root = document.querySelector(".composer-row");
+  const root = document.querySelector(".composer-footer");
   if (!root) return "(no chips)";
   const box = document.querySelector(".composer").getBoundingClientRect();
   const rows = [];
@@ -162,7 +162,7 @@ const card = () => page.evaluate(() => {
   const problems = [];
   if (!shown(ring)) problems.push("hidden");
   if (r.left < box.left - 1 || r.right > box.right + 1) problems.push("outside the composer");
-  for (const e of document.querySelectorAll(".composer-row button")) {
+  for (const e of document.querySelectorAll(".composer-row button, .composer-controls button, .context-ring-anchor > button.context-ring")) {
     if (e === ring || !shown(e) || e.closest(".context-card, #chip-popover")) continue;
     const o = e.getBoundingClientRect();
     if (r.left < o.right - 0.5 && o.left < r.right - 0.5 && r.top < o.bottom - 0.5 && o.top < r.bottom - 0.5)

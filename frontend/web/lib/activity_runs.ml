@@ -21,6 +21,7 @@ module Step = struct
         ; index : int
         ; tool : Content.Server_tool.t
         ; streaming : bool
+        ; at : Time_ns.t option
         }
     | Report of
         { n : int
@@ -161,7 +162,10 @@ let add t (entry : Chat.Entry.t) =
               ~n
               (Call { n; call; streaming = live; at = message.at })
           | Server_tool tool ->
-            add_step acc ~n (Server { n; index = i; tool; streaming }))
+            add_step
+              acc
+              ~n
+              (Server { n; index = i; tool; streaming; at = message.at }))
       in
       (* An error or an interruption ends the run: what follows is new. *)
       let t =

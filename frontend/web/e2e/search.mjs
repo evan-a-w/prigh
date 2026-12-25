@@ -201,7 +201,7 @@ try {
     const label = (e.getAttribute("aria-label") || e.innerText).trim().split("\n")[0];
     return `${label}: ${r.width < 120 ? "narrow" : "wide"}, ${Math.round(r.height)}px high`;
   }).join("\n")));
-  console.log(`composer: ${await page.locator(".composer-row button:visible").evaluateAll(bs => bs.map(b => (b.getAttribute("aria-label") || b.innerText).trim().split("\n")[0].split(":")[0]).join(", "))}`);
+  console.log(`composer: ${await page.locator(".composer-row button, .composer-controls button, .context-ring-anchor > button.context-ring:visible").evaluateAll(bs => bs.map(b => (b.getAttribute("aria-label") || b.innerText).trim().split("\n")[0].split(":")[0]).join(", "))}`);
   await screenshot("desktop composer unfocused");
   await editor.focus();
   await screenshot("desktop composer focused");

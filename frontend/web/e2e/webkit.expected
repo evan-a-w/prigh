@@ -10,7 +10,7 @@ Sign in
 === webkit: signed in: sidebar ===
 prigh
 Search
-Ctrl K
+Code
 No sessions yet: send a message to start one.
 T
 === webkit: signed in: chat ===
@@ -619,19 +619,16 @@ todo.md
 Uploading 2 files
 === webkit: files: attachments in the composer ===
 hello.txt
-12 B
 dropped.txt
-13 B
 data.bin
-7 B
 uploads on the host: .gitignore data.bin dropped.txt
 === webkit: files: sent with the prompt ===
 ⌂
 Working directory is now <CWD>
-read these
 @hello.txt
 @.prigh/uploads/dropped.txt
 @.prigh/uploads/data.bin
+read these
 <TIME>
 Read the attachments.
 <TIME>
@@ -687,17 +684,17 @@ hl-prop:"name" hl-str:"prigh" hl-prop:"ok" hl-con:true hl-prop:"n" hl-num:3
 chat 700; chips: <HOSTNAME>, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
-the panels' toggles: 3 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files
+the panels' toggles: 4 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files, Subagents, jobs and worktrees
 === webkit: the session: a 520px chat column ===
 chat 520; chips: icon, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
-the panels' toggles: 3 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files
+the panels' toggles: 4 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files, Subagents, jobs and worktrees
 === webkit: the session: a 400px chat column ===
 chat 400; chips: icon, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
-the panels' toggles: 3 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files
+the panels' toggles: 4 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files, Subagents, jobs and worktrees
 === webkit: settings ===
 Settings
 General
@@ -767,17 +764,17 @@ Esc closes it, the editor has the focus: true
 chat 900; chips: <HOSTNAME>, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
-the panels' toggles: 4 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files
+the panels' toggles: 5 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files, Subagents, jobs and worktrees
 === webkit: the session's bar: a 600px chat column without the sidebar ===
 chat 600; chips: icon, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
-the panels' toggles: 4 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files
+the panels' toggles: 5 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files, Subagents, jobs and worktrees
 === webkit: the session's bar: a 400px chat column without the sidebar ===
 chat 400; chips: icon, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
-the panels' toggles: 4 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files
+the panels' toggles: 5 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files, Subagents, jobs and worktrees
 === webkit: errors ===
 none
 === webkit: temporary: desktop: the new-session screen ===
@@ -3030,9 +3027,9 @@ after Show all: user 2, replies 3, thinking 1, tools 1, subagents 1, stopped 1
 === webkit: filter: errors ===
 none
 === webkit: search: the sidebar's row and the composer's ===
-Search: wide, 28px high
-New session: narrow, 28px high
-composer: Add files or images, Context 0% full, $0.00, <HOSTNAME>, Model, Send
+Search: narrow, 28px high
+New Code: narrow, 28px high
+composer: Add files or images, Send, <HOSTNAME>, Model, Context 0% full, $0.00
 === webkit: search: Ctrl+K: the session's settings, recent sessions, commands ===
 focus in the filter: control-input
 -- This session --
@@ -3075,8 +3072,10 @@ now: verbose
 === webkit: search: Esc closes it ===
 open: false
 === webkit: search: the sidebar's Search: a title and a reply ===
+-- Settings --
+> Computer use monitor | auto
 -- Sessions --
-> [Port] the tmux tests | <age> · <CWD>
+  [Port] the tmux tests | <age> · <CWD>
   where does the server listen? …can make the listen [port] configurable through the config file: add a `[port]` key. | <age> · <CWD>
   Deploy checklist That the [port] stays configurable, and the certificates are fresh. | <age> · <CWD>
 -- Commands --
@@ -3339,14 +3338,14 @@ fits
 chips 1: icon | V4.1 Flash
 chip problems: none
 === webkit: status: desktop 1280: the row ===
-the row: attach, ring, host, model, send; in order: true; the chips at the right, apart from the ring: true
+the row: attach, send, host, model, ring; in order: true; settings below send: true
 the ring shows: true; clear of send: true
 the row fits: true
 the model: V4.1 Flash; whole: true
 the ring says: Context 36% full, $0.03: details
 no glow around the focused composer: true
 === webkit: status: desktop 700: the row ===
-the row: attach, ring, host, model, send; in order: true; the chips at the right, apart from the ring: true
+the row: attach, send, host, model, ring; in order: true; settings below send: true
 the ring shows: true; clear of send: true
 the row fits: true
 the model: V4.1 Flash; whole: true
@@ -3372,7 +3371,7 @@ a click keeps it open: true
 its Details open: Session
 === webkit: status: 390x844: the composer's row ===
 the row fits: true
-the row: attach, ring, host, model, send; in order: true
+the row: attach, send, host, model, ring; in order: true
 the model: V4.1 Flash; whole: true
 under 40px: none
 === webkit: status: 390x844: the sheets' choices act ===
@@ -3388,7 +3387,7 @@ host: closed: true; the drawer opened: false
 +: closed: true; the drawer opened: false
 === webkit: status: 390x844: drags ===
 from the left edge: the drawer opens: true
-a row to the left: its actions: Archive, Delete
+a row to the left: its actions: Archive, Delete, Pin
 a tap elsewhere puts it back: true
 dragged left: the drawer closes: true
 the model's sheet down by its grip: closed: true
@@ -3399,7 +3398,7 @@ the viewer at fit, aside: 1 / 2 to 2 / 2
 down: closed: true
 === webkit: status: 320x640: the composer's row ===
 the row fits: true
-the row: attach, ring, host, model, send; in order: true
+the row: attach, send, host, model, ring; in order: true
 the model: V4.1 Flash; whole: true
 under 40px: none
 === webkit: status: 320x640: the sheets' choices act ===
@@ -3415,7 +3414,7 @@ host: closed: true; the drawer opened: false
 +: closed: true; the drawer opened: false
 === webkit: status: 320x640: drags ===
 from the left edge: the drawer opens: true
-a row to the left: its actions: Archive, Delete
+a row to the left: its actions: Archive, Delete, Pin
 a tap elsewhere puts it back: true
 dragged left: the drawer closes: true
 the model's sheet down by its grip: closed: true
@@ -3430,7 +3429,7 @@ ok
 folder: ~/projects/demo
 branch: main
 one line: true; inside the composer: true; mono: true
-placeholder: Ask prigh…  / commands
+placeholder: Ask prigh…
 === webkit: mobile: 390x844: the chrome ===
 strip: 0 to 52; its pieces overlap: false
 the transcript starts under it: true
@@ -3478,14 +3477,14 @@ the composer in view: true
 folder: ~/projects/demo
 branch: main
 one line: true; inside the composer: true; mono: true
-placeholder: Ask prigh…  / commands
+placeholder: Ask prigh…
 === webkit: mobile: 320x640: the chat ===
 ok
 === webkit: mobile: 320x640: where the session works ===
 folder: ~/projects/demo
 branch: main
 one line: true; inside the composer: true; mono: true
-placeholder: Ask prigh…  / commands
+placeholder: Ask prigh…
 === webkit: mobile: 320x640: the chrome ===
 strip: 0 to 52; its pieces overlap: false
 the transcript starts under it: true
@@ -3533,22 +3532,22 @@ the composer in view: true
 folder: ~/projects/demo
 branch: main
 one line: true; inside the composer: true; mono: true
-placeholder: Ask prigh…  / commands
+placeholder: Ask prigh…
 === webkit: mobile: desktop 1280: where the session works ===
 folder: ~/projects/demo
 branch: main
 one line: true; inside the composer: true; mono: true
-placeholder: Ask prigh anything…  / commands, @ files
+placeholder: Ask prigh…
 === webkit: mobile: desktop 760: where the session works ===
 folder: ~/projects/demo
 branch: main
 one line: true; inside the composer: true; mono: true
-placeholder: Ask prigh anything…  / commands, @ files
+placeholder: Ask prigh…
 === webkit: mobile: desktop: typing ===
 folder: ~/projects/demo
 branch: main
 one line: true; inside the composer: true; mono: true
-placeholder: Ask prigh anything…  / commands, @ files
+placeholder: Ask prigh…
 === webkit: review_phone: 390x844: the renamed file, folded ===
 ok
 head: docs/ guide.md new 1/5
@@ -4924,7 +4923,7 @@ none
 === webkit: chat: a new session with no tool host ===
 mode: Auto: never asks
 host chip: no host
-placeholder: Ask prigh anything…  / commands, @ files
+placeholder: Ask prigh…
 strip: No tool host connected Choose host
 === webkit: chat: the model menu's access ===
 Tools run without asking (Alt+M cycles, /mode picks)
@@ -4937,7 +4936,7 @@ messages: 0
 === webkit: chat: phone 390x844: no host ===
 mode: Auto: never asks
 host chip: no host
-placeholder: Ask prigh…  / commands
+placeholder: Ask prigh…
 strip: No tool host connected Choose host
 audit: ok
 === webkit: chat: phone 390x844: the model sheet's access ===
@@ -4946,13 +4945,13 @@ audit: ok
 === webkit: chat: phone 390x844: mode smart, no tool host ===
 mode: Smart: a model decides
 host chip: no host
-placeholder: Ask prigh…  / commands
+placeholder: Ask prigh…
 strip: No tool host connected Choose host
 audit: ok
 === webkit: chat: phone 320x640: no host ===
 mode: Auto: never asks
 host chip: no host
-placeholder: Ask prigh…  / commands
+placeholder: Ask prigh…
 strip: No tool host connected Choose host
 audit: ok
 === webkit: chat: phone 320x640: the model sheet's access ===
@@ -4961,7 +4960,7 @@ audit: ok
 === webkit: chat: phone 320x640: mode smart, no tool host ===
 mode: Smart: a model decides
 host chip: no host
-placeholder: Ask prigh…  / commands
+placeholder: Ask prigh…
 strip: No tool host connected Choose host
 audit: ok
 === webkit: chat: errors ===

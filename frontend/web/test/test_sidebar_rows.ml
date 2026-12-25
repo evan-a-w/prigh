@@ -78,20 +78,20 @@ let%expect_test "at the right: working, else how long ago" =
   rows h;
   [%expect
     {|
-    (work 2m Here) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (work working… Its turn) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (work working… Its subagents) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (site 4d Old) (More (right-click, Shift+F10)) (Archive) (Delete)
+    (work 2m Here) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work working… Its turn) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work working… Its subagents) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 4d Old) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}];
   H.quiet h (fun () -> H.act h Toggle_archived);
   rows h;
   [%expect
     {|
-    (work 2m Here) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (work working… Its turn) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (work working… Its subagents) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (site 4d Old) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (site 2m Archived, running) (More (right-click, Shift+F10)) (Unarchive) (Delete)
+    (work 2m Here) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work working… Its turn) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work working… Its subagents) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 4d Old) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Archived, running) (More (right-click, Shift+F10)) (Unarchive) (Delete) (Pin)
     |}]
 ;;
 
@@ -186,9 +186,9 @@ let%expect_test "the Archive row's menu: show or hide, delete them all" =
     [menuitem] div "Delete all 2 archived sessions\226\128\166 /delete-archived"
     (Picker_choose show_archived)
     (Focus editor)
-    (work 2m Here) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (work 2m Gone) (More (right-click, Shift+F10)) (Unarchive) (Delete)
-    (work 2m Older) (More (right-click, Shift+F10)) (Unarchive) (Delete)
+    (work 2m Here) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Gone) (More (right-click, Shift+F10)) (Unarchive) (Delete) (Pin)
+    (work 2m Older) (More (right-click, Shift+F10)) (Unarchive) (Delete) (Pin)
     (Open_menu ((target Archive) (anchor (Element archive-toggle))))
     (Focus dialog)
     (Place_menu (Element archive-toggle))

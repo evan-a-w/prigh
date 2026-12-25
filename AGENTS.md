@@ -199,10 +199,10 @@ The UX reference is pi (https://github.com/evan-a-w/pi). In every frontend:
 - Every error says what to do next (closest matches, the command to run).
 - State is always visible: model, thinking, context, cost, user, queued
   messages, agents and any mode. In prigh-web (no header) the composer's
-  row has the paperclip and context ring (activity, context, cost; its
-  card) on the left, and the host chip, model chip (provider mark, short
-  name, dim reasoning level; its menu has favourites, providers, reasoning
-  levels and the access mode) and send on the right. Verbosity is Ctrl+O
+  field has attachments above the draft, the paperclip on the left and
+  send and stop on the right. Its footer groups the workspace, host,
+  model and context percentage. The model menu has favourites, providers,
+  reasoning levels and access mode. The ring opens activity, usage and cost. Verbosity is Ctrl+O
   and in the control centre (Ctrl+K, or the sidebar's Search: sessions,
   settings, commands). On a phone the host chip is its icon, the model menu
   and ring card are sheets, verbosity and usage top the ⋯ sheet, the top
