@@ -3028,7 +3028,7 @@ after Show all: user 2, replies 3, thinking 1, tools 1, subagents 1, stopped 1
 none
 === firefox: search: the sidebar's row and the composer's ===
 Search: narrow, 28px high
-New Code: narrow, 28px high
+New session: narrow, 28px high
 composer: Add files or images, Send, <HOSTNAME>, Model, Context 0% full, $0.00
 === firefox: search: Ctrl+K: the session's settings, recent sessions, commands ===
 focus in the filter: control-input
@@ -4961,10 +4961,10 @@ prigh: Done: wrote fix.txt. (time)
 first run's line: false
 sideways: none
 === firefox: quiet desktop: the first run opened: its steps ===
-Worked for (took) · ran 2 commands, read a file 1 failed Thinking Let me look around first. bash ls read notes.txt bash echo no such target >&2; exit 3 exit code 3 no such target
+Worked for (took) Ran 2 commands, read a file 1 failed Thinking Let me look around first. bash ls read notes.txt bash echo no such target >&2; exit 3 exit code 3 no such target
 sideways: none
 === firefox: quiet desktop: a step opened: its output ===
-Worked for (took) · ran 2 commands, read a file 1 failed Thinking Let me look around first. bash ls read notes.txt the bug is in fix.txt bash echo no such target >&2; exit 3 exit code 3 no such target
+Worked for (took) Ran 2 commands, read a file 1 failed Thinking Let me look around first. bash ls read notes.txt the bug is in fix.txt bash echo no such target >&2; exit 3 exit code 3 no such target
 sideways: none
 === firefox: quiet desktop: closed again ===
 first run's line: false
@@ -4990,10 +4990,10 @@ prigh: Done: wrote fix.txt. (time)
 first run's line: false, 44px tall
 sideways: none
 === firefox: quiet phone: the first run opened: its steps ===
-Worked for (took) · ran 2 commands, read a file 1 failed Thinking Let me look around first. bash ls read notes.txt bash echo no such target >&2; exit 3 exit code 3 no such target
+Worked for (took) Ran 2 commands, read a file 1 failed Thinking Let me look around first. bash ls read notes.txt bash echo no such target >&2; exit 3 exit code 3 no such target
 sideways: none
 === firefox: quiet phone: a step opened: its output ===
-Worked for (took) · ran 2 commands, read a file 1 failed Thinking Let me look around first. bash ls read notes.txt the bug is in fix.txt bash echo no such target >&2; exit 3 exit code 3 no such target
+Worked for (took) Ran 2 commands, read a file 1 failed Thinking Let me look around first. bash ls read notes.txt the bug is in fix.txt bash echo no such target >&2; exit 3 exit code 3 no such target
 sideways: none
 === firefox: quiet phone: closed again ===
 first run's line: false, 44px tall
@@ -5019,10 +5019,10 @@ prigh: Done: wrote fix.txt. (time)
 first run's line: false, 44px tall
 sideways: none
 === firefox: quiet small: the first run opened: its steps ===
-Worked for (took) · ran 2 commands, read a file 1 failed Thinking Let me look around first. bash ls read notes.txt bash echo no such target >&2; exit 3 exit code 3 no such target
+Worked for (took) Ran 2 commands, read a file 1 failed Thinking Let me look around first. bash ls read notes.txt bash echo no such target >&2; exit 3 exit code 3 no such target
 sideways: none
 === firefox: quiet small: a step opened: its output ===
-Worked for (took) · ran 2 commands, read a file 1 failed Thinking Let me look around first. bash ls read notes.txt the bug is in fix.txt bash echo no such target >&2; exit 3 exit code 3 no such target
+Worked for (took) Ran 2 commands, read a file 1 failed Thinking Let me look around first. bash ls read notes.txt the bug is in fix.txt bash echo no such target >&2; exit 3 exit code 3 no such target
 sideways: none
 === firefox: quiet small: closed again ===
 first run's line: false, 44px tall

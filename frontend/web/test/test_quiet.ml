@@ -158,10 +158,10 @@ let%expect_test "opened, it lists the steps; a step opens its detail" =
   let chat = Chat_harness.chat fixed in
   text ~toggled:[ box ] ~selector:".run" chat;
   [%expect
-    {| ✕ Worked for 12s · ran a command, read a file, edited a file 1 failed ✓ Thinking Let me build it first. ✕ bash make exit code 2 Error: a is not b ✓ read src/a.ml ✓ edit src/a.ml ✓ edit src/a.ml |}];
+    {| ✕ Worked for 12s Ran a command, read a file, edited a file 1 failed ✓ Thinking Let me build it first. ✕ bash make exit code 2 Error: a is not b ✓ read src/a.ml ✓ edit src/a.ml ✓ edit src/a.ml |}];
   text ~toggled:[ box; "c1#open"; "think:1:0" ] ~selector:".run" chat;
   [%expect
-    {| ✕ Worked for 12s · ran a command, read a file, edited a file 1 failed ✓ Thinking Let me build it first. ✕ bash make exit code 2 ✓ read src/a.ml ✓ edit src/a.ml ✓ edit src/a.ml |}]
+    {| ✕ Worked for 12s Ran a command, read a file, edited a file 1 failed ✓ Thinking Let me build it first. ✕ bash make exit code 2 ✓ read src/a.ml ✓ edit src/a.ml ✓ edit src/a.ml |}]
 ;;
 
 let%expect_test "messages break runs; a failed step marks its run" =
@@ -217,6 +217,32 @@ let%expect_test "while it runs, the line says what it is doing" =
   in
   text chat;
   [%expect {| fix the bug 15:00 ✓ Worked for 3s · ran a command Done |}]
+;;
+
+let%expect_test
+    "a job and its next output share one inspector only for the same id"
+  =
+  let show_job id =
+    let args = sprintf {|{"id":"%s"}|} id in
+    let chat =
+      Chat_harness.chat
+        [ user 0 "build"
+        ; assistant ~s:1 [ call "c1" "bash" bash ]
+        ; finish ~s:1 "c1" "bash" bash "started job j1: make"
+        ; assistant ~s:2 [ call "c2" "job_output" args ]
+        ; finish ~s:2 "c2" "job_output" args "built"
+        ; reply ~s:3 "Done."
+        ]
+    in
+    text ~toggled:[ "run:c1#open" ] ~selector:".run-steps" chat
+  in
+  show_job "j1";
+  show_job "j2";
+  [%expect
+    {|
+    ✓ bash make ✓ Read job output j1 Inspect j1
+    ✓ bash make Inspect j1 ✓ job_output j2 Inspect j2
+    |}]
 ;;
 
 let%expect_test "reports of background work join the run; errors stay out" =

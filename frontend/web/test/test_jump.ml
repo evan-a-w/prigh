@@ -348,13 +348,15 @@ let%expect_test
     {|
     button "Context compacted"
     button "Your message 1, fix the build, 10:00"
-    button "The model returned an error, HTTP 529: overloaded"
+    button "Reply failed, HTTP 529: overloaded"
     button "Your message 2, again, 10:00"
     <button class="compaction tick">
     <button class="tick user">
     <button class="error tick">
     <button class="tick user">
     |}];
+  H.text h ~selector:".rail .error .tip";
+  [%expect {| Reply failed HTTP 529: overloaded Jump to message |}];
   let inject _ = Virtual_dom.Vdom.Effect.Ignore in
   let rail () = Jump_view.view (H.model h) ~inject in
   ignore (rail () : Virtual_dom.Vdom.Node.t);

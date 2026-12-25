@@ -149,8 +149,8 @@ try {
   await signIn(page);
   await page.locator(".no-host-banner").waitFor();
   if (await page.locator(".new-chat").count()) throw new Error("Unexpected Chat button");
-  await page.getByRole("button", { name: "New Code", exact: true }).click();
-  await page.locator(".new-code.opening").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "New session", exact: true }).click();
+  await page.locator(".new-session.opening").waitFor({ state: "detached" });
   await page.locator(".no-host-banner").waitFor();
   section("a new session with no tool host");
   await where(page);

@@ -1,7 +1,7 @@
 module H = Harness
 
 let%expect_test
-    "Code is the only start action and a missing host keeps the draft"
+    "New is the only start action and a missing host keeps the draft"
   =
   let state =
     H.state_json
@@ -17,8 +17,9 @@ let%expect_test
   H.text h ~selector:".toast";
   H.click h ~selector:".no-host-banner-host";
   print_endline (H.model h).draft;
-  [%expect {|
-    (Search) (Code)
+  [%expect
+    {|
+    (Search) (New)
     No tool host connected (Choose host)
     No tool host connected: your message stays here. Connect a tool host and pick it (/host). (Dismiss)
     (Run /host)

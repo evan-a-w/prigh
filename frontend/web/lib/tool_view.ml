@@ -119,6 +119,27 @@ let job_started text =
   Option.some_if (valid_job id) id
 ;;
 
+let launched_job text =
+  match Moved_job.parse text with
+  | Some m -> Some m, Some m.id
+  | None -> None, job_started text
+;;
+
+let linked_output chat (command : Tool_call.t) (output : Tool_call.t) =
+  String.equal command.name "bash"
+  && String.equal output.name "job_output"
+  &&
+  match Chat.tool chat command.id with
+  | Some { result = Some { is_error = false; text; _ }; _ } ->
+    (match snd (launched_job text) with
+     | Some id when valid_job id ->
+       let args = Tool_args.of_call output in
+       List.equal String.equal (Tool_args.strings args "id") [ id ]
+       && List.is_empty (Tool_args.strings args "ids")
+     | _ -> false)
+  | _ -> false
+;;
+
 let inspect_job_attribute = "data-inspect-job"
 
 let job_buttons
@@ -954,6 +975,7 @@ let present
 ;;
 
 let card
+      ?(linked = false)
       ?started
       ?arg:arg_override
       ~nested
@@ -989,10 +1011,7 @@ let card
   let status = status ~streaming ~running tool in
   let moved, job =
     match call.name, result with
-    | "bash", Some { is_error = false; text; _ } ->
-      (match Moved_job.parse text with
-       | Some m -> Some m, Some m.id
-       | None -> None, job_started text)
+    | "bash", Some { is_error = false; text; _ } -> launched_job text
     | _ -> None, None
   in
   let { arg; chips; details; body } =
@@ -1115,14 +1134,21 @@ let card
     in
     let key = open_key call.id in
     let opened = Fold.opened ~by_default fold key in
+    let child = linked && String.equal call.name "job_output" in
     let line =
-      [ Status.icon status; tool_icon_view call.name ]
+      [ Status.icon status
+      ; tool_icon_view (if child then "read" else call.name)
+      ]
       @ Option.to_list
           (Option.map host ~f:(fun host -> span "host" ("on " ^ host ^ ":")))
-      @ [ span "name" call.name ]
+      @ [ span "name" (if child then "Read job output" else call.name) ]
       @ Option.to_list arg
     in
-    let inspect = if streaming then [] else job_buttons call ~job ~result in
+    let inspect =
+      if streaming || (linked && not child)
+      then []
+      else job_buttons call ~job ~result
+    in
     match body with
     | [] -> div cls (div "tool-head" (line @ chips @ took) :: inspect)
     | body ->
@@ -1192,6 +1218,7 @@ let render_ui ~ui ~nested ~fold ~streaming ~running (call : Tool_call.t) tool =
 
 let view
       ?(ui = Ui_context.Page.none)
+      ?linked
       ?started
       ~nested
       ~fold
@@ -1202,7 +1229,7 @@ let view
   =
   if String.equal call.Tool_call.name "render_ui"
   then render_ui ~ui ~nested ~fold ~streaming ~running call tool
-  else card ?started ~nested ~fold ~streaming ~running call tool
+  else card ?linked ?started ~nested ~fold ~streaming ~running call tool
 ;;
 
 let server_tool ~fold ~running (s : Content.Server_tool.t) =

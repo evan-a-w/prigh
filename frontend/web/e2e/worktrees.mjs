@@ -186,7 +186,7 @@ const choose = async item => {
   await page.waitForSelector(".context-menu", { state: "detached" });
 };
 const newSession = async cwd => {
-  await page.locator(".new-code").click();
+  await page.locator(".new-session").click();
   await page.waitForFunction(() => !document.querySelector(".new-session.opening"));
   await run(`/cd ${cwd}`);
   await page.waitForFunction(d => document.body.innerText.includes(d), cwd.split("/").pop());
