@@ -100,8 +100,8 @@ end
 
 let rows : (Session_summary.t, Row.t) View_cache.t = View_cache.create ()
 
-(* On a phone, behind the row: what a swipe to the left shows (the same as
-   its menu's Archive and Delete). Out of the tab order: the menu has them. *)
+(* A short swipe reveals Pin. Keep Archive and Delete on a longer swipe.
+   The same actions are keyboard accessible from the session menu. *)
 let swipe_actions ~inject (s : Session_summary.t) =
   let action ~cls ~label ~icon:glyph on_click =
     Node.button
@@ -134,6 +134,14 @@ let swipe_actions ~inject (s : Session_summary.t) =
         ~label:"Delete"
         ~icon:Trash
         (Action.Ask_delete s.path)
+    ; (match s.pinned with
+       | None -> Node.none
+       | Some pinned ->
+         action
+           ~cls:"pin"
+           ~label:(if pinned then "Unpin" else "Pin")
+           ~icon:(if pinned then Pin_off else Pin)
+           (Action.Set_pinned { path = s.path; pinned = not pinned }))
     ]
 ;;
 

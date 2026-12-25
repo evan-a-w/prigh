@@ -30,6 +30,7 @@ let%expect_test "the names of the controls" =
     button "More for Fix the build" -- More (right-click, Shift+F10)
     button "Archive"
     button "Delete"
+    button "Pin"
     button "Archive 1" -- Show the archived sessions (right-click: more)
     button "Settings" -- Settings (Ctrl+, or /settings)
     button "Usage and limits" -- Usage and limits (/usage)
@@ -38,23 +39,23 @@ let%expect_test "the names of the controls" =
     button "Terminal" -- Terminal (Ctrl+`)
     button "Review changes" -- Review changes (Alt+R)
     button "Add files or images" -- Add files or images (or paste, or drop them here)
-    button "Context 0% full, $0.00: details"
-    button "Details" -- The session's details (/session)
-    button "backend" -- Tools run on the backend (/host switches)
-    button "Model: Claude Opus 5.5, Medium" -- Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
     button "Send" -- Send (Enter)
     button "Folder: /work. Change it" -- Start in another folder (/cd)
     button "Branch: main. Change it" -- Work in another worktree (/worktree)
     [switch] button "Temporary" -- Make it temporary: not saved or listed (Ctrl+Shift+O)
+    button "backend" -- Tools run on the backend (/host switches)
+    button "Model: Claude Opus 5.5, Medium" -- Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
+    button "Context 0% full, $0.00: details"
+    button "Details" -- The session's details (/session)
     textarea "Message"
     [separator] div "Resize the sessions sidebar" -- Drag to resize, double-click for the default size
     [link] span "New session"
     [region] div "Transcript"
-    [group] div "Ready Context 0 / 200k 0% used \194\183 compacts at 160k (80%) This session $0.00 Tokens 0 in \194\183 0 out Status Ready Reasoning Medium Mode Auto: never asks Model Claude Opus 5.5 Branch main /compact to free context Details backend Opus 5.5"
+    [group] div "(no name)"
+    [switch] button "Temporary" -- Make it temporary: not saved or listed (Ctrl+Shift+O)
+    [group] div "Host and model"
     [status] span "Ready"
     [dialog] div "Context and cost"
-    [group] div "Host and model"
-    [switch] button "Temporary" -- Make it temporary: not saved or listed (Ctrl+Shift+O)
     |}];
   H.quiet h (fun () -> H.act h (Select_sessions true));
   names ~within:".sidebar " h;
@@ -147,18 +148,18 @@ let%expect_test "the names in dialogs, pickers and the transcript" =
     button "View or draw on [image: image/png, 8 B]" -- View it, or draw on it
     button "Remove image"
     button "Add files or images" -- Add files or images (or paste, or drop them here)
-    button "Context 0% full, $0.00: details"
-    button "Details" -- The session's details (/session)
-    button "backend" -- Tools run on the backend (/host switches)
-    button "Model: Claude Opus 5.5, Medium" -- Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
     button "Send" -- Send (Enter)
     button "Folder: /work. Change it" -- /work. Start in another folder (/cd)
     button "Branch: main. Change it" -- Work in another worktree (/worktree)
+    button "backend" -- Tools run on the backend (/host switches)
+    button "Model: Claude Opus 5.5, Medium" -- Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
+    button "Context 0% full, $0.00: details"
+    button "Details" -- The session's details (/session)
     textarea "Message"
-    [group] div "Ready Context 0 / 200k 0% used \194\183 compacts at 160k (80%) This session $0.00 Last turn $0.000 Tokens 0 in \194\183 0 out Status Ready Reasoning Medium Mode Auto: never asks Model Claude Opus 5.5 Branch main /compact to free context Details backend Opus 5.5"
+    [group] div "(no name)"
+    [group] div "Host and model"
     [status] span "Ready"
     [dialog] div "Context and cost"
-    [group] div "Host and model"
     button "Dismiss"
     [alert] div "Couldn't do that" -- Dismiss
     |}];

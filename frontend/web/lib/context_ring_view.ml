@@ -306,11 +306,11 @@ let view (m : App.Model.t) ~inject =
           ~attrs:
             [ Attr.class_
                 (String.strip
-                   ("context-ring relative grid size-9 -my-1 cursor-pointer \
+                   ("context-ring relative flex h-9 -my-1 cursor-pointer \
                      place-items-center rounded-full text-primary outline-none \
                      hover:bg-accent in-[.open]:bg-accent focus-visible:ring-2 \
                      focus-visible:ring-ring [&.warm]:text-(--accent-orange) \
-                     [&.hot]:text-destructive narrow:size-11 narrow:-mx-0.5 \
+                     [&.hot]:text-destructive narrow:h-11 narrow:-mx-0.5 \
                      narrow:-my-1.5 "
                     ^ level ~compacts_at:at p))
             ; Attr.type_ "button"
@@ -320,7 +320,10 @@ let view (m : App.Model.t) ~inject =
             ; Attr.create "aria-describedby" card_id
             ; Attr.on_click (fun _ -> inject Action.Toggle_context_card)
             ]
-          [ ring_svg p ]
+          [ ring_svg p
+          ; Option.value_map percent ~default:Node.none ~f:(fun value ->
+              span ~cls:"context-percent" (sprintf "%.0f%%" value))
+          ]
       ; (* What the agent is doing, for screen readers: the ring turns. *)
         Node.span
           ~attrs:

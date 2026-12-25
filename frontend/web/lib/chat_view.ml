@@ -482,6 +482,7 @@ end
 module Deps = struct
   type t =
     { n : int
+    ; turn : Time_ns.t option
     ; running : bool
     ; retry_image : bool
     ; pending : Prigh_ui.Activity.t option
@@ -500,6 +501,7 @@ module Deps = struct
 
   let equal a b =
     a.n = b.n
+    && Option.equal Time_ns.equal a.turn b.turn
     && a.sessions = b.sessions
     && Transcript_filter.equal a.filter b.filter
     && Option.equal More.equal a.more b.more
@@ -561,10 +563,26 @@ let ui_sent chat =
 let entries : (Chat.Entry.t, Deps.t) View_cache.t = View_cache.create ()
 let chats : (Chat.t, Chat_deps.t) View_cache.t = View_cache.create ()
 
+(* An assistant message is recorded when its calls can start. Calls in
+   the same batch share that time, independently of how long they take. *)
+let with_elapsed turn at (node : Node.t) : Node.t =
+  match turn, at, node with
+  | Some since, Some until, Element e when Time_ns.( >= ) until since ->
+    let seconds =
+      Time_ns.diff until since |> Time_ns.Span.to_sec |> Float.iround_down_exn
+    in
+    let elapsed = sprintf "%d:%02d" (seconds / 60) (seconds % 60) in
+    Element
+      (Node.Element.map_attrs e ~f:(fun a ->
+         Attr.many [ a; Attr.create "data-elapsed" elapsed ]))
+  | _ -> node
+;;
+
 let rec nested ~ui ~names ~fold times (s : Chat.Subagent.t) =
   view ~ui ~names ~fold:(Fold.scoped fold s.agent_id) times s.chat
 
 and assistant
+      ~turn
       ?quiet
       ~retry_image
       ~ui
@@ -597,7 +615,10 @@ and assistant
         ~running:(Chat.running chat)
         call
         (Chat.tool chat call.id)
-    | Server_tool s -> Tool_view.server_tool ~fold ~running:streaming s
+      |> with_elapsed turn message.at
+    | Server_tool s ->
+      Tool_view.server_tool ~fold ~running:streaming s
+      |> with_elapsed turn message.at
   in
   let blocks =
     match quiet with
@@ -607,7 +628,7 @@ and assistant
       List.concat_map (Activity_runs.segments runs n) ~f:(function
         | Whole -> List.mapi message.content ~f:block
         | Blocks is -> List.map is ~f:(fun i -> block i content.(i))
-        | Box box -> [ activity ~ui ~names ~fold times chat runs box ])
+        | Box box -> [ activity ~turn ~ui ~names ~fold times chat runs box ])
   in
   let blocks = present blocks in
   (* Quiet: the box of the run it goes on with says what it does, unless
@@ -675,7 +696,7 @@ and pending chat =
 (* Quiet: a run of steps as one line saying what it is doing, or what it
    did and how long it took; the line opens the steps, each a line that
    opens its detail. Collapsed, the steps are not rendered at all. *)
-and activity ~ui ~names ~fold times chat runs (box : Activity_runs.Box.t) =
+and activity ~turn ~ui ~names ~fold times chat runs (box : Activity_runs.Box.t) =
   let steps =
     List.filter (Activity_runs.Box.steps box) ~f:(fun step ->
       Fold.shows fold (Activity_runs.Step.kind step))
@@ -816,8 +837,10 @@ and activity ~ui ~names ~fold times chat runs (box : Activity_runs.Box.t) =
                     ~running:chat_running
                     call
                     (Chat.tool chat call.id)
-                | Server { tool; streaming; _ } ->
+                  |> with_elapsed turn at
+                | Server { tool; streaming; at; _ } ->
                   Tool_view.server_tool ~fold ~running:streaming tool
+                  |> with_elapsed turn at
                 | Thinking { text; live; _ } ->
                   thinking_step
                     ~fold
@@ -826,6 +849,7 @@ and activity ~ui ~names ~fold times chat runs (box : Activity_runs.Box.t) =
                     text
                 | Report { user; _ } ->
                   render_entry
+                    ~turn
                     ~retry_image:false
                     ~ui
                     ~names
@@ -838,6 +862,7 @@ and activity ~ui ~names ~fold times chat runs (box : Activity_runs.Box.t) =
       ])
 
 and render_entry
+      ~turn
       ?quiet
       ~retry_image
       ~ui
@@ -856,7 +881,7 @@ and render_entry
     when not (Activity_runs.equal_segments segments [ Whole ]) ->
     (match
        List.filter_map segments ~f:(function
-         | Box box -> Some (activity ~ui ~names ~fold times chat runs box)
+         | Box box -> Some (activity ~turn ~ui ~names ~fold times chat runs box)
          | Whole | Blocks _ -> None)
        |> present
      with
@@ -917,6 +942,7 @@ and render_entry
      | Compaction summary -> compaction summary
      | Assistant { message; streaming } ->
        assistant
+         ~turn
          ?quiet
          ~retry_image
          ~ui
@@ -931,6 +957,7 @@ and render_entry
 (* An entry's card depends on the state of its tool calls, and on whether the
    agent is still running while one of them has no result. *)
 and entry
+      ~turn
       ?menu
       ?index
       ?quiet
@@ -1037,6 +1064,7 @@ and entry
     entry
     ~deps:
       { Deps.n
+      ; turn
       ; running
       ; retry_image
       ; pending =
@@ -1087,7 +1115,17 @@ and entry
     ~equal:Deps.equal
     ~f:(fun () ->
       let node =
-        render_entry ?quiet ~retry_image ~ui ~names ~fold times chat ~n entry
+        render_entry
+          ~turn
+          ?quiet
+          ~retry_image
+          ~ui
+          ~names
+          ~fold
+          times
+          chat
+          ~n
+          entry
       in
       let places =
         (if Jump.landmark entry
@@ -1264,15 +1302,24 @@ and entries_view ?menu ?index ~ui ~names ~deleting ~dividers ~fold times chat =
     | Assistant { message; _ } -> message.at
     | Shell _ | Compaction _ -> None
   in
-  let _, _, rev_nodes =
+  let _, _, _, rev_nodes =
     List.fold
       (Chat.entries chat)
       ~init:
-        (None, Chat.first chat, List.rev (dividers_after (Chat.first chat - 1)))
-      ~f:(fun (last_day, i, rev_nodes) e ->
+        ( None
+        , None
+        , Chat.first chat
+        , List.rev (dividers_after (Chat.first chat - 1)) )
+      ~f:(fun (turn, last_day, i, rev_nodes) e ->
         if Set.mem deleting i
-        then last_day, i + 1, List.rev_append (dividers_after i) rev_nodes
+        then turn, last_day, i + 1, List.rev_append (dividers_after i) rev_nodes
         else (
+          let turn =
+            match e with
+            | User u when Option.is_none (Message.User.source u) -> u.at
+            | Compaction _ -> None
+            | _ -> turn
+          in
           let day = Option.map (entry_time e) ~f:(Message_time.date times) in
           let rev_nodes =
             match last_day, day with
@@ -1280,13 +1327,25 @@ and entries_view ?menu ?index ~ui ~names ~deleting ~dividers ~fold times chat =
               keyed (sprintf "day%d" i) (day_separator times day) :: rev_nodes
             | _ -> rev_nodes
           in
-          ( Option.first_some day last_day
+          ( turn
+          , Option.first_some day last_day
           , i + 1
           , List.rev_append
               (dividers_after i)
               (keyed
                  (Int.to_string i)
-                 (entry ?menu ?index ?quiet ~ui ~names ~fold times chat ~n:i e)
+                 (entry
+                    ~turn
+                    ?menu
+                    ?index
+                    ?quiet
+                    ~ui
+                    ~names
+                    ~fold
+                    times
+                    chat
+                    ~n:i
+                    e)
                :: rev_nodes) )))
   in
   (* An agent CLI asked for a reply has said nothing yet: no message of it

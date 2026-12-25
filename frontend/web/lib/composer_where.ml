@@ -58,8 +58,8 @@ let view t ~inject =
   Node.div
     ~attrs:
       [ Attr.class_
-          "composer-where loon flex min-w-0 items-center gap-4 px-2 pt-1.5 \
-           font-mono text-xs text-muted-foreground"
+          "composer-where loon flex min-w-0 items-center gap-1 font-mono \
+           text-xs text-muted-foreground"
       ]
     [ item
         ~cls:"where-path"
@@ -82,7 +82,7 @@ let view t ~inject =
        | None -> Node.none
        | Some branch ->
          item
-           ~cls:"where-branch ml-auto shrink-0"
+           ~cls:"where-branch"
            ~title:
              (if t.fixed
               then branch ^ ": the subagent's branch"

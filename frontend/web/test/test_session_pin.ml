@@ -36,10 +36,10 @@ let%expect_test "pinned sessions first, under Pinned and Recent headings" =
   [%expect
     {|
     Pinned 1
-    (work 2m Long-running notes) (More (right-click, Shift+F10)) (Archive) (Delete)
+    (work 2m Long-running notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
     Recent 2
-    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (work 2m Release notes) (More (right-click, Shift+F10)) (Archive) (Delete)
+    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     <span role="img"
           aria-label="Pinned"
           title="Pinned to the top (P unpins)"
@@ -56,9 +56,9 @@ let%expect_test "pinned sessions first, under Pinned and Recent headings" =
     {|
     (Rpc (method_ set_pinned) (params ((path /sessions/s3.jsonl) (pinned false)))
      (tag (Pinned_set (title "Long-running notes") (pinned false))))
-    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (work 2m Release notes) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (work 2m Long-running notes) (More (right-click, Shift+F10)) (Archive) (Delete)
+    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Long-running notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}];
   (* Only pinned sessions: no Recent heading. *)
   let h =
@@ -71,7 +71,7 @@ let%expect_test "pinned sessions first, under Pinned and Recent headings" =
   [%expect
     {|
     Pinned 1
-    (work 2m Only one) (More (right-click, Shift+F10)) (Archive) (Delete)
+    (work 2m Only one) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
     |}]
 ;;
 
@@ -286,11 +286,11 @@ let%expect_test "pinning and unpinning: at once, and back if refused" =
     (Rpc (method_ set_archived)
      (params ((path /sessions/s3.jsonl) (archived true)))
      (tag (Archived_set (title "Long-running notes") (archived true))))
-    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (work 2m Release notes) (More (right-click, Shift+F10)) (Archive) (Delete)
+    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     Archived 2
-    (work 2m Long-running notes) (More (right-click, Shift+F10)) (Unarchive) (Delete)
-    (work 2m Old lexer) (More (right-click, Shift+F10)) (Unarchive) (Delete)
+    (work 2m Long-running notes) (More (right-click, Shift+F10)) (Unarchive) (Delete) (Pin)
+    (work 2m Old lexer) (More (right-click, Shift+F10)) (Unarchive) (Delete) (Pin)
     (Delete archived)
     |}]
 ;;
@@ -340,5 +340,20 @@ let%expect_test "a backend that cannot pin: no menu item, P says so" =
     {|
     (Set_pinned (path /sessions/s2.jsonl) (pinned true))
     This backend can't pin sessions: update it to pin. (Dismiss)
+    |}]
+;;
+
+let%expect_test "a session's swipe action toggles its pin" =
+  let h = H.create ~sessions () in
+  H.click h ~selector:".session-swipe-action.pin" ~nth:0;
+  titles h;
+  [%expect
+    {|
+    (Set_pinned (path /sessions/s3.jsonl) (pinned false))
+    (Rpc (method_ set_pinned) (params ((path /sessions/s3.jsonl) (pinned false)))
+     (tag (Pinned_set (title "Long-running notes") (pinned false))))
+    fix the parser bug
+    Release notes
+    Long-running notes
     |}]
 ;;

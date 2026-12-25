@@ -611,6 +611,33 @@ summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; bor
   font-size: var(--step-size);
   min-width: 0;
 }
+/* Elapsed since the prompt, separate from the duration on the right. */
+.tool[data-elapsed] { --rail-width: 66px; position: relative; margin-left: var(--rail-width); }
+.tool[data-elapsed]::before {
+  content: attr(data-elapsed);
+  position: absolute;
+  left: calc(-1 * var(--rail-width));
+  top: 0;
+  width: calc(var(--rail-width) - 10px);
+  line-height: 28px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  background: radial-gradient(circle at calc(100% - 3px) 50%, currentColor 2.7px, transparent 3px);
+  pointer-events: none;
+}
+.tool[data-elapsed]::after {
+  content: "";
+  position: absolute;
+  top: 20px;
+  bottom: -9px;
+  left: -13px;
+  border-left: 1px solid var(--border);
+  pointer-events: none;
+}
+.tool[data-elapsed]:last-child::after { bottom: 2px; }
+.app.narrow .tool[data-elapsed] { --rail-width: 54px; }
+.app.narrow .tool[data-elapsed]::before { font-size: 11px; }
 .tool-head {
   display: flex;
   align-items: center;
@@ -1156,6 +1183,17 @@ button.image:focus-visible { outline: 2px solid var(--primary); outline-offset: 
   overflow: hidden;
   animation: files-open 0.14s ease-out;
 }
+.attach-chips:has(.attach-chip.ready) { gap: 9px; padding: 0 5px 5px; }
+.attach-chip.ready {
+  background: var(--muted);
+  border: none;
+  border-radius: 7px;
+  padding: 3px 5px 3px 9px;
+  max-width: min(280px, 100%);
+  font: 13px var(--sans);
+}
+.attach-chip.ready .attach-chip-detail { display: none; }
+.attach-chip.ready .attach-chip-icon { width: 15px; height: 15px; }
 .attach-chip.uploading::after {
   content: "";
   position: absolute;

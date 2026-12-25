@@ -30,6 +30,7 @@ module Step : sig
         ; index : int
         ; tool : Content.Server_tool.t
         ; streaming : bool
+        ; at : Time_ns.t option
         }
     | Report of
         { n : int

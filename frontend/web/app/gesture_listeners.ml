@@ -123,7 +123,26 @@ let arm_swallow_click () =
 
 (* {1 A session's row: its actions behind it} *)
 
-let actions_width = 148.
+let pin_width = 68.
+let archive_delete_width = 148.
+
+let has_pin (row : Dom_html.element Js.t) =
+  Js.Opt.test (row##querySelector (Js.string ".session-swipe-action.pin"))
+;;
+
+let full_width row =
+  if has_pin row
+  then archive_delete_width +. pin_width
+  else archive_delete_width
+;;
+
+let revealed row =
+  if has row "pin-only"
+  then pin_width
+  else if has row "swiped"
+  then full_width row
+  else 0.
+;;
 
 let row_actions (row : Dom_html.element Js.t) =
   Js.Opt.to_option (row##querySelector (Js.string ".session-swipe"))
@@ -136,6 +155,7 @@ let place_row (row : Dom_html.element Js.t) x =
 ;;
 
 let unswipe_row (row : Dom_html.element Js.t) =
+  row##.classList##remove (Js.string "pin-only");
   row##.classList##remove (Js.string "swiped");
   row##.classList##remove (Js.string "swiping");
   clear_style row "--swipe-x";
@@ -260,8 +280,8 @@ let follow ~schedule:_ d =
     set_style sheet "transform" (sprintf "translateY(%.0fpx)" (Float.max 0. dy));
     set_style sheet "transition" "none"
   | Row row ->
-    let start = if has row "swiped" then -.actions_width else 0. in
-    let x = Float.min 0. (start +. dx) in
+    let actions_width = full_width row in
+    let x = Float.min 0. (dx -. revealed row) in
     (* Past its actions it resists. *)
     let x =
       if Float.(x < -.actions_width)
@@ -300,7 +320,7 @@ let settle_drag () =
       | Row row ->
         row##.classList##remove (Js.string "swiping");
         if has row "swiped"
-        then place_row row (-.actions_width)
+        then place_row row (-.revealed row)
         else unswipe_row row
       | Tile tile -> settle tile [ "transform"; "opacity" ])
    | Some _ | None -> ());
@@ -365,10 +385,11 @@ let release ~schedule d =
     else settle sheet [ "transform" ]
   | Row row ->
     row##.classList##remove (Js.string "swiping");
-    let start = if has row "swiped" then -.actions_width else 0. in
-    let x = start +. d.dx in
+    let x = d.dx -. revealed row in
+    let pin = has_pin row in
+    let threshold = if pin then pin_width else archive_delete_width in
     let opens =
-      Float.(x < -.actions_width /. 2.)
+      Float.(x < -.threshold /. 2.)
       || (Float.(d.dx < -24.) && Float.(speed d ~dist:d.dx > 0.4))
     in
     let opens =
@@ -379,7 +400,10 @@ let release ~schedule d =
       List.iter (swiped_rows ()) ~f:(fun r ->
         if not (phys_equal r row) then unswipe_row r);
       row##.classList##add (Js.string "swiped");
-      place_row row (-.actions_width))
+      if pin && Float.(-.x < pin_width +. (archive_delete_width /. 2.))
+      then row##.classList##add (Js.string "pin-only")
+      else row##.classList##remove (Js.string "pin-only");
+      place_row row (-.revealed row))
     else unswipe_row row
   | Tile tile ->
     if Float.(d.dy < 0.) && far ~dist:d.dy ~min:56. ~fast:0.4
@@ -521,5 +545,11 @@ let install ~schedule =
     then (
       clear_swallow_click ();
       Dom.preventDefault ev;
-      Dom_html.stopPropagation ev))
+      Dom_html.stopPropagation ev)
+    else
+      Option.iter
+        (Browser.element_of (get ev "target"))
+        ~f:(fun target ->
+          if Option.is_some (closest target ".session-swipe-action")
+          then Option.iter (closest target ".session.swiped") ~f:unswipe_row))
 ;;

@@ -37,9 +37,9 @@ let%expect_test
   H.text h ~selector:".sessions";
   [%expect
     {|
-    (work now fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (docs working… Release notes) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (compiler 15d Refactor the lexer) (More (right-click, Shift+F10)) (Archive) (Delete)
+    (work now fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (docs working… Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (compiler 15d Refactor the lexer) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}];
   H.show h ~selector:".session.selected";
   [%expect
@@ -89,6 +89,10 @@ let%expect_test
         <button type="button" tabindex="-1" class="delete session-swipe-action" @on_click>
           <icon class="trash"> </icon>
           <span> Delete </span>
+        </button>
+        <button type="button" tabindex="-1" class="pin session-swipe-action" @on_click>
+          <icon class="pin"> </icon>
+          <span> Pin </span>
         </button>
       </span>
     </div>
@@ -456,8 +460,8 @@ let%expect_test
   H.text h ~selector:".sessions";
   [%expect
     {|
-    (work now fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete)
-    (docs working… Release notes) (More (right-click, Shift+F10)) (Archive) (Delete)
+    (work now fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (docs working… Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}]
 ;;
 
