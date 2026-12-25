@@ -364,7 +364,6 @@ let state (s : Agent.State.t) =
        , Option.value_map s.resume_at ~default:`Null ~f:(fun at -> ms at) )
      ; "approval_mode", str (Approval_mode.to_string s.approval_mode)
      ; "plan_mode", bool s.plan_mode
-     ; "chat_mode", bool s.chat_mode
      ; "no_host", Option.value_map s.no_host ~default:`Null ~f:str
      ; ( "computer_control"
        , Option.value_map s.computer_control ~default:`Null ~f:str )

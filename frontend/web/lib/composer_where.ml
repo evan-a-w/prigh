@@ -25,11 +25,8 @@ let of_model (m : App.Model.t) =
   let fixed = Option.is_some (App.Model.shown_subagent m) in
   match App.Model.shown_state m with
   | None -> None
-  | Some s
-    when App.Model.chatting m
-         || s.temporary
-         || App.temporary_shown m
-         || String.is_empty s.cwd -> None
+  | Some s when s.temporary || App.temporary_shown m || String.is_empty s.cwd ->
+    None
   | Some s ->
     Some
       { path = Tilde.of_path ?host_home:(Tilde.active_host_home s) s.cwd

@@ -37,8 +37,7 @@ module Scripted = struct
       [%message
         "run_turn"
           ~context:(List.map input.context ~f:text : string list)
-          ~prompts:(List.map input.prompts ~f:text : string list)
-          ~chat:(input.chat : bool)];
+          ~prompts:(List.map input.prompts ~f:text : string list)];
     services.notice "scripted engine at work";
     let reply =
       Message.Assistant
@@ -111,12 +110,12 @@ let%expect_test "an agent's runs go to its runner" =
   [%expect
     {|
     state: running=true messages=0
-    (run_turn (context ()) (prompts (first)) (chat false))
+    (run_turn (context ()) (prompts (first)))
     notice: scripted engine at work
     assistant: done it
     state: running=false messages=2
     state: running=true messages=2
-    (run_turn (context (first "done it")) (prompts (second)) (chat false))
+    (run_turn (context (first "done it")) (prompts (second)))
     notice: scripted engine at work
     assistant: done it
     state: running=false messages=4
@@ -154,11 +153,10 @@ module Tool_lister = struct
         t
         (services : Engine_intf.Services.t)
         ~cancel:_
-        (input : Engine_intf.Turn.Input.t)
+        (_ : Engine_intf.Turn.Input.t)
     =
     printf
-      "chat=%b tools: %s\n"
-      input.chat
+      "tools: %s\n"
       (String.concat ~sep:" " (List.map services.tools ~f:Tool.name));
     let context = Tool.Context.create ~env:services.env ~cwd:services.cwd () in
     let call name args =
@@ -227,32 +225,24 @@ let%expect_test
   Agent.set_hosts agent [ host None ];
   lister.call_computer <- true;
   turn ();
-  Agent.set_mode agent ~chat:true;
-  turn ();
   [%expect
     {|
     state: running=true messages=0
-    chat=false tools: reply_to_comment goal_complete
+    tools: reply_to_comment goal_complete
       reply_to_comment -> the user has made no review comments in this session, so there is nothing to reply to: answer in your message instead
     state: running=false messages=1
     state: running=false messages=1
     notice: tools now run on desk in /
     state: running=false messages=1
     state: running=true messages=1
-    chat=false tools: computer reply_to_comment goal_complete
+    tools: computer reply_to_comment goal_complete
       reply_to_comment -> the user has made no review comments in this session, so there is nothing to reply to: answer in your message instead
     state: running=false messages=2
     state: running=false messages=2
     state: running=true messages=2
-    chat=false tools: reply_to_comment goal_complete
+    tools: reply_to_comment goal_complete
       reply_to_comment -> the user has made no review comments in this session, so there is nothing to reply to: answer in your message instead
       computer: not offered
     state: running=false messages=3
-    state: running=false messages=3
-    state: running=true messages=3
-    chat=true tools: reply_to_comment goal_complete
-      reply_to_comment -> reply_to_comment is not available: this is a chat (chat mode), with no access to any machine. Answer without it; only the user can leave chat mode.
-      computer: not offered
-    state: running=false messages=4
     |}]
 ;;

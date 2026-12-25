@@ -58,7 +58,7 @@
 # deny), on a desktop and two phones, then smart.mjs, smart approval mode:
 # the mode, a call the approval model allows and one it leaves to the user,
 # /permissions forgetting the calls it remembered, Settings → Models → Approvals, on a desktop and two phones, then ui.mjs,
-# then chat.mjs, chat mode on a backend with no tool host, on a desktop and
+# then chat.mjs, drafts and access controls on a backend with no tool host, on a desktop and
 # phones, then quiet.mjs, the quiet transcript's runs of steps, on a desktop
 # and two phones, then overscroll.mjs, the transcript's end while a reply
 # streams and the user scrolls on past it, on a desktop and two phones, then

@@ -19,7 +19,6 @@ module Argument = struct
     | Confirm
     | Mode
     | Plan
-    | Chat
     | Notify
     | Memory
     | Instructions
@@ -147,24 +146,18 @@ let every =
       ~argument:Confirm
       ~args:"[on|off|mode]"
       "confirm"
-      "set the mode for this and new sessions: smart, auto (full access) or \
-       chat"
+      "set the mode for this and new sessions: smart or auto (full access)"
   ; c
       ~argument:Mode
       ~args:"[mode]"
       "mode"
-      "pick or set the mode: smart, auto (full access) or chat"
+      "pick or set the mode: smart or auto (full access)"
   ; c
       ~argument:Plan
       ~args:"[on|off]"
       "plan"
       "toggle plan mode: the model investigates and plans, changing no files, \
        until you turn it off"
-  ; c
-      ~argument:Chat
-      ~args:"[on|off]"
-      "chat"
-      "toggle Chat to ask questions and discuss attachments"
   ; c "todos" "show the model's plan (its update_plan steps)"
   ; c
       "permissions"
@@ -488,29 +481,6 @@ let all ~superuser =
   else
     List.filter every ~f:(fun s ->
       not (List.mem superuser_only s.name ~equal:String.equal))
-;;
-
-let needs_host = function
-  | "host"
-  | "cd"
-  | "mkdir"
-  | "worktree"
-  | "review"
-  | "diff"
-  | "pr"
-  | "files"
-  | "edit"
-  | "terminal"
-  | "skills"
-  | "skill:" -> true
-  | _ -> false
-;;
-
-let available ~chat_mode ~superuser =
-  let commands = all ~superuser in
-  if chat_mode
-  then List.filter commands ~f:(fun s -> not (needs_host s.name))
-  else commands
 ;;
 
 let find ~superuser name =

@@ -212,8 +212,7 @@ let%expect_test
     {|
     ((
       (scoped_models (deepseek/deepseek-flash))
-      (approval_mode     Ask)
-      (default_chat_mode false)
+      (approval_mode Ask)
       (permissions (
         (allow ())
         (ask   ())
@@ -380,10 +379,7 @@ let%expect_test
     {|
     (Rpc
       (method_ set_config)
-      (params ((
-        config (
-          (approval_mode     ask)
-          (default_chat_mode false)))))
+      (params ((config ((approval_mode ask)))))
       (tag (
         Notice_on_success
         "tool confirmation on (approval mode ask, also for new sessions)")))

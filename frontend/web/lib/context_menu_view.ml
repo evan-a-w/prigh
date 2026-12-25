@@ -8,7 +8,6 @@ let item_icon : Context_menu.Item.t -> Icon.t = function
   | Open_window -> External
   | Rename -> Pencil
   | Fork -> Fork
-  | Switch_mode -> Message
   | New_worktree -> Branch_plus
   | Switch_back -> Back
   | Switch_here -> Locate
@@ -120,14 +119,11 @@ let heading (m : App.Model.t) (menu : Context_menu.t) =
        div
          ~cls:head_cls
          [ span ~cls:title_cls (Session_list.title s)
-         ; (if App.Model.chatting m
-            then Node.none
-            else
-              Sidebar_view.place
-                ~cls:sub_cls
-                ?host_home:(Sidebar_view.session_host_home m s)
-                s
-                ~cwd:s.cwd)
+         ; Sidebar_view.place
+             ~cls:sub_cls
+             ?host_home:(Sidebar_view.session_host_home m s)
+             s
+             ~cwd:s.cwd
          ]
      | Worktree { path; _ } ->
        let label =
@@ -179,12 +175,7 @@ let view (m : App.Model.t) (menu : Context_menu.t) picker ~inject =
   (* Separated: going there, changing it, looking at it, copying, and the
      destructive ones. *)
   let group : Context_menu.Item.t -> int = function
-    | Switch_mode
-    | Switch_back
-    | Open
-    | Open_window
-    | Switch_here
-    | New_session_here -> 0
+    | Switch_back | Open | Open_window | Switch_here | New_session_here -> 0
     | Rename | Fork | New_worktree | Create_pr | Trim_before | Trim_after -> 1
     | Review | Files | Terminal -> 2
     | Copy_path | Copy_id | Copy_message | Select_text -> 3

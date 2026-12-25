@@ -409,7 +409,6 @@ let%expect_test "a session's menu: right-click, Shift+F10, ContextMenu, ⋯; Esc
     (Focus dialog)
     (Place_menu (Element session-s1))
     Main work prigh main
-    Switch to Chat /chat
     Open in new window
     Rename… /name
     Fork… /fork
@@ -738,7 +737,7 @@ let%expect_test "a worktree's menu and its items" =
     (Place_menu (Element worktree-s1--home-u--prigh-worktrees-prigh-feat-login))
     (Picker_choose new_session_here)
     (Focus editor)
-    (Rpc (method_ new_session) (params ((chat_mode false)))
+    (Rpc (method_ new_session) (params ())
      (tag
       (Worktree_session (path /home/u/.prigh/worktrees/prigh/feat-login)
        (notice "New session in /home/u/.prigh/worktrees/prigh/feat-login"))))
@@ -918,7 +917,6 @@ let%expect_test
     (Focus dialog)
     (Place_menu (Element session-s1))
     Login form prigh feat/login
-    Switch to Chat /chat
     Switch back to main /worktree back
     Open in new window
     Rename… /name

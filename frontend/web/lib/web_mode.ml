@@ -7,7 +7,7 @@ let argument name =
   | other -> other
 ;;
 
-let defaults : Default_mode.t list = [ Approval Smart; Approval Auto; Chat ]
+let defaults : Default_mode.t list = [ Approval Smart; Approval Auto ]
 
 let label (mode : Default_mode.t) =
   match mode with
@@ -15,18 +15,16 @@ let label (mode : Default_mode.t) =
   | _ -> String.capitalize (Default_mode.to_string mode)
 ;;
 
-let choices (current : Session_mode.t) =
-  List.map defaults ~f:(function
-    | Approval approval -> { Session_mode.approval; plan = false; chat = false }
-    | Chat -> { current with chat = true })
+let choices =
+  List.map defaults ~f:(function Approval approval ->
+      { Session_mode.approval; plan = false })
 ;;
 
 let cycle (current : Session_mode.t) =
-  if current.chat || current.plan
-  then { Session_mode.approval = Smart; plan = false; chat = false }
+  if current.plan
+  then { Session_mode.approval = Smart; plan = false }
   else (
     match current.approval with
-    | Ask | Auto_edit -> { current with approval = Smart }
     | Smart -> { current with approval = Auto }
-    | Auto -> { current with chat = true })
+    | Ask | Auto_edit | Auto -> { current with approval = Smart })
 ;;

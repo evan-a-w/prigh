@@ -1015,10 +1015,6 @@ let chips (m : App.Model.t) ~inject =
              ([ Attr.class_ ("attach-chip " ^ state)
               ; Attr.title
                   (match a.status with
-                   | Ready path
-                     when App.Model.chatting m
-                          || String.is_prefix path ~prefix:"chat-upload:" ->
-                     a.name
                    | Ready path -> path
                    | Uploading _ -> sprintf "Uploading %s…" a.name
                    | Failed e ->

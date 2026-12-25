@@ -336,10 +336,9 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     /corners [sharp|small|default|round] how round the page's corners are, for you in every browser
     /font [recursive|inter|system] the font of prose and the interface
     /code-font [recursive|system] the font of code, commands and output
-    /confirm [on|off|mode] set the mode for this and new sessions: smart, auto (full access) or chat
-    /mode [mode] pick or set the mode: smart, auto (full access) or chat
+    /confirm [on|off|mode] set the mode for this and new sessions: smart or auto (full access)
+    /mode [mode] pick or set the mode: smart or auto (full access)
     /plan [on|off] toggle plan mode: the model investigates and plans, changing no files, until you turn it off
-    /chat [on|off] toggle Chat to ask questions and discuss attachments
     /todos show the model's plan (its update_plan steps)
     /permissions show the mode, the allow/ask/deny rules (config and this session) and the calls smart mode remembered, to forget (smart mode judges them again; the hosts they permitted ask again)
     /notify [on|off] tell you when a turn ends or something waits for you while the tab is hidden
@@ -368,6 +367,7 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     /delete-archived delete every archived session, after a confirmation
     /auto-archive [DAYS|off] show how long a session goes without activity before it is archived; DAYS|off: archive after DAYS days (off: never, only by hand), in Settings
     /clone copy this session into a new one
+    /fork start a new session from an earlier message
     |}];
   H.type_ h "/mod";
   H.key h "Tab";
@@ -381,7 +381,6 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     Modes ↑↓ Tab Enter Esc   Ctrl+Enter as typed
     smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     auto tools run without asking
-    chat start a conversation; leave Chat to return to the previous mode
     |}];
   H.type_ h "/model gpt";
   H.key h "Enter";

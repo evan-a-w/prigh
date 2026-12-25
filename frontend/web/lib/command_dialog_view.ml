@@ -662,14 +662,12 @@ let session (m : App.Model.t) (s : Session_stats.t) ~inject =
             ~default:
               (Option.value state.session_description ~default:"(unnamed)") )
       ; "Id", state.session_id
+      ; "File", state.session_path
+      ; "Directory", state.cwd
+      ; ( "Model"
+        , sprintf "%s (%s)" (Llm.display_name state.model) state.model.key )
+      ; "Thinking", state.thinking
       ]
-      @ (if state.chat_mode
-         then []
-         else [ "File", state.session_path; "Directory", state.cwd ])
-      @ [ ( "Model"
-          , sprintf "%s (%s)" (Llm.display_name state.model) state.model.key )
-        ; "Thinking", state.thinking
-        ]
   in
   let tools =
     match s.tool_calls with

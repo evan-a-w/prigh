@@ -31,12 +31,9 @@ end
 type t =
   { scoped_models : string list
   ; approval_mode : Approval_mode.t
-  ; default_chat_mode : bool
   ; permissions : Permissions.t
   ; default_model : string option
   ; default_thinking : string option
-  ; chat_model : string option [@sexp.option]
-  ; chat_thinking : string option [@sexp.option]
   ; fallback_models : string list
   ; default_cwd : string option
   ; default_host : string option
@@ -183,12 +180,9 @@ let validate_computer_stop_keybind s =
 let default =
   { scoped_models = []
   ; approval_mode = Auto
-  ; default_chat_mode = false
   ; permissions = Permissions.empty
   ; default_model = None
   ; default_thinking = None
-  ; chat_model = None
-  ; chat_thinking = None
   ; fallback_models = []
   ; default_cwd = None
   ; default_host = None
@@ -230,13 +224,6 @@ let of_json j =
     | None, (None | Some `False) -> Ok Approval_mode.Auto
     | None, Some _ -> Or_error.error_string "confirm_tools must be a boolean"
   in
-  let%bind default_chat_mode =
-    match Json.field j "default_chat_mode" with
-    | None | Some `Null -> Ok default.default_chat_mode
-    | Some `True -> Ok true
-    | Some `False -> Ok false
-    | Some _ -> Or_error.error_string "default_chat_mode must be a boolean"
-  in
   let%bind permissions =
     match Json.field j "permissions" with
     | None -> Ok Permissions.empty
@@ -250,8 +237,6 @@ let of_json j =
   in
   let%bind default_model = optional_string "default_model" in
   let%bind default_thinking = optional_string "default_thinking" in
-  let%bind chat_model = optional_string "chat_model" in
-  let%bind chat_thinking = optional_string "chat_thinking" in
   let%bind fallback_models = strings "fallback_models" in
   let%bind default_cwd = optional_string "default_cwd" in
   let%bind default_host = optional_string "default_host" in
@@ -344,12 +329,9 @@ let of_json j =
   let%map snippets = Json.optional_list_field j "snippets" ~f:Snippet.of_json in
   { scoped_models
   ; approval_mode
-  ; default_chat_mode
   ; permissions
   ; default_model
   ; default_thinking
-  ; chat_model
-  ; chat_thinking
   ; fallback_models
   ; default_cwd
   ; default_host
@@ -379,12 +361,9 @@ let to_json t =
   `Object
     [ "scoped_models", strings t.scoped_models
     ; "approval_mode", `String (Approval_mode.to_string t.approval_mode)
-    ; ("default_chat_mode", if t.default_chat_mode then `True else `False)
     ; "permissions", Permissions.to_json t.permissions
     ; "default_model", optional t.default_model
     ; "default_thinking", optional t.default_thinking
-    ; "chat_model", optional t.chat_model
-    ; "chat_thinking", optional t.chat_thinking
     ; "fallback_models", strings t.fallback_models
     ; "default_cwd", optional t.default_cwd
     ; "default_host", optional t.default_host

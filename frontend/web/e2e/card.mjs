@@ -214,15 +214,11 @@ try {
   await page.locator(".context-ring-anchor [role=status]", { hasText: "Ready" }).waitFor({ state: "attached" });
   await both("ready, a subagent running");
 
-  // All done, and a mode on (Alt+M through Chat to Smart).
+  // All done, and a mode on (Alt+M to Smart).
   open("sub-go");
   // The agent answers its subagent's report: wait for that turn to end.
   await page.waitForFunction(() => document.querySelector(".chat")?.innerText.includes("The survey is in."));
   await page.locator(".context-ring-anchor [role=status]", { hasText: "Ready" }).waitFor({ state: "attached" });
-  const mode = () => document.querySelector(".context-card .mode-line .status-detail-value")?.textContent;
-  const before = await page.evaluate(mode);
-  await page.keyboard.press("Alt+m");
-  await page.waitForFunction(([b, f]) => new Function(`return (${f})()`)() !== b, [before, mode.toString()]);
   await page.keyboard.press("Alt+m");
   await page.locator(".context-card .mode-line .status-detail-value", { hasText: "Smart" }).waitFor({ state: "attached" });
   await both("idle, a mode on");

@@ -491,9 +491,7 @@ let%expect_test "images on a tool host that is too old, then away" =
   Rpc_server.disconnect s.h.server laptop;
   S.call_as s s.h.client ~params:{|{"text": "again"}|} "prompt";
   [%expect
-    {|
-    prompt: error "tool host \"laptop\" is not connected: /host picks another, or talk without one in chat mode (/mode chat)"
-    |}]
+    {| prompt: error "tool host \"laptop\" is not connected: /host picks another" |}]
 ;;
 
 let%expect_test

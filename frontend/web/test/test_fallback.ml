@@ -54,7 +54,7 @@ let%expect_test "/fallback shows the chain, sets only it, and clears it" =
   toasts h;
   [%expect
     {|
-    (((scoped_models ()) (approval_mode Auto) (default_chat_mode false)
+    (((scoped_models ()) (approval_mode Auto)
       (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())
       (default_thinking ()) (fallback_models ()) (default_cwd ())
       (default_host ()) (max_budget_usd ()) (resume_on_limit_reset true)
@@ -88,7 +88,7 @@ let%expect_test "/fallback shows the chain, sets only it, and clears it" =
     (Expire_toast (id 1) (after_ms 4980))
     No fallback models: /fallback MODEL [MODEL...] sets the chain that takes over when a model's usage runs out
     Fallback: openai/gpt-6 → anthropic/claude-sonnet-5 (now on anthropic/claude-opus-5-5)
-    (((scoped_models ()) (approval_mode Auto) (default_chat_mode false)
+    (((scoped_models ()) (approval_mode Auto)
       (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())
       (default_thinking ())
       (fallback_models (openai/gpt-6 anthropic/claude-sonnet-5)) (default_cwd ())
@@ -139,7 +139,7 @@ let%expect_test "/fallback shows the chain, sets only it, and clears it" =
      (tag Fallback_saved))
     (Expire_toast (id 4) (after_ms 5260))
     Fallback cleared: a model whose usage runs out stops the run (/fallback MODEL... sets a chain)
-    (((scoped_models ()) (approval_mode Auto) (default_chat_mode false)
+    (((scoped_models ()) (approval_mode Auto)
       (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())
       (default_thinking ()) (fallback_models ()) (default_cwd ())
       (default_host ()) (max_budget_usd ()) (resume_on_limit_reset true)
@@ -261,7 +261,7 @@ let%expect_test "/default-dir shows, sets and clears where new sessions start" =
      (tag Default_dir_saved))
     (Expire_toast (id 1) (after_ms 4700))
     Default directory: ~/proj (new sessions start there; /default-dir off clears it)
-    (((scoped_models ()) (approval_mode Auto) (default_chat_mode false)
+    (((scoped_models ()) (approval_mode Auto)
       (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())
       (default_thinking ()) (fallback_models ()) (default_cwd (~/proj))
       (default_host ()) (max_budget_usd ()) (resume_on_limit_reset true)

@@ -559,7 +559,6 @@ kbd {
 .chip-anchor.host, .chip-anchor.host > .host-chip { flex-shrink: 6; min-width: 52px; }
 .chip-anchor.host .chip-label { max-width: 180px; }
 .composer-controls .host-chip.warm { color: var(--primary); }
-.composer-controls .host-chip.chatting { color: var(--primary); }
 /* A disconnected host keeps its name; its server is struck through in
    brick and "offline" follows, which the name gives way to first. */
 .host-chip.offline > .icon:first-child { color: var(--destructive); }
@@ -1077,7 +1076,7 @@ kbd {
   .composer-controls .chip-button { padding: 0 7px; gap: 5px; }
   /* The host is its server alone (its name in the tooltip and its menu),
      so the model keeps its name. */
-  .composer-controls .host-chip:not(.warm, .chatting) .chip-label,
+  .composer-controls .host-chip:not(.warm) .chip-label,
   .composer-controls .host-chip .chip-state { display: none; }
   .chip-anchor.host, .chip-anchor.host > .host-chip { min-width: 0; flex-shrink: 0; }
   .composer-controls .host-chip { padding: 0 8px; }
@@ -1215,10 +1214,9 @@ kbd {
   .modal-backdrop:has(> .annotate-dialog) { padding: 0; }
 }
 
-/* "No host" whole beside the model: it says the session is a chat, or that
-   nothing runs its tools. */
-.chip-anchor.host:has(> .host-chip:is(.chatting, .warm)),
-.composer-controls .host-chip:is(.chatting, .warm) { flex-shrink: 0; }
+/* Keep the whole "No host" label beside the model. */
+.chip-anchor.host:has(> .host-chip.warm),
+.composer-controls .host-chip.warm { flex-shrink: 0; }
 
 /* {1 The composer's row}
 

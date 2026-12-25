@@ -10,7 +10,6 @@ module Argument = struct
     | Confirm
     | Mode
     | Plan
-    | Chat
     | Notify
     | Login
     | Logout
@@ -140,27 +139,19 @@ let every =
       "confirm"
       "[on|off|mode]"
       "the mode new sessions (and this one) start in: on (ask), off (auto), \
-       ask, auto-edit, smart, auto, or chat (over the approval mode, which \
-       leaving it returns to)"
+       ask, auto-edit, smart or auto"
   ; c
       ~argument:Argument.Mode
       "mode"
       "[mode]"
       "pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto \
-       (what asks first), plan (read-only planning) or chat (without the tool \
-       host)"
+       (what asks first), plan (read-only planning)"
   ; c
       ~argument:Argument.Plan
       "plan"
       "[on|off]"
       "toggle plan mode: the model investigates and plans, changing no files, \
        until you turn it off"
-  ; c
-      ~argument:Argument.Chat
-      "chat"
-      "[on|off]"
-      "toggle chat mode: talk without the tool host (no files, commands or \
-       project; the web and other host-free tools), until you turn it off"
   ; c "todos" "" "show the model's plan (its update_plan steps)"
   ; c
       "permissions"
@@ -470,8 +461,7 @@ let every =
       "whether the composer's agent CLIs (Codex, Claude Code, ACP agents) are \
        installed and logged in on each tool host, and what to run there when \
        not; refresh checks again; retry asks the session's CLI for its models \
-       again; login runs Codex on one of prigh's ChatGPT \
-       logins or its own"
+       again; login runs Codex on one of prigh's ChatGPT logins or its own"
   ; c
       "nix-gc"
       "[run [DAYS|all]]"

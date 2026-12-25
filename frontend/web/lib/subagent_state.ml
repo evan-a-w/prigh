@@ -125,7 +125,6 @@ let of_agent (s : State.t) ~models (a : Agents.Agent.t) ~transcript ~cost_usd =
   ; reminders = []
   ; resume_at = None
   ; plan_mode = false
-  ; chat_mode = false
   ; no_host = None
   ; plan = None
   }

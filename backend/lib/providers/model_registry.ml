@@ -266,11 +266,7 @@ let unknown_start_model t ~home =
               "%s %S (in %s) is not a known model, so new sessions start on \
                another; did you mean %s? (/change_default saves the current \
                model as the default)"
-              (if config.default_chat_mode && Option.is_some config.chat_model
-               then "chat_model"
-               else if
-                 (not config.default_chat_mode)
-                 && Option.is_some config.default_model
+              (if Option.is_some config.default_model
                then "default_model"
                else "fallback_models' first")
               key

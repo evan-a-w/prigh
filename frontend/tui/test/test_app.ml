@@ -782,7 +782,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 87
+      ↕ 1–8 of 86
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -799,7 +799,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 87
+      ↕ 1–8 of 86
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -816,7 +816,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 87
+      ↕ 1–8 of 86
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -847,6 +847,8 @@ let%expect_test
   H.show h;
   [%expect
     {|
+      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
+
     ▌ earlier question
       earlier answer
     ▸ ask
@@ -854,7 +856,6 @@ let%expect_test
       smart
       auto
       plan
-      chat
     ────────────────────────────────────────────────────────────
     > /mode ▏
     DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
@@ -3060,7 +3061,7 @@ let%expect_test "/auth, /help, /state, /clear, unknown method errors" =
     │    pick the models Ctrl+P cycles through                 │
     │ /change_default                                          │
     │    save the current model and thinking level as the      │
-    └───────── 1–11 of 422 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
+    └───────── 1–11 of 417 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
     ────────────────────────────────────────────────────────────
     > ▏
     DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
@@ -5498,8 +5499,7 @@ let%expect_test
     {|
     ((
       (scoped_models (anthropic/claude-fable-5-1))
-      (approval_mode     Ask)
-      (default_chat_mode false)
+      (approval_mode Ask)
       (permissions (
         (allow ())
         (ask   ())
@@ -5528,8 +5528,7 @@ let%expect_test
       (computer_monitor ())))
     ((
       (scoped_models (deepseek/deepseek-flash))
-      (approval_mode     Auto)
-      (default_chat_mode false)
+      (approval_mode Auto)
       (permissions (
         (allow ())
         (ask   ())
@@ -6519,8 +6518,7 @@ let%expect_test "/change_default saves the model and thinking level" =
     (Rpc (method_ change_default) (params ()) (tag Default_saved))
     ((
       (scoped_models (deepseek/deepseek-flash))
-      (approval_mode     Ask)
-      (default_chat_mode false)
+      (approval_mode Ask)
       (permissions (
         (allow ())
         (ask   ())
@@ -6561,10 +6559,7 @@ let%expect_test "/change_default saves the model and thinking level" =
     DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     (Rpc
       (method_ set_config)
-      (params ((
-        config (
-          (approval_mode     auto)
-          (default_chat_mode false)))))
+      (params ((config ((approval_mode auto)))))
       (tag (
         Notice_on_success
         "tool confirmation off (approval mode auto, also for new sessions)")))
@@ -6584,10 +6579,7 @@ let%expect_test "/confirm on saves confirm_tools through set_config" =
     {|
     (Rpc
       (method_ set_config)
-      (params ((
-        config (
-          (approval_mode     ask)
-          (default_chat_mode false)))))
+      (params ((config ((approval_mode ask)))))
       (tag (
         Notice_on_success
         "tool confirmation on (approval mode ask, also for new sessions)")))
@@ -6616,8 +6608,8 @@ let%expect_test "/confirm on saves confirm_tools through set_config" =
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
     │ mode: auto — tools run without asking; new sessions: ask │
-    │ (/confirm MODE sets both: on, off, ask, auto-edit,       │
-    │ smart, auto or chat; /mode only this session's)          │
+    │ (/confirm MODE sets both: on, off, ask, auto-edit, smart │
+    │ or auto; /mode only this session's)                      │
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
@@ -6632,10 +6624,7 @@ let%expect_test "/confirm on saves confirm_tools through set_config" =
     {|
     (Rpc
       (method_ set_config)
-      (params ((
-        config (
-          (approval_mode     auto)
-          (default_chat_mode false)))))
+      (params ((config ((approval_mode auto)))))
       (tag (
         Notice_on_success
         "tool confirmation off (approval mode auto, also for new sessions)")))
@@ -7114,8 +7103,7 @@ let%expect_test "Alt+M cycles the mode; the status line shows it at once" =
       (method_ set_mode)
       (params (
         (approval_mode auto-edit)
-        (plan_mode     false)
-        (chat_mode     false)))
+        (plan_mode     false)))
       (tag (
         Mode_set
         "mode: auto-edit \226\128\148 file edits run; bash, job_input and MCP tools ask first")))
@@ -7133,29 +7121,26 @@ let%expect_test "Alt+M cycles the mode; the status line shows it at once" =
       (method_ set_mode)
       (params (
         (approval_mode auto)
-        (plan_mode     true)
-        (chat_mode     false)))
+        (plan_mode     true)))
       (tag (
         Mode_set
         "mode: plan \226\128\148 read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first")))
     (Rpc
       (method_ set_mode)
       (params (
-        (approval_mode auto)
-        (plan_mode     true)
-        (chat_mode     true)))
-      (tag (
-        Mode_set
-        "mode: chat \226\128\148 ask questions and discuss attachments (/chat off or Alt+M)")))
-    (Rpc
-      (method_ set_mode)
-      (params (
         (approval_mode ask)
-        (plan_mode     false)
-        (chat_mode     false)))
+        (plan_mode     false)))
       (tag (
         Mode_set
         "mode: ask \226\128\148 bash, job_input, edits and MCP tools ask first")))
+    (Rpc
+      (method_ set_mode)
+      (params (
+        (approval_mode auto-edit)
+        (plan_mode     false)))
+      (tag (
+        Mode_set
+        "mode: auto-edit \226\128\148 file edits run; bash, job_input and MCP tools ask first")))
     |}];
   (* A refusal puts the backend's mode back. *)
   H.reply_error h (Mode_set "x") "unknown approval mode";
@@ -8506,7 +8491,7 @@ let%expect_test
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 87
+      ↕ 1–8 of 86
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -8523,7 +8508,7 @@ let%expect_test
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 87
+      ↕ 1–8 of 86
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -8808,7 +8793,7 @@ let%expect_test
                                 │   /fallback [off|model...]      show or set the models that take over, in order, when a model's usa…
                                 │   /default-dir [off|path]       show or set the directory new sessions start in (on the default hos…
                                 │   /default-host [off|name]      show or set the tool host prigh-web's new sessions start on (a term…
-     Alt+L hides · ⇧Tab focuses │   ↕ 1–8 of 87
+     Alt+L hides · ⇧Tab focuses │   ↕ 1–8 of 86
     ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > /▏
     /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  Tab/Enter accept · Alt+S as typed

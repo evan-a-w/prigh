@@ -61,9 +61,6 @@ and context =
     (** the tool host (by id) this call's [on_host] tools run on, when it is
         not the session's active one: [on_host]'s inner call, or every call
         of a subagent started there ([subagent]'s [host]) *)
-  ; chat : bool
-    (** the run is in chat mode: it has no tool host (a subagent it starts
-        is a chat too) *)
   ; wait_limit : float option
     (** the longest, in seconds, its caller waits for a call (an MCP client
         gives up on one after its own deadline): [bash] moves a command still
@@ -104,7 +101,6 @@ module Context : sig
           -> User_question.Reply.t)
     -> ?ui:Ui_host.t
     -> ?host:string
-    -> ?chat:bool
     -> ?wait_limit:float
     -> env:Env.t
     -> cwd:string

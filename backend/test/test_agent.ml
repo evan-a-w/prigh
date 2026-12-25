@@ -389,7 +389,7 @@ let%expect_test "save_as_default applies to new agents, not saved sessions" =
   [%expect
     {|
     ("no default: fallback" deepseek/deepseek-v4-pro (On ()))
-    ((scoped_models (a)) (approval_mode Auto) (default_chat_mode false)
+    ((scoped_models (a)) (approval_mode Auto)
      (permissions ((allow ()) (ask ()) (deny ())))
      (default_model (deepseek/deepseek-flash)) (default_thinking ((On (High))))
      (fallback_models ()) (default_cwd ()) (default_host ())
@@ -408,11 +408,8 @@ let%expect_test "save_as_default applies to new agents, not saved sessions" =
         "a"
       ],
       "approval_mode": "auto",
-      "default_chat_mode": false,
       "default_model": "deepseek/deepseek-flash",
       "default_thinking": "high",
-      "chat_model": null,
-      "chat_thinking": null,
       "fallback_models": [],
       "default_cwd": null,
       "default_host": null,

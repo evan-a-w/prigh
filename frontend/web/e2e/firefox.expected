@@ -3438,7 +3438,7 @@ the composer ends at 0px from the bottom
 === firefox: mobile: 390x844: the ⋯ sheet ===
 ok
 === firefox: mobile: 390x844: the sheet's rows ===
-Switch to Chat, Jump to a message, Filter the transcript, Files, Terminal, Review changes, Subagents, jobs and worktrees, Settings
+Jump to a message, Filter the transcript, Files, Terminal, Review changes, Subagents, jobs and worktrees, Settings
 === firefox: mobile: 390x844: the settings' list ===
 ok
 === firefox: mobile: 390x844: the settings ===
@@ -3487,7 +3487,7 @@ the composer ends at 0px from the bottom
 === firefox: mobile: 320x640: the ⋯ sheet ===
 ok
 === firefox: mobile: 320x640: the sheet's rows ===
-Switch to Chat, Jump to a message, Filter the transcript, Files, Terminal, Review changes, Subagents, jobs and worktrees, Settings
+Jump to a message, Filter the transcript, Files, Terminal, Review changes, Subagents, jobs and worktrees, Settings
 === firefox: mobile: 320x640: the settings' list ===
 ok
 === firefox: mobile: 320x640: the settings ===
@@ -3864,28 +3864,6 @@ New sessions
 What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
 Start with
 From the next new session
-Mode
-Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
-Smart
-Full access
-Chat
-Chat
-Conversations and attachments
-Model
-The model for new conversations.
-Auto
-Thinking
-How much reasoning to use in a new chat.
-Off
-Provider's default
-Minimal
-Low
-Medium
-High
-Xhigh
-Max
-Code
-With a tool host
 Model
 The backend picks a model from your signed-in providers.
 Auto
@@ -3900,6 +3878,10 @@ Medium
 High
 Xhigh
 Max
+Mode
+Smart checks risky actions. Full access runs tools without asking.
+Smart
+Full access
 Tool host
 New sessions you start here run their tools where the session you are on does.
 Where you are
@@ -3919,28 +3901,6 @@ New sessions
 What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
 Start with
 From the next new session
-Mode
-Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
-Smart
-Full access
-Chat
-Chat
-Conversations and attachments
-Model
-The model for new conversations.
-Auto
-Thinking
-How much reasoning to use in a new chat.
-Off
-Provider's default
-Minimal
-Low
-Medium
-High
-Xhigh
-Max
-Code
-With a tool host
 Model
 New sessions start with Claude Fable 5.
 Claude Fable 5
@@ -3955,6 +3915,10 @@ Medium
 High
 Xhigh
 Max
+Mode
+Smart checks risky actions. Full access runs tools without asking.
+Smart
+Full access
 Tool host
 New sessions you start here run their tools on laptop, while it is connected.
 laptop
@@ -3970,34 +3934,12 @@ Add
 Budget
 Sessions without their own /budget start no turn once they have cost this much, open ones too.
 USD
-default_model="anthropic/claude-fable-5" default_thinking="high" approval_mode="smart" default_chat_mode=false default_host="host-laptop" default_cwd="~/proj" fallback_models=["deepseek/deepseek-flash"] max_budget_usd=2.5
+default_model="anthropic/claude-fable-5" default_thinking="high" approval_mode="smart" default_host="host-laptop" default_cwd="~/proj" fallback_models=["deepseek/deepseek-flash"] max_budget_usd=2.5
 === firefox: new sessions: the other browser ===
 New sessions
 What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
 Start with
 From the next new session
-Mode
-Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
-Smart
-Full access
-Chat
-Chat
-Conversations and attachments
-Model
-The model for new conversations.
-Auto
-Thinking
-How much reasoning to use in a new chat.
-Off
-Provider's default
-Minimal
-Low
-Medium
-High
-Xhigh
-Max
-Code
-With a tool host
 Model
 New sessions start with Claude Fable 5.
 Claude Fable 5
@@ -4012,6 +3954,10 @@ Medium
 High
 Xhigh
 Max
+Mode
+Smart checks risky actions. Full access runs tools without asking.
+Smart
+Full access
 Tool host
 New sessions you start here run their tools on laptop, while it is connected.
 laptop
@@ -4044,23 +3990,6 @@ mode: Smart: a model decides
 host: Tools run on laptop, in <dir>/laptop-home/proj (/host switches)
 Budget $2.50, $0.00 spent: /budget DOLLARS changes it, /budget off removes it
 Fallback: deepseek/deepseek-flash (now on anthropic/claude-fable-5)
-=== firefox: new sessions: chat by default ===
-Mode
-New sessions start in Chat. Leaving Chat switches to Smart mode.
-Smart
-Full access
-Chat
-default_model="anthropic/claude-fable-5" default_thinking="high" approval_mode="smart" default_chat_mode=true default_host="host-laptop" default_cwd="~/proj" fallback_models=["deepseek/deepseek-flash"] max_budget_usd=2.5
-=== firefox: new sessions: a new session, a chat ===
-model: DeepSeek V4.1 Flash, reasoning High: models, reasoning and access (Ctrl+L)
-thinking: High
-mode: Chat mode
-host: -
-=== firefox: new sessions: leaving the chat ===
-model: DeepSeek V4.1 Flash, reasoning High: models, reasoning and access (Ctrl+L)
-thinking: High
-mode: Smart: a model decides
-host: Tools run on laptop, in <dir>/laptop-home/proj (/host switches)
 === firefox: new sessions: phone 390x844 ===
 fits: yes; targets: all ok
 after the picker: back on the settings
@@ -4074,28 +4003,6 @@ New sessions
 What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
 Start with
 From the next new session
-Mode
-Smart checks risky actions. Full access runs tools without asking. Chat starts a conversation.
-Smart
-Full access
-Chat
-Chat
-Conversations and attachments
-Model
-The model for new conversations.
-Auto
-Thinking
-How much reasoning to use in a new chat.
-Off
-Provider's default
-Minimal
-Low
-Medium
-High
-Xhigh
-Max
-Code
-With a tool host
 Model
 The backend picks a model from your signed-in providers.
 Auto
@@ -4110,6 +4017,10 @@ Medium
 High
 Xhigh
 Max
+Mode
+Smart checks risky actions. Full access runs tools without asking.
+Smart
+Full access
 Tool host
 New sessions you start here run their tools where the session you are on does.
 Where you are
@@ -4124,7 +4035,7 @@ Add
 Budget
 Sessions without their own /budget start no turn once they have cost this much, open ones too.
 Off: no limit.
-default_model=null default_thinking=null approval_mode="auto" default_chat_mode=false default_host=null default_cwd=null fallback_models=[] max_budget_usd=null
+default_model=null default_thinking=null approval_mode="auto" default_host=null default_cwd=null fallback_models=[] max_budget_usd=null
 === firefox: new sessions: errors ===
 (none)
 === firefox: memory: notes ===
@@ -4854,7 +4765,6 @@ none
 === firefox: smart (desktop): the model menu's access ===
 Smart Smart: a model decides edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
 Full access Auto: never asks tools run without asking
-Chat Chat mode ask questions and discuss attachments (/chat off or Alt+M)
 === firefox: smart (desktop): the access mode ===
 Smart: Edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model) (Alt+M cycles, /mode picks)
 === firefox: smart (desktop): left to the user ===
@@ -5000,66 +4910,48 @@ page fits: true; overflowing: 0
 === firefox: ui: errors ===
 none
 === firefox: chat: a new session with no tool host ===
-mode: Chat mode
-host chip: (hidden)
-placeholder: Ask anything…
-strip: (none)
-=== firefox: chat: a reply, with no tool host ===
-you: what is a monad? (time)
-prigh: faux reply DeepSeek V4.1 Flash 10 in 5 out (time)
-=== firefox: chat: the model menu's access ===
-Ask questions and discuss attachments (/chat off or Alt+M) (Alt+M cycles, /mode picks)
-Smart Smart: a model decides: edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
-Full access Auto: never asks: tools run without asking
-✓ Chat Chat mode: ask questions and discuss attachments (/chat off or Alt+M)
-=== firefox: chat: mode ask, no tool host ===
-mode: Asks: edits & commands
+mode: Auto: never asks
 host chip: no host
 placeholder: Ask prigh anything…  / commands, @ files
-strip: No tool host connected Chat without a host
-toast: No tool host connected: your message stays here. Chat without a host (over it) sends it as a chat, or connect a tool host and pick it (/host).
+strip: No tool host connected Choose host
+=== firefox: chat: the model menu's access ===
+Tools run without asking (Alt+M cycles, /mode picks)
+Smart Smart: a model decides: edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
+✓ Full access Auto: never asks: tools run without asking
+=== firefox: chat: draft without a host ===
+toast: No tool host connected: your message stays here. Connect a tool host and pick it (/host).
 draft: and a functor?
-messages: 1
-=== firefox: chat: chat without a host: sent ===
-mode: Chat mode
-host chip: (hidden)
-placeholder: Ask anything…
-strip: (none)
-draft: ""
-you: what is a monad? (time) | and a functor? (time)
-replies: 2
-=== firefox: chat: phone 390x844: chat ===
-mode: Chat mode
-host chip: (hidden)
-placeholder: Ask anything…
-strip: (none)
+messages: 0
+=== firefox: chat: phone 390x844: no host ===
+mode: Auto: never asks
+host chip: no host
+placeholder: Ask prigh…  / commands
+strip: No tool host connected Choose host
 audit: ok
 === firefox: chat: phone 390x844: the model sheet's access ===
-Smart | Full access | [Chat]
+Smart | [Full access]
 audit: ok
 === firefox: chat: phone 390x844: mode smart, no tool host ===
 mode: Smart: a model decides
 host chip: no host
 placeholder: Ask prigh…  / commands
-strip: No tool host connected Chat without a host
+strip: No tool host connected Choose host
 audit: ok
-after Chat without a host: strip (none)
-=== firefox: chat: phone 320x640: chat ===
-mode: Chat mode
-host chip: (hidden)
-placeholder: Ask anything…
-strip: (none)
+=== firefox: chat: phone 320x640: no host ===
+mode: Auto: never asks
+host chip: no host
+placeholder: Ask prigh…  / commands
+strip: No tool host connected Choose host
 audit: ok
 === firefox: chat: phone 320x640: the model sheet's access ===
-Smart | Full access | [Chat]
+Smart | [Full access]
 audit: ok
 === firefox: chat: phone 320x640: mode smart, no tool host ===
 mode: Smart: a model decides
 host chip: no host
 placeholder: Ask prigh…  / commands
-strip: No tool host connected Chat anyway
+strip: No tool host connected Choose host
 audit: ok
-after Chat without a host: strip (none)
 === firefox: chat: errors ===
 (none)
 === firefox: quiet desktop: a turn: two runs of steps, the first with a failed step ===

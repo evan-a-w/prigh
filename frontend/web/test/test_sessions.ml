@@ -571,7 +571,6 @@ let%expect_test "new session and switching session reload the state" =
     {|
     (Rpc (method_ new_session) (params ()) (tag Reload_state))
     (Focus editor)
-    (Chat)
     (Code)
     Starting a session…
     |}];
@@ -603,7 +602,6 @@ let%expect_test "new session and switching session reload the state" =
      (tag (Worktrees (place  "s2\
                             \nbackend\
                             \n/work") (purpose (Sidebar 2)))))
-    (Chat)
     (Code)
     What are we building?
     / for commands, @ for files

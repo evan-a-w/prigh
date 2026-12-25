@@ -545,7 +545,7 @@ let%expect_test "/worktree picks one: Enter, Alt+Enter, Delete" =
     (Focus picker-input)
     (Open_worktree (path /home/u/.prigh/worktrees/work/docs) (new_session true))
     (Focus editor)
-    (Rpc (method_ new_session) (params ((chat_mode false)))
+    (Rpc (method_ new_session) (params ())
      (tag
       (Worktree_session (path /home/u/.prigh/worktrees/work/docs)
        (notice
@@ -725,7 +725,7 @@ let%expect_test "/worktree open [-n], rm [-f], new" =
        (purpose
         (Target (command "/worktree open -n docs")
          (action (Open (target docs) (new_session true))))))))
-    (Rpc (method_ new_session) (params ((chat_mode false)))
+    (Rpc (method_ new_session) (params ())
      (tag
       (Worktree_session (path /home/u/.prigh/worktrees/work/docs)
        (notice

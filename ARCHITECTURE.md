@@ -204,7 +204,7 @@ and budgets, delivery of background work's reports, and eviction.
 |---|---|
 | Compaction | `Compaction` (summarise older messages, keep a tail, pin the user's instructions), `Observation_mask` (cheap first tier: mask large tool results), `Compaction_settings`, `Context_overflow`; `Compaction_eval` tunes them |
 | Approvals | `Approval_mode` (`Ask`, `Auto_edit`, `Smart`, `Auto`), `Approval_rule` (Claude Code's `TOOL(PATTERN)`), `Approval` (`decide`), `Approval_judge` (the model judging calls in `Smart`), `Allowed_call` |
-| Plan and chat modes | `Plan_mode` (refuses implementing calls), `Plan` (`update_plan`), `Chat_mode` (no tool host) |
+| Plan mode | `Plan_mode` (refuses implementing calls), `Plan` (`update_plan`) |
 | Goal, reminders, resume | `Goal` (`/goal`), `Reminder` (`/remind`), resume after a usage limit (`Agent`) |
 | Review | `Review` (`/review`), `Review_comment`, `Review_state`, `Review_snapshot` |
 | Side requests | `Btw` (`/btw`), `Generate_text` (commit messages, PR text, titles), `Naming`, `Session_description`, `Subagent_name` |
@@ -601,7 +601,7 @@ landmarks), `Session_search` (word index over saved sessions),
 | `Web_server` | the `-web` listener: `{`-first connections are JSON-lines clients; else HTTP: `/ws` (RPC), `/terminal`, `/files/*`, the static site |
 | `Websocket` | minimal RFC 6455 server and client, with keepalive |
 | `Static_site` | serves `frontend/web/bin/site` (`-web-root`, `$PRIGH_WEB_ROOT`): ETags, immutable versioned assets, precompressed files |
-| `File_http`, `File_tickets`, `Files_rpc` | file downloads/uploads authorised by short-lived tickets; in Chat, `fs_upload` without a directory returns an opaque `attachments` handle, never a host path |
+| `File_http`, `File_tickets`, `Files_rpc` | file downloads/uploads authorised by short-lived tickets |
 | `Chat_upload` | stages the most recent 64 files / 8 MiB in memory per live session; snapshots text on enqueue for inline `<file>` blocks. Reattach unsent files after eviction or restart. |
 | `Backend_address`, `Backend_socket` | `-connect` targets (`HOST:PORT` or a prigh-web URL), reconnecting client sockets |
 | `Web_connect`, `Web_proxy`, `Signin_handoff` | `prigh web`: check the backend, serve the site, relay `/ws`, `/terminal` and files, hand the page its credentials |
@@ -759,7 +759,4 @@ builds installers for Linux, macOS and Windows.
 
 `run` and `serve` share `-model`, `-thinking`, `-session`, `-cwd`,
 `-no-tools`, `-faux`. With no model given, a new session uses the config's
-`default_model` (Code) or `chat_model` (Chat), then the first fallback,
-then a logged-in provider. `new_session` accepts `chat_mode: true` (Chat)
-or `false` (Code); omission keeps `default_chat_mode` and the automatic
-hostless chat fallback. The choice is local to that session.
+`default_model`, then the first fallback, then a logged-in provider.

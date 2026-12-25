@@ -19,7 +19,7 @@ What you get:
   `/commit`, `/push`, and pull requests, issues and CI on GitHub and
   Forgejo/Gitea through your sign-in (no `gh` needed).
 - **Approval modes.** `ask`, `auto-edit`, `smart` (a model judges risky
-  calls), `auto`, read-only `plan` and tool-free `chat`, refined by Claude
+  calls), `auto` and read-only `plan`, refined by Claude
   Code-style allow/ask/deny rules.
 - **Long runs.** Automatic masking and compaction, budgets, `/goal`,
   reminders, fallback models, resume after usage limits.
@@ -134,13 +134,7 @@ prigh-tui -connect server:7790 -token sekrit -cwd ~/proj   # terminals use the s
 
 Beyond the TUI it has:
 
-- **Chat** and **Code** beside Search start a session directly.
-  Chat hides the tool host, project and coding panels. Attach images or
-  UTF-8 text (e.g. CSV, source or Markdown; up to 64 text files and 1 MiB
-  total per message). Export PDF and Office documents to text first.
-  Text goes into the conversation without a tool host. Use **Switch to
-  Code** or **Switch to Chat** in the current session’s ⋯ menu (`/chat`)
-  to keep the conversation and draft. `/new` uses your configured default;
+- **Code** beside Search starts a new session with your defaults, as does `/new`.
 - a sessions sidebar (pinned, recent, archived; right-click or long-press
   for menus) and the control centre
   (Ctrl+K), one fuzzy filter over sessions, settings and commands;
@@ -499,19 +493,18 @@ for tool calls Gemini did not write (another model's history).
 If `config.json` fails validation, new sessions use built-in settings.
 Fix the reported field in the file before saving settings again.
 
-In **Settings → New sessions**, choose the model and thinking level
-separately for Chat and Code. Old configurations initialise both from the
-shared defaults. Resetting one leaves the other alone. Switching modes in
-an open session keeps its model and thinking level.
+In **Settings → New sessions**, choose the model and thinking level for
+new sessions. Previous Chat sessions and Chat defaults migrate to Ask.
+If no tool host is available, the composer keeps your draft until you
+connect one and send again.
 
 | Key | Meaning | Command |
 |---|---|---|
 | `default_model`, `default_thinking` | new Code sessions | `/change_default` in Code |
-| `chat_model`, `chat_thinking` | new Chat sessions | `/change_default` in Chat |
 | `default_cwd` | new Code directory unless `-cwd` is given; resumed sessions keep their directory | `/default-dir` |
 | `scoped_models` | the models Ctrl+P cycles | `/scoped-models` |
 | `fallback_models` | models that take over when usage runs out | `/fallback` |
-| `approval_mode`, `default_chat_mode` | the mode new sessions start in | `/confirm` |
+| `approval_mode` | the mode new sessions start in | `/confirm` |
 | `permissions` | allow/ask/deny rules | edit by hand; `/permissions` shows them |
 | `approval_model`, `generate_model`, `naming_model`, `compaction_model` | models for `smart` approvals, drafting text, naming sessions, summaries | `/approval-model`, `/generate-model`, `/naming`, `/compaction` |
 | `compact_at_tokens`, `mask_observations` | when to compact, and whether to mask old tool output | `/compaction` |
@@ -553,7 +546,7 @@ each frontend.
 | Ctrl+L | pick a model | model menu |
 | Ctrl+P / Alt+P | next / previous scoped model | same |
 | Ctrl+T (web: Alt+T) | cycle thinking level | same |
-| Alt+M | cycle mode: ask → auto-edit → smart → auto → plan → chat | cycle Smart → Full access → Chat |
+| Alt+M | cycle mode: ask → auto-edit → smart → auto → plan | cycle Smart → Full access |
 | Ctrl+O | cycle transcript verbosity | same |
 | Ctrl+F | search the transcript | the browser's find (the page holds the whole transcript) |
 | Ctrl+↑ / Ctrl+↓ | previous / next of your messages | same |
@@ -580,7 +573,7 @@ These are the main ones. `/help` lists them all, with their arguments.
 | Sessions | `/new`, `/sessions`, `/switch`, `/name`, `/fork`, `/rewind`, `/tree`, `/clone`, `/pin`, `/archive`, `/delete`, `/export`, `/import`, `/temporary` (web) |
 | Context | `/compact`, `/trim`, `/delete`, `/compaction`, `/session`, `/trace` |
 | Long runs | `/goal`, `/budget`, `/remind`, `/resume`, `/usage` |
-| Modes | `/mode`, `/plan`, `/chat`, `/confirm`, `/permissions`, `/todos` |
+| Modes | `/mode`, `/plan`, `/confirm`, `/permissions`, `/todos` |
 | Agents | `/agents`, `/jobs`, `/queue`, `/btw`, `/abort` |
 | Where | `/host`, `/cd`, `/mkdir`, `/terminal` and `/files` (web), `/default-dir`, `/default-host` |
 | Git | `/diff`, `/review`, `/commit`, `/push`, `/worktree`, `/pr` |
@@ -597,7 +590,6 @@ These are the main ones. `/help` lists them all, with their arguments.
 | `smart` | the approval model judges what `ask` would hold; edits in the session's directory run |
 | `auto` | nothing (the default) |
 | `plan` | read-only: edits refused, other destructive calls ask; only you leave it |
-| `chat` | a conversation without the tool host |
 
 A confirmation offers `y` (allow once), `a` (always allow, for the rest of
 the session), `n` (deny) and `r` (deny with a reason). Rules in

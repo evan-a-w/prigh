@@ -97,7 +97,6 @@ val run
         -> User_question.t list
         -> User_question.Reply.t)
   -> ?ui:Ui_host.t
-  -> ?chat:bool
   -> ?host:string
   -> ?execute:Tool.executor
   -> ?background:Background_tasks.t

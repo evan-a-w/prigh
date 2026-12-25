@@ -663,7 +663,7 @@ let%expect_test "keymap: every binding resolves to its intent and is documented"
     Ctrl+P                  cycle to the next scoped model (Shift+Ctrl+P is unavailable; Alt+P goes back)
     Alt+P                   cycle to the previous scoped model
     Ctrl+T                  cycle the thinking level
-    Alt+M                   cycle the mode: ask → auto-edit → smart → auto → plan (read-only) → chat (no tool host)
+    Alt+M                   cycle the mode: ask → auto-edit → smart → auto → plan (read-only)
     Ctrl+N                  picker: toggle the named-only / logged-in-only filter; /worktree: open in a new session
     Alt+A                   /sessions: archive or unarchive the highlighted session
     Alt+T                   /sessions: pin the highlighted session to the top, or unpin it
@@ -692,10 +692,9 @@ let%expect_test "keymap: every binding resolves to its intent and is documented"
     /thinking [off|default|LEVEL]                              pick or set the thinking level (the model's; default: the provider's)
     /verbosity [quiet|normal|verbose]                          set the transcript verbosity
     /filter [all|KIND...|-KIND|+KIND]                          show only some kinds of the transcript (user, assistant, thinking, tools, subagents, notes); the model's context is unchanged
-    /confirm [on|off|mode]                                     the mode new sessions (and this one) start in: on (ask), off (auto), ask, auto-edit, smart, auto, or chat (over the approval mode, which leaving it returns to)
-    /mode [mode]                                               pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto (what asks first), plan (read-only planning) or chat (without the tool host)
+    /confirm [on|off|mode]                                     the mode new sessions (and this one) start in: on (ask), off (auto), ask, auto-edit, smart or auto
+    /mode [mode]                                               pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto (what asks first), plan (read-only planning)
     /plan [on|off]                                             toggle plan mode: the model investigates and plans, changing no files, until you turn it off
-    /chat [on|off]                                             toggle chat mode: talk without the tool host (no files, commands or project; the web and other host-free tools), until you turn it off
     /todos                                                     show the model's plan (its update_plan steps)
     /permissions [forget N|all]                                show the mode, the allow/ask/deny rules and the calls smart mode remembered; forget N or all: judge them again (and ask again on the hosts they let the agent work on)
     /notify [off|bell|desktop]                                 how to tell you that a turn ended or something waits for you while the terminal is not focused

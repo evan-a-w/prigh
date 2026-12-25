@@ -2240,10 +2240,10 @@ let harness_deployed t =
   List.mem t.engines.engines Engine_id.Harness ~equal:Engine_id.equal
 ;;
 
-let default_engine_and_model ~chat t (config : Config.t)
+let default_engine_and_model t (config : Config.t)
   : Engine_choice.t * string option
   =
-  match Config.start_model ~chat config with
+  match Config.start_model config with
   | Some spec ->
     (match External_model.parse_spec spec with
      | Some (Ok (adapter_id, _))
@@ -3116,10 +3116,9 @@ let attach t (client : Client.t) agent =
   publish_hosts t;
   if client.tools
   then Agent.prefer_host agent client.host_id
-  else (
+  else
     Option.iter (preferred_host t client) ~f:(fun host ->
       Agent.prefer_host agent host.host_id);
-    Agent.chat_without_host agent);
   Agent.prewarm agent
 ;;
 
@@ -3184,12 +3183,6 @@ let start_agent t session start =
   register t (t.new_agent ~session ~cwd:(Session.cwd session) ())
 ;;
 
-let start_new_agent t session start =
-  let agent = start_agent t session start in
-  Agent.start_in_default_mode agent;
-  agent
-;;
-
 (* A session loaded from disk keeps the host it recorded (waiting for it if
    need be); one without (or on the disabled backend) would adopt the first
    host to connect, so it starts like a new session for [client] instead. *)
@@ -3208,11 +3201,7 @@ let loaded_start t (client : Client.t) session =
       (start_location t client ~cwd:(host_of client).cwd)
 ;;
 
-let fresh_agent t =
-  let agent = register t (t.new_agent ~cwd:t.cwd ()) in
-  Agent.start_in_default_mode agent;
-  agent
-;;
+let fresh_agent t = register t (t.new_agent ~cwd:t.cwd ())
 
 (* Sessions waiting for a usage limit to reset when the backend last ran are
    loaded again, so that they resume on time with nobody attached. *)
@@ -3682,9 +3671,9 @@ let tool_output t (client : Client.t) params =
    it, where it is; another client's on the config's [default_host] while
    that is connected, else as [start_location] says. On the default host
    (the backend's without one), in [default_cwd] when there is one. *)
-let new_session_start t (client : Client.t) ~(config : Config.t) ~chat =
+let new_session_start t (client : Client.t) ~(config : Config.t) =
   let start = start_location t client ~cwd:(own_cwd client) in
-  if client.tools || chat
+  if client.tools
   then start
   else (
     let hosts = Agent.hosts client.agent in
@@ -3740,16 +3729,15 @@ let first_session t (client : Client.t) =
       else (
         let config = Agent.config agent in
         if
-          (Agent.state agent).chat_mode
-          || (Option.is_none config.default_host
-              && Option.is_none config.default_cwd)
+          Option.is_none config.default_host
+          && Option.is_none config.default_cwd
         then None
-        else new_session_start t client ~config ~chat:false)
+        else new_session_start t client ~config)
     in
     (match start with
      | None -> agent
      | Some (_, cwd) ->
-       start_new_agent t (Session.create ~dir:t.sessions_dir ~cwd ()) start)
+       start_agent t (Session.create ~dir:t.sessions_dir ~cwd ()) start)
   | Some _ | None -> client.agent
 ;;
 
@@ -3759,6 +3747,16 @@ let bool_param params name ~default =
   | Some `False -> Ok false
   | None -> Ok default
   | Some _ -> Or_error.errorf "param %S must be a boolean" name
+;;
+
+(* Older clients must not unknowingly start a tool-enabled session. *)
+let check_session_mode params =
+  let%bind.Or_error chat = bool_param params "chat_mode" ~default:false in
+  if chat
+  then
+    Or_error.error_string
+      "Chat mode was removed. Update your client and choose an access level."
+  else Ok ()
 ;;
 
 let required_bool_param params name =
@@ -4059,12 +4057,7 @@ let hello t (client : Client.t) params =
             && Engine_choice.is_harness (Agent.engine_choice agent)
           then (
             let config = current_config t agent in
-            match
-              default_engine_and_model
-                ~chat:(Agent.state agent).chat_mode
-                t
-                config
-            with
+            match default_engine_and_model t config with
             | engine, (Some _ as initial_model) ->
               Agent.set_engine agent engine;
               Agent.set_unavailable agent (engine_unavailable t agent);
@@ -4185,30 +4178,18 @@ let set_adapter t (client : Client.t) params =
 let new_session
       ?(engine = Engine_choice.harness)
       ?initial_model
-      ?chat_mode
       t
       (client : Client.t)
       ~temporary
   =
   let config = current_config t client.agent in
-  let chat = Option.value chat_mode ~default:config.default_chat_mode in
-  let start = new_session_start t client ~config ~chat in
+  let start = new_session_start t client ~config in
   let cwd =
     match start with
     | Some (_, cwd) -> cwd
     | None -> (Agent.state client.agent).cwd
   in
   let session = Session.create ~dir:t.sessions_dir ~cwd ~temporary () in
-  (* Record an explicit choice before model selection. Even Code needs
-     an entry, so neither the configured mode nor a missing host overrides it. *)
-  Option.iter chat_mode ~f:(fun chat ->
-    ignore
-      (Session.set_approval
-         session
-         ~mode:(Approval_mode.to_string config.approval_mode)
-         ~plan:false
-         ~chat
-       : Session.Entry.t));
   let key = Option.some_if temporary (Pkce.random_hex 16) in
   Option.iter key ~f:(fun key ->
     Hashtbl.set
@@ -4225,7 +4206,7 @@ let new_session
       eprintf
         "prigh: the ledger of a temporary session: %s\n%!"
         (Exn.to_string exn));
-  let agent = start_new_agent t session start in
+  let agent = start_agent t session start in
   (* Attached first: recording the engine changes the state, and a session
      no client has is evicted when its state changes. *)
   attach t client agent;
@@ -6014,27 +5995,19 @@ let dispatch_server t (client : Client.t) ~meth ~params
       (let%bind.Or_error temporary =
          bool_param params "temporary" ~default:false
        in
+       let%bind.Or_error () = check_session_mode params in
        let%bind.Or_error engine = string_param_opt params "engine" in
        let%bind.Or_error adapter = string_param_opt params "adapter" in
-       let%bind.Or_error chat_mode =
-         match param params "chat_mode" with
-         | None -> Ok None
-         | Some _ ->
-           Or_error.map (required_bool_param params "chat_mode") ~f:Option.some
-       in
        let%map.Or_error engine, initial_model =
          match engine, adapter with
          | None, None ->
            let config = current_config t client.agent in
-           let chat =
-             Option.value chat_mode ~default:config.default_chat_mode
-           in
-           Ok (default_engine_and_model ~chat t config)
+           Ok (default_engine_and_model t config)
          | _ ->
            Or_error.map (Engines.choose t.engines ~engine ~adapter) ~f:(fun e ->
              e, None)
        in
-       new_session ~engine ?initial_model ?chat_mode t client ~temporary)
+       new_session ~engine ?initial_model t client ~temporary)
   | "keep_session" -> Some (keep_session t client)
   | "switch_session" ->
     Some
@@ -6879,9 +6852,9 @@ let dispatch
       | Some `False -> Ok (Some false)
       | Some _ -> Or_error.errorf "param %S must be a boolean" name
     in
+    let%bind () = check_session_mode params in
     let%bind plan = flag "plan_mode" in
-    let%bind chat = flag "chat_mode" in
-    Agent.set_mode ?approval ?plan ?chat agent;
+    Agent.set_mode ?approval ?plan agent;
     ok (state_json (Agent.state agent))
   | "forget_allowed_call" ->
     let open Or_error.Let_syntax in

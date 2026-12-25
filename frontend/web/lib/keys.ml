@@ -64,7 +64,7 @@ let help =
     , "the next chip's menu (host, model)" )
   ; "Ctrl+P / Alt+P", "next / previous scoped model (/scoped-models)"
   ; "Alt+T", "cycle the thinking level"
-  ; "Alt+M", "cycle the mode: smart → full access → chat (/mode)"
+  ; "Alt+M", "cycle the mode: smart → full access (/mode)"
   ; "Alt+N", "insert a snippet at the caret: a list to filter (/snippet)"
   ; "Ctrl+O", "cycle the transcript verbosity"
   ; ( "↑ ↓ / Space / Enter / Esc (transcript filter)"

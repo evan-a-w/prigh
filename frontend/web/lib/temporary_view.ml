@@ -18,11 +18,7 @@ let hero (m : App.Model.t) =
       ]
     [ Node.h2
         [ Node.text
-            (if temporary
-             then "Temporary session"
-             else if App.Model.chatting m
-             then "What’s on your mind?"
-             else "What are we building?")
+            (if temporary then "Temporary session" else "What are we building?")
         ; Node.span
             ~attrs:
               [ Attr.class_
@@ -42,8 +38,6 @@ let hero (m : App.Model.t) =
                   text-muted-foreground motion-reduce:animate-none"
              ]
            [ Node.text "Not saved and not listed. Deleted when you leave." ]
-       else if App.Model.chatting m
-       then Node.none
        else
          Node.p
            ~attrs:
@@ -102,39 +96,26 @@ let tray (m : App.Model.t) ~inject =
          border-t-0 border-border bg-card/50 py-0.5 pr-1.5 pl-2 narrow:mx-1 \
          narrow:min-h-11 narrow:px-0.5 narrow:pt-1 flex min-w-0 items-center \
          gap-0.5 text-[13px] text-muted-foreground"
-      [ (if state.chat_mode
-         then
-           div
-             ~cls:
-               "tray-chat flex h-[30px] min-w-0 items-center gap-1.5 px-2 \
-                font-mono text-[12.5px] text-primary [&_.icon]:size-[15px] \
-                [&_.icon]:flex-none [&>span]:truncate"
-             [ icon Message; span "Chat" ]
-         else Node.none)
-      ; (if state.chat_mode
-         then Node.none
-         else
-           button
-             ~cls:
-               "ghost tray-where h-[30px] min-w-0 gap-1.5 border-transparent \
-                bg-transparent px-2 font-mono text-[12.5px] font-normal \
-                text-muted-foreground first:flex-initial hover:bg-accent \
-                hover:text-foreground focus-visible:outline-2 \
-                focus-visible:outline-offset-1 focus-visible:outline-ring \
-                narrow:min-h-11 [&_.icon]:size-[15px] [&_.icon]:flex-none \
-                [&_.icon.chevron]:-ml-0.5 [&_.icon.chevron]:size-[13px] \
-                max-[359px]:[&_.icon.chevron]:hidden [&>span]:truncate"
-             ~title:"Start in another folder (/cd)"
-             ~label:(sprintf "Folder: %s. Change it" folder)
-             ~on_click:(inject (Action.Run "/cd"))
-             [ icon Folder
-             ; span ~cls:"tray-folder narrow:hidden" folder
-             ; span
-                 ~cls:"tray-folder-short hidden narrow:inline narrow:truncate"
-                 (Filename.basename folder)
-             ])
+      [ button
+          ~cls:
+            "ghost tray-where h-[30px] min-w-0 gap-1.5 border-transparent \
+             bg-transparent px-2 font-mono text-[12.5px] font-normal \
+             text-muted-foreground first:flex-initial hover:bg-accent \
+             hover:text-foreground focus-visible:outline-2 \
+             focus-visible:outline-offset-1 focus-visible:outline-ring \
+             narrow:min-h-11 [&_.icon]:size-[15px] [&_.icon]:flex-none \
+             [&_.icon.chevron]:-ml-0.5 [&_.icon.chevron]:size-[13px] \
+             max-[359px]:[&_.icon.chevron]:hidden [&>span]:truncate"
+          ~title:"Start in another folder (/cd)"
+          ~label:(sprintf "Folder: %s. Change it" folder)
+          ~on_click:(inject (Action.Run "/cd"))
+          [ icon Folder
+          ; span ~cls:"tray-folder narrow:hidden" folder
+          ; span
+              ~cls:"tray-folder-short hidden narrow:inline narrow:truncate"
+              (Filename.basename folder)
+          ]
       ; (match state.git_branch with
-         | Some _ when state.chat_mode -> Node.none
          | Some branch ->
            button
              ~cls:

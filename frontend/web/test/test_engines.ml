@@ -51,19 +51,18 @@ let session ?deployed ?unavailable ?(fields = []) () =
 
 let toasts h = H.text h ~selector:".toast"
 
-let%expect_test "new chats and code use their own defaults from a Codex session"
-  =
+let%expect_test "new sessions use the default from a Codex session" =
   let start narrow action =
     let h = session () in
     H.quiet h (fun () -> H.act h (Set_narrow narrow));
     H.act h action
   in
-  start true New_chat;
-  start false New_code;
+  start true New_session;
+  start false New_session;
   [%expect
     {|
-    (Rpc (method_ new_session) (params ((chat_mode true))) (tag Reload_state))
-    (Rpc (method_ new_session) (params ((chat_mode false))) (tag Reload_state))
+    (Rpc (method_ new_session) (params ()) (tag Reload_state))
+    (Rpc (method_ new_session) (params ()) (tag Reload_state))
     (Focus editor)
     |}]
 ;;
@@ -86,14 +85,12 @@ let%expect_test "/new uses the configured default unless an engine is explicit" 
     (Rpc (method_ new_session) (params ()) (tag Reload_state))
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new claude") (max 500))) (tag Ignore))
-    (Rpc (method_ new_session)
-     (params ((engine composer) (adapter claude) (chat_mode false)))
+    (Rpc (method_ new_session) (params ((engine composer) (adapter claude)))
      (tag Reload_state))
     (Focus editor)
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new harness") (max 500))) (tag Ignore))
-    (Rpc (method_ new_session) (params ((engine harness) (chat_mode false)))
-     (tag Reload_state))
+    (Rpc (method_ new_session) (params ((engine harness))) (tag Reload_state))
     (Focus editor)
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new gemini") (max 500))) (tag Ignore))
@@ -143,8 +140,7 @@ let%expect_test "the model menu still picks an engine on a fresh session" =
     Claude Code Anthropic's Claude Code CLI on the session's tool host
     ↑↓ to move, Enter to choose, Esc to close
     (Focus editor)
-    (Rpc (method_ new_session)
-     (params ((engine composer) (adapter claude) (chat_mode false)))
+    (Rpc (method_ new_session) (params ((engine composer) (adapter claude)))
      (tag Reload_state))
     (Focus editor)
     |}]
@@ -245,7 +241,6 @@ let%expect_test "the modes: no plan mode where the engine has none" =
     []
     Smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     Full access tools run without asking ✓
-    Chat ask questions and discuss attachments (/chat off or Alt+M)
     ↑↓ to move, Enter to choose, Esc to close
     |}]
 ;;
@@ -857,7 +852,7 @@ let%expect_test "Settings -> New sessions default_model shows @ mode tags" =
          ( Config
          , Ok
              (Jsonaf.of_string
-                {|{"approval_mode":"auto","default_model":"backend:acp:antigravity/gemini-4-neon","default_chat_mode":false,"fallback_models":["codex/gpt-6.2-sol"]}|})
+                {|{"approval_mode":"auto","default_model":"backend:acp:antigravity/gemini-4-neon","fallback_models":["codex/gpt-6.2-sol"]}|})
          )));
   H.text h ~selector:".setting.default-model";
   H.text h ~selector:".setting.default-fallback";

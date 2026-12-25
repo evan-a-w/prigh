@@ -37,10 +37,7 @@ end
     ({!User_info}), then the user's [custom_instructions], the last blocks;
     given the [custom_instructions] tool, the model is told when to change
     them. [session] (the session's id) is linked in the environment, with
-    how to link sessions ({!Session_link}), in a chat's too. [chat] (default
-    false) builds a chat's prompt (chat mode, see {!Chat_mode}): it says
-    there is no machine, and has no working directory, OS, project
-    instructions, skills or Nix. [host] names the tool host the tools run
+    how to link sessions ({!Session_link}). [host] names the tool host the tools run
     on when it is not the session's own (a subagent started there), in
     place of this machine's OS. *)
 val build
@@ -53,7 +50,6 @@ val build
   -> ?user_info:string
   -> ?session:string
   -> ?custom_instructions:Custom_instruction.t list
-  -> ?chat:bool
   -> ?host:string
   -> cwd:string
   -> home:string
@@ -85,9 +81,8 @@ val tools_changed_note : added:string list -> removed:string list -> string
     between turns of a run). *)
 val plan_mode_note : on:bool -> string
 
-(** When chat mode is switched on or off; leaving it names the tool host
-    and the working directory ([host] [None]: none is connected). *)
-val chat_mode_note : on:bool -> host:string option -> cwd:string -> string
+(** Restore the model's host context on resuming a pre-removal Chat session. *)
+val legacy_chat_ended_note : host:string option -> cwd:string -> string
 
 (** When the user's kind of client changes (and with the first prompt from
     one): whether [render_ui]'s components can be shown. *)
