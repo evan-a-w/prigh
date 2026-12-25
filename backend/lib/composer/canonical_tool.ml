@@ -312,6 +312,53 @@ let plan_step json =
   | None, _ -> None
 ;;
 
+let codex_activity = "subAgentActivity"
+
+(* Codex v2 gives us /root/parent/child_name instead of the delegated prompt.
+   The codec falls back to a bare thread id when it has no path. *)
+let codex_subagent input =
+  let path = string_field input "agentPath" in
+  let name =
+    match Option.bind path ~f:(String.rsplit2 ~on:'/') with
+    | None -> "Subagent"
+    | Some (_, leaf) ->
+      let words =
+        String.split_on_chars leaf ~on:[ '_'; '-'; ' ' ]
+        |> List.filter ~f:(Fn.non String.is_empty)
+      in
+      if List.is_empty words
+      then "Subagent"
+      else String.capitalize (String.concat ~sep:" " words)
+  in
+  let task =
+    Option.value
+      (first_string input [ "prompt"; "task"; "description" ])
+      ~default:name
+  in
+  { name = Subagent_spec.name
+  ; arguments =
+      obj
+        [ Some ("task", str task)
+        ; Some ("name", str name)
+        ; Option.map path ~f:(fun p -> "agentPath", str p)
+        ; Option.map (string_field input "model") ~f:(fun m -> "model", str m)
+        ]
+  ; native_name = codex_activity
+  }
+;;
+
+let subagent_name_and_task t =
+  let task =
+    Option.value (string_field t.arguments "task") ~default:t.native_name
+  in
+  let name =
+    if String.equal t.native_name codex_activity
+    then Option.value (string_field t.arguments "name") ~default:task
+    else t.native_name
+  in
+  name, task
+;;
+
 let of_start_with
       ~all_tools
       ~(kind : Adapter_event.Tool_kind.t)
@@ -415,6 +462,8 @@ let of_start_with
        ; native_name
        }
      | None -> keep ())
+  | Subagent when String.equal native_name codex_activity ->
+    codex_subagent input
   | Subagent ->
     (match first_string input [ "prompt"; "task"; "description" ] with
      | Some task ->

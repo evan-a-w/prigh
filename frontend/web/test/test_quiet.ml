@@ -570,3 +570,41 @@ let%expect_test "an agent CLI waits: in its run when it has one, else a row" =
     fix the bug 15:00 Thought Let me look Let me look ✓ bash make Thinking… Now b
     |}]
 ;;
+
+let%expect_test "legacy Codex activity has a subagent summary and named card" =
+  let show_activity args =
+    let name = "subAgentActivity" in
+    let running =
+      Chat_harness.chat
+        ~running:true
+        [ user 0 "Check"
+        ; assistant ~s:1 [ call "old" name args ]
+        ; start "old" name args
+        ]
+    in
+    text ~selector:".run" running;
+    let chat =
+      Chat_harness.chat
+        [ user 0 "Check"
+        ; assistant ~s:1 [ call "old" name args ]
+        ; finish ~s:3 "old" name args "All done."
+        ; reply "Done."
+        ]
+    in
+    text ~selector:".run-did" chat;
+    Chat_harness.text
+      ~selector:{|.tool-subagent[data-call="old"] .tool-head|}
+      chat
+  in
+  show_activity {|{"agentPath":"/root/say_hello"}|};
+  show_activity {|{"agentPath":"thread-123"}|};
+  [%expect
+    {|
+    Starting a subagent
+    · started a subagent
+    ✓ subagent Say hello
+    Starting a subagent
+    · started a subagent
+    ✓ subagent
+    |}]
+;;

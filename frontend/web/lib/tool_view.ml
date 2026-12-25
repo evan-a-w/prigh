@@ -1075,6 +1075,7 @@ let card
       ; span "kind" "subagent"
       ; (match arg_override with
          | Some arg -> arg
+         | None when String.Caseless.equal name call.name -> Node.none
          | None -> span "agent-name" name)
       ]
       @ Option.to_list (Option.map agent ~f:(fun _ -> open_button))

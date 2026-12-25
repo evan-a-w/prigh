@@ -29,6 +29,9 @@ val of_start_all
   -> input:Json.t
   -> t
 
+(** Display name and task for the recorded child agent. *)
+val subagent_name_and_task : t -> string * string
+
 (** The tool result text prigh's own tool would have given: for file
     changes, the diffs the frontends render ([edit]: the unified diff;
     [apply_patch]: its [Success.] summary and diffs); otherwise [output]. *)
