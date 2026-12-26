@@ -1142,36 +1142,3 @@ let%expect_test "a session in a new window" =
     (Focus editor)
     |}]
 ;;
-
-let%expect_test
-    "desktop tabs filter pinned sessions and group worktrees by project"
-  =
-  let h = H.create ~state ~sessions:(sessions ()) () in
-  H.click h ~selector:".sessions-tab" ~nth:1;
-  H.text h ~selector:".sessions";
-  H.click h ~selector:".sessions-tab" ~nth:2;
-  H.text h ~selector:".sessions-group";
-  H.text h ~selector:".session-title";
-  H.click h ~selector:".sessions-tab" ~nth:0;
-  H.text h ~selector:".session-title";
-  [%expect
-    {|
-    (Session_tab Pinned)
-    No pinned sessions yet. Pin a session from its menu.
-    (Session_tab Projects)
-    notes 1
-    prigh 2
-    site 2
-    Shopping list
-    Main work
-    Login form
-    Landing page
-    New hero
-    (Session_tab Recent)
-    Main work
-    Login form
-    Landing page
-    Shopping list
-    New hero
-    |}]
-;;

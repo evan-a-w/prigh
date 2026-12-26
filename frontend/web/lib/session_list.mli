@@ -1,23 +1,17 @@
 open! Core
 open! Import
 
-(** Recent shows pinned sessions first. On desktop the other tabs show
-    pinned sessions alone or group sessions by project. The archive is
-    available below each view. Search lives in {!Control_centre}. *)
+(** The sidebar's view of [list_sessions]: the pinned sessions, then the
+    other active ones, then the archived ones, each most recent first. Each
+    says where it works (its repository and branch) and has its worktrees
+    under it ({!Prigh_ui.Session_worktrees}). Searching them is the control
+    centre's ({!Control_centre}). *)
 
 (** The name, else the description or first prompt. *)
 val title : Session_summary.t -> string
 
 (** The DOM id of a session's row in the sidebar (focused from the keyboard). *)
 val dom_id : string -> string
-
-module Tab : sig
-  type t =
-    | Recent
-    | Pinned
-    | Projects
-  [@@deriving sexp_of, equal]
-end
 
 module Sections : sig
   type t =
@@ -34,14 +28,9 @@ val is_pinned : Session_summary.t -> bool
 (** The sessions in their groups, each in the backend's order. *)
 val sections : Session_summary.t list -> Sections.t
 
-(** Visible groups before the optional archive, in navigation order. *)
-val groups
-  :  tab:Tab.t
-  -> Sections.t
-  -> (string option * Prigh_ui.Session_search.Result.t list) list
-
+(** The rows the sidebar shows, in its order: the pinned sessions, the other
+    active ones, then the archived ones when [archived_open]. *)
 val shown
-  :  ?tab:Tab.t
-  -> Session_summary.t list
+  :  Session_summary.t list
   -> archived_open:bool
   -> Session_summary.t list

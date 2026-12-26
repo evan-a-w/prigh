@@ -479,7 +479,6 @@ module Action = struct
         ; new_window : bool
         }
     | Ask_delete of string
-    | Session_tab of Session_list.Tab.t
     | Select_sessions of bool
     | Mark_session of
         { path : string
@@ -834,7 +833,6 @@ module Model = struct
     ; scrolled_up : bool
     ; session_hits : Session_hits.t option
     ; session_search : int
-    ; session_tab : Session_list.Tab.t
     ; archived_open : bool
     ; agents : Agents.t
     ; verbosity : Prigh_ui.Verbosity.t
@@ -963,7 +961,6 @@ module Model = struct
         ; scrolled_up
         ; session_hits
         ; session_search
-        ; session_tab
         ; archived_open
         ; agents
         ; verbosity
@@ -1079,7 +1076,6 @@ module Model = struct
     && phys_equal scrolled_up b.scrolled_up
     && phys_equal session_hits b.session_hits
     && phys_equal session_search b.session_search
-    && phys_equal session_tab b.session_tab
     && phys_equal archived_open b.archived_open
     && phys_equal agents b.agents
     && phys_equal verbosity b.verbosity
@@ -1414,10 +1410,7 @@ module Model = struct
          session (filtered out, or archived and folded). *)
       let order =
         let shown =
-          Session_list.shown
-            ~tab:(if t.narrow then Recent else t.session_tab)
-            t.sessions
-            ~archived_open:t.archived_open
+          Session_list.shown t.sessions ~archived_open:t.archived_open
         in
         if List.exists shown ~f:is_current
         then shown
@@ -1489,7 +1482,6 @@ let init =
   ; scrolled_up = false
   ; session_hits = None
   ; session_search = 0
-  ; session_tab = Recent
   ; archived_open = false
   ; agents = Agents.empty
   ; verbosity = Quiet
@@ -3127,10 +3119,7 @@ let not_moving (m : Model.t) (switch_to : Switch_to.t) =
 
 (* The sidebar's sessions in the order it shows them. *)
 let shown_sessions (m : Model.t) =
-  Session_list.shown
-    ~tab:(if m.narrow then Recent else m.session_tab)
-    m.sessions
-    ~archived_open:m.archived_open
+  Session_list.shown m.sessions ~archived_open:m.archived_open
 ;;
 
 (* What is known of the repositories' worktrees: the session's own
@@ -5957,7 +5946,6 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
     ; sessions = []
     ; marks = Session_marks.empty
     ; session_hits = None
-    ; session_tab = Recent
     ; archived_open = false
     ; confirms = []
     ; confirm_reason = None
@@ -13032,7 +13020,6 @@ let update_connected (m : Model.t) (action : Action.t) =
         m
         (List.map (Session_marks.marked m.marks m.sessions) ~f:(fun s -> s.path))
     else ask_delete m [ path ]
-  | Session_tab session_tab -> { m with session_tab; archived_open = false }, []
   | Select_sessions on ->
     ( { m with
         marks = (if on then Session_marks.start else Session_marks.empty)

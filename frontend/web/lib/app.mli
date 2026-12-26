@@ -595,7 +595,6 @@ module Action : sig
         a toast says when the user has no such session *)
     | Ask_delete of string
     (** path; the marked sessions instead when it is one of them *)
-    | Session_tab of Session_list.Tab.t
     | Select_sessions of bool (** the sidebar's selection mode, on or off *)
     | Mark_session of
         { path : string
@@ -1074,7 +1073,6 @@ module Model : sig
       (** the backend's search of the messages for the control centre's
           filter *)
     ; session_search : int (** counts the searches typed *)
-    ; session_tab : Session_list.Tab.t
     ; archived_open : bool (** the sidebar shows the archived sessions *)
     ; agents : Agents.t (** the subagents and jobs, per session *)
     ; verbosity : Prigh_ui.Verbosity.t

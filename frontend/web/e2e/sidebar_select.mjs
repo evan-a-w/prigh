@@ -120,9 +120,8 @@ try {
   section("four sessions, the newest on show");
   await sidebar(page);
 
-  // Pin from a hovered row and switch views without switching conversations.
+  // Pin from a hovered row without hiding other sessions or switching conversations.
   const fourth = session(page, "Fourth");
-  const tab = name => page.locator(".sessions-tab", { hasText: name });
   if (!await fourth.evaluate(row => {
     const title = row.querySelector(".session-title").getBoundingClientRect();
     const age = row.querySelector(".session-age").getBoundingClientRect();
@@ -133,13 +132,8 @@ try {
   await fourth.hover();
   await fourth.locator('.session-quick[title="Pin"]').click();
   await fourth.locator('.session-quick[title="Unpin"]').waitFor({ state: "attached" });
-  await tab("Pinned").click();
-  await fourth.waitFor();
-  await session(page, "Second").waitFor({ state: "hidden" });
-  await screenshot(page, "pinned sessions");
-  await tab("Projects").click();
   await session(page, "Second").waitFor();
-  await screenshot(page, "by project");
+  await screenshot(page, "pinned session");
   // The user can resize the sidebar down to 200px.
   await page.locator("#sidebar").evaluate(sidebar => {
     for (const width of [200, 246, 280]) {
@@ -152,7 +146,6 @@ try {
     }
     sidebar.style.removeProperty("width");
   });
-  await tab("Recent").click();
   await fourth.hover();
   await fourth.locator('.session-quick[title="Unpin"]').click();
   await fourth.locator('.session-quick[title="Pin"]').waitFor({ state: "attached" });
