@@ -10,7 +10,7 @@ Sign in
 === chromium: signed in: sidebar ===
 prigh
 Search
-Code
+New
 No sessions yet: send a message to start one.
 T
 === chromium: signed in: chat ===
@@ -166,8 +166,10 @@ same session after reload: true
 === chromium: sidebar after reload ===
 prigh
 Search
-Ctrl K
-Sessions
+New
+Recent
+Pinned
+Projects
 Select
 cwd
 now
@@ -184,8 +186,10 @@ new session in the url: true
 === chromium: two sessions ===
 prigh
 Search
-Ctrl K
-Sessions
+New
+Recent
+Pinned
+Projects
 Select
 cwd
 now
@@ -214,11 +218,10 @@ back again
 <TIME>
 === chromium: the session's card lists its subagent ===
 Subagents
-1
 1 finished
 Jobs
-1
 1 finished
+Automations
 === chromium: its line opens its chat ===
 on show: a1
 Survey the project
@@ -229,7 +232,7 @@ Count the files
 The survey: 3 files.
 <TIME>
 breadcrumb: cwd / count some lines / Survey the project
-card: Parents | 1 | Root | Subagents | 1 | 1 finished
+card: Parents | 1 | Root | Subagents | 1 finished
 composer: Message Survey the project…
 === chromium: Alt+1: its own subagent's chat ===
 on show: a1/n1
@@ -746,6 +749,10 @@ How much of tool calls and thinking the transcript shows (Ctrl+O).
 Quiet
 Normal
 Verbose
+Session activity
+Keep activity beside the conversation or open it from the top bar.
+Panel
+Quick look
 Keyboard shortcuts
 Done
 === chromium: a dialog open: the chips ===
@@ -1299,6 +1306,10 @@ How much of tool calls and thinking the transcript shows (Ctrl+O).
 Quiet
 Normal
 Verbose
+Session activity
+Keep activity beside the conversation or open it from the top bar.
+Panel
+Quick look
 === chromium: themes: dark from the settings ===
 dark orange #f0b44c on #1d1d1d; checked: Dark
 === chromium: themes: the components in dark blue ===
@@ -1615,30 +1626,30 @@ the card: no worktrees
 none
 === chromium: session card: the card ===
 Subagents
-1
 1 finished
 Jobs
-2
+1
 echo started; sleep 600
 j1
 started
 running
 <age>
 1 failed
+Automations
 Worktrees
 1
 === chromium: session card: the worktrees unfolded ===
 Subagents
-1
 1 finished
 Jobs
-2
+1
 echo started; sleep 600
 j1
 started
 running
 <age>
 1 failed
+Automations
 Worktrees
 1
 feat/ui
@@ -1679,7 +1690,7 @@ j1: echo started; sleep 600 | j1 | started | killed <age>
 pane 1160px, the column centred
 no card
 === chromium: session card: the ended subagents unfolded ===
-Subagents | 1 | 1 finished | Count the modules | <age> | Jobs | 3 | echo again; sleep 600 | j3 | again | running | <age> | 1 killed · 1 failed | Worktrees | 1 | feat/ui | 1 changed
+Subagents | 1 finished | Count the modules | <age> | Jobs | 1 | echo again; sleep 600 | j3 | again | running | <age> | 1 killed · 1 failed | Automations | Worktrees | 1 | feat/ui | 1 changed
 === chromium: session card: a subagent's chat ===
 Count the modules
 <time>
@@ -1696,37 +1707,37 @@ the session's transcript: true, focus in the editor: true
 card beside the chat: 0
 This session
 Subagents
-1
 1 finished
 Jobs
-3
+1
 echo again; sleep 600
 j3
 again
 running
 <age>
 1 killed · 1 failed
+Automations
 Worktrees
 1
-inside the screen: true; rows 44px or more: true (6)
+inside the screen: true; rows 44px or more: true (8)
 Esc closes it
 === chromium: session card: a phone, 320x640 ===
 card beside the chat: 0
 This session
 Subagents
-1
 1 finished
 Jobs
-3
+1
 echo again; sleep 600
 j3
 again
 running
 <age>
 1 killed · 1 failed
+Automations
 Worktrees
 1
-inside the screen: true; rows 44px or more: true (6)
+inside the screen: true; rows 44px or more: true (8)
 Esc closes it
 === chromium: session card: errors ===
 none
@@ -3045,7 +3056,7 @@ after Show all: user 2, replies 3, thinking 1, tools 1, subagents 1, stopped 1
 === chromium: filter: errors ===
 none
 === chromium: search: the sidebar's row and the composer's ===
-Search: narrow, 28px high
+Search: wide, 36px high
 New session: narrow, 28px high
 composer: Add files or images, Send, <HOSTNAME>, Model, Context 0% full, $0.00
 === chromium: search: Ctrl+K: the session's settings, recent sessions, commands ===

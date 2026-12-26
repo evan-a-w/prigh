@@ -126,9 +126,9 @@ let%expect_test "a session's worktrees stay when the user leaves it" =
   [%expect
     {|
     Pinned 1
-    (work 2m Main work) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
+    (work 2m Main work) (Unpin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
     Recent 1
-    (site 2m Site) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Site) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (feat/login ● 2)
     |}];
   (* The work session's listing is checked again; meanwhile the new one
@@ -145,14 +145,14 @@ let%expect_test "a session's worktrees stay when the user leaves it" =
                             \nbackend\
                             \n/work") (purpose (Sidebar 3)))))
     Pinned 1
-    (work 2m Main work) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
+    (work 2m Main work) (Unpin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
     Recent 1
-    (site 2m Site) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Site) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (feat/login ● 2) (agent/tidy subagent)
     Pinned 1
-    (work 2m Main work) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
+    (work 2m Main work) (Unpin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
     Recent 1
-    (site 2m Site) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Site) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (feat/login ● 2) (agent/tidy subagent ● 1)
     |}];
   (* Back to the site: the work session's worktrees stay, with their
@@ -176,9 +176,9 @@ let%expect_test "a session's worktrees stay when the user leaves it" =
                             \nbackend\
                             \n/site") (purpose (Sidebar 4)))))
     Pinned 1
-    (work 2m Main work) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
+    (work 2m Main work) (Unpin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
     Recent 1
-    (site 2m Site) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Site) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (feat/login ● 2) (agent/tidy subagent ● 1)
     |}];
   H.reply h "list_worktrees" site_listing;
@@ -186,9 +186,9 @@ let%expect_test "a session's worktrees stay when the user leaves it" =
   [%expect
     {|
     Pinned 1
-    (work 2m Main work) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
+    (work 2m Main work) (Unpin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
     Recent 1
-    (site 2m Site) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Site) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (feat/login ● 2) (agent/tidy subagent ● 1)
     |}];
   (* And into the work session again: the same, its listing checked. *)
@@ -199,14 +199,14 @@ let%expect_test "a session's worktrees stay when the user leaves it" =
   [%expect
     {|
     Pinned 1
-    (work 2m Main work) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
+    (work 2m Main work) (Unpin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
     Recent 1
-    (site 2m Site) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Site) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (feat/login ● 2) (agent/tidy subagent ● 1)
     Pinned 1
-    (work 2m Main work) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
+    (work 2m Main work) (Unpin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
     Recent 1
-    (site 2m Site) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Site) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (feat/login ● 5) (agent/tidy subagent ● 1)
     |}]
 ;;
@@ -242,9 +242,9 @@ let%expect_test
     (Rpc (method_ list_worktrees) (params ((cwd /work)))
      (tag (Repo_worktrees /work)))
     Pinned 1
-    (work 2m Main work) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
+    (work 2m Main work) (Unpin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
     Recent 1
-    (site 2m Site) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Site) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (feat/login ● 2) (agent/tidy subagent)
     |}];
   (* The work session's own check comes too late: ignored. The repository's
@@ -256,9 +256,9 @@ let%expect_test
   [%expect
     {|
     Pinned 1
-    (work 2m Main work) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
+    (work 2m Main work) (Unpin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
     Recent 1
-    (site 2m Site) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Site) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (feat/login ● 2) (agent/tidy subagent ● 1)
     |}]
 ;;
@@ -287,10 +287,10 @@ let%expect_test "an old session's worktrees are listed too" =
                             \nbackend\
                             \n/work") (purpose (Sidebar 3)))))
     Pinned 1
-    (work 2m Main work) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
+    (work 2m Main work) (Unpin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
     Recent 2
-    (site 2m Site) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 3d Old work) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Site) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 3d Old work) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (feat/login ● 2) (agent/tidy subagent ● 1)
     (docs)
     |}]

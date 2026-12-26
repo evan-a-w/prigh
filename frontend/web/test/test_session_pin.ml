@@ -36,10 +36,10 @@ let%expect_test "pinned sessions first, under Pinned and Recent headings" =
   [%expect
     {|
     Pinned 1
-    (work 2m Long-running notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
+    (work 2m Long-running notes) (Unpin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
     Recent 2
-    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     <span role="img"
           aria-label="Pinned"
           title="Pinned to the top (P unpins)"
@@ -56,9 +56,9 @@ let%expect_test "pinned sessions first, under Pinned and Recent headings" =
     {|
     (Rpc (method_ set_pinned) (params ((path /sessions/s3.jsonl) (pinned false)))
      (tag (Pinned_set (title "Long-running notes") (pinned false))))
-    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m Long-running notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Long-running notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}];
   (* Only pinned sessions: no Recent heading. *)
   let h =
@@ -71,7 +71,7 @@ let%expect_test "pinned sessions first, under Pinned and Recent headings" =
   [%expect
     {|
     Pinned 1
-    (work 2m Only one) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
+    (work 2m Only one) (Unpin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Unpin)
     |}]
 ;;
 
@@ -286,11 +286,11 @@ let%expect_test "pinning and unpinning: at once, and back if refused" =
     (Rpc (method_ set_archived)
      (params ((path /sessions/s3.jsonl) (archived true)))
      (tag (Archived_set (title "Long-running notes") (archived true))))
-    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     Archived 2
-    (work 2m Long-running notes) (More (right-click, Shift+F10)) (Unarchive) (Delete) (Pin)
-    (work 2m Old lexer) (More (right-click, Shift+F10)) (Unarchive) (Delete) (Pin)
+    (work 2m Long-running notes) (Unarchive) (More (right-click, Shift+F10)) (Unarchive) (Delete) (Pin)
+    (work 2m Old lexer) (Unarchive) (More (right-click, Shift+F10)) (Unarchive) (Delete) (Pin)
     (Delete archived)
     |}]
 ;;

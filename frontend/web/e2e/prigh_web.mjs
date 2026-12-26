@@ -1226,6 +1226,9 @@ try {
   await newest.locator(".session-open").focus();
   await page.keyboard.press("p");
   await page.waitForSelector(".sessions-group", { state: "detached" });
+  // The desktop row replaces its age with actions on hover or focus.
+  await page.mouse.move(700, 400);
+  await composer().focus();
   section("unpinned");
   console.log(sizes(await page.locator(".sidebar .sessions").innerText()));
   await hello.hover();

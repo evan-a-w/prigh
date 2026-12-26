@@ -49,6 +49,9 @@ let%expect_test "the gear, /settings and Ctrl+, open it; Esc closes it" =
     Transcript detail This browser
     How much of tool calls and thinking the transcript shows (Ctrl+O) .
     (Quiet) (Normal) (Verbose)
+    Session activity
+    Keep activity beside the conversation or open it from the top bar.
+    (Panel) (Quick look)
     (Keyboard shortcuts) (Done)
     |}];
   (* Esc: closed, nothing changed. *)

@@ -1,0 +1,98 @@
+/* Desktop sessions. Keep project names in the row's accessible text and
+   the full path in its tooltip. Projects also groups worktrees together. */
+.app:not(.narrow) .sidebar { container: sessions / inline-size; }
+.app:not(.narrow) .sidebar-actions { position: relative; padding: 0 13px; }
+.app:not(.narrow) .sidebar-head { height: 60px; }
+.app:not(.narrow) .sidebar-actions .new-session {
+  position: absolute;
+  right: 10px;
+  bottom: calc(100% + 16px);
+  color: color-mix(in srgb, var(--primary) 65%, var(--sidebar-foreground));
+}
+.app:not(.narrow) .control-open {
+  width: 100%;
+  height: 36px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  background: var(--sidebar-accent);
+  gap: 10px;
+}
+.app:not(.narrow) .control-open::after { content: "Ctrl K"; margin-left: auto; font-size: 11px; }
+.app:not(.narrow) .sessions-toolbar { padding: 8px 12px 0 18px; }
+.sessions-tabs { display: flex; justify-content: space-between; gap: 6px; flex: 1; }
+.sessions-tab {
+  font-size: 13px;
+  min-height: 36px;
+  border-bottom: 2px solid transparent;
+}
+.sessions-tab:is(:hover, [aria-pressed=true]) { color: var(--sidebar-foreground); }
+.sessions-tab[aria-pressed=true] { border-color: var(--primary); }
+.sessions-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.app:not(.narrow) .sessions-group { min-height: 37px; padding-block: 0; }
+.app:not(.narrow) .sessions-group .divider-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.app:not(.narrow) .session-open { min-height: 36px; align-items: center; }
+.app:not(.narrow) .session-main { flex-direction: row-reverse; align-items: center; gap: 8px; }
+.app:not(.narrow) .session-title { flex: 1; font-size: 14px; }
+.app:not(.narrow) .session-meta { flex: none; gap: 0; }
+.app:not(.narrow) .session-project { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.app:not(.narrow) .session.selected { background: color-mix(in srgb, var(--primary) 12%, var(--sidebar)); }
+.app:not(.narrow) .session.selected .session-title { color: color-mix(in srgb, var(--primary) 65%, var(--sidebar-foreground)); }
+.app:not(.narrow) .session-actions { display: flex; align-items: center; top: 4px; }
+@media (hover:hover) {
+  .app:not(.narrow) .session-actions { pointer-events: none; }
+  .app:not(.narrow) .session:is(:hover,:focus-within) .session-actions { pointer-events: auto; }
+  .app:not(.narrow) .session:is(:hover,:focus-within):has(.session-actions) .session-open { padding-right: 78px; }
+  .app:not(.narrow) .session:is(:hover,:focus-within) .session-age { display: none; }
+}
+@media (hover:none) {
+  .app:not(.narrow) .session-actions { top: 50%; }
+  .session-quick { display: none; }
+}
+@container sessions (max-width: 245px) {
+  .app:not(.narrow) .sessions-toolbar { padding-inline: 8px; gap: 4px; flex-wrap: wrap; }
+  .sessions-tab { font-size: 12px; }
+  .app:not(.narrow) .sessions-toolbar > button { padding-inline: 2px; }
+  .app:not(.narrow) .session-title { font-size: 13px; }
+}
+
+/* Desktop activity in the toolbar. In a split workspace keep its button
+   available even when there is no room for the counts. */
+.chrome-anchor:has(.quick-trigger) { container-type: inline-size; }
+.chrome-anchor:has(.quick-popover) { z-index: var(--z-menu-anchor); }
+.quick-trigger { height: 32px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.quick-trigger > svg:first-child { color: var(--primary); }
+@container (max-width: 660px) {
+  .quick-trigger { width: 32px; overflow: hidden; font-size: 0; gap: 0; }
+  .quick-trigger > :not(:first-child) { display: none; }
+}
+.quick-popover.session-card {
+  width: min(370px, calc(100vw - 24px));
+  max-height: calc(100dvh - 76px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 18px;
+  gap: 6px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 36px #0004;
+}
+.quick-popover > * { flex-shrink: 0; }
+.quick-popover :is(.quick-agents, .quick-jobs-list) {
+  border-block: 1px solid var(--border);
+  padding-block: 7px;
+}
+.quick-popover .quick-jobs-list + .quick-agents { border-top: none; padding-top: 0; }
+.quick-popover .session-card-agent { height: 40px; font-size: 14px; min-width: 0; }
+.quick-popover .session-card-job { font-size: 14px; min-height: 48px; }
+.quick-popover .session-card-job.running::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--primary);
+  margin-right: 5px;
+}
+.quick-popover .session-card-kill { width: auto; height: 30px; padding-inline: 10px; background: var(--muted); }
+.quick-popover :is(.session-card-automations, .session-card-section > button, .quick-agents-toggle) { height: 40px; font-size: 14px; padding-inline: 4px; }
+.quick-popover .quick-agents-toggle > span:not(:first-of-type), .quick-popover .quick-ended { font-size: 12px; font-weight: 400; }
