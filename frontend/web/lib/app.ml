@@ -433,6 +433,7 @@ module Action = struct
     | Set_utc_offset of Time_ns.Span.t
     | Set_browser_time_zone of string
     | Set_narrow of bool
+    | Set_quick_look of bool
     | Code_size of int
     | Set_desktop of bool
     | Set_origin of string
@@ -478,6 +479,7 @@ module Action = struct
         ; new_window : bool
         }
     | Ask_delete of string
+    | Session_tab of Session_list.Tab.t
     | Select_sessions of bool
     | Mark_session of
         { path : string
@@ -616,6 +618,7 @@ module Action = struct
     | Start_login of string
     | Logout of string
     | Cancel_subagent of string
+    | Retry_subagent of string
     | Kill_job of string
     | Inspect_job of string
     | Open_automations
@@ -831,6 +834,7 @@ module Model = struct
     ; scrolled_up : bool
     ; session_hits : Session_hits.t option
     ; session_search : int
+    ; session_tab : Session_list.Tab.t
     ; archived_open : bool
     ; agents : Agents.t
     ; verbosity : Prigh_ui.Verbosity.t
@@ -854,6 +858,7 @@ module Model = struct
     ; code : Code_editor.t
     ; review : Code_review.t
     ; review_memory : Review_memory.t
+    ; quick_look : bool
     ; code_size : Code_size.t
     ; model_menu : Model_menu.t
       (** the model chip's menu: its tab, "Show more", the access menu *)
@@ -958,6 +963,7 @@ module Model = struct
         ; scrolled_up
         ; session_hits
         ; session_search
+        ; session_tab
         ; archived_open
         ; agents
         ; verbosity
@@ -980,6 +986,7 @@ module Model = struct
         ; files
         ; review
         ; review_memory
+        ; quick_look
         ; code_size
         ; model_menu
         ; favourite_models
@@ -1072,6 +1079,7 @@ module Model = struct
     && phys_equal scrolled_up b.scrolled_up
     && phys_equal session_hits b.session_hits
     && phys_equal session_search b.session_search
+    && phys_equal session_tab b.session_tab
     && phys_equal archived_open b.archived_open
     && phys_equal agents b.agents
     && phys_equal verbosity b.verbosity
@@ -1094,6 +1102,7 @@ module Model = struct
     && phys_equal files b.files
     && phys_equal review b.review
     && phys_equal review_memory b.review_memory
+    && phys_equal quick_look b.quick_look
     && phys_equal code_size b.code_size
     && phys_equal model_menu b.model_menu
     && phys_equal favourite_models b.favourite_models
@@ -1185,6 +1194,8 @@ module Model = struct
     ; narrow = t.narrow
     }
   ;;
+
+  let quick_look t = t.quick_look && not t.narrow
 
   let running t =
     match t.state with
@@ -1403,7 +1414,10 @@ module Model = struct
          session (filtered out, or archived and folded). *)
       let order =
         let shown =
-          Session_list.shown t.sessions ~archived_open:t.archived_open
+          Session_list.shown
+            ~tab:(if t.narrow then Recent else t.session_tab)
+            t.sessions
+            ~archived_open:t.archived_open
         in
         if List.exists shown ~f:is_current
         then shown
@@ -1475,6 +1489,7 @@ let init =
   ; scrolled_up = false
   ; session_hits = None
   ; session_search = 0
+  ; session_tab = Recent
   ; archived_open = false
   ; agents = Agents.empty
   ; verbosity = Quiet
@@ -1498,6 +1513,7 @@ let init =
   ; code = Code_editor.empty
   ; review = Code_review.empty
   ; review_memory = Review_memory.empty
+  ; quick_look = false
   ; code_size = Code_size.default
   ; model_menu = Model_menu.init
   ; favourite_models = []
@@ -3111,7 +3127,10 @@ let not_moving (m : Model.t) (switch_to : Switch_to.t) =
 
 (* The sidebar's sessions in the order it shows them. *)
 let shown_sessions (m : Model.t) =
-  Session_list.shown m.sessions ~archived_open:m.archived_open
+  Session_list.shown
+    ~tab:(if m.narrow then Recent else m.session_tab)
+    m.sessions
+    ~archived_open:m.archived_open
 ;;
 
 (* What is known of the repositories' worktrees: the session's own
@@ -3267,6 +3286,15 @@ let fetch_prefs (m : Model.t) =
   | None -> [ rpc "get_prefs" (Prefs.get_params ~keys:Key.all) ~tag:Prefs ]
 ;;
 
+let set_quick_look (m : Model.t) quick_look =
+  if Bool.equal m.quick_look quick_look
+  then m
+  else if m.narrow
+  then { m with quick_look }
+  else
+    { m with quick_look; session_card = { m.session_card with sheet = false } }
+;;
+
 (* A preference from the browser's cache, the backend or another of the
    user's frontends. Whether the terminal is open follows only at [startup]:
    another browser opening its own is no reason to open ours. *)
@@ -3366,6 +3394,13 @@ let apply_pref (m : Model.t) ~startup ({ key; value } : Prefs.Change.t) =
       { m with history = History.of_list entries })
   else if String.equal key Key.review
   then { m with review_memory = Review_memory.of_json value }
+  else if String.equal key Key.quick_look
+  then
+    set_quick_look
+      m
+      (match value with
+       | Some `True -> true
+       | _ -> false)
   else if String.equal key Key.code_size
   then
     { m with
@@ -3676,7 +3711,7 @@ let refetch_shown (m : Model.t) =
 
 (* On a phone the card is a sheet, closed until asked for. *)
 let toggle_session_card (m : Model.t) =
-  if m.narrow
+  if m.narrow || Model.quick_look m
   then
     ( { m with
         session_card = { m.session_card with sheet = not m.session_card.sheet }
@@ -3917,7 +3952,7 @@ let with_item (m : Model.t) arg ~f =
 
 (* [/agents] and [/jobs]: the session card, which lists them. *)
 let show_session_card (m : Model.t) =
-  if m.narrow
+  if m.narrow || Model.quick_look m
   then
     ( { m with session_card = { m.session_card with sheet = true } }
     , [ list_subagents; list_jobs ] )
@@ -5922,6 +5957,7 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
     ; sessions = []
     ; marks = Session_marks.empty
     ; session_hits = None
+    ; session_tab = Recent
     ; archived_open = false
     ; confirms = []
     ; confirm_reason = None
@@ -5942,6 +5978,7 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
     ; generate = Generate.empty
     ; downsizing = []
     ; git_bar = Git_bar.empty
+    ; quick_look = false
     ; session_card = Session_card.default
     ; agent_jobs = []
     ; agent_poll = None
@@ -12150,6 +12187,7 @@ let setting_opener (m : Model.t) (setting : Control_setting.t) =
   | Corners
   | Font
   | Code_font
+  | Activity_layout
   | Default_directory
   | Budget
   | Archive_after
@@ -12304,6 +12342,7 @@ let setting_value (m : Model.t) (setting : Control_setting.t) =
     | Corners -> Some (Theme.Radius.to_string m.theme.radius)
     | Font -> Some (Theme.Sans.to_string m.theme.sans)
     | Code_font -> Some (Theme.Mono.to_string m.theme.mono)
+    | Activity_layout -> Some (if m.quick_look then "Quick look" else "Panel")
     | _ when Control_setting.session setting -> Some (session_value m setting)
     | _ -> Option.bind m.config ~f:(fun c -> config_value m c setting)
   in
@@ -12318,6 +12357,7 @@ let control_settings (m : Model.t) =
     if
       (Control_setting.superuser_only setting && not (superuser m))
       || (Control_setting.composer_only setting && not (composer_engine m))
+      || (m.narrow && Control_setting.equal setting Activity_layout)
     then None
     else
       Some
@@ -12919,11 +12959,15 @@ let update_connected (m : Model.t) (action : Action.t) =
     else
       ( { m with
           narrow
+        ; session_card = { m.session_card with sheet = false }
         ; sidebar_open = not narrow
         ; review_drawer = false
         ; review = { m.review with narrow; display_open = false }
         }
       , [] )
+  | Set_quick_look quick_look ->
+    ( set_quick_look m quick_look
+    , save_pref m Key.quick_look (Option.some_if quick_look `True) )
   | Code_size by ->
     let code_size = Code_size.step m.code_size by in
     let m, cmds =
@@ -12988,6 +13032,7 @@ let update_connected (m : Model.t) (action : Action.t) =
         m
         (List.map (Session_marks.marked m.marks m.sessions) ~f:(fun s -> s.path))
     else ask_delete m [ path ]
+  | Session_tab session_tab -> { m with session_tab; archived_open = false }, []
   | Select_sessions on ->
     ( { m with
         marks = (if on then Session_marks.start else Session_marks.empty)
@@ -13355,6 +13400,16 @@ let update_connected (m : Model.t) (action : Action.t) =
   | Start_login provider -> start_login m ~provider ~method_:None
   | Logout provider -> logout m provider
   | Cancel_subagent id -> stop m (Agent id)
+  | Retry_subagent id ->
+    (match Agents.find_agent m.agents id with
+     | Some { status = Failed; _ } ->
+       ( m
+       , [ rpc
+             "steer_agent"
+             [ "agent_id", str id; "text", str "Retry your last task." ]
+             ~tag:(Notice "Retry requested")
+         ] )
+     | _ -> error m "This subagent is no longer failed. Check session activity.")
   | Kill_job id -> stop m (Job id)
   | Inspect_job id -> inspect_job m id
   | Open_automations -> open_dialog m (Automations Automation_form.empty)

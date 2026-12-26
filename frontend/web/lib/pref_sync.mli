@@ -36,6 +36,9 @@ module Key : sig
   (** How large code shows in diffs ({!Code_size}). *)
   val code_size : string
 
+  (** Show desktop activity in a menu instead of the side panel. *)
+  val quick_look : string
+
   (** The model menu's starred models: their keys, in the order starred. *)
   val favourite_models : string
 

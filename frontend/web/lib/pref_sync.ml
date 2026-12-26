@@ -11,6 +11,7 @@ module Key = struct
   let verbosity = "web.verbosity"
   let terminal_open = "web.terminal-open"
   let review = "web.review"
+  let quick_look = "web.quick-look"
   let code_size = "web.code-size"
   let favourite_models = "favourite-models"
   let history = "history"
@@ -27,6 +28,7 @@ module Key = struct
     ; terminal_open
     ; review
     ; code_size
+    ; quick_look
     ; favourite_models
     ; history
     ; migrated

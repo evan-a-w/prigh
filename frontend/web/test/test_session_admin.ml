@@ -44,10 +44,11 @@ let%expect_test "active sessions first, then the archived ones under a divider" 
   sidebar h;
   [%expect
     {|
-    Sessions (Select)
-    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work working… Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m Open elsewhere) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (Recent) (Pinned) (Projects)
+    (Select)
+    (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}];
   H.elements h ~selector:".session";
   [%expect
@@ -86,13 +87,14 @@ let%expect_test "active sessions first, then the archived ones under a divider" 
       <span class="divider-count ml-auto tabular-nums text-xs"> 2 </span>
       <icon class="next"> </icon>
     </button>
-    Sessions (Select)
-    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work working… Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m Open elsewhere) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (Recent) (Pinned) (Projects)
+    (Select)
+    (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     Archived 2
-    (work 2m Old lexer) (More (right-click, Shift+F10)) (Unarchive) (Delete) (Pin)
-    (work 2m Older docs) (More (right-click, Shift+F10)) (Unarchive) (Delete) (Pin)
+    (work 2m Old lexer) (Unarchive) (More (right-click, Shift+F10)) (Unarchive) (Delete) (Pin)
+    (work 2m Older docs) (Unarchive) (More (right-click, Shift+F10)) (Unarchive) (Delete) (Pin)
     (Delete archived)
     <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 active:not-aria-[haspopup]:translate-y-px archive-toggle aria-expanded:bg-muted aria-expanded:text-foreground aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-clip-padding border border-transparent dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:hover:bg-muted/50 disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 font-normal gap-2 group/button h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground in-data-[slot=button-group]:rounded-lg inline-flex items-center justify-start narrow:h-11 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg select-none sessions-divider shrink-0 text-[0.8rem] text-muted-foreground transition-all w-full whitespace-nowrap">
     |}];
@@ -106,9 +108,9 @@ let%expect_test "active sessions first, then the archived ones under a divider" 
     (Focus session-s4)
     (Session_nav (from s3) (by 1))
     (Focus session-s3)
-    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work working… Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m Open elsewhere) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}];
   (* The control centre finds the archived sessions too, folded or not. *)
   H.act h Open_control;
@@ -192,10 +194,11 @@ let%expect_test
   sidebar h;
   [%expect
     {|
-    Sessions (Select)
-    (work 1m Brand new) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m Release notes, renamed) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (Recent) (Pinned) (Projects)
+    (Select)
+    (work 1m Brand new) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Release notes, renamed) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}]
 ;;
 
@@ -220,11 +223,12 @@ let%expect_test
   sidebar h;
   [%expect
     {|
-    Sessions (Select)
-    (work 1m Brand new) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work working… Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m Open elsewhere) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (Recent) (Pinned) (Projects)
+    (Select)
+    (work 1m Brand new) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}];
   (* Asked for after the change: shown. *)
   H.reply h "list_sessions" sessions;
@@ -232,10 +236,11 @@ let%expect_test
   sidebar h;
   [%expect
     {|
-    Sessions (Select)
-    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work working… Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m Open elsewhere) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (Recent) (Pinned) (Projects)
+    (Select)
+    (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}]
 ;;
 
@@ -251,9 +256,10 @@ let%expect_test "archiving and unarchiving: at once, and back if refused" =
   sidebar h;
   [%expect
     {|
-    Sessions (Select)
-    (work working… Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m Open elsewhere) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (Recent) (Pinned) (Projects)
+    (Select)
+    (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}];
   H.reply h "set_archived" "{}";
   H.text h ~selector:".toast";
@@ -453,10 +459,11 @@ let%expect_test "selecting sessions: click, shift-click a range, delete them" =
   [%expect
     {|
     (Select_sessions false)
-    Sessions (Select)
-    (work 2m fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work working… Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m Open elsewhere) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (Recent) (Pinned) (Projects)
+    (Select)
+    (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}]
 ;;
 

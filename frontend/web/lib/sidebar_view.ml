@@ -87,6 +87,7 @@ module Row = struct
   type t =
     { selected : bool
     ; status : string option (** working…, thinking…: else its age *)
+    ; desktop : bool
     ; selecting : bool
     ; marked : bool
     ; loading : bool
@@ -184,6 +185,7 @@ let more_button ~inject ~id ~label target =
 let row ~inject (s : Session_summary.t) (row : Row.t) =
   let { Row.selected
       ; status
+      ; desktop
       ; selecting
       ; marked
       ; loading
@@ -196,6 +198,16 @@ let row ~inject (s : Session_summary.t) (row : Row.t) =
     row
   in
   let title = Session_list.title s in
+  let quick label glyph action =
+    Button.view
+      ~variant:Ghost
+      ~size:Icon_xs
+      ~class_:"session-quick text-muted-foreground hover:text-foreground"
+      ~attrs:
+        [ Attr.title label; Attr.create "aria-label" (label ^ " " ^ title) ]
+      ~on_click:(inject action)
+      [ icon glyph ]
+  in
   let dom_id = Session_list.dom_id s.id in
   let target = Context_menu.Target.Session s.path in
   let right =
@@ -347,7 +359,22 @@ let row ~inject (s : Session_summary.t) (row : Row.t) =
                       [@media(hover:none)]:bg-transparent \
                       [@media(hover:none)]:opacity-70"
                  ]
-               [ more_button ~inject ~id:("more-" ^ dom_id) ~label:title target
+               [ (match desktop, s.pinned with
+                  | true, Some pinned when not s.archived ->
+                    quick
+                      (if pinned then "Unpin" else "Pin")
+                      (if pinned then Pin_off else Pin)
+                      (Action.Set_pinned { path = s.path; pinned = not pinned })
+                  | _ -> Node.none)
+               ; (if desktop
+                  then
+                    quick
+                      (if s.archived then "Unarchive" else "Archive")
+                      (if s.archived then Unarchive else Archive)
+                      (Action.Set_archived
+                         { path = s.path; archived = not s.archived })
+                  else Node.none)
+               ; more_button ~inject ~id:("more-" ^ dom_id) ~label:title target
                ])
         ; (if selecting then Node.none else swipe_actions ~inject s)
         ]
@@ -381,6 +408,7 @@ let session
   let deps =
     { Row.selected
     ; status
+    ; desktop = not m.narrow
     ; selecting = m.marks.selecting
     ; marked = Set.mem m.marks.marked s.path
     ; loading =
@@ -434,7 +462,26 @@ let toolbar (m : App.Model.t) ~inject =
   else
     div
       ~cls:("sessions-toolbar " ^ heading_cls)
-      [ span ~cls:"sessions-label flex-1" "Sessions"
+      [ (if m.narrow
+         then span ~cls:"sessions-label flex-1" "Sessions"
+         else (
+           let tab (value : Session_list.Tab.t) label =
+             let active = Session_list.Tab.equal m.session_tab value in
+             Node.button
+               ~attrs:
+                 [ Attr.class_ "sessions-tab"
+                 ; Attr.type_ "button"
+                 ; Attr.create "aria-pressed" (Bool.to_string active)
+                 ; Attr.on_click (fun _ -> inject (Action.Session_tab value))
+                 ]
+               [ Node.text label ]
+           in
+           div
+             ~cls:"sessions-tabs"
+             [ tab Recent "Recent"
+             ; tab Pinned "Pinned"
+             ; tab Projects "Projects"
+             ]))
       ; Button.view
           ~variant:Ghost
           ~size:Xs
@@ -662,9 +709,9 @@ let footer (m : App.Model.t) ~inject ~archived =
 
 let view (m : App.Model.t) ~inject =
   let current = Option.map m.state ~f:(fun s -> s.session_id) in
-  let { Session_list.Sections.pinned; active; archived } =
-    Session_list.sections m.sessions
-  in
+  let sections = Session_list.sections m.sessions in
+  let archived = sections.archived in
+  let tab = if m.narrow then Session_list.Tab.Recent else m.session_tab in
   let session = session m ~inject ~current in
   let new_session =
     let name = "New session" in
@@ -740,15 +787,24 @@ let view (m : App.Model.t) ~inject =
                [ Node.text "No sessions yet: send a message to start one." ]
            ]
          | _ ->
-           (match pinned with
-            | [] -> List.map active ~f:session
-            | pinned ->
-              (group_heading "Pinned" pinned :: List.map pinned ~f:session)
-              @
-                (match active with
-                | [] -> []
-                | active ->
-                  group_heading "Recent" active :: List.map active ~f:session))
+           (if
+              Session_list.Tab.equal tab Pinned && List.is_empty sections.pinned
+            then
+              [ div
+                  ~cls:
+                    "sessions-empty px-2.5 py-3 text-xs text-muted-foreground"
+                  [ Node.text
+                      "No pinned sessions yet. Pin a session from its menu."
+                  ]
+              ]
+            else
+              List.concat_map
+                (Session_list.groups ~tab sections)
+                ~f:(fun (label, rows) ->
+                  let items = List.map rows ~f:session in
+                  match label with
+                  | None -> items
+                  | Some name -> group_heading name rows :: items))
            @
              (match archived with
              | [] -> []

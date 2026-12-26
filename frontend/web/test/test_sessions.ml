@@ -37,9 +37,9 @@ let%expect_test
   H.text h ~selector:".sessions";
   [%expect
     {|
-    (work now fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (docs working… Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (compiler 15d Refactor the lexer) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work now fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (docs working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (compiler 15d Refactor the lexer) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}];
   H.show h ~selector:".session.selected";
   [%expect
@@ -68,6 +68,26 @@ let%expect_test
         </div>
       </button>
       <span class="[@media(hover:none)]:-translate-y-1/2 [@media(hover:none)]:bg-transparent [@media(hover:none)]:bottom-auto [@media(hover:none)]:opacity-70 [@media(hover:none)]:top-1/2 absolute bg-sidebar-accent bottom-1 group-focus-within/session:opacity-100 group-hover/session:opacity-100 opacity-0 right-1 rounded-md session-actions">
+        <button type="button"
+                data-slot="button"
+                data-variant="ghost"
+                data-size="icon-xs"
+                title="Pin"
+                aria-label="Pin fix the parser bug"
+                class="[&_svg:not([class*='size-'])]:size-3 [&_svg]:pointer-events-none [&_svg]:shrink-0 active:not-aria-[haspopup]:translate-y-px aria-expanded:bg-muted aria-expanded:text-foreground aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-clip-padding border border-transparent dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:hover:bg-muted/50 disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 font-medium group/button hover:bg-muted hover:text-foreground in-data-[slot=button-group]:rounded-lg inline-flex items-center justify-center outline-none rounded-[min(var(--radius-md),10px)] rounded-lg select-none session-quick shrink-0 size-6 text-muted-foreground text-sm transition-all whitespace-nowrap"
+                @on_click>
+          <icon class="pin"> </icon>
+        </button>
+        <button type="button"
+                data-slot="button"
+                data-variant="ghost"
+                data-size="icon-xs"
+                title="Archive"
+                aria-label="Archive fix the parser bug"
+                class="[&_svg:not([class*='size-'])]:size-3 [&_svg]:pointer-events-none [&_svg]:shrink-0 active:not-aria-[haspopup]:translate-y-px aria-expanded:bg-muted aria-expanded:text-foreground aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-clip-padding border border-transparent dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:hover:bg-muted/50 disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 font-medium group/button hover:bg-muted hover:text-foreground in-data-[slot=button-group]:rounded-lg inline-flex items-center justify-center outline-none rounded-[min(var(--radius-md),10px)] rounded-lg select-none session-quick shrink-0 size-6 text-muted-foreground text-sm transition-all whitespace-nowrap"
+                @on_click>
+          <icon class="archive"> </icon>
+        </button>
         <button type="button"
                 data-slot="button"
                 data-variant="ghost"
@@ -460,8 +480,8 @@ let%expect_test
   H.text h ~selector:".sessions";
   [%expect
     {|
-    (work now fix the parser bug) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (docs working… Release notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work now fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (docs working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}]
 ;;
 

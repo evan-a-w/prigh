@@ -898,9 +898,9 @@ let%expect_test
   H.elements h ~selector:".session-home";
   [%expect
     {|
-    (prigh 2m Login form) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (site 2m Notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (site 2m Landing page) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (prigh 2m Login form) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Landing page) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}];
   H.right_click h ~selector:".session" ~nth:0;
   menu h;
@@ -1063,9 +1063,9 @@ let%expect_test "Switch back runs /worktree back; the session's home goes" =
              (branch (main)) (main true))))))))))
     (Expire_toast (id 0) (after_ms 2540))
     Back in main (~/src/prigh)
-    (prigh 2m Login form) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (site 2m Notes) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (site 2m Landing page) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (prigh 2m Login form) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (site 2m Landing page) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}]
 ;;
 
@@ -1140,5 +1140,38 @@ let%expect_test "a session in a new window" =
      (params ((session /sessions/s2.jsonl) (limit 60)))
      (tag (Page (path /sessions/s2.jsonl) (before ()))))
     (Focus editor)
+    |}]
+;;
+
+let%expect_test
+    "desktop tabs filter pinned sessions and group worktrees by project"
+  =
+  let h = H.create ~state ~sessions:(sessions ()) () in
+  H.click h ~selector:".sessions-tab" ~nth:1;
+  H.text h ~selector:".sessions";
+  H.click h ~selector:".sessions-tab" ~nth:2;
+  H.text h ~selector:".sessions-group";
+  H.text h ~selector:".session-title";
+  H.click h ~selector:".sessions-tab" ~nth:0;
+  H.text h ~selector:".session-title";
+  [%expect
+    {|
+    (Session_tab Pinned)
+    No pinned sessions yet. Pin a session from its menu.
+    (Session_tab Projects)
+    notes 1
+    prigh 2
+    site 2
+    Shopping list
+    Main work
+    Login form
+    Landing page
+    New hero
+    (Session_tab Recent)
+    Main work
+    Login form
+    Landing page
+    Shopping list
+    New hero
     |}]
 ;;

@@ -120,6 +120,44 @@ try {
   section("four sessions, the newest on show");
   await sidebar(page);
 
+  // Pin from a hovered row and switch views without switching conversations.
+  const fourth = session(page, "Fourth");
+  const tab = name => page.locator(".sessions-tab", { hasText: name });
+  if (!await fourth.evaluate(row => {
+    const title = row.querySelector(".session-title").getBoundingClientRect();
+    const age = row.querySelector(".session-age").getBoundingClientRect();
+    return age.left >= title.right && age.top < title.bottom && age.bottom > title.top;
+  })) throw new Error("Session age should sit beside the title");
+  await session(page, "Second").hover();
+  await screenshot(page, "row actions");
+  await fourth.hover();
+  await fourth.locator('.session-quick[title="Pin"]').click();
+  await fourth.locator('.session-quick[title="Unpin"]').waitFor({ state: "attached" });
+  await tab("Pinned").click();
+  await fourth.waitFor();
+  await session(page, "Second").waitFor({ state: "hidden" });
+  await screenshot(page, "pinned sessions");
+  await tab("Projects").click();
+  await session(page, "Second").waitFor();
+  await screenshot(page, "by project");
+  // The user can resize the sidebar down to 200px.
+  await page.locator("#sidebar").evaluate(sidebar => {
+    for (const width of [200, 246, 280]) {
+      sidebar.style.width = width + "px";
+      const { left, right } = sidebar.getBoundingClientRect();
+      for (const el of sidebar.querySelectorAll(".sessions-toolbar button, .sidebar-actions button")) {
+        const box = el.getBoundingClientRect();
+        if (box.left < left || box.right > right) throw new Error(el.innerText + " outside " + width);
+      }
+    }
+    sidebar.style.removeProperty("width");
+  });
+  await tab("Recent").click();
+  await fourth.hover();
+  await fourth.locator('.session-quick[title="Unpin"]').click();
+  await fourth.locator('.session-quick[title="Pin"]').waitFor({ state: "attached" });
+  await page.locator(".session-item.selected", { hasText: "Fourth" }).waitFor();
+
   // Ctrl (Cmd on a Mac) toggles a session into the selection; the session
   // on show stays on show.
   await session(page, "Second").locator(".session-open").click({ modifiers: ["ControlOrMeta"] });
