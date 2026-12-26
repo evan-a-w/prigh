@@ -1493,6 +1493,7 @@ let%expect_test "/setusr: a superuser acts as another user, and back" =
      (tag (Worktrees (place  "b1\
                             \nbackend\
                             \n/work") (purpose (Sidebar 2)))))
+    (Archive 0)
     (Settings (Ctrl+, or /settings)) (Usage and limits (/usage)) (Commands and keys (/help)) (acting as bob A)
     |}];
   run h "/setusr alice";

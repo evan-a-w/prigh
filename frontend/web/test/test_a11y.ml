@@ -23,8 +23,8 @@ let%expect_test "the names of the controls" =
   [%expect
     {|
     button "Hide sidebar" -- Hide sidebar (Ctrl+B)
-    button "Search" -- Search sessions, settings and commands (Ctrl+K)
     button "New session"
+    button "Search" -- Search sessions, settings and commands (Ctrl+K)
     button "Select" -- Select sessions to archive or delete (or Ctrl/⌘- or Shift-click them)
     button "work 2m Fix the build" -- /sessions/s1.jsonl
     button "Pin Fix the build" -- Pin
@@ -64,8 +64,8 @@ let%expect_test "the names of the controls" =
   [%expect
     {|
     button "Hide sidebar" -- Hide sidebar (Ctrl+B)
-    button "Search" -- Search sessions, settings and commands (Ctrl+K)
     button "New session"
+    button "Search" -- Search sessions, settings and commands (Ctrl+K)
     button "Cancel" -- Stop selecting (Esc)
     [checkbox] button "work 0 B Fix the build" -- /sessions/s1.jsonl
     button "Archive" -- Archive the selected sessions
@@ -152,7 +152,7 @@ let%expect_test "the names in dialogs, pickers and the transcript" =
     button "Add files or images" -- Add files or images (or paste, or drop them here)
     button "Send" -- Send (Enter)
     button "Folder: /work. Change it" -- /work. Start in another folder (/cd)
-    button "Branch: main. Change it" -- Work in another worktree (/worktree)
+    button "Branch: main. Change it" -- main. Work in another worktree (/worktree)
     button "backend" -- Tools run on the backend (/host switches)
     button "Model: Claude Opus 5.5, Medium" -- Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
     button "Context 0% full, $0.00: details"

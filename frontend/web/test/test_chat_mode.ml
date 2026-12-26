@@ -19,7 +19,7 @@ let%expect_test
   print_endline (H.model h).draft;
   [%expect
     {|
-    (Search) (New)
+    (New session) (Search sessions, settings and commands (Ctrl+K)) (Select sessions to archive or delete (or Ctrl/⌘- or Shift-click them))
     No tool host connected (Choose host)
     No tool host connected: your message stays here. Connect a tool host and pick it (/host). (Dismiss)
     (Run /host)

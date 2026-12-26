@@ -44,7 +44,7 @@ let%expect_test "active sessions first, then the archived ones under a divider" 
   sidebar h;
   [%expect
     {|
-    Sessions (Select)
+    (New session) (Search sessions, settings and commands (Ctrl+K)) (Select sessions to archive or delete (or Ctrl/⌘- or Shift-click them))
     (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
@@ -86,7 +86,7 @@ let%expect_test "active sessions first, then the archived ones under a divider" 
       <span class="divider-count ml-auto tabular-nums text-xs"> 2 </span>
       <icon class="next"> </icon>
     </button>
-    Sessions (Select)
+    (New session) (Search sessions, settings and commands (Ctrl+K)) (Select sessions to archive or delete (or Ctrl/⌘- or Shift-click them))
     (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
@@ -192,7 +192,7 @@ let%expect_test
   sidebar h;
   [%expect
     {|
-    Sessions (Select)
+    (New session) (Search sessions, settings and commands (Ctrl+K)) (Select sessions to archive or delete (or Ctrl/⌘- or Shift-click them))
     (work 1m Brand new) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m Release notes, renamed) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
@@ -220,7 +220,7 @@ let%expect_test
   sidebar h;
   [%expect
     {|
-    Sessions (Select)
+    (New session) (Search sessions, settings and commands (Ctrl+K)) (Select sessions to archive or delete (or Ctrl/⌘- or Shift-click them))
     (work 1m Brand new) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
@@ -232,7 +232,7 @@ let%expect_test
   sidebar h;
   [%expect
     {|
-    Sessions (Select)
+    (New session) (Search sessions, settings and commands (Ctrl+K)) (Select sessions to archive or delete (or Ctrl/⌘- or Shift-click them))
     (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
@@ -251,7 +251,7 @@ let%expect_test "archiving and unarchiving: at once, and back if refused" =
   sidebar h;
   [%expect
     {|
-    Sessions (Select)
+    (New session) (Search sessions, settings and commands (Ctrl+K)) (Select sessions to archive or delete (or Ctrl/⌘- or Shift-click them))
     (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}];
@@ -453,7 +453,7 @@ let%expect_test "selecting sessions: click, shift-click a range, delete them" =
   [%expect
     {|
     (Select_sessions false)
-    Sessions (Select)
+    (New session) (Search sessions, settings and commands (Ctrl+K)) (Select sessions to archive or delete (or Ctrl/⌘- or Shift-click them))
     (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)

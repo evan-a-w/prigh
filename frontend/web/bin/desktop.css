@@ -1,6 +1,11 @@
 /* Desktop sessions. Keep project names in the row's accessible text and
    the full path in its tooltip. */
 .app:not(.narrow) .sidebar { container: sessions / inline-size; }
+.app:not(.narrow) .sidebar-actions { gap: 2px; padding-block: 3px 9px; }
+.app:not(.narrow) .sidebar-actions button { height: 32px; }
+.app:not(.narrow) .sidebar-actions svg { width: 16px; height: 16px; }
+.app:not(.narrow) .new-session { gap: 9px; font-size: 14px; font-weight: 400; }
+.app:not(.narrow) .archive-toggle { height: 40px; }
 .app:not(.narrow) .sessions-group { min-height: 37px; padding-block: 0; }
 .app:not(.narrow) .sessions-group .divider-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .app:not(.narrow) .session-open { min-height: 36px; align-items: center; }
@@ -23,6 +28,7 @@
 }
 @container sessions (max-width: 245px) {
   .app:not(.narrow) .session-title { font-size: 13px; }
+  .app:not(.narrow) .new-session { gap: 5px; padding-inline: 4px; font-size: 13px; }
 }
 
 /* Desktop activity in the toolbar. In a split workspace keep its button

@@ -345,7 +345,7 @@ let%expect_test
     button "server-laptop" -- Tools run on server-laptop, in /home/lloyd (/host switches)
     button "Model: Claude Opus 5.5, High" -- Claude Opus 5.5, reasoning High: models, reasoning and access (Ctrl+L)
     button "Folder: ~/projects/prigh. Change it" -- ~/projects/prigh. Start in another folder (/cd)
-    button "Branch: main. Change it" -- Work in another worktree (/worktree)
+    button "Branch: main. Change it" -- main. Work in another worktree (/worktree)
     button "Context 25% full, $1.50: details"
     textarea "Message"
     |}];
@@ -390,7 +390,7 @@ let%expect_test
     button "server-laptop" -- Tools run on server-laptop, in /home/lloyd (/host switches)
     button "Model: Claude Opus 5.5, High" -- Claude Opus 5.5, reasoning High: models, reasoning and access (Ctrl+L)
     button "Folder: ~/projects/prigh. Change it" -- ~/projects/prigh. Start in another folder (/cd)
-    button "Branch: main. Change it" -- Work in another worktree (/worktree)
+    button "Branch: main. Change it" -- main. Work in another worktree (/worktree)
     button "Context 25% full, $1.50: details"
     textarea "Message"
     |}]

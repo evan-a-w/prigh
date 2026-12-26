@@ -595,7 +595,7 @@ let%expect_test "new session and switching session reload the state" =
     {|
     (Rpc (method_ new_session) (params ()) (tag Reload_state))
     (Focus editor)
-    (New)
+    (New session)
     Starting a session…
     |}];
   Harness.reply h "new_session" "{}";
@@ -626,7 +626,7 @@ let%expect_test "new session and switching session reload the state" =
      (tag (Worktrees (place  "s2\
                             \nbackend\
                             \n/work") (purpose (Sidebar 2)))))
-    (New)
+    (New session)
     What are we building?
     / for commands, @ for files
     |}];

@@ -1234,7 +1234,7 @@ try {
   await hello.hover();
   await hello.locator(".more").click();
   await page.locator(".context-menu.placed [data-item=archive]").click();
-  await page.locator(".sessions-divider").waitFor();
+  await page.locator(".archive-toggle:enabled").waitFor();
   section("archived, folded");
   console.log(sizes(await page.locator(".sidebar .sessions").innerText()));
   await page.mouse.move(700, 400);

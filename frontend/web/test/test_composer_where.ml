@@ -84,7 +84,7 @@ let%expect_test "the home directory itself, and a path outside it" =
   [%expect
     {|
     button "Folder: ~. Change it" -- ~. Start in another folder (/cd)
-    button "Branch: main. Change it" -- Work in another worktree (/worktree)
+    button "Branch: main. Change it" -- main. Work in another worktree (/worktree)
     |}]
 ;;
 
@@ -115,7 +115,7 @@ let%expect_test "another host: not named; its branch from the session list" =
     {|
     button "Folder: ~/projects/prigh. Change it" -- ~/projects/prigh. Start in another folder (/cd)
     button "Folder: ~/projects/prigh. Change it" -- ~/projects/prigh. Start in another folder (/cd)
-    button "Branch: feat/x. Change it" -- Work in another worktree (/worktree)
+    button "Branch: feat/x. Change it" -- feat/x. Work in another worktree (/worktree)
     |}]
 ;;
 

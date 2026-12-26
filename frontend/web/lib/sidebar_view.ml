@@ -430,8 +430,29 @@ let heading_cls =
    text-muted-foreground"
 ;;
 
-(* Above the list: its name and Select, or while selecting how many are
-   selected and Cancel. *)
+let select_sessions (m : App.Model.t) ~inject =
+  Button.view
+    ~variant:Ghost
+    ~size:(if m.narrow then Xs else Icon_sm)
+    ~class_:
+      (if m.narrow
+       then
+         "h-6 px-1.5 font-normal text-muted-foreground hover:text-foreground \
+          narrow:h-11"
+       else "text-muted-foreground hover:text-foreground")
+    ~disabled:(List.is_empty m.sessions)
+    ~attrs:
+      [ Attr.title
+          "Select sessions to archive or delete (or Ctrl/⌘- or Shift-click \
+           them)"
+      ; Attr.create "aria-label" "Select"
+      ]
+    ~on_click:(inject (Action.Select_sessions true))
+    (if m.narrow
+     then [ Node.text "Select" ]
+     else [ Loon.Icon.view Clipboard_list ])
+;;
+
 let toolbar (m : App.Model.t) ~inject =
   if m.marks.selecting
   then
@@ -459,24 +480,14 @@ let toolbar (m : App.Model.t) ~inject =
           ~on_click:(inject (Action.Select_sessions false))
           [ Node.text "Cancel" ]
       ]
-  else
+  else if m.narrow
+  then
     div
       ~cls:("sessions-toolbar " ^ heading_cls)
       [ span ~cls:"sessions-label flex-1" "Sessions"
-      ; Button.view
-          ~variant:Ghost
-          ~size:Xs
-          ~class_:
-            "h-6 px-1.5 font-normal text-muted-foreground \
-             hover:text-foreground narrow:h-11"
-          ~attrs:
-            [ Attr.title
-                "Select sessions to archive or delete (or Ctrl/⌘- or \
-                 Shift-click them)"
-            ]
-          ~on_click:(inject (Action.Select_sessions true))
-          [ Node.text "Select" ]
+      ; select_sessions m ~inject
       ]
+  else Node.none
 ;;
 
 (* Selecting: what deleting would remove, at the foot of the list. *)
@@ -582,7 +593,9 @@ let settings ~inject =
 
 (* Folds the archived sessions in or out of the list, with their count. *)
 let archive_toggle ~inject ~shown archived =
+  let empty = List.is_empty archived in
   Button.view
+    ~disabled:empty
     ~variant:Ghost
     ~size:Sm
     ~class_:
@@ -592,11 +605,19 @@ let archive_toggle ~inject ~shown archived =
       [ Attr.id "archive-toggle"
       ; Attr.create "aria-expanded" (Bool.to_string shown)
       ; Attr.title
-          (if shown
+          (if empty
+           then "No archived sessions"
+           else if shown
            then "Hide the archived sessions (right-click: more)"
            else "Show the archived sessions (right-click: more)")
-      ; Attr.on_contextmenu
-          (open_menu ~inject Context_menu.Target.Archive ~row:"archive-toggle")
+      ; (if empty
+         then Attr.empty
+         else
+           Attr.on_contextmenu
+             (open_menu
+                ~inject
+                Context_menu.Target.Archive
+                ~row:"archive-toggle"))
       ]
     ~on_click:(inject Action.Toggle_archived)
     [ icon Archive
@@ -662,8 +683,12 @@ let footer (m : App.Model.t) ~inject ~archived =
   div
     ~cls:"sidebar-footer flex flex-col gap-1 px-2 pb-2"
     [ (match archived with
-       | [] -> Node.none
-       | archived -> archive_toggle ~inject ~shown:m.archived_open archived)
+       | [] when m.narrow -> Node.none
+       | archived ->
+         archive_toggle
+           ~inject
+           ~shown:(m.archived_open && not (List.is_empty archived))
+           archived)
     ; div
         ~cls:"flex items-center gap-0.5"
         [ settings ~inject
@@ -714,7 +739,28 @@ let view (m : App.Model.t) ~inject =
          ]
          @ if starting then [ Attr.create "aria-busy" "true" ] else [])
       ~on_click:(inject Action.New_session)
-      [ Loon.Icon.view Plus; Node.text "New" ]
+      (if m.narrow
+       then [ Loon.Icon.view Plus; Node.text "New" ]
+       else [ icon Pencil; Node.text name ])
+  in
+  let search =
+    Button.view
+      ~variant:Ghost
+      ~size:(if m.narrow then Sm else Icon_sm)
+      ~class_:
+        (if m.narrow
+         then
+           "control-open mr-auto min-w-0 justify-start gap-1.5 px-2 \
+            font-normal text-muted-foreground hover:text-foreground \
+            narrow:h-11"
+         else "control-open ml-auto text-muted-foreground hover:text-foreground")
+      ~attrs:
+        [ Attr.id "control-open"
+        ; Attr.title "Search sessions, settings and commands (Ctrl+K)"
+        ; Attr.create "aria-label" "Search"
+        ]
+      ~on_click:(inject Action.Open_control)
+      (if m.narrow then [ icon Search; Node.text "Search" ] else [ icon Search ])
   in
   Node.aside
     ~attrs:
@@ -737,23 +783,16 @@ let view (m : App.Model.t) ~inject =
         ; span ~cls:"brand logo px-1 font-semibold tracking-tight" "prigh"
         ]
     ; div
-        ~cls:"sidebar-actions flex shrink-0 items-center gap-1 px-2"
-        [ Button.view
-            ~variant:Ghost
-            ~size:Sm
-            ~class_:
-              "control-open mr-auto min-w-0 justify-start gap-1.5 px-2 \
-               font-normal text-muted-foreground hover:text-foreground \
-               narrow:h-11"
-            ~attrs:
-              [ Attr.id "control-open"
-              ; Attr.title "Search sessions, settings and commands (Ctrl+K)"
-              ; Attr.create "aria-label" "Search"
-              ]
-            ~on_click:(inject Action.Open_control)
-            [ icon Search; Node.text "Search" ]
-        ; new_session
-        ]
+        ~cls:
+          ("sidebar-actions flex shrink-0 items-center gap-1 px-2"
+           ^ if m.narrow || m.marks.selecting then "" else " sessions-toolbar")
+        (if m.narrow
+         then [ search; new_session ]
+         else
+           [ new_session
+           ; search
+           ; (if m.marks.selecting then Node.none else select_sessions m ~inject)
+           ])
     ; (match m.sessions with
        | [] -> Node.none
        | _ -> toolbar m ~inject)
