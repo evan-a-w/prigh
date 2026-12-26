@@ -462,26 +462,7 @@ let toolbar (m : App.Model.t) ~inject =
   else
     div
       ~cls:("sessions-toolbar " ^ heading_cls)
-      [ (if m.narrow
-         then span ~cls:"sessions-label flex-1" "Sessions"
-         else (
-           let tab (value : Session_list.Tab.t) label =
-             let active = Session_list.Tab.equal m.session_tab value in
-             Node.button
-               ~attrs:
-                 [ Attr.class_ "sessions-tab"
-                 ; Attr.type_ "button"
-                 ; Attr.create "aria-pressed" (Bool.to_string active)
-                 ; Attr.on_click (fun _ -> inject (Action.Session_tab value))
-                 ]
-               [ Node.text label ]
-           in
-           div
-             ~cls:"sessions-tabs"
-             [ tab Recent "Recent"
-             ; tab Pinned "Pinned"
-             ; tab Projects "Projects"
-             ]))
+      [ span ~cls:"sessions-label flex-1" "Sessions"
       ; Button.view
           ~variant:Ghost
           ~size:Xs
@@ -709,9 +690,9 @@ let footer (m : App.Model.t) ~inject ~archived =
 
 let view (m : App.Model.t) ~inject =
   let current = Option.map m.state ~f:(fun s -> s.session_id) in
-  let sections = Session_list.sections m.sessions in
-  let archived = sections.archived in
-  let tab = if m.narrow then Session_list.Tab.Recent else m.session_tab in
+  let { Session_list.Sections.pinned; active; archived } =
+    Session_list.sections m.sessions
+  in
   let session = session m ~inject ~current in
   let new_session =
     let name = "New session" in
@@ -787,24 +768,15 @@ let view (m : App.Model.t) ~inject =
                [ Node.text "No sessions yet: send a message to start one." ]
            ]
          | _ ->
-           (if
-              Session_list.Tab.equal tab Pinned && List.is_empty sections.pinned
-            then
-              [ div
-                  ~cls:
-                    "sessions-empty px-2.5 py-3 text-xs text-muted-foreground"
-                  [ Node.text
-                      "No pinned sessions yet. Pin a session from its menu."
-                  ]
-              ]
-            else
-              List.concat_map
-                (Session_list.groups ~tab sections)
-                ~f:(fun (label, rows) ->
-                  let items = List.map rows ~f:session in
-                  match label with
-                  | None -> items
-                  | Some name -> group_heading name rows :: items))
+           (match pinned with
+            | [] -> List.map active ~f:session
+            | pinned ->
+              (group_heading "Pinned" pinned :: List.map pinned ~f:session)
+              @
+                (match active with
+                | [] -> []
+                | active ->
+                  group_heading "Recent" active :: List.map active ~f:session))
            @
              (match archived with
              | [] -> []

@@ -25,9 +25,6 @@ let%expect_test "the names of the controls" =
     button "Hide sidebar" -- Hide sidebar (Ctrl+B)
     button "Search" -- Search sessions, settings and commands (Ctrl+K)
     button "New session"
-    button "Recent"
-    button "Pinned"
-    button "Projects"
     button "Select" -- Select sessions to archive or delete (or Ctrl/⌘- or Shift-click them)
     button "work 2m Fix the build" -- /sessions/s1.jsonl
     button "Pin Fix the build" -- Pin

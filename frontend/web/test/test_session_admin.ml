@@ -44,8 +44,7 @@ let%expect_test "active sessions first, then the archived ones under a divider" 
   sidebar h;
   [%expect
     {|
-    (Recent) (Pinned) (Projects)
-    (Select)
+    Sessions (Select)
     (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
@@ -87,8 +86,7 @@ let%expect_test "active sessions first, then the archived ones under a divider" 
       <span class="divider-count ml-auto tabular-nums text-xs"> 2 </span>
       <icon class="next"> </icon>
     </button>
-    (Recent) (Pinned) (Projects)
-    (Select)
+    Sessions (Select)
     (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
@@ -194,8 +192,7 @@ let%expect_test
   sidebar h;
   [%expect
     {|
-    (Recent) (Pinned) (Projects)
-    (Select)
+    Sessions (Select)
     (work 1m Brand new) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m Release notes, renamed) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
@@ -223,8 +220,7 @@ let%expect_test
   sidebar h;
   [%expect
     {|
-    (Recent) (Pinned) (Projects)
-    (Select)
+    Sessions (Select)
     (work 1m Brand new) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
@@ -236,8 +232,7 @@ let%expect_test
   sidebar h;
   [%expect
     {|
-    (Recent) (Pinned) (Projects)
-    (Select)
+    Sessions (Select)
     (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
@@ -256,8 +251,7 @@ let%expect_test "archiving and unarchiving: at once, and back if refused" =
   sidebar h;
   [%expect
     {|
-    (Recent) (Pinned) (Projects)
-    (Select)
+    Sessions (Select)
     (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     |}];
@@ -459,8 +453,7 @@ let%expect_test "selecting sessions: click, shift-click a range, delete them" =
   [%expect
     {|
     (Select_sessions false)
-    (Recent) (Pinned) (Projects)
-    (Select)
+    Sessions (Select)
     (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work working… Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m Open elsewhere) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)

@@ -1,33 +1,6 @@
 /* Desktop sessions. Keep project names in the row's accessible text and
-   the full path in its tooltip. Projects also groups worktrees together. */
+   the full path in its tooltip. */
 .app:not(.narrow) .sidebar { container: sessions / inline-size; }
-.app:not(.narrow) .sidebar-actions { position: relative; padding: 0 13px; }
-.app:not(.narrow) .sidebar-head { height: 60px; }
-.app:not(.narrow) .sidebar-actions .new-session {
-  position: absolute;
-  right: 10px;
-  bottom: calc(100% + 16px);
-  color: color-mix(in srgb, var(--primary) 65%, var(--sidebar-foreground));
-}
-.app:not(.narrow) .control-open {
-  width: 100%;
-  height: 36px;
-  padding-inline: 12px;
-  border-radius: 10px;
-  background: var(--sidebar-accent);
-  gap: 10px;
-}
-.app:not(.narrow) .control-open::after { content: "Ctrl K"; margin-left: auto; font-size: 11px; }
-.app:not(.narrow) .sessions-toolbar { padding: 8px 12px 0 18px; }
-.sessions-tabs { display: flex; justify-content: space-between; gap: 6px; flex: 1; }
-.sessions-tab {
-  font-size: 13px;
-  min-height: 36px;
-  border-bottom: 2px solid transparent;
-}
-.sessions-tab:is(:hover, [aria-pressed=true]) { color: var(--sidebar-foreground); }
-.sessions-tab[aria-pressed=true] { border-color: var(--primary); }
-.sessions-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .app:not(.narrow) .sessions-group { min-height: 37px; padding-block: 0; }
 .app:not(.narrow) .sessions-group .divider-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .app:not(.narrow) .session-open { min-height: 36px; align-items: center; }
@@ -49,9 +22,6 @@
   .session-quick { display: none; }
 }
 @container sessions (max-width: 245px) {
-  .app:not(.narrow) .sessions-toolbar { padding-inline: 8px; gap: 4px; flex-wrap: wrap; }
-  .sessions-tab { font-size: 12px; }
-  .app:not(.narrow) .sessions-toolbar > button { padding-inline: 2px; }
   .app:not(.narrow) .session-title { font-size: 13px; }
 }
 
