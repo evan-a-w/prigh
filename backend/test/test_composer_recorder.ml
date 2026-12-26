@@ -507,6 +507,48 @@ let%expect_test "interrupted mid-command, and a denied call" =
     |}]
 ;;
 
+let%expect_test
+    "Codex activity records the child name, not the event or thread id"
+  =
+  let show input =
+    let recorder =
+      Composer_recorder.create
+        ~adapter:"codex"
+        ~model:None
+        ~cwd:"/work"
+        ~emit:(function
+          | Tool_start call -> printf "%s %s\n" call.name call.arguments
+          | Subagent_start { name; task; _ } -> printf "%s / %s\n" name task
+          | _ -> ())
+        ~notice:ignore
+        ~prompts:[]
+    in
+    List.iter
+      [ tool
+          ~kind:Subagent
+          ~native_name:"subAgentActivity"
+          "s"
+          (Json.of_string input)
+      ; Tool_end { id = "s"; ok = true; output = ""; changes = []; images = [] }
+      ; done_
+      ]
+      ~f:(Composer_recorder.feed recorder);
+    ignore (Composer_recorder.finish recorder : Message.t list)
+  in
+  show {|{"agentPath":"/root/say_hello"}|};
+  show {|{"agentPath":"/root/reviewer/check-ui","model":"gpt-5.5"}|};
+  show {|{"agentPath":"01a0d5ff-5f36-77f1-afa9-cc3dd93018dc"}|};
+  [%expect
+    {|
+    subagent {"task":"Say hello","name":"Say hello","agentPath":"/root/say_hello"}
+    Say hello / Say hello
+    subagent {"task":"Check ui","name":"Check ui","agentPath":"/root/reviewer/check-ui","model":"gpt-5.5"}
+    Check ui / Check ui
+    subagent {"task":"Subagent","name":"Subagent","agentPath":"01a0d5ff-5f36-77f1-afa9-cc3dd93018dc"}
+    Subagent / Subagent
+    |}]
+;;
+
 let%expect_test "a subagent can report its answer without progress updates" =
   let recorder =
     Composer_recorder.create

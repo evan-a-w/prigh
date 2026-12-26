@@ -522,6 +522,18 @@
   .composer-controls .chip-anchor.model { min-width: 40px; }
 }
 
+/* The project, branch and host each remain a touch target as labels go. */
+@container composer (width < 600px) {
+  .app.narrow .composer-footer:has(.composer-where) .chip-button {
+    min-height: 44px;
+    min-width: 44px;
+    padding-inline: 4px;
+  }
+}
+@container composer (width < 350px) {
+  .app.narrow .composer-where:has(.where-branch) .where-path .icon { display: none; }
+}
+
 /* Long press (Menu_listeners): a touch held on a message or row opens its
    menu, so the press selects nothing and calls out nothing of the
    browser's; Select text in the menu gives a message's text back. */

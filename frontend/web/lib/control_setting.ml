@@ -19,6 +19,7 @@ type t =
   | Corners
   | Font
   | Code_font
+  | Activity_layout
   | Archive_after
   | Notifications
   | Computer_stop_on_input
@@ -66,6 +67,7 @@ let name = function
   | Corners -> "Corners"
   | Font -> "Font"
   | Code_font -> "Code font"
+  | Activity_layout -> "Session activity"
   | Archive_after -> "Archive sessions after"
   | Notifications -> "Notifications"
   | Computer_stop_on_input -> "Stop computer use on input"
@@ -132,6 +134,7 @@ let keywords = function
   | Corners -> "appearance radius rounded roundness"
   | Font -> "appearance typeface sans text"
   | Code_font -> "appearance typeface monospace mono"
+  | Activity_layout -> "appearance layout panel quick look jobs subagents"
   | Archive_after -> "auto-archive session list days"
   | Notifications -> "notify alerts"
   | Computer_stop_on_input ->
@@ -192,6 +195,7 @@ let page t : (Settings_section.t * string) option =
   | Corners -> Some (Appearance, "Corners")
   | Font -> Some (Appearance, "Font")
   | Code_font -> Some (Appearance, "Code font")
+  | Activity_layout -> Some (Appearance, "Session activity")
   | Archive_after -> Some (Sessions, "Archive after")
   | Notifications -> Some (Sessions, "Notifications")
   | Computer_stop_on_input -> Some (Sessions, "Stop on mouse or keyboard input")

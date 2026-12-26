@@ -81,7 +81,8 @@
   highlight.css
   status.css
   temporary.css
-  phone.css)
+  phone.css
+  desktop.css)
  (action
   (with-stdout-to
    app.css
@@ -97,6 +98,9 @@
     (cat temporary.css)
     (echo "\n}\n}\n@layer phone {\n")
     (cat phone.css)
+    ; Match the layer of the utility classes on the shared desktop/phone controls.
+    (echo "\n}\n@layer utilities {\n")
+    (cat desktop.css)
     (echo "\n}\n")
     ; Unlayered: it overrides CodeMirror's own theme, which CodeMirror
     ; injects unlayered and which would beat any layer.

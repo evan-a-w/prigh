@@ -590,7 +590,7 @@ let%expect_test "reconnecting with older pages loaded" =
      (params
       ((keys
         (web.theme web.accent web.radius web.font web.code-font web.notify
-         web.verbosity web.terminal-open web.review web.code-size
+         web.verbosity web.terminal-open web.review web.code-size web.quick-look
          favourite-models history web.migrated web.sidebar-width web.files-width
          web.files-preview-width web.terminal-height web.review-chat-width
          web.review-files-width web.review-margin-width web.editor-tree-width))))
@@ -666,7 +666,7 @@ let%expect_test "reconnecting when what was on show has gone from the session" =
      (params
       ((keys
         (web.theme web.accent web.radius web.font web.code-font web.notify
-         web.verbosity web.terminal-open web.review web.code-size
+         web.verbosity web.terminal-open web.review web.code-size web.quick-look
          favourite-models history web.migrated web.sidebar-width web.files-width
          web.files-preview-width web.terminal-height web.review-chat-width
          web.review-files-width web.review-margin-width web.editor-tree-width))))

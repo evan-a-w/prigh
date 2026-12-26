@@ -143,7 +143,7 @@ try {
   // Two sessions, the first used days ago.
   await send(page, "Old work");
   await session(page, "Old work").waitFor();
-  await page.locator(".new-code").click();
+  await page.locator(".new-session").click();
   await page.waitForFunction(() =>
     !document.querySelector(".new-session.opening, .session-item.selected") && document.querySelector(".hero"));
   await send(page, "Fresh work");

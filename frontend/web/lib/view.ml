@@ -288,7 +288,16 @@ module Part = struct
   ;;
 
   let review = make "review" ~equal:outside_transcript
-  let chrome = make "chrome" ~equal:outside_composer
+
+  let chrome =
+    make "chrome" ~equal:(fun ((m, _, _) as a) ((m', _, _) as b) ->
+      outside_composer a b
+      && (phys_equal m.now m'.now
+          || not
+               (Model.quick_look m
+                && m.session_card.sheet
+                && Session_card_view.has_running_job m)))
+  ;;
 
   (* The new-session screen lists sessions with their ages. *)
   let chat =

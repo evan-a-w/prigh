@@ -69,6 +69,25 @@ let verbosity (m : App.Model.t) ~inject =
     ]
 ;;
 
+let activity_layout (m : App.Model.t) ~inject =
+  row
+    ~cls:"activity-layout"
+    ~name:"Session activity"
+    ~about:"Keep activity beside the conversation or open it from the top bar."
+    [ segmented
+        ~label:"Session activity"
+        [ ( "Panel"
+          , "Show activity beside the conversation"
+          , not m.quick_look
+          , inject (Action.Set_quick_look false) )
+        ; ( "Quick look"
+          , "Open activity from the top bar"
+          , m.quick_look
+          , inject (Action.Set_quick_look true) )
+        ]
+    ]
+;;
+
 let waiting = "muted", "Waiting for the backend's settings…"
 
 let model_name (m : App.Model.t) key =
@@ -1693,7 +1712,10 @@ let content (m : App.Model.t) (section : Section.t) ~inject =
   match section with
   | Appearance ->
     [ group ~title:"Look" (Theme_view.rows m ~inject)
-    ; group ~title:"Layout" [ verbosity m ~inject ]
+    ; group
+        ~title:"Layout"
+        ([ verbosity m ~inject ]
+         @ if m.narrow then [] else [ activity_layout m ~inject ])
     ]
   | Sessions ->
     [ group ~title:"Session list" [ auto_archive m ~inject ]

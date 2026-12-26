@@ -22,5 +22,8 @@ val inline : App.Model.t -> bool
     the composer, and pads them by it. *)
 val main_attr : App.Model.t -> Attr.t
 
+(** Desktop header trigger and its transient activity panel. *)
+val quick_look : App.Model.t -> inject:(App.Action.t -> unit Effect.t) -> Node.t
+
 (** The card, in the main pane, or a phone's sheet. *)
 val view : App.Model.t -> inject:(App.Action.t -> unit Effect.t) -> Node.t

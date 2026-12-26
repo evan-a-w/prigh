@@ -239,7 +239,7 @@ try {
   await page.locator(".settings-dialog").waitFor({ state: "detached" });
   section("the session open keeps its own");
   console.log(normalise(await chips(page)));
-  await page.locator(".new-code").click();
+  await page.locator(".new-session").click();
   await page.waitForFunction(() => !document.querySelector(".new-session.opening"));
   const freshModel = page.locator(".main.fresh .model-chip", { hasText: "Fable" });
   await freshModel.waitFor();

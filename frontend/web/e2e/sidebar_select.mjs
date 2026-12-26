@@ -102,7 +102,7 @@ const sidebar = async (p, sort = false) => {
 };
 const bar = async p => console.log(`bar: ${(await p.locator(".selection-bar").innerText()).replace(/\s+/g, " ")}`);
 const newSession = async (p, text) => {
-  await p.locator(".new-code").click();
+  await p.locator(".new-session").click();
   await p.waitForFunction(() =>
     !document.querySelector(".new-session.opening, .session-item.selected") && document.querySelector(".hero"));
   await send(p, text);
@@ -112,6 +112,7 @@ const newSession = async (p, text) => {
 const page = await open({ width: 1280, height: 800 });
 try {
   await signIn(page);
+  await page.locator(".archive-toggle:disabled", { hasText: "Archive" }).waitFor();
   await send(page, "First");
   await session(page, "First").waitFor();
   await newSession(page, "Second");
@@ -119,6 +120,37 @@ try {
   await newSession(page, "Fourth");
   section("four sessions, the newest on show");
   await sidebar(page);
+
+  // Pin from a hovered row without hiding other sessions or switching conversations.
+  const fourth = session(page, "Fourth");
+  if (!await fourth.evaluate(row => {
+    const title = row.querySelector(".session-title").getBoundingClientRect();
+    const age = row.querySelector(".session-age").getBoundingClientRect();
+    return age.left >= title.right && age.top < title.bottom && age.bottom > title.top;
+  })) throw new Error("Session age should sit beside the title");
+  await session(page, "Second").hover();
+  await screenshot(page, "row actions");
+  await fourth.hover();
+  await fourth.locator('.session-quick[title="Pin"]').click();
+  await fourth.locator('.session-quick[title="Unpin"]').waitFor({ state: "attached" });
+  await session(page, "Second").waitFor();
+  await screenshot(page, "pinned session");
+  // The user can resize the sidebar down to 200px.
+  await page.locator("#sidebar").evaluate(sidebar => {
+    for (const width of [200, 246, 280]) {
+      sidebar.style.width = width + "px";
+      const { left, right } = sidebar.getBoundingClientRect();
+      for (const el of sidebar.querySelectorAll(".sessions-toolbar button, .sidebar-actions button")) {
+        const box = el.getBoundingClientRect();
+        if (box.left < left || box.right > right) throw new Error(el.innerText + " outside " + width);
+      }
+    }
+    sidebar.style.removeProperty("width");
+  });
+  await fourth.hover();
+  await fourth.locator('.session-quick[title="Unpin"]').click();
+  await fourth.locator('.session-quick[title="Pin"]').waitFor({ state: "attached" });
+  await page.locator(".session-item.selected", { hasText: "Fourth" }).waitFor();
 
   // Ctrl (Cmd on a Mac) toggles a session into the selection; the session
   // on show stays on show.
@@ -183,7 +215,7 @@ try {
   await page.locator(".archive-toggle").click({ button: "right" });
   await page.locator(".context-menu.placed [data-item=delete_archived]").click();
   await page.locator(".modal .btn.danger").click();
-  await page.locator(".archive-toggle").waitFor({ state: "detached" });
+  await page.locator(".archive-toggle:disabled", { hasText: "0" }).waitFor();
   section("deleted");
   await sidebar(page);
 

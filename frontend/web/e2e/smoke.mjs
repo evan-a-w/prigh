@@ -154,7 +154,7 @@ try {
   console.log(`the session in the address: ${/^[0-9a-f]{16}$/.test(first ?? "")}`);
 
   // A second session, then back to the first from the sidebar.
-  await page.locator(".sidebar").getByRole("button", { name: "New Code", exact: true }).click();
+  await page.locator(".sidebar").getByRole("button", { name: "New session", exact: true }).click();
   await bodyLacks("three lines");
   await page.locator(".chat .empty").waitFor();
   await send("hello again");

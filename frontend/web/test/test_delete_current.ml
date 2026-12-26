@@ -89,9 +89,9 @@ let%expect_test "the next one down: asked, moved, then deleted" =
                             \nbackend\
                             \n/work") (purpose (Sidebar 2)))))
     ((in_ (s2)) (pending ()))
-    (work 2m Before) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m Below) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    (work 2m Further) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Before) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Below) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
+    (work 2m Further) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     Deleted 1 session (0 B)
     |}]
 ;;

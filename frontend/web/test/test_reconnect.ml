@@ -52,7 +52,7 @@ let%expect_test "reconnecting after the backend goes away" =
      (params
       ((keys
         (web.theme web.accent web.radius web.font web.code-font web.notify
-         web.verbosity web.terminal-open web.review web.code-size
+         web.verbosity web.terminal-open web.review web.code-size web.quick-look
          favourite-models history web.migrated web.sidebar-width web.files-width
          web.files-preview-width web.terminal-height web.review-chat-width
          web.review-files-width web.review-margin-width web.editor-tree-width))))
@@ -205,7 +205,7 @@ let%expect_test "a reconnect keeps the page as it was and merges what is new" =
      (params
       ((keys
         (web.theme web.accent web.radius web.font web.code-font web.notify
-         web.verbosity web.terminal-open web.review web.code-size
+         web.verbosity web.terminal-open web.review web.code-size web.quick-look
          favourite-models history web.migrated web.sidebar-width web.files-width
          web.files-preview-width web.terminal-height web.review-chat-width
          web.review-files-width web.review-margin-width web.editor-tree-width))))
@@ -387,7 +387,7 @@ let%expect_test "an empty session the backend lost is replaced quietly" =
      (params
       ((keys
         (web.theme web.accent web.radius web.font web.code-font web.notify
-         web.verbosity web.terminal-open web.review web.code-size
+         web.verbosity web.terminal-open web.review web.code-size web.quick-look
          favourite-models history web.migrated web.sidebar-width web.files-width
          web.files-preview-width web.terminal-height web.review-chat-width
          web.review-files-width web.review-margin-width web.editor-tree-width))))
@@ -449,7 +449,7 @@ let%expect_test "the network and the page's visibility drive reconnecting" =
      (params
       ((keys
         (web.theme web.accent web.radius web.font web.code-font web.notify
-         web.verbosity web.terminal-open web.review web.code-size
+         web.verbosity web.terminal-open web.review web.code-size web.quick-look
          favourite-models history web.migrated web.sidebar-width web.files-width
          web.files-preview-width web.terminal-height web.review-chat-width
          web.review-files-width web.review-margin-width web.editor-tree-width))))
@@ -626,7 +626,7 @@ let%expect_test "losing the connection while a session loads" =
      (params
       ((keys
         (web.theme web.accent web.radius web.font web.code-font web.notify
-         web.verbosity web.terminal-open web.review web.code-size
+         web.verbosity web.terminal-open web.review web.code-size web.quick-look
          favourite-models history web.migrated web.sidebar-width web.files-width
          web.files-preview-width web.terminal-height web.review-chat-width
          web.review-files-width web.review-margin-width web.editor-tree-width))))

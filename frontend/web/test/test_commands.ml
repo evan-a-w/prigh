@@ -1493,6 +1493,7 @@ let%expect_test "/setusr: a superuser acts as another user, and back" =
      (tag (Worktrees (place  "b1\
                             \nbackend\
                             \n/work") (purpose (Sidebar 2)))))
+    (Archive 0)
     (Settings (Ctrl+, or /settings)) (Usage and limits (/usage)) (Commands and keys (/help)) (acting as bob A)
     |}];
   run h "/setusr alice";
@@ -1513,7 +1514,7 @@ let%expect_test "/setusr: a superuser acts as another user, and back" =
      (params
       ((keys
         (web.theme web.accent web.radius web.font web.code-font web.notify
-         web.verbosity web.terminal-open web.review web.code-size
+         web.verbosity web.terminal-open web.review web.code-size web.quick-look
          favourite-models history web.migrated web.sidebar-width web.files-width
          web.files-preview-width web.terminal-height web.review-chat-width
          web.review-files-width web.review-margin-width web.editor-tree-width))))
@@ -1567,7 +1568,7 @@ let%expect_test "/retry-backend-connection, /state, /clear, /quit" =
      (params
       ((keys
         (web.theme web.accent web.radius web.font web.code-font web.notify
-         web.verbosity web.terminal-open web.review web.code-size
+         web.verbosity web.terminal-open web.review web.code-size web.quick-look
          favourite-models history web.migrated web.sidebar-width web.files-width
          web.files-preview-width web.terminal-height web.review-chat-width
          web.review-files-width web.review-margin-width web.editor-tree-width))))

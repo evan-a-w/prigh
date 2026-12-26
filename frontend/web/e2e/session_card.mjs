@@ -238,6 +238,34 @@ try {
   console.log(`the session's transcript: ${await page.locator(".chat", { hasText: "Count the modules with a subagent" }).count() > 0}, ` +
     `focus in the editor: ${await page.evaluate(() => document.activeElement?.matches(".composer textarea"))}`);
 
+  // Quick look leaves the conversation at full width and keeps the phone sheet.
+  await page.keyboard.press("Control+,");
+  await page.locator(".settings-tab-appearance").click();
+  await page.locator('.setting.activity-layout .segment[aria-label="Quick look"]').click();
+  await page.keyboard.press("Escape");
+  const trigger = page.locator("#quick-look-trigger");
+  const popup = page.locator("#quick-look-content");
+  await trigger.click();
+  await popup.locator(".session-card-job.running").waitFor();
+  if (await page.locator(".session-card-anchor").isVisible())
+    throw new Error("Quick look left the activity panel open");
+  if (await popup.locator(".session-card-kill").evaluate(stop => stop.scrollWidth > stop.clientWidth))
+    throw new Error("Stop button clips its label");
+  await screenshot("desktop quick look");
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 900, height: 640 });
+  await trigger.click();
+  await popup.waitFor();
+  if (await popup.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    return box.left < 0 || box.right > innerWidth || box.bottom > innerHeight ||
+      el.scrollWidth > el.clientWidth;
+  })) throw new Error("Quick look overflows the smaller desktop");
+  await screenshot("compact quick look");
+  await editor().click();
+  await popup.waitFor({ state: "hidden" });
+
   // Phones: no card beside the chat; the ⋯ sheet opens it as a sheet.
   for (const [w, h] of [[390, 844], [320, 640]]) {
     const phone = await browser.newContext({

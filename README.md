@@ -134,7 +134,13 @@ prigh-tui -connect server:7790 -token sekrit -cwd ~/proj   # terminals use the s
 
 Beyond the TUI it has:
 
-- **Code** beside Search starts a new session with your defaults, as does `/new`.
+- **New session** starts a session with your defaults, as does `/new`.
+  On desktop, Search and Select sit beside it. Archive stays above Settings.
+- Pinned sessions stay at the top. Hover over a session or focus it to
+  pin, archive or open its menu.
+- **Settings → Appearance → Layout → Session activity** offers Quick look
+  on desktop. Open the activity summary in the top bar to inspect jobs and
+  subagents. Panel keeps the activity card visible by default.
 - a sessions sidebar (on phones, swipe left a little to pin or unpin,
   further to see Archive and Delete, or right-click or long-press
   for menus) and the control centre

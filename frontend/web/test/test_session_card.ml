@@ -553,3 +553,33 @@ let%expect_test "subagent job list and inspection use the active owner" =
      (tag (Job_detail 2)))
     |}]
 ;;
+
+let%expect_test "Quick look shows failures and retry leaves the draft alone" =
+  let h = H.create () in
+  two_agents h;
+  H.quiet h (fun () ->
+    H.act h (Set_quick_look true);
+    H.type_ h "keep this";
+    events
+      h
+      [ end_ ~call:"s1" ~agent:"a1" ~turns:2 "Done."
+      ; end_ ~error:true ~call:"s2" ~agent:"a2" ~turns:1 "The phone died."
+      ]);
+  H.text h ~selector:"#quick-look-trigger";
+  H.click h ~selector:"#quick-look-trigger";
+  H.text h ~selector:".quick-agents";
+  H.click h ~selector:".quick-look-retry";
+  print_endline (H.model h).draft;
+  [%expect {|
+    (1 finished 1 failed)
+    (Session_card (Sheet true))
+    (Subagents 1 finished 1 failed)
+    (Review the phone layout failed now) (Retry)
+    (Show finished)
+    (Retry_subagent a2)
+    (Rpc (method_ steer_agent)
+     (params ((agent_id a2) (text "Retry your last task.")))
+     (tag (Notice "Retry requested")))
+    keep this
+    |}]
+;;

@@ -788,7 +788,7 @@ try {
   await show("sidebar after reload", ".sidebar");
 
   // 6. A new session, then back to the first from the sidebar.
-  await page.locator(".sidebar").getByRole("button", { name: "New Code", exact: true }).click();
+  await page.locator(".sidebar").getByRole("button", { name: "New session", exact: true }).click();
   await bodyLacks("three lines");
   await page.locator(".chat .empty").waitFor();
   await show("new session", ".chat");
@@ -1191,7 +1191,7 @@ try {
     .replace(/^(now|\d+[mhd])$/gm, "<AGE>");
   const sessionFiles = () =>
     readdirSync(join(home, ".prigh", "sessions")).filter(f => f.endsWith(".jsonl") && !f.includes(".trace.")).length;
-  await page.locator(".sidebar").getByRole("button", { name: "New Code", exact: true }).click();
+  await page.locator(".sidebar").getByRole("button", { name: "New session", exact: true }).click();
   await page.locator(".chat .empty").waitFor();
   await send("one more");
   await bodyHas("Noted.");
@@ -1226,12 +1226,15 @@ try {
   await newest.locator(".session-open").focus();
   await page.keyboard.press("p");
   await page.waitForSelector(".sessions-group", { state: "detached" });
+  // The desktop row replaces its age with actions on hover or focus.
+  await page.mouse.move(700, 400);
+  await composer().focus();
   section("unpinned");
   console.log(sizes(await page.locator(".sidebar .sessions").innerText()));
   await hello.hover();
   await hello.locator(".more").click();
   await page.locator(".context-menu.placed [data-item=archive]").click();
-  await page.locator(".sessions-divider").waitFor();
+  await page.locator(".archive-toggle:enabled").waitFor();
   section("archived, folded");
   console.log(sizes(await page.locator(".sidebar .sessions").innerText()));
   await page.mouse.move(700, 400);

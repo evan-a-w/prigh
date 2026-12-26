@@ -202,6 +202,7 @@ let%expect_test
     <div class="chrome-center flex items-center min-w-0">
     <div class="chrome-tools flex gap-2 items-center ml-auto">
     <div class="status-notes">
+    <Vdom.Node.none-widget class="">
     <div class="flex gap-0.5 items-center panel-toggles">
     <Vdom.Node.none-widget class="">
     Branch feature/a-rather-long-branch-for-the-sidebar-card

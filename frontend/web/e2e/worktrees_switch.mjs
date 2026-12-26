@@ -263,7 +263,7 @@ try {
   await desktop.locator(".sessions", { hasText: "Pinned" }).waitFor();
 
   // Another session, in another repository.
-  await desktop.locator(".new-code").click();
+  await desktop.locator(".new-session").click();
   await desktop.waitForFunction(() => !document.querySelector(".new-session.opening"));
   await run(desktop, `/cd ${web}`);
   await desktop.waitForFunction(d => document.body.innerText.includes(d), "site");

@@ -229,11 +229,9 @@ body:is(.resizing-x, .resizing-y) :is(.terminal-body, iframe, img) { pointer-eve
 
    Along the chat's left edge (Jump_view), a rail of marks, one per
    landmark, evenly spaced like the turns of a log rather than by height.
-   The user's turns are short strokes in the accent, the one in view drawn
-   out; a reply that failed a destructive dot; a compaction a longer faint
-   rule; what is trimmed from the context a dashed cut line at the top;
-   turns not loaded yet are faint. Each one's tip is loon's Tooltip. On a
-   phone, no rail (the ⋯ sheet's "Jump to a message"). */
+   Longer strokes mark every fifth visible user turn. A chevron marks
+   failed replies, a fine rule marks compaction and a dashed line marks
+   trimming. On a phone use the ⋯ sheet's "Jump to a message". */
 
 .jump-nav {
   position: absolute;
@@ -271,23 +269,38 @@ body:is(.resizing-x, .resizing-y) :is(.terminal-body, iframe, img) { pointer-eve
   cursor: pointer;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: flex-end;
+  padding-right: 3px;
 }
 .tick::before {
   content: "";
-  width: 10px;
+  width: 7px;
   height: 2px;
   border-radius: 1px;
   background: color-mix(in srgb, var(--primary) 55%, transparent);
   transition: width 0.12s ease-out, background-color 0.12s ease-out;
 }
-.tick.unloaded::before { background: var(--border); opacity: 0.8; }
+.tick:where(:nth-child(5n of .user))::before { width: 14px; }
+.tick.unloaded:where(.user)::before { background: color-mix(in srgb, var(--muted-foreground) 36%, transparent); }
+.tick.unloaded:where(:nth-child(5n of .user))::before { background: color-mix(in srgb, var(--muted-foreground) 65%, transparent); }
 .tick.compaction::before { width: 20px; height: 1px; background: var(--muted-foreground); opacity: 0.6; }
 .tick.trimmed::before { width: 20px; height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--muted-foreground); opacity: 0.8; }
 .tick.trimmed:hover::before { border-top-color: var(--foreground); opacity: 1; }
-.tick.error::before { width: 5px; height: 5px; border-radius: 50%; background: var(--destructive); margin-left: 2px; }
-.tick.user[aria-current]::before { width: 16px; background: var(--primary); opacity: 1; }
-.tick.user:is(:hover, :focus-visible)::before { width: 20px; background: var(--primary); opacity: 1; }
+.tick.error::before, .tick.error .tip-what::before {
+  content: "";
+  width: 24px;
+  height: min(100%, 10px);
+  background: var(--destructive);
+  clip-path: polygon(0 14%, 6% 0, 23% 40%, 100% 40%, 100% 60%, 23% 60%, 6% 100%, 0 86%, 15% 50%);
+}
+.tick.error:is(:hover, :focus-visible, [aria-current]) {
+  background: color-mix(in srgb, var(--destructive) 16%, transparent);
+  border-radius: 5px;
+}
+.tick.user:is([aria-current], :hover, :focus-visible)::before {
+  width: 19px;
+  background: var(--primary);
+}
 .tick.compaction:hover::before { opacity: 1; }
 .tick:focus-visible { outline: none; }
 
@@ -321,8 +334,50 @@ body:is(.resizing-x, .resizing-y) :is(.terminal-body, iframe, img) { pointer-eve
   overflow: hidden;
 }
 .tip-what { font-size: 12px; font-weight: 600; }
-.tick.error .tip-what { color: color-mix(in srgb, var(--destructive) 70%, var(--background)); }
 .tip-time { font: 11px var(--mono); opacity: 0.7; }
+
+/* The preview is part of the jump button. Bridge the gap so its link
+   stays clickable as the pointer moves from the mark to the preview. */
+.tick.error:is(:hover, :focus-visible) .tip {
+  left: calc(100% + 9px);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 200px;
+  padding: 10px 12px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  box-shadow: 0 6px 18px #0003;
+  pointer-events: auto;
+}
+.tick.error .tip::before {
+  content: "";
+  position: absolute;
+  inset: 0 100% 0 -10px;
+}
+.tick.error .tip::after {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  border: 1px solid var(--border);
+  border-width: 0 0 1px 1px;
+  background: var(--popover);
+}
+.tick.error .tip-what { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.tick.error .tip-what::before { width: 16px; height: 9px; }
+.tick.error .tip-time { grid-area: 1 / 2; }
+.tick.error .tip-text, .tick.error .tip-jump { grid-column: 1 / -1; }
+.tick.error .tip-jump { color: var(--primary); font: 12px var(--sans); }
+.tick.error .tip-jump::after { content: " ›"; }
+.tick.error:nth-child(-n+15) .tip { transform: translateY(-14px); }
+.tick.error:nth-child(-n+15) .tip::after { top: 10px; }
 
 /* Where a jump landed, for a moment. */
 #chat .jumped { animation: jumped 1.6s ease-out; }

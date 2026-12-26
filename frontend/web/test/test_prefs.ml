@@ -80,7 +80,7 @@ let%expect_test "the cache first, then the backend's, which win" =
       ((key web.code-font) (value ())) ((key web.notify) (value ()))
       ((key web.verbosity) (value (quiet))) ((key web.terminal-open) (value ()))
       ((key web.review) (value ())) ((key web.code-size) (value ()))
-      ((key favourite-models) (value ()))
+      ((key web.quick-look) (value ())) ((key favourite-models) (value ()))
       ((key history) (value (("from the tui"))))
       ((key web.migrated) (value (true))) ((key web.sidebar-width) (value ()))
       ((key web.files-width) (value ()))
@@ -127,7 +127,7 @@ let%expect_test "a page from before uploads the browser's once" =
       ((key web.code-font) (value ())) ((key web.notify) (value (false)))
       ((key web.verbosity) (value ())) ((key web.terminal-open) (value ()))
       ((key web.review) (value ())) ((key web.code-size) (value ()))
-      ((key favourite-models) (value ()))
+      ((key web.quick-look) (value ())) ((key favourite-models) (value ()))
       ((key history) (value (("tui prompt"))))
       ((key web.migrated) (value (true))) ((key web.sidebar-width) (value ()))
       ((key web.files-width) (value ()))
@@ -167,9 +167,9 @@ let%expect_test "a page from before uploads the browser's once" =
       ((key web.code-font) (value ())) ((key web.notify) (value ()))
       ((key web.verbosity) (value ())) ((key web.terminal-open) (value ()))
       ((key web.review) (value ())) ((key web.code-size) (value ()))
-      ((key favourite-models) (value ())) ((key history) (value ()))
-      ((key web.migrated) (value (true))) ((key web.sidebar-width) (value ()))
-      ((key web.files-width) (value ()))
+      ((key web.quick-look) (value ())) ((key favourite-models) (value ()))
+      ((key history) (value ())) ((key web.migrated) (value (true)))
+      ((key web.sidebar-width) (value ())) ((key web.files-width) (value ()))
       ((key web.files-preview-width) (value ()))
       ((key web.terminal-height) (value ()))
       ((key web.review-chat-width) (value ()))
@@ -333,7 +333,7 @@ let%expect_test
      (params
       ((keys
         (web.theme web.accent web.radius web.font web.code-font web.notify
-         web.verbosity web.terminal-open web.review web.code-size
+         web.verbosity web.terminal-open web.review web.code-size web.quick-look
          favourite-models history web.migrated web.sidebar-width web.files-width
          web.files-preview-width web.terminal-height web.review-chat-width
          web.review-files-width web.review-margin-width web.editor-tree-width))))
@@ -720,9 +720,9 @@ let%expect_test "preferences of earlier versions are ignored" =
       ((key web.code-font) (value ())) ((key web.notify) (value ()))
       ((key web.verbosity) (value ())) ((key web.terminal-open) (value ()))
       ((key web.review) (value ())) ((key web.code-size) (value ()))
-      ((key favourite-models) (value ())) ((key history) (value ()))
-      ((key web.migrated) (value (true))) ((key web.sidebar-width) (value ()))
-      ((key web.files-width) (value ()))
+      ((key web.quick-look) (value ())) ((key favourite-models) (value ()))
+      ((key history) (value ())) ((key web.migrated) (value (true)))
+      ((key web.sidebar-width) (value ())) ((key web.files-width) (value ()))
       ((key web.files-preview-width) (value ()))
       ((key web.terminal-height) (value ()))
       ((key web.review-chat-width) (value ()))
@@ -749,5 +749,35 @@ let%expect_test "preferences of earlier versions are ignored" =
      (((key web.sidebar-worktree-hours) (value (12)))
       ((key web.sidebar-opened) (value (((s1 "2026-10-05 10:00:00Z")))))))
     (false true true)
+    |}]
+;;
+
+let%expect_test "Quick look follows the user on wide pages only" =
+  let h = H.create () in
+  let show () = print_s [%sexp (App.Model.quick_look (H.model h) : bool)] in
+  show ();
+  H.quiet h (fun () -> H.act h Open_settings);
+  H.click h ~selector:".activity-layout .segment:nth-child(2)";
+  show ();
+  H.quiet h (fun () -> H.act h (Set_narrow true));
+  show ();
+  H.quiet h (fun () -> H.act h (Set_narrow false));
+  show ();
+  H.quiet h (fun () -> restore h [ change Key.quick_look `False ]);
+  show ();
+  H.quiet h (fun () -> restore h [ change Key.quick_look `True ]);
+  show ();
+  [%expect
+    {|
+    false
+    (Set_quick_look true)
+    (Cache_prefs (((key web.quick-look) (value (true)))))
+    (Rpc (method_ set_prefs) (params ((prefs ((web.quick-look true)))))
+     (tag Show_error))
+    true
+    false
+    true
+    false
+    true
     |}]
 ;;

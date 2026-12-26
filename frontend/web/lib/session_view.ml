@@ -177,7 +177,7 @@ let toggles (m : App.Model.t) ~inject =
         ~on:m.review.open_
         ~on_click:(inject (Action.Review Toggle))
         Review
-    ; (if Session_card_view.something m
+    ; (if Session_card_view.something m && not (App.Model.quick_look m)
        then
          toggle
            ~cls:"session-card-toggle"
@@ -372,6 +372,7 @@ let chrome (m : App.Model.t) ~inject =
           ; div
               ~cls:"chrome-tools ml-auto flex items-center gap-2"
               [ Status_view.notes m ~inject
+              ; Session_card_view.quick_look m ~inject
               ; toggles m ~inject
               ; (if docked then Node.none else Sidebar_view.settings ~inject)
               ]

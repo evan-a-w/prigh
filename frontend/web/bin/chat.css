@@ -833,6 +833,66 @@ button.tool-head:is(:hover, :focus-visible) > .chev, .tool.open > button.tool-he
   min-width: 0;
 }
 .run-steps .msg { padding-left: 0; }
+
+/* Expanded runs read as a command log. Only a command and the next read
+   of the same job share a background and a connector. */
+.run.open > .run-head > :is(.run-label, .run-time) {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.run.open > .run-head > .run-did {
+  order: 2;
+  margin-left: 8px;
+  font-size: var(--step-size);
+  opacity: 1;
+}
+.run.open > .run-head > .run-failed { order: 3; }
+.run-steps .tool[data-elapsed] {
+  --rail-width: 54px;
+  margin-left: 0;
+  padding-left: var(--rail-width);
+}
+.run-steps .tool[data-elapsed]::before {
+  left: 10px;
+  background: none;
+  line-height: 34px;
+  font-family: var(--mono);
+}
+.run-steps .tool[data-elapsed]::after { display: none; }
+.run-steps .tool-head { min-height: 34px; }
+.run-steps .tool-bash > .tool-head:has(.command) > .name {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.run-steps .tool-head > .arg.command {
+  color: color-mix(in srgb, var(--foreground) 70%, var(--muted-foreground));
+}
+.run-steps .tool-head > .chev { order: 1; }
+.linked-job {
+  margin: 2px 0;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.linked-job > .tool-job_output > .tool-head {
+  position: relative;
+  padding-left: 30px;
+}
+.linked-job > .tool-job_output > .tool-head::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 50%;
+  left: 10px;
+  width: 13px;
+  border: solid var(--faint);
+  border-width: 0 0 1px 1px;
+  border-bottom-left-radius: 6px;
+}
+.linked-job > .tool-job_output > [data-inspect-job]::after { content: " →"; }
+.app.narrow .run-steps .tool[data-elapsed] { --rail-width: 41px; }
+.app.narrow .run-steps .tool[data-elapsed]::before { left: 5px; line-height: var(--tap); }
+.app.narrow .linked-job > .tool-job_output > .tool-head { flex-basis: 100%; }
+.app.narrow .linked-job > .tool-job_output > [data-inspect-job] { margin-left: auto; }
 .tool-thinking > .tool-head .name { font-family: var(--sans); font-weight: 500; font-variation-settings: "CASL" 1; }
 .tool-thinking > .tool-head .arg { font-family: var(--sans); font-style: oblique 6deg; font-variation-settings: "CASL" 1; }
 @media (prefers-reduced-motion: reduce) { .run-head > .chev { transition: none; } }

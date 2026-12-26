@@ -433,6 +433,7 @@ module Action = struct
     | Set_utc_offset of Time_ns.Span.t
     | Set_browser_time_zone of string
     | Set_narrow of bool
+    | Set_quick_look of bool
     | Code_size of int
     | Set_desktop of bool
     | Set_origin of string
@@ -616,6 +617,7 @@ module Action = struct
     | Start_login of string
     | Logout of string
     | Cancel_subagent of string
+    | Retry_subagent of string
     | Kill_job of string
     | Inspect_job of string
     | Open_automations
@@ -854,6 +856,7 @@ module Model = struct
     ; code : Code_editor.t
     ; review : Code_review.t
     ; review_memory : Review_memory.t
+    ; quick_look : bool
     ; code_size : Code_size.t
     ; model_menu : Model_menu.t
       (** the model chip's menu: its tab, "Show more", the access menu *)
@@ -980,6 +983,7 @@ module Model = struct
         ; files
         ; review
         ; review_memory
+        ; quick_look
         ; code_size
         ; model_menu
         ; favourite_models
@@ -1094,6 +1098,7 @@ module Model = struct
     && phys_equal files b.files
     && phys_equal review b.review
     && phys_equal review_memory b.review_memory
+    && phys_equal quick_look b.quick_look
     && phys_equal code_size b.code_size
     && phys_equal model_menu b.model_menu
     && phys_equal favourite_models b.favourite_models
@@ -1185,6 +1190,8 @@ module Model = struct
     ; narrow = t.narrow
     }
   ;;
+
+  let quick_look t = t.quick_look && not t.narrow
 
   let running t =
     match t.state with
@@ -1498,6 +1505,7 @@ let init =
   ; code = Code_editor.empty
   ; review = Code_review.empty
   ; review_memory = Review_memory.empty
+  ; quick_look = false
   ; code_size = Code_size.default
   ; model_menu = Model_menu.init
   ; favourite_models = []
@@ -3267,6 +3275,15 @@ let fetch_prefs (m : Model.t) =
   | None -> [ rpc "get_prefs" (Prefs.get_params ~keys:Key.all) ~tag:Prefs ]
 ;;
 
+let set_quick_look (m : Model.t) quick_look =
+  if Bool.equal m.quick_look quick_look
+  then m
+  else if m.narrow
+  then { m with quick_look }
+  else
+    { m with quick_look; session_card = { m.session_card with sheet = false } }
+;;
+
 (* A preference from the browser's cache, the backend or another of the
    user's frontends. Whether the terminal is open follows only at [startup]:
    another browser opening its own is no reason to open ours. *)
@@ -3366,6 +3383,13 @@ let apply_pref (m : Model.t) ~startup ({ key; value } : Prefs.Change.t) =
       { m with history = History.of_list entries })
   else if String.equal key Key.review
   then { m with review_memory = Review_memory.of_json value }
+  else if String.equal key Key.quick_look
+  then
+    set_quick_look
+      m
+      (match value with
+       | Some `True -> true
+       | _ -> false)
   else if String.equal key Key.code_size
   then
     { m with
@@ -3676,7 +3700,7 @@ let refetch_shown (m : Model.t) =
 
 (* On a phone the card is a sheet, closed until asked for. *)
 let toggle_session_card (m : Model.t) =
-  if m.narrow
+  if m.narrow || Model.quick_look m
   then
     ( { m with
         session_card = { m.session_card with sheet = not m.session_card.sheet }
@@ -3917,7 +3941,7 @@ let with_item (m : Model.t) arg ~f =
 
 (* [/agents] and [/jobs]: the session card, which lists them. *)
 let show_session_card (m : Model.t) =
-  if m.narrow
+  if m.narrow || Model.quick_look m
   then
     ( { m with session_card = { m.session_card with sheet = true } }
     , [ list_subagents; list_jobs ] )
@@ -5942,6 +5966,7 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
     ; generate = Generate.empty
     ; downsizing = []
     ; git_bar = Git_bar.empty
+    ; quick_look = false
     ; session_card = Session_card.default
     ; agent_jobs = []
     ; agent_poll = None
@@ -12150,6 +12175,7 @@ let setting_opener (m : Model.t) (setting : Control_setting.t) =
   | Corners
   | Font
   | Code_font
+  | Activity_layout
   | Default_directory
   | Budget
   | Archive_after
@@ -12304,6 +12330,7 @@ let setting_value (m : Model.t) (setting : Control_setting.t) =
     | Corners -> Some (Theme.Radius.to_string m.theme.radius)
     | Font -> Some (Theme.Sans.to_string m.theme.sans)
     | Code_font -> Some (Theme.Mono.to_string m.theme.mono)
+    | Activity_layout -> Some (if m.quick_look then "Quick look" else "Panel")
     | _ when Control_setting.session setting -> Some (session_value m setting)
     | _ -> Option.bind m.config ~f:(fun c -> config_value m c setting)
   in
@@ -12318,6 +12345,7 @@ let control_settings (m : Model.t) =
     if
       (Control_setting.superuser_only setting && not (superuser m))
       || (Control_setting.composer_only setting && not (composer_engine m))
+      || (m.narrow && Control_setting.equal setting Activity_layout)
     then None
     else
       Some
@@ -12919,11 +12947,15 @@ let update_connected (m : Model.t) (action : Action.t) =
     else
       ( { m with
           narrow
+        ; session_card = { m.session_card with sheet = false }
         ; sidebar_open = not narrow
         ; review_drawer = false
         ; review = { m.review with narrow; display_open = false }
         }
       , [] )
+  | Set_quick_look quick_look ->
+    ( set_quick_look m quick_look
+    , save_pref m Key.quick_look (Option.some_if quick_look `True) )
   | Code_size by ->
     let code_size = Code_size.step m.code_size by in
     let m, cmds =
@@ -13355,6 +13387,16 @@ let update_connected (m : Model.t) (action : Action.t) =
   | Start_login provider -> start_login m ~provider ~method_:None
   | Logout provider -> logout m provider
   | Cancel_subagent id -> stop m (Agent id)
+  | Retry_subagent id ->
+    (match Agents.find_agent m.agents id with
+     | Some { status = Failed; _ } ->
+       ( m
+       , [ rpc
+             "steer_agent"
+             [ "agent_id", str id; "text", str "Retry your last task." ]
+             ~tag:(Notice "Retry requested")
+         ] )
+     | _ -> error m "This subagent is no longer failed. Check session activity.")
   | Kill_job id -> stop m (Job id)
   | Inspect_job id -> inspect_job m id
   | Open_automations -> open_dialog m (Automations Automation_form.empty)

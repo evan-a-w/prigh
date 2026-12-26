@@ -45,7 +45,7 @@ let item ~cls ~title ~label ~on_click ~glyph text =
           (cls
            ^ " flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 \
               hover:text-foreground focus-visible:outline-1 \
-              focus-visible:outline-ring narrow:min-h-11")
+              focus-visible:outline-ring narrow:min-h-11 narrow:min-w-11")
       ; Attr.title title
       ; Attr.create "aria-label" label
       ; Attr.on_click (fun _ -> on_click)
@@ -55,6 +55,12 @@ let item ~cls ~title ~label ~on_click ~glyph text =
 
 let view t ~inject =
   let where = t.path in
+  let folder =
+    match String.rsplit2 where ~on:'/' with
+    | Some (parent, name) when not (String.is_empty name) ->
+      [ span ~cls:"where-parent" (parent ^ "/"); Node.text name ]
+    | _ -> [ Node.text where ]
+  in
   Node.div
     ~attrs:
       [ Attr.class_
@@ -77,7 +83,7 @@ let view t ~inject =
               then App.Action.Subagent_fixed Folder
               else App.Action.Run "/cd"))
         ~glyph:Folder
-        (Node.span ~attrs:[ Attr.class_ "truncate" ] [ Node.text where ])
+        (Node.span ~attrs:[ Attr.class_ "truncate" ] folder)
     ; (match t.branch with
        | None -> Node.none
        | Some branch ->
@@ -86,7 +92,7 @@ let view t ~inject =
            ~title:
              (if t.fixed
               then branch ^ ": the subagent's branch"
-              else "Work in another worktree (/worktree)")
+              else branch ^ ". Work in another worktree (/worktree)")
            ~label:
              (if t.fixed
               then sprintf "The subagent's branch: %s" branch

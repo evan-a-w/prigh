@@ -7,7 +7,7 @@ let what (p : Jump.Point.t) ~n =
   match p.kind with
   | User -> sprintf "Your message %d" n
   | Compaction -> "Context compacted"
-  | Error -> "The model returned an error"
+  | Error -> "Reply failed"
   | Trimmed -> "Not in the model's context"
 ;;
 
@@ -54,12 +54,18 @@ let tick ~inject times ~n (p : Jump.Point.t) =
           ; Attr.create "data-slot" "tooltip-content"
           ; Attr.create "aria-hidden" "true"
           ]
-        [ (match p.kind with
-           | User -> Node.none
-           | Compaction | Error | Trimmed -> span ~cls:"tip-what" (what p ~n))
-        ; (if String.is_empty text then Node.none else span ~cls:"tip-text" text)
-        ; Option.value_map time ~default:Node.none ~f:(span ~cls:"tip-time")
-        ]
+        ([ (match p.kind with
+            | User -> Node.none
+            | Compaction | Error | Trimmed -> span ~cls:"tip-what" (what p ~n))
+         ; (if String.is_empty text
+            then Node.none
+            else span ~cls:"tip-text" text)
+         ; Option.value_map time ~default:Node.none ~f:(span ~cls:"tip-time")
+         ]
+         @
+         if Jump.Kind.equal p.kind Error
+         then [ span ~cls:"tip-jump" "Jump to message" ]
+         else [])
     ]
 ;;
 

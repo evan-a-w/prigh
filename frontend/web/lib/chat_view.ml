@@ -809,7 +809,11 @@ and activity ~turn ~ui ~names ~fold times chat runs (box : Activity_runs.Box.t) 
                  | Some took ->
                    [ span "run-label" "Worked for"
                    ; span "run-time" took
-                   ; span "run-did" ("· " ^ String.uncapitalize label)
+                   ; span
+                       "run-did"
+                       (if opened
+                        then String.capitalize label
+                        else "· " ^ String.uncapitalize label)
                    ]
                  | None -> [ span "run-label" label ])
               @ [ (if failed > 0
@@ -824,11 +828,11 @@ and activity ~turn ~ui ~names ~fold times chat runs (box : Activity_runs.Box.t) 
                [ Attr.class_ "run-steps"
                ; Attr.create "data-slot" "collapsible-content"
                ]
-             (present
-              @@ List.map steps ~f:(fun (step : Activity_runs.Step.t) ->
+             (let render ~linked (step : Activity_runs.Step.t) =
                 match step with
                 | Call { call; streaming; at; _ } ->
                   Tool_view.view
+                    ~linked
                     ~ui
                     ?started:at
                     ~nested:(nested ~ui ~names ~fold times)
@@ -857,7 +861,24 @@ and activity ~turn ~ui ~names ~fold times chat runs (box : Activity_runs.Box.t) 
                     times
                     chat
                     ~n:0
-                    (Chat.Entry.User user)))
+                    (Chat.Entry.User user)
+              in
+              let rec group acc (steps : Activity_runs.Step.t list) =
+                match steps with
+                | (Call { call; _ } as first)
+                  :: (Call { call = output; streaming = false; _ } as second)
+                  :: rest
+                  when Tool_view.linked_output chat call output ->
+                  let pair =
+                    div
+                      "linked-job"
+                      [ render ~linked:true first; render ~linked:true second ]
+                  in
+                  group (pair :: acc) rest
+                | step :: rest -> group (render ~linked:false step :: acc) rest
+                | [] -> present (List.rev acc)
+              in
+              group [] steps)
          else Node.none)
       ])
 

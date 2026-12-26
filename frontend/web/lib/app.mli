@@ -527,6 +527,7 @@ module Action : sig
     | Set_browser_time_zone of string
     (** the browser's IANA time zone, offered in About you *)
     | Set_narrow of bool (** a phone-sized window: the sidebar is a drawer *)
+    | Set_quick_look of bool
     | Code_size of int
     (** code in diffs one size bigger (1) or smaller (-1): {!Code_size} *)
     | Set_desktop of bool (** the page runs under [prigh desktop] *)
@@ -771,6 +772,7 @@ module Action : sig
     | Start_login of string (** provider, with its default method *)
     | Logout of string (** provider *)
     | Cancel_subagent of string (** agent id *)
+    | Retry_subagent of string
     | Kill_job of string (** job id *)
     | Inspect_job of string
     | Open_automations
@@ -1100,6 +1102,7 @@ module Model : sig
     ; review_memory : Review_memory.t
       (** what the review page compared last, per worktree (a
           preference) *)
+    ; quick_look : bool
     ; code_size : Code_size.t (** how large code shows in diffs (a preference) *)
     ; model_menu : Model_menu.t
       (** the model chip's menu: its tab, "Show more", the access menu *)
@@ -1183,6 +1186,9 @@ module Model : sig
   (** Only those and the transcript ([chat], [transcript_events],
       [chat_cache]) differ: what shows neither looks the same. *)
   val same_but_composer_and_transcript : t -> t -> bool
+
+  (** The desktop activity menu is enabled and the page is wide. *)
+  val quick_look : t -> bool
 
   (** The session's turn runs. *)
   val running : t -> bool

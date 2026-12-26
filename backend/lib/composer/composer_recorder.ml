@@ -261,14 +261,7 @@ let start_call t (c : Call.t) =
     emit_in t ~parent:c.parent (Tool_start c.call);
     if Call.is_subagent c
     then (
-      let task =
-        match c.canonical.arguments with
-        | `Object fields ->
-          (match List.Assoc.find fields ~equal:String.equal "task" with
-           | Some (`String task) -> task
-           | _ -> c.canonical.native_name)
-        | _ -> c.canonical.native_name
-      in
+      let name, task = Canonical_tool.subagent_name_and_task c.canonical in
       emit_in
         t
         ~parent:c.parent
@@ -276,7 +269,7 @@ let start_call t (c : Call.t) =
            { call_id = c.call.id
            ; agent_id = c.call.id
            ; task
-           ; name = c.canonical.native_name
+           ; name
            ; model = t.model
            ; thinking = Thinking.default
            ; tools = []
