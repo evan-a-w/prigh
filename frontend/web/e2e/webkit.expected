@@ -9,9 +9,10 @@ Backend
 Sign in
 === webkit: signed in: sidebar ===
 prigh
-Search
-New
+New session
 No sessions yet: send a message to start one.
+Archive
+0
 T
 === webkit: signed in: chat ===
 What are we building?
@@ -165,13 +166,12 @@ url has the session: true
 same session after reload: true
 === webkit: sidebar after reload ===
 prigh
-Search
-New
-Sessions
-Select
+New session
 cwd
 now
 count some lines
+Archive
+0
 T
 === webkit: new session ===
 What are we building?
@@ -183,16 +183,15 @@ send button: Sending…
 new session in the url: true
 === webkit: two sessions ===
 prigh
-Search
-New
-Sessions
-Select
+New session
 cwd
 now
 hello again
 cwd
 now
 count some lines
+Archive
+0
 T
 === webkit: switching ===
 Loading the session…
@@ -3034,8 +3033,9 @@ after Show all: user 2, replies 3, thinking 1, tools 1, subagents 1, stopped 1
 === webkit: filter: errors ===
 none
 === webkit: search: the sidebar's row and the composer's ===
-Search: narrow, 28px high
-New session: narrow, 28px high
+New session: wide, 32px high
+Search: narrow, 32px high
+Select: narrow, 32px high
 composer: Add files or images, Send, <HOSTNAME>, Model, Context 0% full, $0.00
 === webkit: search: Ctrl+K: the session's settings, recent sessions, commands ===
 focus in the filter: control-input
@@ -3433,7 +3433,7 @@ down: closed: true
 === webkit: mobile: 390x844: the chat ===
 ok
 === webkit: mobile: 390x844: where the session works ===
-folder: ~/projects/demo
+folder: demo
 branch: main
 one line: true; inside the composer: true; mono: true
 placeholder: Ask prigh…
@@ -3481,15 +3481,15 @@ ok
 ok
 === webkit: mobile: 390x844: the keyboard ===
 the composer in view: true
-folder: ~/projects/demo
+folder: demo
 branch: main
 one line: true; inside the composer: true; mono: true
 placeholder: Ask prigh…
 === webkit: mobile: 320x640: the chat ===
 ok
 === webkit: mobile: 320x640: where the session works ===
-folder: ~/projects/demo
-branch: main
+folder: demo
+branch: icon (main)
 one line: true; inside the composer: true; mono: true
 placeholder: Ask prigh…
 === webkit: mobile: 320x640: the chrome ===
@@ -3536,8 +3536,8 @@ ok
 ok
 === webkit: mobile: 320x640: the keyboard ===
 the composer in view: true
-folder: ~/projects/demo
-branch: main
+folder: demo
+branch: icon (main)
 one line: true; inside the composer: true; mono: true
 placeholder: Ask prigh…
 === webkit: mobile: desktop 1280: where the session works ===
@@ -3546,12 +3546,12 @@ branch: main
 one line: true; inside the composer: true; mono: true
 placeholder: Ask prigh…
 === webkit: mobile: desktop 760: where the session works ===
-folder: ~/projects/demo
+folder: demo
 branch: main
 one line: true; inside the composer: true; mono: true
 placeholder: Ask prigh…
 === webkit: mobile: desktop: typing ===
-folder: ~/projects/demo
+folder: demo
 branch: main
 one line: true; inside the composer: true; mono: true
 placeholder: Ask prigh…

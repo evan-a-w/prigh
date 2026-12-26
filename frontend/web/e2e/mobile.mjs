@@ -132,10 +132,8 @@ const chrome = page => page.evaluate(() => {
   ].join("\n");
 });
 
-// The line under the composer saying where the session works: the folder
-// on the left (cut from its start when it does not fit), the branch on the
-// right, on one line inside the composer's width; and the editor's own
-// placeholder.
+// The active session's folder, branch, host, model and context share a row.
+// Check their actual hit areas, including when only the branch icon fits.
 const where = page => page.evaluate(() => {
   const editor = document.querySelector("#editor");
   const line = document.querySelector(".composer-where");
@@ -143,12 +141,17 @@ const where = page => page.evaluate(() => {
   const path = line.querySelector(".where-path"), branch = line.querySelector(".where-branch");
   const cut = e => { const t = e.querySelector(".truncate"); return t.scrollWidth > t.clientWidth + 1 ? " (cut)" : ""; };
   const l = line.getBoundingClientRect(), box = document.querySelector(".composer-box").getBoundingClientRect();
-  const parts = [path, branch].filter(Boolean).map(e => e.getBoundingClientRect());
-  const oneLine = parts.every(r => Math.abs(r.top - parts[0].top) < 2);
+  const footer = line.closest(".composer-footer");
+  const controls = [path, branch, ...footer.querySelectorAll(".host-chip, .model-chip, .context-ring-anchor > .context-ring")];
+  const parts = controls.filter(Boolean).map(e => e.getBoundingClientRect()).filter(r => r.width);
+  const oneLine = parts.every(r => Math.abs(r.top + r.height / 2 - parts[0].top - parts[0].height / 2) < 3);
+  if (!oneLine || parts.some((r, i) => r.left < box.left - 1 || r.right > box.right + 1 ||
+      (i > 0 && r.left < parts[i - 1].right - 1))) throw new Error("Composer controls wrap, overlap or overflow");
+  const branchName = branch && (branch.innerText.trim() || `icon (${branch.textContent.trim()})`);
   const mono = getComputedStyle(line).fontFamily.includes("Mono");
   return [
     `folder: ${path.innerText.trim()}${cut(path)}`,
-    `branch: ${branch ? `${branch.innerText.trim()}${cut(branch)}` : "none"}`,
+    `branch: ${branch ? `${branchName}${cut(branch)}` : "none"}`,
     `one line: ${oneLine}; inside the composer: ${l.left >= box.left - 1 && l.right <= box.right + 1}; mono: ${mono}`,
     `placeholder: ${editor.placeholder}`,
   ].join("\n");

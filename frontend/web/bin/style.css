@@ -1245,11 +1245,35 @@ kbd {
   gap: 6px;
 }
 .context-percent { color: var(--muted-foreground); font: 12px var(--mono); }
+.composer-where .where-parent { display: contents; }
 @container composer (width < 600px) {
-  .composer-footer { flex-wrap: wrap; gap: 0; }
-  .composer-footer :is(.tray, .composer-where) { order: 1; flex-basis: 100%; }
-  .composer-footer .composer-controls { max-width: calc(100% - 84px); margin: 0 auto 0 0; }
-  .composer-footer :is(.temporary-chip, .where-branch) { margin-left: auto; }
+  /* Only the new-session tray needs a separate line for Temporary. */
+  .composer-footer:has(.tray) { flex-wrap: wrap; gap: 0; }
+  .composer-footer .tray { order: 1; flex-basis: 100%; }
+  .composer-footer:has(.tray) .composer-controls { max-width: calc(100% - 84px); margin: 0 auto 0 0; }
+  .composer-footer .temporary-chip { margin-left: auto; }
+
+  /* Keep the folder and branch together. Shorten the folder before
+     truncating either name, and keep both actions available. */
+  /* Allow for the field border and the ring’s 2px touch margin. */
+  .composer-footer:has(.composer-where) { padding-inline: 1px 3px; gap: 2px; }
+  .composer-where .where-parent { display: none; }
+  .composer-footer:has(.composer-where) .composer-controls { max-width: min(50%, calc(100% - 156px)); }
+  .composer-footer:has(.composer-where) .context-ring-anchor { padding-left: 0; }
+  .composer-footer:has(.composer-where) .context-ring-anchor::before { display: none; }
+  .composer-footer:has(.composer-where) .context-ring { gap: 4px; padding-inline: 3px; min-width: 44px; }
+  .composer-footer:has(.composer-where) .context-ring-svg { width: 16px; height: 16px; }
+}
+@container composer (width < 400px) {
+  .composer-footer:has(.composer-where) :is(.host-chip .chip-label, .chip-login) { display: none; }
+  .composer-footer:has(.composer-where) .context-percent { font-size: 11px; }
+}
+@container composer (width < 350px) {
+  .composer-where .where-branch .truncate,
+  .composer-footer:has(.composer-where) .model-chip .provider-mark { display: none; }
+  .composer-footer:has(.composer-where) .model-chip { font-size: 12px; }
+  .composer-where .where-branch { justify-content: center; }
+  .composer-where .where-branch .icon { margin-inline: 4px; }
 }
 .composer-controls { flex: 0 1 auto; margin-left: auto; display: flex; align-items: center; gap: 2px; min-width: 0; }
 .composer-controls .model-chip { gap: 6px; font-weight: 400; }

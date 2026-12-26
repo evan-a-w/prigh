@@ -435,5 +435,8 @@ let%expect_test "token-only backends show the account too" =
        });
   H.text h ~selector:".sidebar-footer";
   [%expect
-    {| (Settings (Ctrl+, or /settings)) (Usage and limits (/usage)) (Commands and keys (/help)) (T) |}]
+    {|
+    (Archive 0)
+    (Settings (Ctrl+, or /settings)) (Usage and limits (/usage)) (Commands and keys (/help)) (T)
+    |}]
 ;;

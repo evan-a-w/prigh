@@ -112,6 +112,7 @@ const newSession = async (p, text) => {
 const page = await open({ width: 1280, height: 800 });
 try {
   await signIn(page);
+  await page.locator(".archive-toggle:disabled", { hasText: "Archive" }).waitFor();
   await send(page, "First");
   await session(page, "First").waitFor();
   await newSession(page, "Second");
@@ -214,7 +215,7 @@ try {
   await page.locator(".archive-toggle").click({ button: "right" });
   await page.locator(".context-menu.placed [data-item=delete_archived]").click();
   await page.locator(".modal .btn.danger").click();
-  await page.locator(".archive-toggle").waitFor({ state: "detached" });
+  await page.locator(".archive-toggle:disabled", { hasText: "0" }).waitFor();
   section("deleted");
   await sidebar(page);
 
