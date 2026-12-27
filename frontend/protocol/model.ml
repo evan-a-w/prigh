@@ -1,19 +1,44 @@
 open! Core
 
 module Cost = struct
+  module Long_prompt = struct
+    type t =
+      { above : int
+      ; input : float
+      ; output : float
+      ; cache_read : float
+      }
+    [@@deriving sexp_of, equal]
+  end
+
   type t =
     { input : float
     ; output : float
     ; cache_read : float
+    ; long_prompt : Long_prompt.t option [@sexp.option]
     }
   [@@deriving sexp_of, equal]
 
-  let of_json j =
+  let rates j =
     let open Or_error.Let_syntax in
     let%bind input = Json.float_field j "input" in
     let%bind output = Json.float_field j "output" in
     let%map cache_read = Json.float_field j "cache_read" in
-    { input; output; cache_read }
+    input, output, cache_read
+  ;;
+
+  let of_json j =
+    let open Or_error.Let_syntax in
+    let%bind input, output, cache_read = rates j in
+    let%map long_prompt =
+      match Json.field j "long_prompt" with
+      | None -> Ok None
+      | Some tier ->
+        let%bind above = Json.int_field tier "above" in
+        let%map input, output, cache_read = rates tier in
+        Some Long_prompt.{ above; input; output; cache_read }
+    in
+    { input; output; cache_read; long_prompt }
   ;;
 end
 
@@ -47,6 +72,19 @@ type t =
   ; legacy : bool [@sexp.bool]
   }
 [@@deriving sexp_of, equal]
+
+let cost_usd t (usage : Usage.t) =
+  let per_m tokens price = tokens *. price /. 1e6 in
+  let input, output, cache_read =
+    match t.cost.long_prompt with
+    | Some long when Float.(usage.input > of_int long.above) ->
+      long.input, long.output, long.cache_read
+    | Some _ | None -> t.cost.input, t.cost.output, t.cost.cache_read
+  in
+  per_m (usage.input -. usage.cache_read) input
+  +. per_m usage.cache_read cache_read
+  +. per_m usage.output output
+;;
 
 let label_of_id key =
   let parts = String.split key ~on:'/' in

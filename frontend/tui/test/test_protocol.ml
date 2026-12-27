@@ -8,6 +8,32 @@ let decode line =
   | Error e -> print_s [%message "error" (e : Error.t)]
 ;;
 
+let%expect_test "prompt tier counts cached input, strictly above the cutoff" =
+  let estimate tier =
+    let model =
+      sprintf
+        {|{"id":"m","provider":"p","key":"p/m","name":"M","context_window":1000000,"max_output":100,"supports_thinking":false,"cost":{"input":2,"output":10,"cache_read":1%s}}|}
+        tier
+      |> Json.parse
+      |> Or_error.bind ~f:Model.of_json
+      |> Or_error.ok_exn
+    in
+    List.iter [ 100.; 101. ] ~f:(fun input ->
+      printf
+        "%.6f\n"
+        (Model.cost_usd model { input; output = 10.; cache_read = 50. }))
+  in
+  estimate "";
+  estimate {|,"long_prompt":{"above":100,"input":4,"output":15,"cache_read":2}|};
+  [%expect
+    {|
+    0.000250
+    0.000252
+    0.000250
+    0.000454
+    |}]
+;;
+
 let%expect_test "retry event" =
   let line =
     {|{"type":"event","event":"retry","attempt":2,"max_attempts":6,"error":"HTTP 529: Overloaded","delay_ms":1000}|}

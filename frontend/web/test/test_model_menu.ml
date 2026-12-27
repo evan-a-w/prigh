@@ -321,7 +321,7 @@ let%expect_test "newest first, a CLI's models in its own order where they stand"
     ; supports_thinking = false
     ; thinking_options = []
     ; thinking_default = None
-    ; cost = { input = 0.; output = 0.; cache_read = 0. }
+    ; cost = { input = 0.; output = 0.; cache_read = 0.; long_prompt = None }
     ; image_limit = None
     ; legacy = false
     }

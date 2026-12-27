@@ -1,10 +1,21 @@
 open! Core
 
 module Cost : sig
+  module Long_prompt : sig
+    type t =
+      { above : int
+      ; input : float
+      ; output : float
+      ; cache_read : float
+      }
+    [@@deriving sexp_of, equal]
+  end
+
   type t =
     { input : float
     ; output : float
     ; cache_read : float
+    ; long_prompt : Long_prompt.t option [@sexp.option]
     }
   [@@deriving sexp_of, equal]
 end
@@ -50,5 +61,8 @@ val display_name : t -> string
 
 (** Names by key and unambiguous bare ID. Earlier entries win for a given key. *)
 val display_names : t list -> string String.Map.t
+
+(** Price a single request, selecting its tier before summing across replies. *)
+val cost_usd : t -> Usage.t -> float
 
 val of_json : Json.t -> t Or_error.t

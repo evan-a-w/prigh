@@ -165,10 +165,22 @@ let model (m : Model.t) =
           ] )
     ; ( "cost"
       , `Object
-          [ "input", float m.cost.input
-          ; "output", float m.cost.output
-          ; "cache_read", float m.cost.cache_read
-          ] )
+          ([ "input", float m.cost.input
+           ; "output", float m.cost.output
+           ; "cache_read", float m.cost.cache_read
+           ]
+           @
+           match m.cost.long_prompt with
+           | None -> []
+           | Some tier ->
+             [ ( "long_prompt"
+               , `Object
+                   [ "above", int tier.above
+                   ; "input", float tier.input
+                   ; "output", float tier.output
+                   ; "cache_read", float tier.cache_read
+                   ] )
+             ]) )
     ]
 ;;
 
