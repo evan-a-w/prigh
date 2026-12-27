@@ -433,13 +433,8 @@ let heading_cls =
 let select_sessions (m : App.Model.t) ~inject =
   Button.view
     ~variant:Ghost
-    ~size:(if m.narrow then Xs else Icon_sm)
-    ~class_:
-      (if m.narrow
-       then
-         "h-6 px-1.5 font-normal text-muted-foreground hover:text-foreground \
-          narrow:h-11"
-       else "text-muted-foreground hover:text-foreground")
+    ~size:Icon_sm
+    ~class_:"text-muted-foreground hover:text-foreground narrow:size-11"
     ~disabled:(List.is_empty m.sessions)
     ~attrs:
       [ Attr.title
@@ -448,9 +443,7 @@ let select_sessions (m : App.Model.t) ~inject =
       ; Attr.create "aria-label" "Select"
       ]
     ~on_click:(inject (Action.Select_sessions true))
-    (if m.narrow
-     then [ Node.text "Select" ]
-     else [ Loon.Icon.view Circle_check ])
+    [ Loon.Icon.view Circle_check ]
 ;;
 
 let toolbar (m : App.Model.t) ~inject =
@@ -479,13 +472,6 @@ let toolbar (m : App.Model.t) ~inject =
           ~attrs:[ Attr.title "Stop selecting (Esc)" ]
           ~on_click:(inject (Action.Select_sessions false))
           [ Node.text "Cancel" ]
-      ]
-  else if m.narrow
-  then
-    div
-      ~cls:("sessions-toolbar " ^ heading_cls)
-      [ span ~cls:"sessions-label flex-1" "Sessions"
-      ; select_sessions m ~inject
       ]
   else Node.none
 ;;
@@ -730,7 +716,8 @@ let view (m : App.Model.t) ~inject =
       ~variant:Ghost
       ~size:Sm
       ~class_:
-        ("new-session gap-1.5 px-2 narrow:h-11 narrow:px-1.5"
+        ("new-session flex-1 justify-start gap-1.5 px-2 narrow:h-11 \
+          narrow:px-1.5"
          ^ if starting then " opening" else "")
       ~disabled:starting
       ~attrs:
@@ -739,28 +726,22 @@ let view (m : App.Model.t) ~inject =
          ]
          @ if starting then [ Attr.create "aria-busy" "true" ] else [])
       ~on_click:(inject Action.New_session)
-      (if m.narrow
-       then [ Loon.Icon.view Plus; Node.text "New" ]
-       else [ Loon.Icon.view Plus; Node.text name ])
+      [ Loon.Icon.view Plus; Node.text name ]
   in
   let search =
     Button.view
       ~variant:Ghost
-      ~size:(if m.narrow then Sm else Icon_sm)
+      ~size:Icon_sm
       ~class_:
-        (if m.narrow
-         then
-           "control-open mr-auto min-w-0 justify-start gap-1.5 px-2 \
-            font-normal text-muted-foreground hover:text-foreground \
-            narrow:h-11"
-         else "control-open ml-auto text-muted-foreground hover:text-foreground")
+        "control-open text-muted-foreground hover:text-foreground \
+         narrow:size-11"
       ~attrs:
         [ Attr.id "control-open"
         ; Attr.title "Search sessions, settings and commands (Ctrl+K)"
         ; Attr.create "aria-label" "Search"
         ]
       ~on_click:(inject Action.Open_control)
-      (if m.narrow then [ icon Search; Node.text "Search" ] else [ icon Search ])
+      [ icon Search ]
   in
   Node.aside
     ~attrs:
@@ -785,14 +766,11 @@ let view (m : App.Model.t) ~inject =
     ; div
         ~cls:
           ("sidebar-actions flex shrink-0 items-center gap-1 px-2"
-           ^ if m.narrow || m.marks.selecting then "" else " sessions-toolbar")
-        (if m.narrow
-         then [ search; new_session ]
-         else
-           [ new_session
-           ; search
-           ; (if m.marks.selecting then Node.none else select_sessions m ~inject)
-           ])
+           ^ if m.marks.selecting then "" else " sessions-toolbar")
+        [ new_session
+        ; search
+        ; (if m.marks.selecting then Node.none else select_sessions m ~inject)
+        ]
     ; (match m.sessions with
        | [] -> Node.none
        | _ -> toolbar m ~inject)

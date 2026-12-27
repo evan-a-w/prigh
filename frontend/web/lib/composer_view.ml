@@ -488,6 +488,7 @@ let view (m : App.Model.t) ~inject =
         [ icon Stop ]
     else Node.none
   in
+  let fresh = App.fresh m in
   let connected = connected m in
   let placeholder = placeholder m in
   (* A chip's menu leaves only the chips live. *)
@@ -573,6 +574,9 @@ let view (m : App.Model.t) ~inject =
                   ; Attr.create "data-align" "block-end"
                   ]
                 [ plus m ~inject
+                ; (if m.narrow && fresh
+                   then rest (Temporary_view.chip m ~inject)
+                   else Node.none)
                 ; rest
                   @@ div
                        ~cls:"composer-buttons"
@@ -623,7 +627,7 @@ let view (m : App.Model.t) ~inject =
     ; div
         ~cls:"composer-footer"
         ~attrs:[ Attr.create "data-popover-box" "" ]
-        [ (if App.fresh m
+        [ (if fresh
            then rest (Temporary_view.tray m ~inject)
            else
              Option.value_map

@@ -810,7 +810,7 @@ its command stopped: true
 saved: 0
 === chromium: temporary: 390x844: the new-session screen ===
 heading: What are we building? | / for commands, @ for files
-tray: cwd | Temporary
+tray: cwd
 chip: false
 composer under the heading: true
 tray: under the composer
@@ -851,7 +851,7 @@ its command stopped: true
 saved: 0
 === chromium: temporary: 320x640: the new-session screen ===
 heading: What are we building? | / for commands, @ for files
-tray: cwd | Temporary
+tray: cwd
 chip: false
 composer under the heading: true
 tray: under the composer

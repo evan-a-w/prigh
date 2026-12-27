@@ -92,8 +92,9 @@ let tray (m : App.Model.t) ~inject =
     in
     div
       ~cls:
-        "tray relative flex min-h-[34px] min-w-0 items-center gap-1 \
-         text-[13px] text-muted-foreground narrow:min-h-11"
+        ("tray relative flex min-h-[34px] min-w-0 items-center gap-1 \
+          text-[13px] text-muted-foreground narrow:min-h-11"
+         ^ if m.narrow then " compact" else "")
       [ button
           ~cls:
             "ghost tray-where h-[30px] min-w-0 gap-1.5 border-transparent \
@@ -130,7 +131,7 @@ let tray (m : App.Model.t) ~inject =
              ~on_click:(inject (Action.Run "/worktree"))
              [ icon Branch; span ~cls:"tray-branch" branch; icon Chevron ]
          | None -> Node.none)
-      ; chip m ~inject
+      ; (if m.narrow then Node.none else chip m ~inject)
       ]
 ;;
 

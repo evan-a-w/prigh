@@ -314,6 +314,12 @@ const visit = async (w, h, { safe = false } = {}) => {
   await page.waitForSelector(".modal", { state: "detached" });
 
   await step("the drawer", () => page.getByRole("button", { name: "Sessions" }).first().tap());
+  await page.locator(".sidebar-actions").evaluate(row => {
+    const [start, search, select] = [...row.querySelectorAll("button")].map(b => b.getBoundingClientRect());
+    if (search.left - start.right > 5 || start.right > search.left ||
+        search.width < 44 || select.width < 44 || start.width < row.clientWidth - 118)
+      throw new Error("New session should fill the row beside Search and Select");
+  });
   await step("the control centre", async () => {
     await page.locator("#control-open").tap();
     await page.locator("#control-centre").waitFor();

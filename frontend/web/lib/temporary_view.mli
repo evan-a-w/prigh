@@ -9,8 +9,10 @@ open! Import
     caret, or, temporary, "Temporary session" and what that means. *)
 val hero : App.Model.t -> Node.t
 
-(** Under the composer of the new-session screen (over it on a phone): the
-    folder and branch it starts in, and the Temporary chip. *)
+(** Temporary switch, next to Attach on phones and in the tray on desktop. *)
+val chip : App.Model.t -> inject:(App.Action.t -> unit Effect.t) -> Node.t
+
+(** The new session's folder and branch under the composer. *)
 val tray : App.Model.t -> inject:(App.Action.t -> unit Effect.t) -> Node.t
 
 (** At the top of a temporary session's chat, opening its menu; on a phone,

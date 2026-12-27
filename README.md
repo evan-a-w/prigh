@@ -135,7 +135,7 @@ prigh-tui -connect server:7790 -token sekrit -cwd ~/proj   # terminals use the s
 Beyond the TUI it has:
 
 - **New session** starts a session with your defaults, as does `/new`.
-  On desktop, Search and Select sit beside it. Archive stays above Settings.
+  Search and Select sit beside it on desktop and mobile. Archive stays above Settings.
 - Pinned sessions stay at the top. Hover over a session or focus it to
   pin, archive or open its menu.
 - **Quick look** in the desktop toolbar shows running agents and jobs.
