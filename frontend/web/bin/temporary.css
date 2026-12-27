@@ -57,8 +57,8 @@
 .tray.compact .tray-where { padding-inline: 4px; }
 .tray.compact .tray-where .chevron { display: none; }
 @container composer (width < 350px) {
-  .tray.compact .tray-branch { display: none; }
-  .tray.compact .tray-where:has(.tray-branch) { flex: 0 0 44px; }
+  .tray .tray-branch { display: none; }
+  .tray .tray-where:has(.tray-branch) { flex: 0 0 44px; }
 }
 
 /* Inset the pill without shrinking its touch target. */

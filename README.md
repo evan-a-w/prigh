@@ -139,8 +139,8 @@ Beyond the TUI it has:
 - Pinned sessions stay at the top. Hover over a session or focus it to
   pin, archive or open its menu.
 - **Quick look** in the desktop toolbar shows running agents and jobs.
-  Open an agent's conversation or a job's output directly. History groups
-  finished and failed work.
+  Open an agent or inspect a job without losing your place. Press Esc or
+  click outside to dismiss. History groups finished and failed work.
 - a sessions sidebar (on phones, swipe left a little to pin or unpin,
   further to see Archive and Delete, or right-click or long-press
   for menus) and the control centre

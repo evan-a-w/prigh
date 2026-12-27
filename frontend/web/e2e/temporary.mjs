@@ -182,6 +182,32 @@ const screen = async (w, h, label) => {
       throw new Error("New session controls should fit on one line");
   });
   await shoot("1-new");
+  if (!phone) {
+    const composer = page.locator(".composer");
+    for (const width of [320, 437, 599, 600]) {
+      await composer.evaluate((el, width) => {
+        el.style.width = width + "px";
+        el.style.paddingInline = "0";
+      }, width);
+      if (width === 437) await shoot("narrow-desktop");
+      await composer.evaluate((el, width) => {
+        const box = sel => el.querySelector(sel).getBoundingClientRect();
+        const chip = box(".temporary-chip"), attach = box(".attach");
+        const x = chip.left + chip.width / 2, y = chip.top + chip.height / 2;
+        if (box(width < 600 ? ".tray-folder-short" : ".tray-folder").width === 0 ||
+            !document.elementFromPoint(x, y)?.closest(".temporary-chip") ||
+            box(".composer-footer").height > 44 ||
+            (width < 600 && (chip.left < attach.right ||
+              Math.abs(y - attach.top - attach.height / 2) > 3 || chip.right > box(".send").left)) ||
+            (width >= 600 && chip.top < box(".composer-footer").top))
+          throw new Error("Temporary placement at " + width + "px: " + JSON.stringify([chip, attach]));
+      }, width);
+    }
+    await composer.evaluate(el => {
+      el.style.removeProperty("width");
+      el.style.removeProperty("padding-inline");
+    });
+  }
 
   // The real pointer (not element.click()): a menu under its own backdrop
   // shows, and takes no hover or click.

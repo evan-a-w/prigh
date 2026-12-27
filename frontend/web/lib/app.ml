@@ -2490,12 +2490,20 @@ let logout_picker (statuses : Auth_status.t list) ~forges =
          { kind = Logout; picker = Picker.create ~title:"Log out" items })
 ;;
 
+(* The phone sheet yields to a destination. Desktop Activity stays open,
+   including when its controls temporarily bring up a dialog. *)
+let leave_activity (m : Model.t) =
+  if m.narrow
+  then Session_card.apply m.session_card (Sheet false)
+  else m.session_card
+;;
+
 let open_dialog (m : Model.t) ?(focus = "dialog") dialog =
   ( { m with
       dialog = Some dialog
     ; completion = None
     ; return_to_settings = false
-    ; session_card = Session_card.apply m.session_card (Sheet false)
+    ; session_card = leave_activity m
     }
   , [ Command.Focus focus ] )
 ;;
@@ -3691,7 +3699,7 @@ let open_subagent_chat (m : Model.t) id =
         subagent_chat = Some id
       ; agent_jobs = []
       ; agent_poll = None
-      ; session_card = Session_card.apply m.session_card (Sheet false)
+      ; session_card = leave_activity m
       ; status_tray = false
       }
     , fetch @ [ focus_editor ] )
@@ -3705,7 +3713,7 @@ let close_subagent_chat (m : Model.t) =
         subagent_chat = None
       ; agent_jobs = []
       ; agent_poll = None
-      ; session_card = Session_card.apply m.session_card (Sheet false)
+      ; session_card = leave_activity m
       }
     , [ focus_editor ] )
 ;;

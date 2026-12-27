@@ -62,6 +62,7 @@ let content
   ?(align = Popper.Align.Center)
   ?align_offset
   ?avoid_collisions
+  ?(dismiss_on_focus_outside = true)
   t
   children
   =
@@ -104,7 +105,7 @@ let content
          ; Presence.attr
          ; Dismiss.attr
              ~inside:[ trigger_id t ]
-             ~focus_outside:(not t.modal)
+             ~focus_outside:(dismiss_on_focus_outside && not t.modal)
              ~modal:t.modal
              ~on_dismiss:close
              ()

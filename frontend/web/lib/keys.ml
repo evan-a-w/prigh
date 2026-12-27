@@ -697,7 +697,7 @@ let code_key (m : App.Model.t) t : App.Action.t option =
          && (not m.context_card)
          && (not m.marks.selecting)
          && (not (m.narrow && m.files.open_))
-         && not (m.narrow && m.session_card.sheet) -> code Leave
+         && not m.session_card.sheet -> code Leave
   | _ -> None
 ;;
 
@@ -776,7 +776,7 @@ let handle (m : App.Model.t) t : App.Action.t option =
      (* On a phone the file browser is a sheet: Esc closes it from anywhere. *)
      | "Escape" when m.narrow && m.files.open_ && not (Files.asking m.files) ->
        Some (Files Close)
-     | "Escape" when m.narrow && m.session_card.sheet ->
+     | "Escape" when m.session_card.sheet && Option.is_none m.dialog ->
        Some (Session_card (Sheet false))
      (* Sessions selected (a Ctrl or Shift click leaves the focus where it
         was): Esc ends it from anywhere, before closing the drawer. *)
