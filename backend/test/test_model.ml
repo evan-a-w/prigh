@@ -37,29 +37,36 @@ let%expect_test "GPT-6.1 Sol on the OpenAI API and Codex" =
     {|
     (openai/gpt-6.1-sol
      ((id gpt-6.1-sol) (provider Openai) (name "GPT-6.1 Sol")
-      (context_window 272000) (max_output 128000)
+      (context_window 1050000) (max_output 128000)
       (thinking_levels (Low Medium High Xhigh Max)) (can_disable_thinking false)
       (thinking_default ((On (Medium))))
       (thinking_style (Effort (off_is_none false)))
-      (cost ((input 2) (output 10) (cache_read 0.1))) (supports_images true)
-      (native_computer Openai) (legacy false)))
+      (cost
+       ((input 2) (output 10) (cache_read 0.1)
+        (long_prompt ((above 272000) (input 4) (output 15) (cache_read 0.2)))))
+      (supports_images true) (native_computer Openai) (legacy false)))
     (openai-codex/gpt-6.1-sol
      ((id gpt-6.1-sol) (provider Openai_codex) (name "GPT-6.1 Sol")
-      (context_window 272000) (max_output 128000)
+      (context_window 500000) (max_output 128000)
       (thinking_levels (Low Medium High Xhigh Max)) (can_disable_thinking false)
       (thinking_default ((On (Medium))))
       (thinking_style (Effort (off_is_none false)))
-      (cost ((input 2) (output 10) (cache_read 0.1))) (supports_images true)
-      (legacy false)))
+      (cost
+       ((input 2) (output 10) (cache_read 0.1)
+        (long_prompt ((above 272000) (input 4) (output 15) (cache_read 0.2)))))
+      (supports_images true) (legacy false)))
     ("GPT-6.1 Sol"
      "model \"GPT-6.1 Sol\" is ambiguous; one of: openai/gpt-6.1-sol, openai-codex/gpt-6.1-sol")
     (gpt-6-sol
-     ((id gpt-6-sol) (provider Openai) (name "GPT-6 Sol") (context_window 272000)
-      (max_output 128000) (thinking_levels (Low Medium High Xhigh Max))
-      (can_disable_thinking true) (thinking_default ((On (Medium))))
+     ((id gpt-6-sol) (provider Openai) (name "GPT-6 Sol")
+      (context_window 1050000) (max_output 128000)
+      (thinking_levels (Low Medium High Xhigh Max)) (can_disable_thinking true)
+      (thinking_default ((On (Medium))))
       (thinking_style (Effort (off_is_none true)))
-      (cost ((input 2) (output 10) (cache_read 0.2))) (supports_images true)
-      (native_computer Openai) (legacy false)))
+      (cost
+       ((input 2) (output 10) (cache_read 0.2)
+        (long_prompt ((above 272000) (input 4) (output 15) (cache_read 0.4)))))
+      (supports_images true) (native_computer Openai) (legacy false)))
     |}]
 ;;
 
@@ -71,19 +78,23 @@ let%expect_test "GPT-6.2 Astra and Sol on the OpenAI API and Codex" =
     {|
     (openai/gpt-6.2-astra
      ((id gpt-6.2-astra) (provider Openai) (name "GPT-6.2 Astra")
-      (context_window 272000) (max_output 128000)
+      (context_window 1050000) (max_output 128000)
       (thinking_levels (Low Medium High Xhigh Max)) (can_disable_thinking false)
       (thinking_default ()) (thinking_style (Effort (off_is_none false)))
-      (cost ((input 8) (output 40) (cache_read 0.4))) (supports_images true)
-      (native_computer Openai) (legacy false)))
+      (cost
+       ((input 8) (output 40) (cache_read 0.4)
+        (long_prompt ((above 272000) (input 16) (output 60) (cache_read 0.8)))))
+      (supports_images true) (native_computer Openai) (legacy false)))
     (openai-codex/gpt-6.2-sol
      ((id gpt-6.2-sol) (provider Openai_codex) (name "GPT-6.2 Sol")
-      (context_window 272000) (max_output 128000)
+      (context_window 500000) (max_output 128000)
       (thinking_levels (Low Medium High Xhigh Max)) (can_disable_thinking false)
       (thinking_default ((On (Medium))))
       (thinking_style (Effort (off_is_none false)))
-      (cost ((input 2) (output 10) (cache_read 0.1))) (supports_images true)
-      (legacy false)))
+      (cost
+       ((input 2) (output 10) (cache_read 0.1)
+        (long_prompt ((above 272000) (input 4) (output 15) (cache_read 0.2)))))
+      (supports_images true) (legacy false)))
     ("GPT-6.2 Sol"
      "model \"GPT-6.2 Sol\" is ambiguous; one of: openai/gpt-6.2-sol, openai-codex/gpt-6.2-sol")
     |}]
@@ -97,18 +108,22 @@ let%expect_test "GPT-6.3 Astra on the OpenAI API and Codex" =
     {|
     (openai/gpt-6.3-astra
      ((id gpt-6.3-astra) (provider Openai) (name "GPT-6.3 Astra")
-      (context_window 272000) (max_output 128000)
+      (context_window 1050000) (max_output 128000)
       (thinking_levels (Low Medium High Xhigh Max)) (can_disable_thinking false)
       (thinking_default ()) (thinking_style (Effort (off_is_none false)))
-      (cost ((input 8) (output 40) (cache_read 0.4))) (supports_images true)
-      (native_computer Openai) (legacy false)))
+      (cost
+       ((input 8) (output 40) (cache_read 0.4)
+        (long_prompt ((above 272000) (input 16) (output 60) (cache_read 0.8)))))
+      (supports_images true) (native_computer Openai) (legacy false)))
     (openai-codex/gpt-6.3-astra
      ((id gpt-6.3-astra) (provider Openai_codex) (name "GPT-6.3 Astra")
       (context_window 272000) (max_output 128000)
       (thinking_levels (Low Medium High Xhigh Max)) (can_disable_thinking false)
       (thinking_default ()) (thinking_style (Effort (off_is_none false)))
-      (cost ((input 8) (output 40) (cache_read 0.4))) (supports_images true)
-      (legacy false)))
+      (cost
+       ((input 8) (output 40) (cache_read 0.4)
+        (long_prompt ((above 272000) (input 16) (output 60) (cache_read 0.8)))))
+      (supports_images true) (legacy false)))
     ("GPT-6.3 Astra"
      "model \"GPT-6.3 Astra\" is ambiguous; one of: openai/gpt-6.3-astra, openai-codex/gpt-6.3-astra")
     |}]
@@ -120,9 +135,29 @@ let%expect_test "GPT-6.1 Sol cost: cached input is billed at the cache rate" =
     [%sexp
       (Model.cost_usd
          m
-         { input = 1_000_000; cache_read = 500_000; output = 100_000 }
+         { input = 100_000; cache_read = 50_000; output = 14_500 }
        : float)];
-  [%expect {| 2.05 |}]
+  [%expect {| 0.25 |}]
+;;
+
+let%expect_test "Claude 5.6 and Sonnet 5.5 rates per million tokens" =
+  List.iter
+    [ "claude-opus-5-6"; "claude-sonnet-5-6"; "claude-sonnet-5-5" ]
+    ~f:(fun id ->
+      let m = Option.value_exn (Model.find id) in
+      printf
+        "%s: %d context, %g input, %g cached, %g output\n"
+        id
+        m.context_window
+        m.cost.input
+        m.cost.cache_read
+        m.cost.output);
+  [%expect
+    {|
+    claude-opus-5-6: 1000000 context, 4 input, 0.2 cached, 20 output
+    claude-sonnet-5-6: 1000000 context, 2 input, 0.1 cached, 10 output
+    claude-sonnet-5-5: 1000000 context, 2 input, 0.1 cached, 10 output
+    |}]
 ;;
 
 let%expect_test "long prompts: the whole request at the higher prices" =
@@ -131,6 +166,10 @@ let%expect_test "long prompts: the whole request at the higher prices" =
     ; "anthropic/claude-haiku-5-5", 100_001
     ; "openai/gpt-5.5-pro", 272_000
     ; "openai/gpt-5.5-pro", 272_001
+    ; "openai/gpt-6.3-astra", 272_000
+    ; "openai/gpt-6.3-astra", 272_001
+    ; "openai-codex/gpt-6.2-sol", 272_001
+    ; "openai/gpt-5.6-sol", 272_001
     ]
     ~f:(fun (key, input) ->
       let m = Option.value_exn (Model.find key) in
@@ -144,6 +183,10 @@ let%expect_test "long prompts: the whole request at the higher prices" =
     anthropic/claude-haiku-5-5 100001: 0.052500
     openai/gpt-5.5-pro 272000: 8.460000
     openai/gpt-5.5-pro 272001: 16.020060
+    openai/gpt-6.3-astra 272000: 2.196000
+    openai/gpt-6.3-astra 272001: 4.192016
+    openai-codex/gpt-6.2-sol 272001: 1.048004
+    openai/gpt-5.6-sol 272001: 2.720010
     |}]
 ;;
 
@@ -193,11 +236,13 @@ let%expect_test
     anthropic/claude-opus-4-8            off default low medium high xhigh max      high     Adaptive
     anthropic/claude-opus-5              off default low medium high xhigh max      high     Adaptive
     anthropic/claude-opus-5-5            default low medium high xhigh max          medium   Adaptive
+    anthropic/claude-opus-5-6            default low medium high xhigh max          medium   Adaptive
     anthropic/claude-sonnet-4-5          off default low medium high xhigh max      medium   (Budget(effort false))
     anthropic/claude-sonnet-4-5-20250929 off default low medium high xhigh max      medium   (Budget(effort false))
     anthropic/claude-sonnet-4-6          off default low medium high max            high     Adaptive
     anthropic/claude-sonnet-5            off default low medium high xhigh max      high     Adaptive
     anthropic/claude-sonnet-5-5          off default low medium high xhigh max      high     Adaptive_between_tools
+    anthropic/claude-sonnet-5-6          default low medium high xhigh max          medium   Adaptive
     openai/chat-latest                   off                                        ?        (Effort(off_is_none false))
     openai/gpt-4.1                       off                                        ?        (Effort(off_is_none false))
     openai/gpt-4.1-mini                  off                                        ?        (Effort(off_is_none false))
@@ -318,14 +363,15 @@ let%expect_test "legacy models: out of the pickers, still resolvable" =
       anthropic/claude-fable-5-2 anthropic/claude-haiku-5-5
       anthropic/claude-mythos-5 anthropic/claude-mythos-5-1
       anthropic/claude-mythos-5-2 anthropic/claude-opus-5
-      anthropic/claude-opus-5-5 anthropic/claude-sonnet-5
-      anthropic/claude-sonnet-5-5 openai/chat-latest openai/gpt-6-astra
+      anthropic/claude-opus-5-5 anthropic/claude-opus-5-6
+      anthropic/claude-sonnet-5 anthropic/claude-sonnet-5-5
+      anthropic/claude-sonnet-5-6 openai/chat-latest openai/gpt-6-astra
       openai/gpt-6-luna openai/gpt-6-sol openai/gpt-6.1-sol openai/gpt-6.1-terra
-      openai/gpt-6.2-astra openai/gpt-6.2-sol openai/gpt-6.3-astra
-      openai/gpt-realtime-2.1 openai/o3 openai/o3-pro openai-codex/gpt-6-astra
-      openai-codex/gpt-6-luna openai-codex/gpt-6-sol openai-codex/gpt-6.1-sol
-      openai-codex/gpt-6.1-terra openai-codex/gpt-6.2-astra
-      openai-codex/gpt-6.2-sol openai-codex/gpt-6.3-astra deepseek/deepseek-flash
+      openai/gpt-6.2-astra openai/gpt-6.2-sol openai/gpt-6.3-astra openai/o3
+      openai/o3-pro openai-codex/gpt-6-astra openai-codex/gpt-6-luna
+      openai-codex/gpt-6-sol openai-codex/gpt-6.1-sol openai-codex/gpt-6.1-terra
+      openai-codex/gpt-6.2-astra openai-codex/gpt-6.2-sol
+      openai-codex/gpt-6.3-astra deepseek/deepseek-flash
       deepseek/deepseek-v4-pro))
     (legacy
      (anthropic/claude-haiku-4-5 anthropic/claude-haiku-4-5-20251001
@@ -339,7 +385,7 @@ let%expect_test "legacy models: out of the pickers, still resolvable" =
       openai/gpt-5.2-pro openai/gpt-5.3-codex openai/gpt-5.4 openai/gpt-5.4-mini
       openai/gpt-5.4-nano openai/gpt-5.4-pro openai/gpt-5.5 openai/gpt-5.5-pro
       openai/gpt-5.6-luna openai/gpt-5.6-sol openai/gpt-5.6-terra
-      openai-codex/gpt-5.6-luna openai-codex/gpt-5.6-sol
+      openai/gpt-realtime-2.1 openai-codex/gpt-5.6-luna openai-codex/gpt-5.6-sol
       openai-codex/gpt-5.6-terra))
     (anthropic/claude-opus-4-6 anthropic/claude-opus-4-6 true)
     (gpt-5.5 openai/gpt-5.5 true)

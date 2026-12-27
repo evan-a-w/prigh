@@ -147,14 +147,37 @@ let openai ?(none = false) ?(default = level Medium) levels =
   { Spec.levels; off = none; default; style = Effort { off_is_none = none } }
 ;;
 
-(* Over 272K input tokens: twice the input price and 1.5 times the
-   output. *)
-let openai_pro_long_prompt =
-  { Cost.Long_prompt.above = 272000
-  ; input = 60.
-  ; output = 270.
-  ; cache_read = 0.
-  }
+(* developers.openai.com/api/docs/pricing: above 272K input tokens
+   (including cache hits), long rates apply to the whole request. *)
+let openai_long
+      ?legacy
+      provider
+      id
+      name
+      ~ctx
+      ~max
+      ~thinking
+      ~input
+      ~output
+      ~cache_read
+  =
+  m
+    ?legacy
+    provider
+    id
+    name
+    ~ctx
+    ~max
+    ~thinking
+    ~input
+    ~output
+    ~cache_read
+    ~long_prompt:
+      { above = 272000
+      ; input = 2. *. input
+      ; output = 1.5 *. output
+      ; cache_read = 2. *. cache_read
+      }
 ;;
 
 let gpt5 = openai [ Minimal; Low; Medium; High ]
@@ -170,7 +193,9 @@ let deepseek =
   }
 ;;
 
-(* Mirrors pi's model catalog for these providers. *)
+(* December 2026. API model pages give total windows. For ChatGPT plans
+   use context_window from openai/codex codex-rs/models-manager/models.json,
+   with API prices as estimates. DeepSeek prices are peak rates. *)
 let all =
   [ m
       Anthropic
@@ -342,6 +367,16 @@ let all =
       ~output:20.
       ~cache_read:0.2
   ; m
+      Anthropic
+      "claude-opus-5-6"
+      "Claude Opus 5.6"
+      ~ctx:1000000
+      ~max:128000
+      ~thinking:(claude_adaptive ~off:false ~default:Medium five)
+      ~input:4.
+      ~output:20.
+      ~cache_read:0.2
+  ; m
       ~legacy:true
       Anthropic
       "claude-sonnet-4-5"
@@ -393,7 +428,17 @@ let all =
       ~thinking:(claude_adaptive ~between_tools:true five)
       ~input:2.
       ~output:10.
-      ~cache_read:0.2
+      ~cache_read:0.1
+  ; m
+      Anthropic
+      "claude-sonnet-5-6"
+      "Claude Sonnet 5.6"
+      ~ctx:1000000
+      ~max:128000
+      ~thinking:(claude_adaptive ~off:false ~default:Medium five)
+      ~input:2.
+      ~output:10.
+      ~cache_read:0.1
   ; m
       Openai
       "chat-latest"
@@ -558,12 +603,12 @@ let all =
       ~input:1.75
       ~output:14.
       ~cache_read:0.175
-  ; m
+  ; openai_long
       ~legacy:true
       Openai
       "gpt-5.4"
       "GPT-5.4"
-      ~ctx:272000
+      ~ctx:1050000
       ~max:128000
       ~thinking:(openai ~none:true ~default:(Some Off) to_xhigh)
       ~input:2.5
@@ -591,7 +636,7 @@ let all =
       ~input:0.2
       ~output:1.25
       ~cache_read:0.02
-  ; m
+  ; openai_long
       ~legacy:true
       Openai
       "gpt-5.4-pro"
@@ -602,19 +647,18 @@ let all =
       ~input:30.
       ~output:180.
       ~cache_read:0.
-      ~long_prompt:openai_pro_long_prompt
-  ; m
+  ; openai_long
       ~legacy:true
       Openai
       "gpt-5.5"
       "GPT-5.5"
-      ~ctx:272000
+      ~ctx:1050000
       ~max:128000
       ~thinking:(openai ~none:true to_xhigh)
       ~input:5.
       ~output:30.
       ~cache_read:0.5
-  ; m
+  ; openai_long
       ~legacy:true
       Openai
       "gpt-5.5-pro"
@@ -625,121 +669,121 @@ let all =
       ~input:30.
       ~output:180.
       ~cache_read:0.
-      ~long_prompt:openai_pro_long_prompt
-  ; m
+  ; openai_long
       ~legacy:true
       Openai
       "gpt-5.6-luna"
       "GPT-5.6 Luna"
-      ~ctx:272000
+      ~ctx:1050000
       ~max:128000
       ~thinking:(openai ~none:true five)
       ~input:0.2
       ~output:1.2
       ~cache_read:0.02
-  ; m
+  ; openai_long
       ~legacy:true
       Openai
       "gpt-5.6-sol"
       "GPT-5.6 Sol"
-      ~ctx:272000
+      ~ctx:1050000
       ~max:128000
       ~thinking:(openai ~none:true five)
-      ~input:4.
-      ~output:20.
-      ~cache_read:0.4
-  ; m
+      ~input:5.
+      ~output:30.
+      ~cache_read:0.5
+  ; openai_long
       ~legacy:true
       Openai
       "gpt-5.6-terra"
       "GPT-5.6 Terra"
-      ~ctx:272000
+      ~ctx:1050000
       ~max:128000
       ~thinking:(openai ~none:true five)
       ~input:2.
       ~output:12.
       ~cache_read:0.2
-  ; m
+  ; openai_long
       Openai
       "gpt-6-astra"
       "GPT-6 Astra"
-      ~ctx:272000
+      ~ctx:1050000
       ~max:128000
       ~thinking:(openai ~default:None five)
       ~input:10.
       ~output:50.
       ~cache_read:1.
-  ; m
+  ; openai_long
       Openai
       "gpt-6-luna"
       "GPT-6 Luna"
-      ~ctx:272000
+      ~ctx:1050000
       ~max:128000
       ~thinking:(openai ~none:true five)
       ~input:0.1
       ~output:0.5
       ~cache_read:0.01
-  ; m
+  ; openai_long
       Openai
       "gpt-6-sol"
       "GPT-6 Sol"
-      ~ctx:272000
+      ~ctx:1050000
       ~max:128000
       ~thinking:(openai ~none:true five)
       ~input:2.
       ~output:10.
       ~cache_read:0.2
-  ; m
+  ; openai_long
       Openai
       "gpt-6.1-sol"
       "GPT-6.1 Sol"
-      ~ctx:272000
+      ~ctx:1050000
       ~max:128000
       ~thinking:(openai five)
       ~input:2.
       ~output:10.
       ~cache_read:0.1
-  ; m
+  ; openai_long
       Openai
       "gpt-6.1-terra"
       "GPT-6.1 Terra"
-      ~ctx:272000
+      ~ctx:1050000
       ~max:128000
       ~thinking:(openai ~none:true five)
       ~input:1.
       ~output:5.
       ~cache_read:0.05
-  ; m
+  ; openai_long
       Openai
       "gpt-6.2-astra"
       "GPT-6.2 Astra"
-      ~ctx:272000
+      ~ctx:1050000
       ~max:128000
       ~thinking:(openai ~default:None five)
       ~input:8.
       ~output:40.
       ~cache_read:0.4
-  ; m
+  ; openai_long
       Openai
       "gpt-6.2-sol"
       "GPT-6.2 Sol"
-      ~ctx:272000
+      ~ctx:1050000
       ~max:128000
       ~thinking:(openai five)
       ~input:2.
       ~output:10.
       ~cache_read:0.1
-  ; m
+  ; openai_long
       Openai
       "gpt-6.3-astra"
       "GPT-6.3 Astra"
-      ~ctx:272000
+      ~ctx:1050000
       ~max:128000
       ~thinking:(openai ~default:None five)
       ~input:8.
       ~output:40.
       ~cache_read:0.4
-  ; m
+  ; m (* Realtime-only, unavailable via Responses. Keep saved references. *)
+      ~legacy:true
       Openai
       "gpt-realtime-2.1"
       "GPT-Realtime-2.1"
@@ -770,7 +814,7 @@ let all =
       ~input:20.
       ~output:80.
       ~cache_read:0.
-  ; m
+  ; openai_long
       ~legacy:true
       Openai_codex
       "gpt-5.6-luna"
@@ -781,7 +825,7 @@ let all =
       ~input:0.2
       ~output:1.2
       ~cache_read:0.02
-  ; m
+  ; openai_long
       ~legacy:true
       Openai_codex
       "gpt-5.6-sol"
@@ -789,10 +833,10 @@ let all =
       ~ctx:272000
       ~max:128000
       ~thinking:(openai ~none:true five)
-      ~input:4.
-      ~output:20.
-      ~cache_read:0.4
-  ; m
+      ~input:5.
+      ~output:30.
+      ~cache_read:0.5
+  ; openai_long
       ~legacy:true
       Openai_codex
       "gpt-5.6-terra"
@@ -803,7 +847,7 @@ let all =
       ~input:2.
       ~output:12.
       ~cache_read:0.2
-  ; m
+  ; openai_long
       Openai_codex
       "gpt-6-astra"
       "GPT-6 Astra"
@@ -813,7 +857,7 @@ let all =
       ~input:10.
       ~output:50.
       ~cache_read:1.
-  ; m
+  ; openai_long
       Openai_codex
       "gpt-6-luna"
       "GPT-6 Luna"
@@ -823,7 +867,7 @@ let all =
       ~input:0.1
       ~output:0.5
       ~cache_read:0.01
-  ; m
+  ; openai_long
       Openai_codex
       "gpt-6-sol"
       "GPT-6 Sol"
@@ -833,27 +877,27 @@ let all =
       ~input:2.
       ~output:10.
       ~cache_read:0.2
-  ; m
+  ; openai_long
       Openai_codex
       "gpt-6.1-sol"
       "GPT-6.1 Sol"
-      ~ctx:272000
+      ~ctx:500000
       ~max:128000
       ~thinking:(openai five)
       ~input:2.
       ~output:10.
       ~cache_read:0.1
-  ; m
+  ; openai_long
       Openai_codex
       "gpt-6.1-terra"
       "GPT-6.1 Terra"
-      ~ctx:272000
+      ~ctx:500000
       ~max:128000
       ~thinking:(openai ~none:true five)
       ~input:1.
       ~output:5.
       ~cache_read:0.05
-  ; m
+  ; openai_long
       Openai_codex
       "gpt-6.2-astra"
       "GPT-6.2 Astra"
@@ -863,17 +907,17 @@ let all =
       ~input:8.
       ~output:40.
       ~cache_read:0.4
-  ; m
+  ; openai_long
       Openai_codex
       "gpt-6.2-sol"
       "GPT-6.2 Sol"
-      ~ctx:272000
+      ~ctx:500000
       ~max:128000
       ~thinking:(openai five)
       ~input:2.
       ~output:10.
       ~cache_read:0.1
-  ; m
+  ; openai_long
       Openai_codex
       "gpt-6.3-astra"
       "GPT-6.3 Astra"
@@ -1036,7 +1080,9 @@ let binds_thinking_to_prefix t =
       ; "claude-fable-5-2"
       ; "claude-mythos-5-2"
       ; "claude-opus-5-5"
+      ; "claude-opus-5-6"
       ; "claude-sonnet-5-5"
+      ; "claude-sonnet-5-6"
       ; "claude-haiku-5-5"
       ]
       ~f:(fun family ->

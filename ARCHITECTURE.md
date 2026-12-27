@@ -336,12 +336,15 @@ sent it as a prompt (`Command`, Antigravity's `/compact`); any other
 (`Summary`) is compacted by prigh: `Agent.summarise_for_agent` summarises
 the session with the compaction (else prigh's) model, records the
 `Compaction`, and `Runner.compacted` stops the process so the next turn
-starts a new thread handed the compacted session (`Handoff`). Both on
-request and, between turns, when the agent's context passes the threshold.
-Its context is what the agent reports (`usage_update`), else the session's
-estimate capped by the turn's reported input; its window the agent's, else
-its model family's (`External_model.known_window`), else unknown (0: no
-percentage, no automatic compaction).
+starts a new thread handed the compacted session (`Handoff`). In Host and
+Bridge modes prigh uses the same paths for `/compact` and automatic
+compaction between turns. Above 80% of the reported window or
+`compact_at_tokens` (whichever comes first), prigh asks Codex via
+`thread/compact/start` and Claude Code via `/compact`. A recorded harness
+compaction suppresses another request until the next prompt. The harness
+can still compact during a turn. Usage comes from the harness or the
+session estimate capped by reported input. A missing window falls back
+to the model's window. If both are unknown, only a positive token cap applies.
 
 The composer (`composer/`), from the bottom up:
 
