@@ -18,13 +18,13 @@ val find : t -> id:string -> string option
 
 val index
   :  t
-  -> sessions:Session.Summary.t list
+  -> sessions:(unit -> Session.Summary.t list)
   -> load:(Session.Summary.t -> Session.t option)
   -> int option
 
 val search
   :  t
-  -> sessions:Session.Summary.t list
+  -> sessions:(unit -> Session.Summary.t list)
   -> load:(Session.Summary.t -> Session.t option)
   -> query:string
   -> limit:int

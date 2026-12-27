@@ -9,6 +9,7 @@ type t =
   ; now : unit -> float
   ; lock : Eio.Mutex.t
   ; search_lock : Eio.Mutex.t
+  ; mutable generation : int
   ; mutable ready : bool
   ; mutable retry : float
   ; mutable reconcile : float
@@ -49,6 +50,7 @@ let create ~env ~dir ~namespace =
         ; now
         ; lock = Eio.Mutex.create ()
         ; search_lock = Eio.Mutex.create ()
+        ; generation = 0
         ; ready = false
         ; retry = 0.
         ; reconcile = 0.
@@ -58,6 +60,7 @@ let create ~env ~dir ~namespace =
 ;;
 
 let change t ~changed ~removed =
+  t.generation <- t.generation + 1;
   List.iter changed ~f:(fun (s : Summary.t) ->
     t.changes <- Map.set t.changes ~key:s.id ~data:(Some s));
   List.iter removed ~f:(fun id ->
@@ -254,16 +257,26 @@ let with_search t f =
 
 let index t ~sessions ~load =
   with_search t (fun () ->
+    let sessions = sessions () in
     Pg_search.index ~conninfo:t.conninfo ~scope:t.scope ~sessions ~load)
 ;;
 
 let search t ~sessions ~load ~query ~limit =
   with_search t (fun () ->
-    Pg_search.search
-      ~conninfo:t.conninfo
-      ~scope:t.scope
-      ~sessions
-      ~load
-      ~query
-      ~limit)
+    let run () =
+      let sessions = sessions () in
+      Pg_search.search
+        ~conninfo:t.conninfo
+        ~scope:t.scope
+        ~sessions
+        ~load
+        ~query
+        ~limit
+    in
+    (* The metadata queue can drain while SQL runs. Retry once to pick up
+       concurrent changes without starving searches during streaming. *)
+    let generation = t.generation in
+    match run () with
+    | Ok _ when generation <> t.generation -> run ()
+    | result -> result)
 ;;

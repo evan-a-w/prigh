@@ -156,7 +156,8 @@ def inline_test(env, config):
         args.extend(["-only-test", name])
     subprocess.run(
         args, cwd=BACKEND / "test", check=True, timeout=60,
-        env=dict(env, PRIGH_TEST_PG_CONNINFO=config.read_text().strip()),
+        env=dict(env, PRIGH_TEST_PG_CONNINFO=config.read_text().strip(),
+                 PRIGH_POSTGRES_FILE=str(config)),
     )
 
 

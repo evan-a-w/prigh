@@ -207,7 +207,9 @@ Prigh imports saved sessions on first use. The database holds session
 summaries (including first prompts), searchable words and message offsets.
 Treat it as private data. Each namespace has its own rows. Run one backend
 per sessions volume and database. The backend batches changes and checks
-for external file changes on the first listing after a minute has elapsed.
+for external edits on the first listing after a minute has elapsed. For
+immediate discovery, write imports to a temporary file in the sessions
+directory and rename it to its final `.jsonl` name once complete.
 Search updates its index at startup and on demand.
 
 Keep backing up the sessions volume. JSONL is authoritative and the indexes

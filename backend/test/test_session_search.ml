@@ -171,7 +171,29 @@ let%test_unit "PostgreSQL refresh, scoping, concurrent replacement and deletion"
             incr reads;
             load s)
           = 1);
-        assert (!reads = 1)))
+        assert (!reads = 1);
+        (* A deletion during a cold read must invalidate the queued result. *)
+        Option.iter (Sys.getenv "PRIGH_POSTGRES_FILE") ~f:(fun _ ->
+          let db =
+            Pg_catalog.create ~env:t.env ~dir:(sessions_dir t) ~namespace:None
+            |> Option.value_exn
+          in
+          let current = ref sessions in
+          let load_and_remove (s : Session.Summary.t) =
+            current := [];
+            Pg_catalog.change db ~changed:[] ~removed:[ s.id ];
+            load s
+          in
+          let hits =
+            Pg_catalog.search
+              db
+              ~sessions:(fun () -> !current)
+              ~load:load_and_remove
+              ~query:"port"
+              ~limit:1
+            |> Option.value_exn
+          in
+          assert (List.is_empty !current && List.is_empty hits))))
 ;;
 
 let%expect_test "words" =

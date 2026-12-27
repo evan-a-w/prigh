@@ -4326,7 +4326,7 @@ let index_sessions t =
   let load = load_for_search t in
   t.pg_indexed
   <- Option.bind t.catalog ~f:(fun db ->
-       Pg_catalog.index db ~sessions:(catalog_sessions t) ~load);
+       Pg_catalog.index db ~sessions:(fun () -> catalog_sessions t) ~load);
   if Option.is_none t.pg_indexed
   then
     Session_search.index
@@ -4407,7 +4407,7 @@ let start_background t =
 ;;
 
 let search_hits t ~query ~limit =
-  let sessions = catalog_sessions t in
+  let sessions () = catalog_sessions t in
   let load = load_for_search t in
   match
     Option.bind t.catalog ~f:(fun db ->
@@ -4418,7 +4418,7 @@ let search_hits t ~query ~limit =
     Session_search.search
       ~yield:(scan_checkpoint ())
       t.search
-      ~sessions
+      ~sessions:(saved_sessions t)
       ~load
       ~query
       ~limit
