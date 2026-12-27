@@ -21,7 +21,7 @@ let thread_frame meth params =
 (* A Codex app-server: answers the handshake, the thread, [model/list]
    and turns; a turn writes a reply with usage, a compaction a
    [contextCompaction] item. *)
-let codex (p : Line_transport.Peer.t) =
+let codex_with ~window ~self_compact (p : Line_transport.Peer.t) =
   let reply j result =
     write
       p
@@ -34,10 +34,16 @@ let codex (p : Line_transport.Peer.t) =
         "turn/started"
         (`Object [ th; "turn", `Object [ "id", `String id ] ])
     ]
-    @ List.map items ~f:(fun item ->
-      thread_frame
-        "item/completed"
-        (`Object [ th; "turnId", `String id; "item", item ]))
+    @ List.map
+        (if self_compact && not (String.equal id "tc")
+         then
+           `Object [ "type", `String "contextCompaction"; "id", `String "cc" ]
+           :: items
+         else items)
+        ~f:(fun item ->
+          thread_frame
+            "item/completed"
+            (`Object [ th; "turnId", `String id; "item", item ]))
     @ [ thread_frame
           "thread/tokenUsage/updated"
           (`Object
@@ -57,7 +63,7 @@ let codex (p : Line_transport.Peer.t) =
                           ; "outputTokens", `Number "20"
                           ; "totalTokens", `Number "3020"
                           ] )
-                    ; "modelContextWindow", `Number "400000"
+                    ; "modelContextWindow", `Number window
                     ] )
               ])
       ; thread_frame
@@ -153,6 +159,8 @@ let codex (p : Line_transport.Peer.t) =
   in
   loop ()
 ;;
+
+let codex = codex_with ~window:"400000" ~self_compact:false
 
 (* Claude Code: answers [initialize] with its models and the controls,
    prints what it is sent; a prompt gets a reply, [/compact] a compaction. *)
@@ -304,11 +312,15 @@ let print_event (e : Agent.Event.t) =
   | _ -> ()
 ;;
 
-let with_session ~adapter ~peer f =
+let with_session ?(config = []) ~adapter ~peer f =
   with_sandbox
   @@ fun t ->
   Eio.Switch.run
   @@ fun sw ->
+  Tool_test_helpers.write
+    t
+    ".prigh/config.json"
+    (Json.to_string (`Object config));
   let composer =
     Composer_runner.create
       ~sw
@@ -410,6 +422,61 @@ let%expect_test "codex: its models, picked and thought about per turn" =
     codex got turn/start model=gpt-5-codex effort=high
     assistant (codex/gpt-5-codex, End_turn): "done"
     model codex/gpt-5-codex (GPT-5 Codex), thinking high, context 3020 of 400000
+    |}]
+;;
+
+let%expect_test "bridge Codex: compact above 80% of the reported window" =
+  with_session
+    ~adapter:(Codex_adapter.create ~backend_hosted:true ())
+    ~peer:(codex_with ~window:"3700" ~self_compact:false)
+  @@ fun agent ->
+  prompt agent "hi";
+  show_model agent;
+  [%expect
+    {|
+    codex got turn/start model=- effort=-
+    assistant (backend:codex/gpt-5, End_turn): "done"
+    codex got thread/compact/start
+    notice: Codex compacted its context
+    model backend:codex/gpt-5 (GPT-5), thinking default, context 3020 of 3700
+    |}]
+;;
+
+let%expect_test
+    "Codex: respect its own compaction even above the configured cap"
+  =
+  with_session
+    ~config:[ "compact_at_tokens", `Number "3000" ]
+    ~adapter:(module Codex_adapter)
+    ~peer:(codex_with ~window:"400000" ~self_compact:true)
+  @@ fun agent ->
+  prompt agent "hi";
+  prompt agent "again";
+  [%expect
+    {|
+    codex got turn/start model=- effort=-
+    notice: Codex compacted its context
+    assistant (codex/gpt-5, End_turn): "done"
+    codex got turn/start model=gpt-5 effort=-
+    notice: Codex compacted its context
+    assistant (codex/gpt-5, End_turn): "done"
+    |}]
+;;
+
+let%expect_test "Claude Code: use /compact above the configured cap" =
+  with_session
+    ~config:[ "compact_at_tokens", `Number "6" ]
+    ~adapter:(module Claude_adapter)
+    ~peer:claude
+  @@ fun agent ->
+  prompt agent "hi";
+  [%expect
+    {|
+    claude got user "hi"
+    assistant (claude/claude-sonnet-4-6, End_turn): "done"
+    claude got user "/compact"
+    notice: Claude Code compacted its context
+    assistant (claude/claude-sonnet-4-6, End_turn): ""
     |}]
 ;;
 

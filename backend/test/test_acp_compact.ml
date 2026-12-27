@@ -702,6 +702,8 @@ let%expect_test "context windows of external models" =
     ; "acp:antigravity", "default", None
     ; "claude", "opus[1m]", Some "Opus (1M context)"
     ; "codex", "gpt-5", None
+    ; "backend:codex", "gpt-5", None
+    ; "backend:claude", "default", None
     ]
     ~f:(fun (adapter, id, name) ->
       printf
@@ -717,5 +719,7 @@ let%expect_test "context windows of external models" =
     acp:antigravity/default: 0
     claude/opus[1m]: 1000000
     codex/gpt-5: 200000
+    backend:codex/gpt-5: 200000
+    backend:claude/default: 200000
     |}]
 ;;
