@@ -431,49 +431,35 @@ let heading_cls =
 ;;
 
 let select_sessions (m : App.Model.t) ~inject =
+  let selecting = m.marks.selecting in
   Button.view
     ~variant:Ghost
     ~size:Icon_sm
     ~class_:"text-muted-foreground hover:text-foreground narrow:size-11"
-    ~disabled:(List.is_empty m.sessions)
+    ~disabled:((not selecting) && List.is_empty m.sessions)
     ~attrs:
       [ Attr.title
-          "Select sessions to archive or delete (or Ctrl/⌘- or Shift-click \
-           them)"
-      ; Attr.create "aria-label" "Select"
+          (if selecting
+           then "Stop selecting (Esc)"
+           else
+             "Select sessions to archive or delete (or Ctrl/⌘- or Shift-click \
+              them)")
+      ; Attr.create "aria-label" (if selecting then "Cancel" else "Select")
       ]
-    ~on_click:(inject (Action.Select_sessions true))
-    [ icon List_checks ]
+    ~on_click:(inject (Action.Select_sessions (not selecting)))
+    [ icon (if selecting then Close else List_checks) ]
 ;;
 
-let toolbar (m : App.Model.t) ~inject =
-  if m.marks.selecting
-  then
-    div
-      ~cls:("sessions-toolbar selecting " ^ heading_cls)
-      [ Node.span
-          ~attrs:
-            [ Attr.class_
-                "sessions-count flex-1 tabular-nums text-sidebar-foreground"
-            ; Attr.title
-                "Ctrl/⌘-click a session to add it, Shift-click for a range"
-            ]
-          [ Node.text
-              (sprintf
-                 "%d selected"
-                 (List.length (Session_marks.marked m.marks m.sessions)))
-          ]
-      ; Button.view
-          ~variant:Ghost
-          ~size:Xs
-          ~class_:
-            "h-6 px-1.5 font-normal text-muted-foreground \
-             hover:text-foreground narrow:h-11"
-          ~attrs:[ Attr.title "Stop selecting (Esc)" ]
-          ~on_click:(inject (Action.Select_sessions false))
-          [ Node.text "Cancel" ]
+let selection_count (m : App.Model.t) =
+  let n = List.length (Session_marks.marked m.marks m.sessions) in
+  Node.span
+    ~attrs:
+      [ Attr.class_
+          "sessions-count min-w-0 flex-1 truncate px-2 text-sm tabular-nums"
+      ; Attr.role "status"
+      ; Attr.title "Ctrl/⌘-click a session to add it, Shift-click for a range"
       ]
-  else Node.none
+    [ Node.text (if n = 0 then "Select sessions" else sprintf "%d selected" n) ]
 ;;
 
 (* Selecting: what deleting would remove, at the foot of the list. *)
@@ -765,15 +751,12 @@ let view (m : App.Model.t) ~inject =
         ]
     ; div
         ~cls:
-          ("sidebar-actions flex shrink-0 items-center gap-1 px-2"
-           ^ if m.marks.selecting then "" else " sessions-toolbar")
-        [ new_session
+          "sidebar-actions sessions-toolbar flex shrink-0 items-center gap-1 \
+           px-2"
+        [ (if m.marks.selecting then selection_count m else new_session)
         ; search
-        ; (if m.marks.selecting then Node.none else select_sessions m ~inject)
+        ; select_sessions m ~inject
         ]
-    ; (match m.sessions with
-       | [] -> Node.none
-       | _ -> toolbar m ~inject)
     ; div
         ~cls:
           "sessions flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 \

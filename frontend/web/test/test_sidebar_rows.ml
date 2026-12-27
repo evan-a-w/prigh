@@ -248,20 +248,20 @@ let%expect_test "Ctrl or Cmd, and Shift, click sessions into a selection" =
     {|
     -- Ctrl+click the third:
     (Mark_session (path /sessions/s3.jsonl) (range false))
-    1 selected (Cancel)
+    1 selected (Search sessions, settings and commands (Ctrl+K)) (Stop selecting (Esc))
     Three
     button "Archive" -- Archive the selected sessions
     button "Delete 1" -- Delete the selected sessions, 0 B (Delete)
     -- Cmd+click the second:
     (Mark_session (path /sessions/s2.jsonl) (range false))
-    2 selected (Cancel)
+    2 selected (Search sessions, settings and commands (Ctrl+K)) (Stop selecting (Esc))
     Two
     Three
     button "Archive" -- Archive the selected sessions
     button "Delete 2" -- Delete the selected sessions, 0 B (Delete)
     -- Ctrl+click the second again:
     (Mark_session (path /sessions/s2.jsonl) (range false))
-    1 selected (Cancel)
+    1 selected (Search sessions, settings and commands (Ctrl+K)) (Stop selecting (Esc))
     Three
     button "Archive" -- Archive the selected sessions
     button "Delete 1" -- Delete the selected sessions, 0 B (Delete)
@@ -272,7 +272,7 @@ let%expect_test "Ctrl or Cmd, and Shift, click sessions into a selection" =
      (tag (Archived_set (title Three) (archived true))))
     -- Shift+click from the session on show:
     (Mark_session (path /sessions/s2.jsonl) (range true))
-    2 selected (Cancel)
+    2 selected (Search sessions, settings and commands (Ctrl+K)) (Stop selecting (Esc))
     One
     Two
     button "Archive" -- Archive the selected sessions

@@ -290,8 +290,9 @@
   width: min(calc(100vw - var(--tap)), 360px);
   padding-top: var(--safe-t);
   padding-bottom: var(--safe-b);
-  padding-left: max(var(--edge), var(--safe-l));
-  padding-right: var(--edge);
+  /* Toolbar, rows and footer already provide their own gutters. */
+  padding-left: var(--safe-l);
+  padding-right: 0;
   overscroll-behavior: contain;
 }
 .app.narrow .sidebar-head { min-height: var(--strip-h); }

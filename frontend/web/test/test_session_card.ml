@@ -104,7 +104,6 @@ let%expect_test "activity opens worktrees without moving the transcript" =
     (Session_card (Fold Worktrees))
     button "feat/ui 3 changed" -- ~/.prigh/worktrees/work/feat-ui
     button "fix/chips" -- ~/.prigh/worktrees/work/fix-chips
-    (Session_card (Sheet false))
     (Open_menu
      ((target
        (Worktree (session /sessions/s1.jsonl)
@@ -152,14 +151,15 @@ let%expect_test "a subagent's chat in the session's place; Esc goes back" =
   [%expect
     {|
     (Session_card (Sheet true))
-    (Session_card (Sheet false))
     (Open_subagent_chat a1)
     (Focus editor)
     |}];
+  H.key h "Escape" ~target:Page;
   H.text h ~selector:"#chat";
   H.elements h ~selector:".main > *";
   [%expect
     {|
+    (Session_card (Sheet false))
     bash dune build
     <div class="chrome-anchor loon">
     <Vdom.Node.none-widget class="">
@@ -523,6 +523,8 @@ let%expect_test
   H.text h ~selector:"#job-tail";
   H.click h ~selector:".job-stop";
   H.text h ~selector:".job-stop[disabled]";
+  H.quiet h (fun () -> H.act h Close_dialog);
+  H.text h ~selector:".quick-popover .quick-history";
   [%expect
     {|
     button "Session activity: 2 agents \194\183 1 job"
@@ -530,7 +532,6 @@ let%expect_test
     Running now ()
     (Fix the touch targets 0s) (Review the phone layout 0s) (npm run dev 1m 15s)
     (History)
-    (Session_card (Sheet false))
     (Inspect_job j1)
     (Focus dialog)
     (Rpc (method_ job_detail) (params ((id j1))) (tag (Job_detail 1)))
@@ -539,6 +540,7 @@ let%expect_test
     (Kill_job j1)
     (Rpc (method_ kill_job) (params ((job_id j1))) (tag Show_error))
     (Stopping…)
+    (History)
     |}]
 ;;
 
@@ -556,7 +558,6 @@ let%expect_test "subagent job list and inspection use the active owner" =
   [%expect
     {|
     (Session_card (Sheet true))
-    (Session_card (Sheet false))
     (Inspect_job j1)
     (Focus dialog)
     (Rpc (method_ job_detail) (params ((id j1) (agent_id a1)))

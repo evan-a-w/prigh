@@ -24,7 +24,6 @@ let%expect_test
     {|
     (Session_card (Sheet true))
     (Automations)
-    (Session_card (Sheet false))
     Open_automations
     Automations
     (Confirm schedule)

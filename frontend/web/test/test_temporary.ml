@@ -86,7 +86,7 @@ let%expect_test
     (Set_temporary true)
     (Rpc (method_ new_session) (params ((temporary true))) (tag Reload_state))
     (Focus editor)
-    <button class="[&.on]:bg-foreground/10 [&.on]:border-foreground/30 [&.on]:text-foreground [&_.icon]:size-4 bg-transparent border-transparent btn flex-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring font-medium gap-[7px] h-[30px] hover:bg-accent hover:text-foreground max-[359px]:px-2.5 narrow:min-h-11 on pl-2.5 pr-3 rounded-full temporary-chip text-[13px] text-muted-foreground">
+    <button class="[&.on]:text-primary [&_.icon]:size-3.5 bg-transparent border-0 btn flex-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring focus-visible:shadow-none font-normal gap-1 h-[30px] hover:text-foreground narrow:min-h-11 on px-1.5 rounded-md temporary-chip text-muted-foreground text-xs">
     |}];
   H.quiet h (fun () -> H.reply h "new_session" (started ()));
   [%expect {| |}];

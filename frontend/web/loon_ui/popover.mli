@@ -52,7 +52,8 @@ val trigger_id : t -> string
 
 (** The content ([role="dialog"]), shown while open, beside the trigger
     ([side] [Bottom], [side_offset] 4, [align] [Center] by default; it flips
-    when there is no room). *)
+    when there is no room). Set [dismiss_on_focus_outside] to false when
+    choosing an item moves focus outside but should leave the popover open. *)
 val content
   :  ?attrs:Attr.t list
   -> ?class_:string
@@ -61,6 +62,7 @@ val content
   -> ?align:Popper.Align.t
   -> ?align_offset:float
   -> ?avoid_collisions:bool
+  -> ?dismiss_on_focus_outside:bool
   -> t
   -> Node.t list
   -> Node.t
