@@ -138,9 +138,11 @@ Beyond the TUI it has:
   Search and Select sit beside it on desktop and mobile. Archive stays above Settings.
 - Pinned sessions stay at the top. Hover over a session or focus it to
   pin, archive or open its menu.
-- **Quick look** in the desktop toolbar shows running agents and jobs.
+- **Quick look** in the desktop toolbar shows running agents first,
+  then jobs, newest first in each group.
   Open an agent or inspect a job without losing your place. Press Esc or
-  click outside to dismiss. History groups finished and failed work.
+  click outside to dismiss. History mixes agents and jobs by finish
+  time, newest first within Failed and Finished.
 - a sessions sidebar (on phones, swipe left a little to pin or unpin,
   further to see Archive and Delete, or right-click or long-press
   for menus) and the control centre

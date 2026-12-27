@@ -209,19 +209,29 @@ let ended_row
     ]
 ;;
 
+(* For equal timestamps the backend lists older entries first. Older
+   servers omit job timestamps, so preserve reverse launch order there. *)
+let newest_first items ~at =
+  List.rev items
+  |> List.stable_sort ~compare:(fun a b ->
+    Option.compare Time_ns.compare (at b) (at a))
+;;
+
+let agent_time ((a : Agents.Agent.t), _) =
+  Some (Option.value a.ended_at ~default:a.started_at)
+;;
+
+let job_time (j : Agents.Job.t) =
+  Option.first_some j.info.ended_at j.info.started_at
+;;
+
 (* Running subagents, then those that ended: one row, unfolding to them. *)
 let subagent_rows (m : Model.t) ~inject agents =
   let running, ended =
     List.partition_tf agents ~f:(fun ((a : Agents.Agent.t), _) ->
       Agents.Status.equal a.status Running)
   in
-  let ended_at (a : Agents.Agent.t) =
-    Option.value a.ended_at ~default:a.started_at
-  in
-  let ended =
-    List.stable_sort ended ~compare:(fun ((a : Agents.Agent.t), _) (b, _) ->
-      Time_ns.compare (ended_at b) (ended_at a))
-  in
+  let running = newest_first running ~at:agent_time in
   List.map running ~f:(subagent_row m ~inject)
   @
   match ended with
@@ -241,7 +251,8 @@ let subagent_rows (m : Model.t) ~inject agents =
       ]
     ::
     (if Session_card.is_open m.session_card Ended
-     then List.map ended ~f:(subagent_row m ~inject)
+     then
+       List.map (newest_first ended ~at:agent_time) ~f:(subagent_row m ~inject)
      else [])
 ;;
 
@@ -351,7 +362,7 @@ let job_rows (m : Model.t) ~inject jobs =
   let running, ended =
     List.partition_tf jobs ~f:(fun (j : Agents.Job.t) -> j.info.running)
   in
-  let ended = List.rev ended in
+  let running = newest_first running ~at:job_time in
   let count f =
     List.count ended ~f:(fun j -> f (Session_card.Job_state.of_job j))
   in
@@ -383,7 +394,7 @@ let job_rows (m : Model.t) ~inject jobs =
       ]
     ::
     (if Session_card.is_open m.session_card Ended_jobs
-     then List.map ended ~f:(job_row m ~inject)
+     then List.map (newest_first ended ~at:job_time) ~f:(job_row m ~inject)
      else [])
 ;;
 
@@ -643,9 +654,13 @@ let quick_job ~inject ~now (j : Agents.Job.t) =
 
 let quick_content (m : Model.t) ~inject ~change ~active ~running =
   let now = Option.value m.now ~default:Time_ns.epoch in
-  let rows agents jobs =
-    List.map agents ~f:(quick_agent m ~inject ~now)
-    @ List.map jobs ~f:(quick_job ~inject ~now)
+  let agent = quick_agent m ~inject ~now in
+  let job = quick_job ~inject ~now in
+  let history_rows agents jobs =
+    List.map agents ~f:(fun a -> agent_time a, agent a)
+    @ List.map jobs ~f:(fun j -> job_time j, job j)
+    |> newest_first ~at:fst
+    |> List.map ~f:snd
   in
   let fold which = inject (Action.Session_card (Fold which)) in
   let history = Session_card.is_open m.session_card History in
@@ -689,7 +704,6 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
     in
     let failed_jobs, finished_jobs =
       jobs m
-      |> List.rev
       |> List.filter ~f:(fun (j : Agents.Job.t) -> not j.info.running)
       |> List.partition_tf ~f:(fun j ->
         match Session_card.Job_state.of_job j with
@@ -711,7 +725,7 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
           ; Node.text (Int.to_string count)
           ; Icon.view (if expanded then Chevron_down else Chevron_right)
           ]
-        :: (if expanded then rows agents jobs else [])
+        :: (if expanded then history_rows agents jobs else [])
     in
     let groups =
       group Failed "quick-failed" "Failed" failed_agents failed_jobs
@@ -758,7 +772,9 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
     [ header ]
     @ (if idle
        then [ span ~cls:"quick-empty" "Nothing running" ]
-       else rows active running)
+       else
+         List.map (newest_first active ~at:agent_time) ~f:agent
+         @ List.map (newest_first running ~at:job_time) ~f:job)
     @ [ footer
       ; (if List.is_empty trees
          then Node.none

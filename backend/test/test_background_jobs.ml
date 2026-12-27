@@ -682,6 +682,7 @@ let%expect_test
     |}]
 ;;
 
+let start_re = Re.compile (Re.Perl.re {|"started_at_ms":[0-9]+|})
 let elapsed_re = Re.compile (Re.Perl.re {|"elapsed":[0-9.e+-]+|})
 
 let rpc t (h : Test_rpc.H.t) meth params =
@@ -699,7 +700,8 @@ let rpc t (h : Test_rpc.H.t) meth params =
                    (sprintf
                       {|{"id": "r", "method": "%s", "params": %s}|}
                       meth
-                      params))))))
+                      params)))))
+     |> Re.replace_string start_re ~by:{|"started_at_ms":<t>|})
 ;;
 
 let print_tail t agent n =

@@ -400,6 +400,9 @@ let job_fields ~now ~command_limit task =
       , Option.value_map (Task.outcome task) ~default:`Null ~f:(fun o ->
           str (clipped 256 o.status)) )
     ; "delivered", bool (Task.delivered task)
+    ; "started_at_ms", ms (Task.started_at task)
+    ; ( "ended_at_ms"
+      , Option.value_map (Task.finished_at task) ~default:`Null ~f:ms )
     ; ( "elapsed"
       , float
           (Option.value (Task.finished_at task) ~default:now

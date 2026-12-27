@@ -186,7 +186,7 @@ let%expect_test "jobs on a client tool host: output, list, kill, disconnect" =
     {"type":"response","id":"r","ok":true,"result":{"cwd":"$DIR/host","created":false}}
     {"type":"response","id":"r","ok":true,"result":{}}
     {"type":"response","id":"r","ok":true,"result":{"text":"[job j1 running after Ns, 15 bytes; lines 1-2 of 2] basename $PWD; echo from-host; while [ ! -f gate ]; do slee…\nhost\nfrom-host"}}
-    {"type":"response","id":"r","ok":true,"result":[{"id":"j1","command":"basename $PWD; echo from-host; while [ ! -f gate ]; do sleep 0.02; done; echo after-gate","running":true,"exit":null,"delivered":false,"elapsed":<t>,"bytes":15,"last_line":"from-host"}]}
+    {"type":"response","id":"r","ok":true,"result":[{"id":"j1","command":"basename $PWD; echo from-host; while [ ! -f gate ]; do sleep 0.02; done; echo after-gate","running":true,"exit":null,"delivered":false,"started_at_ms":<t>,"ended_at_ms":null,"elapsed":<t>,"bytes":15,"last_line":"from-host"}]}
     [{"id":"j1","command":"basename $PWD; echo from-host; while [ ! -f gate ]; do sleep 0.02; done; echo after-gate","running":true,"exit":null}]
     user: [job j1 exited 0] basename $PWD; echo from-host; while [ ! -f gate ]; do slee… | host | from-host | after-gate
     assistant: j1 noted
