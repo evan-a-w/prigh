@@ -1,6 +1,27 @@
 open! Core
 open! Prigh
 
+let%expect_test "model RPC includes long-prompt rates only when applicable" =
+  let model = Or_error.ok_exn (Model.resolve "openai/gpt-6.1-sol") in
+  let show long_prompt =
+    let cost : Model.Cost.t =
+      { input = 2.; output = 10.; cache_read = 1.; long_prompt }
+    in
+    Rpc_json.model { model with cost }
+    |> Jsonaf.member "cost"
+    |> Option.value_exn
+    |> Jsonaf.to_string
+    |> print_endline
+  in
+  show None;
+  show (Some { above = 100; input = 4.; output = 15.; cache_read = 2. });
+  [%expect
+    {|
+    {"input":2,"output":10,"cache_read":1}
+    {"input":2,"output":10,"cache_read":1,"long_prompt":{"above":100,"input":4,"output":15,"cache_read":2}}
+    |}]
+;;
+
 let show query =
   match Model.resolve query with
   | Ok m -> print_s [%sexp (query : string), (m : Model.t)]

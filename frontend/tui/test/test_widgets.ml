@@ -483,7 +483,7 @@ let%expect_test "model matching" =
     ; supports_thinking = true
     ; thinking_options = []
     ; thinking_default = None
-    ; cost = { input = 1.; output = 2.; cache_read = 0.1 }
+    ; cost = { input = 1.; output = 2.; cache_read = 0.1; long_prompt = None }
     ; image_limit = None
     ; legacy = false
     }

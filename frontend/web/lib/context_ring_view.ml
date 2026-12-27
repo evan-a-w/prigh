@@ -22,13 +22,6 @@ let level ~compacts_at percent =
   else ""
 ;;
 
-let usd_of (model : Llm.t) (usage : Usage.t) =
-  let per_m tokens price = tokens *. price /. 1e6 in
-  per_m (usage.input -. usage.cache_read) model.cost.input
-  +. per_m usage.cache_read model.cost.cache_read
-  +. per_m usage.output model.cost.output
-;;
-
 let last_turn_usd (m : App.Model.t) (state : State.t) =
   let rec since_user acc = function
     | [] | Chat.Entry.User _ :: _ -> acc
@@ -37,7 +30,8 @@ let last_turn_usd (m : App.Model.t) (state : State.t) =
   in
   match since_user [] (Chat.rev_entries (App.Model.shown_chat m)) with
   | [] -> None
-  | usages -> Some (List.sum (module Float) usages ~f:(usd_of state.model))
+  | usages ->
+    Some (List.sum (module Float) usages ~f:(Llm.cost_usd state.model))
 ;;
 
 let card_id = "context-card"
