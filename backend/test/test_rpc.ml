@@ -2022,14 +2022,19 @@ let%expect_test "a session left to run a queued follow-up stays live" =
       |> Option.value_map ~default:"not listed" ~f:Json.to_string
     | _ -> Json.to_string reply
   in
+  (* Listing may yield while the client receives replies. Observe the state
+     at each message end, then print in message order once the run is idle. *)
+  let observations = Queue.create () in
   Agent.subscribe agent ~f:(function
     | Loop (Message_end (User u)) ->
-      printf "%s: running in list_sessions: %s\n" u.text (running_in_list ())
+      Queue.enqueue observations (u.text, running_in_list ())
     | _ -> ());
   call t h ~params:{|{"text": "go"}|} "prompt";
   call t h ~params:{|{"text": "next"}|} "follow_up";
   call t h "new_session";
   Agent.wait_idle agent;
+  Queue.iter observations ~f:(fun (text, running) ->
+    printf "%s: running in list_sessions: %s\n" text running);
   (* The stale agent of a session reopened since does not evict the new
      one. *)
   call t h ~params:(sprintf {|{"path": "%s"}|} id) "switch_session";
@@ -2055,12 +2060,12 @@ let%expect_test "a session left to run a queued follow-up stays live" =
     , (phys_equal (Rpc_server.agent_of_client h.server other) reopened : bool)];
   [%expect
     {|
-    [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
-
-    go: running in list_sessions: true
     {"type":"response","id":"r1","ok":true,"result":{}}
     {"type":"response","id":"r1","ok":true,"result":{}}
     {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}}
+    [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
+
+    go: running in list_sessions: true
     next: running in list_sessions: true
     {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":4,"usage":{"input":20,"output":10,"cache_read":0},"cost_usd":1.8e-05,"context_tokens":10,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}}
     ("reopened anew" true)

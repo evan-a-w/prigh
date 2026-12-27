@@ -23,7 +23,7 @@ let model_for ~models ~(current : Llm.t) ~(engine : Session_engine.t) id =
     ; context_window = 0
     ; thinking_options = []
     ; thinking_default = None
-    ; cost = { input = 0.; output = 0.; cache_read = 0. }
+    ; cost = { input = 0.; output = 0.; cache_read = 0.; long_prompt = None }
     }
   | None ->
     let named =
@@ -46,15 +46,9 @@ let model_for ~models ~(current : Llm.t) ~(engine : Session_engine.t) id =
           ; context_window = 0
           ; thinking_options = []
           ; thinking_default = None
-          ; cost = { input = 0.; output = 0.; cache_read = 0. }
+          ; cost =
+              { input = 0.; output = 0.; cache_read = 0.; long_prompt = None }
           }))
-;;
-
-let usd_of (model : Llm.t) (usage : Usage.t) =
-  let per_m tokens price = tokens *. price /. 1e6 in
-  per_m (usage.input -. usage.cache_read) model.cost.input
-  +. per_m usage.cache_read model.cost.cache_read
-  +. per_m usage.output model.cost.output
 ;;
 
 let replies transcript =
@@ -111,7 +105,7 @@ let of_agent (s : State.t) ~models (a : Agents.Agent.t) ~transcript ~cost_usd =
   ; usage
   ; cost_usd =
       Option.value_or_thunk cost_usd ~default:(fun () ->
-        List.sum (module Float) usages ~f:(usd_of model))
+        List.sum (module Float) usages ~f:(Llm.cost_usd model))
   ; context_tokens =
       (match List.last usages with
        | Some u -> Float.iround_nearest_exn (u.input +. u.output)

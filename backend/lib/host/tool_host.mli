@@ -85,7 +85,8 @@ val run
     WebSocket for a URL) as an RPC client, says [hello]
     as a tool host (with the feature [exec_input]) and serves its
     [tool_exec], [tool_exec_cancel], [tool_exec_input] and [terminal_*]
-    events, reconnecting with exponential backoff (from
+    events, reconnecting after a random delay between half and all of an
+    exponential backoff (from
     [initial_backoff], default 0.5s, up to [max_backoff], default 10s) when
     the connection fails or drops, or the backend stops answering: it pings
     the backend every [heartbeat_interval] seconds (default 10) and gives

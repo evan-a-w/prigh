@@ -192,6 +192,42 @@ let saved (t : Tool_test_helpers.t) ?(days_ago = 0.) name =
 
 let path session = [ "path", `String (Session.path session) ]
 
+let%expect_test "session updates count the clients of each live session" =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let old = saved t "old" in
+  let provider = Routed_provider.create ~main:[] [] in
+  let server = Server.create t ~sw ~provider in
+  let connect () = Client.connect server "tab" ~session:(Session.id old) in
+  let first = connect () in
+  let update more pinned =
+    for _ = 1 to more do
+      ignore (connect () : Client.t)
+    done;
+    Queue.clear first.sent;
+    ignore
+      (Client.request first "set_pinned" (path old @ [ "pinned", pinned ])
+       : Json.t);
+    Queue.iter first.sent ~f:(fun event ->
+      match Json.member "changed" event with
+      | Some (`Array [ summary ]) ->
+        print_endline
+          (Json.to_string (Option.value_exn (Json.member "clients" summary)))
+      | _ -> ())
+  in
+  update 0 `True;
+  update 4 `False;
+  update 15 `True;
+  [%expect
+    {|
+    1
+    5
+    20
+    |}]
+;;
+
 let%expect_test
     "archiving: by age and by hand, kept on disk, undone by activity"
   =

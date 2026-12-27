@@ -272,7 +272,7 @@ try {
   await worktreesInCard(desktop, 1);
   await dismissActivity(desktop);
   await run(desktop, "/pin");
-  await desktop.locator(".sessions .session-pin").waitFor();
+  await desktop.locator(".sessions-group", { hasText: "Pinned" }).waitFor();
 
   // Another session, in another repository.
   await desktop.locator(".new-session").click();

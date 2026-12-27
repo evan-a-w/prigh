@@ -57,7 +57,9 @@ let list j name =
 
 let%expect_test "which models have a built-in computer tool" =
   List.iter
-    [ "anthropic/claude-opus-5-5"
+    [ "anthropic/claude-opus-5-6"
+    ; "anthropic/claude-sonnet-5-6"
+    ; "anthropic/claude-opus-5-5"
     ; "anthropic/claude-sonnet-5-5"
     ; "anthropic/claude-fable-5"
     ; "anthropic/claude-fable-5-1"
@@ -76,6 +78,8 @@ let%expect_test "which models have a built-in computer tool" =
           (id : string), ((model id).native_computer : Native_computer.t option)]);
   [%expect
     {|
+    (anthropic/claude-opus-5-6 (Anthropic_toolset))
+    (anthropic/claude-sonnet-5-6 (Anthropic_toolset))
     (anthropic/claude-opus-5-5 (Anthropic_toolset))
     (anthropic/claude-sonnet-5-5 (Anthropic_toolset))
     (anthropic/claude-fable-5

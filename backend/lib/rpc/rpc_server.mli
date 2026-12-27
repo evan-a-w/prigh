@@ -63,10 +63,11 @@ val create
   -> ?host_timeout:float
        (** seconds after which a tool host that sends heartbeats (its
            [features] have [heartbeat]: [prigh tool-host] pings every 10s)
-           and is silent is given up on: its connection is closed and what
-           it was running fails at once (default: 30) *)
+           and is silent is disconnected (default 30). A delayed check gets
+           one extra interval. Hosts supplying [host_id] and [running_execs]
+           have [host_grace] to resume calls. *)
   -> ?heartbeat_clock:float Eio.Time.clock_ty Eio.Resource.t
-       (** what [host_timeout] is measured by (default: [env]'s clock) *)
+       (** test clock for [host_timeout] (default: monotonic clock) *)
   -> ?namespace:string
   -> ?member:Account_shares.Member.t
        (** the user, and the logins users share ([-tokens]): [auth_status]

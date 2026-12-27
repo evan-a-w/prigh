@@ -68,7 +68,22 @@ let%expect_test "file cache: read once while unchanged, least recently used out"
     |}];
   File_cache.set cache (file "b") "set by hand";
   print_s [%sexp (File_cache.find cache (file "b") : string option)];
-  [%expect {| ("set by hand") |}]
+  [%expect {| ("set by hand") |}];
+  let put name size =
+    write name (String.make size 'x');
+    File_cache.set cache (file name) name
+  in
+  List.iter [ "d"; "e"; "f"; "g" ] ~f:(fun name -> put name 1);
+  ignore (File_cache.find cache (file "d") : string option);
+  put "large" 23;
+  cached ();
+  put "oversized" 26;
+  cached ();
+  [%expect
+    {|
+    (g d large)
+    (oversized)
+    |}]
 ;;
 
 module Client = struct

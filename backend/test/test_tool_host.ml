@@ -305,7 +305,7 @@ let%expect_test "network tool host: hello, run tools, reconnect, bad token" =
   [%expect
     {|
     disconnected from 127.0.0.1:PORT
-    retrying in 50ms
+    retrying within 50ms
     connected to 127.0.0.1:PORT as client-3
     active=<host-id> hosts=(((id backend)(name <host>)(cwd $DIR)(session_id())(session_name())(home $HOME)(git_location))((id <host-id>)(name box)(cwd $DIR/host/sub)(session_id(<id>))(session_name())(home $HOME)(exec_input)(git_location)))
     {"type":"response","id":"r","ok":true,"result":{}}
@@ -329,7 +329,7 @@ let%expect_test "network tool host: hello, run tools, reconnect, bad token" =
   [%expect
     {|
     cannot connect to 127.0.0.1:PORT: connection refused
-    retrying in 50ms
+    retrying within 50ms
     |}]
 ;;
 
@@ -663,9 +663,9 @@ let%expect_test
     {|
     sign-ins: 1
     not signed in: the sign-in was cancelled in the browser (not asking again: sign in with `prigh browser-signin -connect http://127.0.0.1:PORT/`, then restart the tool host)
-    retrying in 10ms
+    retrying within 10ms
     cannot connect to ws://127.0.0.1:PORT/ws: 127.0.0.1:PORT answered with a login page (HTTP 302 Found to https://login.example.com/outpost.goauthentik.io/start?state=login-state-2)
-    retrying in 10ms
+    retrying within 10ms
     |}]
 ;;
 

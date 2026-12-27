@@ -52,6 +52,7 @@ let parse_spec s =
    or name (the first that matches): Gemini 3.x has 1M tokens, Claude 4.x 200k, GPT-OSS 128k. *)
 let known_windows =
   [ "1m context", 1_000_000
+  ; "[1m]", 1_000_000
   ; "gemini", 1_048_576
   ; "claude", 200_000
   ; "sonnet", 200_000
@@ -73,7 +74,19 @@ let known_window ~id ~name =
 let window ~adapter ~id ~name =
   match known_window ~id ~name with
   | Some window -> window
-  | None -> if List.mem fixed adapter ~equal:String.equal then 200_000 else 0
+  | None ->
+    let adapter =
+      Option.value
+        (String.chop_prefix adapter ~prefix:"backend:")
+        ~default:adapter
+    in
+    (match adapter with
+     | "codex" ->
+       (match Model.find ("openai-codex/" ^ id) with
+        | Some m -> m.context_window
+        | None -> 200_000)
+     | "claude" -> 200_000
+     | _ -> 0)
 ;;
 
 let model

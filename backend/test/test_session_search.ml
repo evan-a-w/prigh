@@ -74,6 +74,128 @@ let search ?(limit = 50) index (t : Tool_test_helpers.t) ~labels query =
       (Option.value_map hit.snippet ~default:"-" ~f:render))
 ;;
 
+let%expect_test "search document round trip" =
+  with_sandbox
+  @@ fun t ->
+  let module D = Session_search.Document in
+  let session =
+    saved
+      t
+      ~at:100.
+      ~name:"Task"
+      [ Message.user "Port number"
+      ; assistant "Default 8080"
+      ; tool_result "hidden"
+      ]
+  in
+  let summary = List.hd_exn (Session.list ~dir:(sessions_dir t)) in
+  let data = D.encode (D.of_session ~summary session) in
+  assert (not (String.is_substring data ~substring:"Port number"));
+  let doc = D.decode data in
+  List.iter [ "por"; "porT tAsk"; "prot"; "fau"; "hidden" ] ~f:(fun query ->
+    List.iter
+      (D.search [ summary, doc ] ~query ~limit:1)
+      ~f:(fun (hit : Session_search.Hit.t) ->
+        printf
+          "%d %s\n"
+          hit.score
+          (Option.value_map hit.snippet ~default:"-" ~f:render)));
+  [%expect
+    {|
+    24 [Por]t number
+    70 [Port] number
+    12 [Port] number
+    12 De[fau]lt 8080
+    |}]
+;;
+
+let%test_unit "PostgreSQL search errors allow local fallback" =
+  assert (
+    Result.is_error
+      (Pg_search.index
+         ~conninfo:"\000"
+         ~scope:"test"
+         ~sessions:[]
+         ~load:(fun _ -> assert false)))
+;;
+
+let%test_unit "PostgreSQL refresh, scoping, concurrent replacement and deletion"
+  =
+  Option.iter (Sys.getenv "PRIGH_TEST_PG_CONNINFO") ~f:(fun conninfo ->
+    with_sandbox
+    @@ fun t ->
+    let scope = t.dir in
+    let second = scope ^ "'second" in
+    let session = saved t ~at:100. [ Message.user "Port number" ] in
+    let sessions = Session.list ~dir:(sessions_dir t) in
+    let load (s : Session.Summary.t) = Result.ok (Session.load s.path) in
+    let cached _ = failwith "unexpected reload" in
+    let index scope sessions load =
+      Pg_search.index ~conninfo ~scope ~sessions ~load |> Or_error.ok_exn
+    in
+    let search query =
+      Pg_search.search ~conninfo ~scope ~sessions ~load:cached ~query ~limit:1
+      |> Or_error.ok_exn
+      |> List.map ~f:(fun (hit : Session_search.Hit.t) -> hit.score)
+    in
+    Exn.protect
+      ~finally:(fun () ->
+        List.iter [ scope; second ] ~f:(fun scope ->
+          assert (index scope [] cached = 0)))
+      ~f:(fun () ->
+        assert (index scope sessions load = 1);
+        assert (index second sessions load = 1);
+        assert (index second [] cached = 0);
+        List.iter
+          [ "p", 24; "po", 24; "ort", 18; "prot", 12; "xort", 12; "port", 30 ]
+          ~f:(fun (query, score) ->
+            assert (List.equal Int.equal (search query) [ score ]));
+        ignore
+          (Session.append_message session ~at:200. (assistant "newword")
+           : Session.Entry.t);
+        let racing s =
+          assert (index scope sessions load = 1);
+          load s
+        in
+        assert (
+          Result.is_error
+            (Pg_search.index ~conninfo ~scope ~sessions ~load:racing));
+        assert (List.equal Int.equal (search "newword") [ 20 ]);
+        assert (List.equal Int.equal (search "newowrd port") [ 38 ]);
+        assert (List.equal Int.equal (search "nxewword number") [ 38 ]);
+        assert (List.is_empty (search "newword absent"));
+        assert (index scope [] cached = 0);
+        let reads = ref 0 in
+        assert (
+          index scope sessions (fun s ->
+            incr reads;
+            load s)
+          = 1);
+        assert (!reads = 1);
+        (* A deletion during a cold read must invalidate the queued result. *)
+        Option.iter (Sys.getenv "PRIGH_POSTGRES_FILE") ~f:(fun _ ->
+          let db =
+            Pg_catalog.create ~env:t.env ~dir:(sessions_dir t) ~namespace:None
+            |> Option.value_exn
+          in
+          let current = ref sessions in
+          let load_and_remove (s : Session.Summary.t) =
+            current := [];
+            Pg_catalog.change db ~changed:[] ~removed:[ s.id ];
+            load s
+          in
+          let hits =
+            Pg_catalog.search
+              db
+              ~sessions:(fun () -> !current)
+              ~load:load_and_remove
+              ~query:"port"
+              ~limit:1
+            |> Option.value_exn
+          in
+          assert (List.is_empty !current && List.is_empty hits))))
+;;
+
 let%expect_test "words" =
   print_s
     [%sexp
@@ -334,6 +456,81 @@ let%expect_test "search_sessions: the RPC, live sessions" =
     |}]
 ;;
 
+let%expect_test
+    "worker reads preserve messages crossing a chunk and later offsets"
+  =
+  with_sandbox
+  @@ fun t ->
+  let text = String.make 65536 'a' in
+  let session = saved t ~at:100. [ Message.user text; Message.user "after" ] in
+  let path = Session.path session in
+  let loaded = Session.load_eio path |> Or_error.ok_exn in
+  List.iter
+    (Session.identified_messages loaded)
+    ~f:(fun (id, { Timed_message.message; _ }) ->
+      let offset =
+        Option.value_exn (Session.entry_offset loaded (Option.value_exn id))
+      in
+      match message, Session.read_entry_at path ~offset with
+      | User u, Some { payload = Message (User found); _ } ->
+        printf
+          "%d bytes, offset matches %b\n"
+          (String.length u.text)
+          (String.equal u.text found.text)
+      | _ -> print_endline "unexpected message");
+  [%expect
+    {|
+    65536 bytes, offset matches true
+    5 bytes, offset matches true
+  |}]
+;;
+
+let%expect_test "concurrent searches keep their own session sets while yielding"
+  =
+  with_sandbox
+  @@ fun t ->
+  let a = saved t ~at:200. [ Message.user "alpha" ] in
+  let b = saved t ~at:100. [ Message.user "beta" ] in
+  let sessions = Session.list ~dir:(sessions_dir t) in
+  let index = Session_search.create () in
+  let search session query yield =
+    let sessions =
+      List.filter sessions ~f:(fun (s : Session.Summary.t) ->
+        String.equal s.path (Session.path session))
+    in
+    let hits =
+      Session_search.search
+        index
+        ~yield
+        ~sessions
+        ~load:(fun summary -> Result.ok (Session.load_eio summary.path))
+        ~query
+        ~limit:1
+    in
+    printf "%s: %d hits\n" query (List.length hits)
+  in
+  let paused, pause = Eio.Promise.create () in
+  let resume, restart = Eio.Promise.create () in
+  let yield () =
+    if not (Eio.Promise.is_resolved paused)
+    then (
+      Eio.Promise.resolve pause ();
+      Eio.Promise.await resume)
+  in
+  Eio.Fiber.all
+    [ (fun () -> search a "alpha" yield)
+    ; (fun () ->
+        Eio.Promise.await paused;
+        Eio.Promise.resolve restart ();
+        search b "beta" ignore)
+    ];
+  [%expect
+    {|
+    alpha: 1 hits
+    beta: 1 hits
+  |}]
+;;
+
 let%expect_test "index: yields as it goes; a search meanwhile waits for it" =
   with_sandbox
   @@ fun t ->
@@ -474,7 +671,7 @@ let%expect_test
      search's hits (their snippets read from the files). *)
   let run what =
     reads := 0;
-    let index = Session_search.create ~file () in
+    let index = Session_search.create ~offload:true ~file () in
     Session_search.index
       index
       ~sessions:(fun () -> Session.list ~dir)

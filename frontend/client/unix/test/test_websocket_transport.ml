@@ -109,8 +109,10 @@ let session ?tls ?authenticator ?headers ?host () =
     let%bind () = read_lines t 4 in
     Or_error.ok_exn (t.send_line {|{"method":"ping"}|});
     t.close ();
+    assert (Result.is_error (t.send_line "closing"));
     let%bind () = finished in
     let%bind () = t.closed in
+    assert (Result.is_error (t.send_line "closed"));
     let port = Int.to_string (Server.port server) in
     Queue.iter got ~f:(fun sexp ->
       print_endline
@@ -317,6 +319,7 @@ let%expect_test "keepalive: pongs reset the idle deadline, silence closes" =
     (match result with
      | `Result () -> "closed"
      | `Timeout -> "still open");
+  assert (Result.is_error (t.send_line "timed out"));
   t.close ();
   let%bind () = Server.close server in
   [%expect {| pings: 7; closed |}];

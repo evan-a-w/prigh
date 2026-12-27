@@ -46,6 +46,7 @@ let wait_idle t agent =
 module Line_host = struct
   type t =
     { input : string option Eio.Stream.t
+    ; mutable pending : Json.t option
     ; mutable frozen : bool
     ; mutable freeze_on : string option
       (** freezes when sent a [tool_exec] of this tool *)
@@ -75,11 +76,12 @@ module Line_host = struct
              ]))
   ;;
 
-  let connect ?freeze_on ~sw (h : Test_rpc.H.t) ~session ~name =
+  let connect ?running ?freeze_on ~sw (h : Test_rpc.H.t) ~session ~name =
     let input = Eio.Stream.create Int.max_value in
     let output = Eio.Stream.create Int.max_value in
     let t =
       { input
+      ; pending = None
       ; frozen = false
       ; freeze_on
       ; closed = false
@@ -105,7 +107,9 @@ module Line_host = struct
           let tool = member_string json "name" in
           t.execs <- tool :: t.execs;
           if Option.equal String.equal t.freeze_on (Some tool)
-          then t.frozen <- true;
+          then (
+            t.pending <- Some json;
+            t.frozen <- true);
           if not t.frozen then answer t json ~name
         | _ -> ()
       done;
@@ -113,9 +117,15 @@ module Line_host = struct
     send
       t
       (sprintf
-         {|{"id": "hello", "method": "hello", "params": {"name": "%s", "cwd": "/home/me", "tools": true, "host_id": "host-%s", "features": ["heartbeat"], "session": "%s"}}|}
+         {|{"id": "hello", "method": "hello", "params": {"name": "%s", "cwd": "/home/me", "tools": true, "host_id": "host-%s", "features": ["heartbeat"], %s"session": "%s"}}|}
          name
          name
+         (match running with
+          | None -> ""
+          | Some ids ->
+            sprintf
+              {| "running_execs": %s, |}
+              (Json.to_string (`Array (List.map ids ~f:(fun id -> `String id)))))
          (Session.id (Agent.session session)));
     t
   ;;
@@ -246,6 +256,53 @@ let%expect_test
     tool_result: [the tool host "laptop" stopped responding (no reply for 30s), so it was disconnected and this call's result is lost: pick another host with /host, or wait for it to reconnect and run it again]
     tool_result: ran on laptop
     |}]
+;;
+
+let%expect_test
+    "a late check lets a queued ping through, then bounds silence and resumes \
+     the call"
+  =
+  with_server [ bash "c1"; Reply.text "done" ]
+  @@ fun t ~sw ~clock agent h ->
+  let connect ?freeze_on running =
+    let host =
+      Line_host.connect ?freeze_on ~running ~sw h ~session:agent ~name:"laptop"
+    in
+    eventually t ~what:"hello" (fun () -> Line_host.answered host "hello");
+    host
+  in
+  let laptop = connect ~freeze_on:"bash" [] in
+  Eio_mock.Clock.set_time clock 40.;
+  Eio.Fiber.yield ();
+  Line_host.send laptop {|{"id":"hb","method":"ping"}|};
+  eventually t ~what:"pong" (fun () -> Line_host.answered laptop "hb");
+  Eio_mock.Clock.set_time clock 45.;
+  Eio.Fiber.yield ();
+  Test_rpc.call t h ~params:{|{"text":"go"}|} "prompt";
+  eventually t ~what:"bash" (fun () -> Option.is_some laptop.pending);
+  let request = Option.value_exn laptop.pending in
+  Eio_mock.Clock.set_time clock 80.;
+  Eio.Fiber.yield ();
+  Eio_mock.Clock.set_time clock 100.;
+  eventually t ~what:"disconnect" (fun () -> laptop.closed);
+  printf "running=%b\n" (Agent.is_running agent);
+  let resumed = connect [ member_string request "exec_id" ] in
+  Line_host.answer resumed request ~name:"laptop";
+  wait_idle t agent;
+  tool_results t agent;
+  [%expect
+    {|
+    +mock time is now 40
+    prigh: tool host "laptop": heartbeat check ran 35.000s late, rechecking in 5s
+    +mock time is now 45
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    +mock time is now 80
+    prigh: tool host "laptop": heartbeat check ran 30.000s late, rechecking in 5s
+    +mock time is now 100
+    prigh: closing the connection of laptop: no reply for 30s
+    running=true
+    tool_result: ran on laptop
+  |}]
 ;;
 
 let%expect_test "hosts that do not send heartbeats are not timed out" =
@@ -408,7 +465,12 @@ let%expect_test "a tool host gives up on a silent backend and reconnects" =
     `Stop_daemon);
   let gave_up () = Queue.count logs ~f:(String.is_prefix ~prefix:"no reply") in
   eventually t ~what:"two give-ups" (fun () -> gave_up () >= 2);
-  List.iter (List.take (Queue.to_list logs) 4) ~f:print_endline;
+  let logs =
+    Queue.to_list logs
+    |> List.filter ~f:(fun line ->
+      not (String.is_prefix line ~prefix:"heartbeat check"))
+  in
+  List.iter (List.take logs 4) ~f:print_endline;
   (* It said hello, then pinged while it waited for the answer. *)
   let methods = Queue.to_list heard in
   printf
@@ -418,9 +480,9 @@ let%expect_test "a tool host gives up on a silent backend and reconnects" =
   [%expect
     {|
     no reply from 127.0.0.1:PORT for 0.1s: giving up on the connection
-    retrying in 10ms
+    retrying within 10ms
     no reply from 127.0.0.1:PORT for 0.1s: giving up on the connection
-    retrying in 20ms
+    retrying within 20ms
     first: hello; pings: true
     |}]
 ;;

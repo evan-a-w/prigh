@@ -583,6 +583,7 @@ let serve_connection
     Backend_socket.heartbeat
       socket
       ~clock
+      ~log
       ~interval
       ~timeout
       ~on_silent:(fun seconds ->
@@ -662,7 +663,7 @@ let connect
         ~f:(fun () ->
           serve_connection
             ~computer
-            ~clock:(Eio.Stdenv.clock env)
+            ~clock:(Eio.Stdenv.mono_clock env)
             ~heartbeat:(heartbeat_interval, heartbeat_timeout)
             ~worker
             ~link
@@ -678,8 +679,10 @@ let connect
   in
   let rec loop backoff =
     let retry backoff =
-      log (sprintf "retrying in %s" (Time_ns.Span.to_string_hum backoff));
-      Eio.Time.sleep (Eio.Stdenv.clock env) (Time_ns.Span.to_sec backoff);
+      let backoff = Time_ns.Span.min max_backoff backoff in
+      log (sprintf "retrying within %s" (Time_ns.Span.to_string_hum backoff));
+      let delay = Time_ns.Span.to_sec backoff *. (0.5 +. Random.float 0.5) in
+      Eio.Time.Mono.sleep (Eio.Stdenv.mono_clock env) delay;
       loop (Time_ns.Span.min max_backoff (Time_ns.Span.scale backoff 2.))
     in
     match attempt () with

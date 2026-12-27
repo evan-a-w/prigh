@@ -143,6 +143,7 @@ let%expect_test
             tabindex="-1"
             aria-label="Your message 4, question 4, 10:04"
             data-jump-entry="0"
+            style="--tick-width: 6px"
             class="tick user"
             @on_click>
       <span data-slot="tooltip-content" aria-hidden="true" class="tip">
@@ -354,6 +355,16 @@ let%expect_test
     <button class="tick user">
     <button class="error tick">
     <button class="tick user">
+    |}];
+  let model = H.model h in
+  Jump.points model.jump ~path:None ~paging:model.paging ~trim:None model.chat
+  |> List.iter ~f:(fun p -> printf "%s (%d)\n" p.text p.chars);
+  [%expect
+    {|
+     (0)
+    fix the build (28)
+    HTTP 529: overloaded (20)
+    again (5)
     |}];
   H.text h ~selector:".rail .error .tip";
   [%expect {| Reply failed HTTP 529: overloaded Jump to message |}];

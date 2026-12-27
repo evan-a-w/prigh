@@ -246,10 +246,12 @@ val keep : t -> unit
     prigh) are skipped, with a warning each in {!skipped}; the entries after
     an unreadable entry stay on the path through it, and the next append
     starts on a new line. Fails only without a readable header. [yield] is
-    called every few hundred kilobytes parsed: a server passes
-    [Fiber.yield], so that a large file does not keep its other fibers
-    waiting. *)
+    called every few hundred kilobytes parsed. *)
 val load : ?yield:(unit -> unit) -> string -> t Or_error.t
+
+(** As [load], opening and reading each 64 KiB chunk on a worker. The
+    shared parse finishes even if the initiating fibre is cancelled. *)
+val load_eio : string -> t Or_error.t
 
 (** Why [load] skipped lines, one warning each. *)
 val skipped : t -> string list
@@ -747,7 +749,7 @@ module Summary : sig
     ; worktrees : Session_worktree.t list (** {!worktrees} *)
     ; home : Home.t option (** {!home} *)
     }
-  [@@deriving sexp_of]
+  [@@deriving sexp]
 
   (** Never while [active] (a run or background work going on) or pinned; else
       archived by hand, or automatically when the last activity is more than

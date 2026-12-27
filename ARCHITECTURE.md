@@ -165,8 +165,10 @@ switches the cwd, and `~` means the host's home.
   resumes on the same host. `/host` (`set_active_host`) pins a host.
 - Disconnects: a dropped host keeps its in-flight calls for a grace period
   and resumes them on reconnect (`running_execs` in `hello`); heartbeats
-  (`Backend_socket.heartbeat`) detect silent hosts. Model tool calls wait for
-  a returning host, then fail with what to do.
+  use monotonic time and allow one extra interval when a check runs late.
+  After a heartbeat timeout, hosts with a stable ID and `running_execs` get
+  the usual 60s reconnect grace. Tool hosts jitter retries. Model tool calls
+  wait for a returning host, then fail with what to do.
 - `-no-backend-host`: the backend runs no tools itself; sessions adopt the
   first host that connects, and nothing a client sends may touch the
   backend's files (`Rpc_server.session_file`).
@@ -336,12 +338,15 @@ sent it as a prompt (`Command`, Antigravity's `/compact`); any other
 (`Summary`) is compacted by prigh: `Agent.summarise_for_agent` summarises
 the session with the compaction (else prigh's) model, records the
 `Compaction`, and `Runner.compacted` stops the process so the next turn
-starts a new thread handed the compacted session (`Handoff`). Both on
-request and, between turns, when the agent's context passes the threshold.
-Its context is what the agent reports (`usage_update`), else the session's
-estimate capped by the turn's reported input; its window the agent's, else
-its model family's (`External_model.known_window`), else unknown (0: no
-percentage, no automatic compaction).
+starts a new thread handed the compacted session (`Handoff`). In Host and
+Bridge modes prigh uses the same paths for `/compact` and automatic
+compaction between turns. Above 80% of the reported window or
+`compact_at_tokens` (whichever comes first), prigh asks Codex via
+`thread/compact/start` and Claude Code via `/compact`. A recorded harness
+compaction suppresses another request until the next prompt. The harness
+can still compact during a turn. Usage comes from the harness or the
+session estimate capped by reported input. A missing window falls back
+to the model's window. If both are unknown, only a positive token cap applies.
 
 The composer (`composer/`), from the bottom up:
 

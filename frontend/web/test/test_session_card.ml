@@ -98,7 +98,7 @@ let%expect_test "activity opens worktrees without moving the transcript" =
     button "Session activity: 2 agents"
     (Session_card (Sheet true))
     Running now ()
-    (Fix the touch targets 0s) (Review the phone layout 0s)
+    (Review the phone layout 0s) (Fix the touch targets 0s)
     (History) (2)
     <main class="main">
     (Session_card (Fold Worktrees))
@@ -136,10 +136,10 @@ let%expect_test "a subagent finishes: how long ago, then failed" =
     (Subagents)
     (1 finished · 1 failed)
     (Session_card (Fold Ended))
-    Fix the touch targets now
     Review the phone layout failed now
-    Fix the touch targets 12m
+    Fix the touch targets now
     Review the phone layout failed 12m
+    Fix the touch targets 12m
     |}]
 ;;
 
@@ -147,7 +147,7 @@ let%expect_test "a subagent's chat in the session's place; Esc goes back" =
   let h = H.create () in
   two_agents h;
   open_activity h;
-  H.click h ~selector:".session-card-agent";
+  H.click ~nth:1 h ~selector:".session-card-agent";
   [%expect
     {|
     (Session_card (Sheet true))
@@ -266,7 +266,7 @@ let%expect_test
     Toggle_session_card
     Activity
     (Subagents 2)
-    (Fix the touch targets working…) (Review the phone layout thinking…)
+    (Review the phone layout thinking…) (Fix the touch targets working…)
     (Session_card (Sheet false))
     |}]
 ;;
@@ -311,7 +311,7 @@ let%expect_test
     (Session_card (Fold Ended))
     Activity
     (Subagents)
-    (1 finished · 1 failed) (Fix the touch targets now) (Review the phone layout failed now)
+    (1 finished · 1 failed) (Review the phone layout failed now) (Fix the touch targets now)
     (Session_card (Fold Ended))
     Activity
     (Subagents)
@@ -346,7 +346,7 @@ let%expect_test
     {|
     Activity
     (Subagents 2)
-    (Fix the touch targets working…) (Review the phone layout thinking…)
+    (Review the phone layout thinking…) (Fix the touch targets working…)
     (Jobs 1)
     (npm run dev j1 ready on :3000 running 1m 15s) (Kill j1 (/jobs kill j1))
     (1 finished · 1 killed · 1 failed)
@@ -390,7 +390,7 @@ let%expect_test
     (Session_card (Fold Jobs))
     Activity
     (Subagents 2)
-    (Fix the touch targets working…) (Review the phone layout thinking…)
+    (Review the phone layout thinking…) (Fix the touch targets working…)
     (Jobs 1)
     (Worktrees 2)
     |}]
@@ -530,7 +530,7 @@ let%expect_test
     button "Session activity: 2 agents \194\183 1 job"
     (Session_card (Sheet true))
     Running now ()
-    (Fix the touch targets 0s) (Review the phone layout 0s) (npm run dev 1m 15s)
+    (Review the phone layout 0s) (Fix the touch targets 0s) (npm run dev 1m 15s)
     (History)
     (Inspect_job j1)
     (Focus dialog)
@@ -613,5 +613,45 @@ let%expect_test
     Session activity ()
     Nothing running
     (History)
+    |}]
+;;
+
+let%expect_test
+    "activity groups live work by type and mixes history by end time"
+  =
+  let h = H.create () in
+  two_agents h;
+  H.reply
+    h
+    "list_jobs"
+    {|[{"id":"j2","command":"newer","running":true,"delivered":false,"started_at_ms":1791194399000,"elapsed":1,"bytes":0},
+       {"id":"j1","command":"older","running":true,"delivered":false,"started_at_ms":1791194398000,"elapsed":2,"bytes":0}]|};
+  open_activity h;
+  H.text h ~selector:".quick-popover";
+  H.quiet h (fun () ->
+    H.act h (Tick H.now);
+    H.event h (end_ ~call:"s1" ~agent:"a1" ~turns:1 "Done.");
+    H.act
+      h
+      (Reply
+         ( Jobs
+         , Ok
+             (Jsonaf.of_string
+                {|[{"id":"j1","command":"last","running":false,"exit":"exited 0","delivered":true,"started_at_ms":1791194398000,"ended_at_ms":1791194401000,"elapsed":3,"bytes":0},
+         {"id":"j2","command":"first","running":false,"exit":"exited 0","delivered":true,"started_at_ms":1791194399000,"ended_at_ms":1791194399500,"elapsed":0.5,"bytes":0}]|})
+         ));
+    H.click h ~selector:".quick-history";
+    H.click h ~selector:".quick-finished");
+  H.text h ~selector:".quick-popover";
+  [%expect
+    {|
+    (Session_card (Sheet true))
+    Running now ()
+    (Review the phone layout 0s) (Fix the touch targets 0s) (newer 1s) (older 2s)
+    (History)
+    (Session_card (Fold History))
+    (Session_card (Fold Finished))
+    () History ()
+    (Finished 3) (last done 3s) (Fix the touch targets now) (first done)
     |}]
 ;;

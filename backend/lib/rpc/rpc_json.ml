@@ -165,10 +165,22 @@ let model (m : Model.t) =
           ] )
     ; ( "cost"
       , `Object
-          [ "input", float m.cost.input
-          ; "output", float m.cost.output
-          ; "cache_read", float m.cost.cache_read
-          ] )
+          ([ "input", float m.cost.input
+           ; "output", float m.cost.output
+           ; "cache_read", float m.cost.cache_read
+           ]
+           @
+           match m.cost.long_prompt with
+           | None -> []
+           | Some tier ->
+             [ ( "long_prompt"
+               , `Object
+                   [ "above", int tier.above
+                   ; "input", float tier.input
+                   ; "output", float tier.output
+                   ; "cache_read", float tier.cache_read
+                   ] )
+             ]) )
     ]
 ;;
 
@@ -400,6 +412,9 @@ let job_fields ~now ~command_limit task =
       , Option.value_map (Task.outcome task) ~default:`Null ~f:(fun o ->
           str (clipped 256 o.status)) )
     ; "delivered", bool (Task.delivered task)
+    ; "started_at_ms", ms (Task.started_at task)
+    ; ( "ended_at_ms"
+      , Option.value_map (Task.finished_at task) ~default:`Null ~f:ms )
     ; ( "elapsed"
       , float
           (Option.value (Task.finished_at task) ~default:now
