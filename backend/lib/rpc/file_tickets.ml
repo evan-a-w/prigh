@@ -35,6 +35,16 @@ let expire now =
     Float.(t.expires > now))
 ;;
 
+let watch_expiry ~sw ~sleep ?(now = clock) () =
+  Eio.Fiber.fork_daemon ~sw (fun () ->
+    let rec loop () =
+      sleep 30.;
+      expire (now ());
+      loop ()
+    in
+    loop ())
+;;
+
 let issue ?(now = clock ()) agent kind =
   expire now;
   let id = Pkce.random_hex 16 in

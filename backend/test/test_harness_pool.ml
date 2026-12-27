@@ -1600,6 +1600,76 @@ let%expect_test
 ;;
 
 let%expect_test
+    "stopped leases drop pending requests even when the peer never replies"
+  =
+  Eio_main.run
+  @@ fun _ ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let unsubscribed = Eio.Stream.create 8 in
+  let phys =
+    Line_transport.Peer.spawn ~sw (fun p ->
+      let late = ref None in
+      let opened id tid =
+        peer_write
+          p
+          (`Object
+              [ "id", id
+              ; "result", `Object [ "thread", `Object [ "id", `String tid ] ]
+              ])
+      in
+      let rec loop () =
+        match peer_read p with
+        | None -> ()
+        | Some j ->
+          (match str "method" j, Json.member "id" j with
+           | Some "initialize", Some id ->
+             peer_write p (`Object [ "id", id; "result", `Object [] ])
+           | Some "thread/start", Some id -> opened id "tid"
+           | Some "thread/fork", Some id -> late := Some id
+           | Some "thread/unsubscribe", _ ->
+             let params = Option.value_exn (Json.member "params" j) in
+             let tid = Option.value_exn (str "threadId" params) in
+             Eio.Stream.add unsubscribed tid;
+             Option.iter !late ~f:(fun id ->
+               late := None;
+               opened id "late")
+           | _ -> ());
+          loop ()
+      in
+      loop ())
+  in
+  let mux, _ = Harness_mux.create ~sw ~protocol:Codex phys |> Or_error.ok_exn in
+  for _ = 1 to 3 do
+    let s = Harness_mux.lease mux in
+    let request method_ =
+      write_json s (`Object [ "id", `Number "1"; "method", `String method_ ])
+    in
+    request "thread/start";
+    ignore (Option.value_exn (read_json s) : Json.t);
+    request "thread/read";
+    request "thread/resume";
+    request "thread/fork";
+    request "account/login/start";
+    Line_transport.stop s;
+    let first = Eio.Stream.take unsubscribed in
+    let second = Eio.Stream.take unsubscribed in
+    printf
+      "unsubscribed %s %s, pending: %d\n"
+      first
+      second
+      (Harness_mux.pending_requests mux)
+  done;
+  Harness_mux.stop mux;
+  [%expect
+    {|
+    unsubscribed tid late, pending: 0
+    unsubscribed tid late, pending: 0
+    unsubscribed tid late, pending: 0
+    |}]
+;;
+
+let%expect_test
     "codex Harness_mux forwards threadless mcpServer/startupStatus/updated and \
      warning notifications"
   =

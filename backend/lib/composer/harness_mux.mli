@@ -56,6 +56,8 @@ val lease : t -> Line_transport.t
 (** Number of currently active leased sessions. *)
 val active_sessions : t -> int
 
+val pending_requests : t -> int
+
 (** Whether the underlying physical process is still alive. *)
 val alive : t -> bool
 

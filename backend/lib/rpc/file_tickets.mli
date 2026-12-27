@@ -36,6 +36,14 @@ end
 (** How long a ticket lasts (5 minutes). *)
 val lifetime : float
 
+(** Periodically release expired tickets even when there are no transfers. *)
+val watch_expiry
+  :  sw:Eio.Switch.t
+  -> sleep:(float -> unit)
+  -> ?now:(unit -> float)
+  -> unit
+  -> unit
+
 (** A new ticket; [now] defaults to the clock. *)
 val issue : ?now:float -> Agent.t -> Kind.t -> string
 
