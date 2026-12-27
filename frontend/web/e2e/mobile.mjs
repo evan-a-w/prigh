@@ -327,10 +327,14 @@ const visit = async (w, h, { safe = false } = {}) => {
   const actions = page.locator(".sidebar-actions");
   const select = actions.getByRole("button", { name: "Select", exact: true });
   const cancel = actions.getByRole("button", { name: "Cancel", exact: true });
-  const startBox = await select.boundingBox();
+  // Compare layout positions without the one-pixel press animation.
+  const position = button => button.evaluate(el => ({
+    x: el.offsetLeft, y: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight,
+  }));
+  const startBox = await position(select);
   await select.tap();
   await cancel.waitFor();
-  const cancelBox = await cancel.boundingBox();
+  const cancelBox = await position(cancel);
   if (cancelBox.height < 44 || cancelBox.width < 44 ||
       startBox.x !== cancelBox.x || startBox.y !== cancelBox.y)
     throw new Error("Cancel should stay in the Select button's place");
