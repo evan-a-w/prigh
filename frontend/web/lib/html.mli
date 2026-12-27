@@ -65,6 +65,7 @@ module Icon : sig
     | User_plus
     | Copy
     | Check
+    | List_checks
     | Terminal
     | Restart
     | Target

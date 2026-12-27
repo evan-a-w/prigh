@@ -92,6 +92,7 @@ module Icon = struct
     | User_plus
     | Copy
     | Check
+    | List_checks
     | Terminal
     | Restart
     | Target
@@ -250,6 +251,8 @@ module Icon = struct
     | Copy ->
       (* copy *)
       {|<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>|}
+    | List_checks ->
+      {|<path d="m3 7 2 2 4-4m-6 12 2 2 4-4M13 7h8m-8 10h8"/>|}
     | Check ->
       (* check *)
       {|<path d="M20 6 9 17l-5-5"/>|}

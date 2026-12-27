@@ -443,7 +443,7 @@ let select_sessions (m : App.Model.t) ~inject =
       ; Attr.create "aria-label" "Select"
       ]
     ~on_click:(inject (Action.Select_sessions true))
-    [ Loon.Icon.view Circle_check ]
+    [ icon List_checks ]
 ;;
 
 let toolbar (m : App.Model.t) ~inject =

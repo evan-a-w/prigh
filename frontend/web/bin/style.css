@@ -240,12 +240,6 @@ kbd {
   min-height: 0;
 }
 .app:not(.sidebar-open) .sidebar { display: none; }
-.sidebar-actions .new-session {
-  background: color-mix(in srgb, var(--sidebar-foreground) 7%, var(--sidebar));
-}
-.sidebar-actions .new-session:hover {
-  background: color-mix(in srgb, var(--sidebar-foreground) 12%, var(--sidebar));
-}
 
 .brand { display: flex; align-items: baseline; gap: 5px; }
 .logo { font: 700 18px/1 var(--mono); letter-spacing: -0.03em; color: var(--foreground); }
