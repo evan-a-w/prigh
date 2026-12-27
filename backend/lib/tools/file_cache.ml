@@ -51,25 +51,28 @@ let find_stamped t path ~stamp =
 
 let find t path = find_stamped t path ~stamp:(Stamp.of_path path)
 
-let paths t =
+let oldest_first t =
   Hashtbl.to_alist t.entries
   |> List.sort ~compare:(fun (_, a) (_, b) -> Int.compare a.used b.used)
-  |> List.map ~f:fst
 ;;
+
+let paths t = List.map (oldest_first t) ~f:fst
 
 let bytes t =
   Hashtbl.fold t.entries ~init:0 ~f:(fun ~key:_ ~data acc ->
     acc + Int64.to_int_exn data.stamp.size)
 ;;
 
-let rec shrink t =
-  if bytes t > t.max_bytes && Hashtbl.length t.entries > 1
-  then (
-    match paths t with
-    | oldest :: _ ->
-      remove t oldest;
-      shrink t
-    | [] -> ())
+let shrink t =
+  let rec evict total = function
+    | (path, entry) :: (_ :: _ as rest) when total > t.max_bytes ->
+      remove t path;
+      evict (total - Int64.to_int_exn entry.stamp.size) rest
+    | _ -> ()
+  in
+  let total = bytes t in
+  if total > t.max_bytes && Hashtbl.length t.entries > 1
+  then evict total (oldest_first t)
 ;;
 
 let add t path ~stamp data =
