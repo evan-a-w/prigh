@@ -143,7 +143,7 @@ let%expect_test
             tabindex="-1"
             aria-label="Your message 4, question 4, 10:04"
             data-jump-entry="0"
-            style="--tick-width: 6px"
+            style="--tick-width: 10px"
             class="tick user"
             @on_click>
       <span data-slot="tooltip-content" aria-hidden="true" class="tip">

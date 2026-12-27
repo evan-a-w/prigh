@@ -237,7 +237,7 @@ body:is(.resizing-x, .resizing-y) :is(.terminal-body, iframe, img) { pointer-eve
   position: absolute;
   top: 10px;
   left: 10px;
-  bottom: 60px;
+  bottom: 10px;
   width: 28px;
   display: flex;
   flex-direction: column;
@@ -258,10 +258,11 @@ body:is(.resizing-x, .resizing-y) :is(.terminal-body, iframe, img) { pointer-eve
   align-items: flex-start;
   padding: 2px 0;
 }
-.tick {
+.rail .tick.rail-skip:not([aria-current]) { display: none; }
+.rail .tick {
   position: relative;
-  flex: 0 1 12px;
-  min-height: 3px;
+  flex: 0 1 16px;
+  min-height: 0;
   width: 28px;
   padding: 0;
   border: 0;
@@ -269,12 +270,12 @@ body:is(.resizing-x, .resizing-y) :is(.terminal-body, iframe, img) { pointer-eve
   cursor: pointer;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  padding-right: 3px;
+  flex-direction: row;
+  justify-content: center;
 }
 .tick::before {
   content: "";
-  width: var(--tick-width, 5px);
+  width: var(--tick-width, 10px);
   height: 2px;
   border-radius: 1px;
   background: color-mix(in srgb, var(--primary) 55%, transparent);
