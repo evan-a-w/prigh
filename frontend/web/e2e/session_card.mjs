@@ -169,6 +169,8 @@ try {
   await trigger.filter({ hasText: "2 jobs" }).waitFor();
   await command("/worktree open feat/ui");
   await open();
+  if (await popup.locator(".session-card-job.running").first().getAttribute("data-job") !== "j3")
+    throw new Error("Newest running job should be first");
   await popup.locator(".quick-worktrees").click();
   await popup.locator(".session-card-worktree").first().waitFor();
   section("the worktrees unfolded");

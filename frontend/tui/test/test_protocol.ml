@@ -569,8 +569,10 @@ let%expect_test "state lists background jobs; list_jobs entries" =
       (running false)
       (exit ("exited 2"))
       (delivered true)
-      (elapsed   1.5)
-      (bytes     12)
+      (started_at ())
+      (ended_at   ())
+      (elapsed 1.5)
+      (bytes   12)
       (last_line ("Error 2"))))
     |}]
 ;;

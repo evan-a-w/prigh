@@ -1196,8 +1196,8 @@ try {
   await idle();
   await page.waitForFunction(() => document.querySelectorAll(".sidebar .session").length === 3);
   const hello = page.locator(".sidebar .session", { hasText: "hello again" });
-  // Pinning one (its ⋯ menu) moves it into a Pinned group at the top, with a
-  // pin; P on it unpins it (the newest, so that the order stays).
+  // Pinning one (its ⋯ menu) moves it into a Pinned group at the top.
+  // P on it unpins it (the newest, so that the order stays).
   const newest = page.locator(".sidebar .session", { hasText: "one more" });
   await newest.hover();
   await newest.locator(".more").click();
@@ -1205,7 +1205,9 @@ try {
   await page.locator(".sessions-group", { hasText: "Pinned" }).waitFor();
   section("pinned");
   console.log(sizes(await page.locator(".sidebar .sessions").innerText()));
-  console.log(`pin: ${await newest.locator(".session-pin").getAttribute("aria-label")}`);
+  if (await newest.locator(".session-title svg").count())
+    throw new Error("Pinned title has a redundant icon");
+  await newest.locator(".session-quick[title='Unpin']").waitFor({ state: "attached" });
   await page.mouse.move(700, 400);
   await screenshot("pinned");
   for (const [width, height] of phoneSizes) {

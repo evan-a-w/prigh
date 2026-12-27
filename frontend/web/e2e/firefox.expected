@@ -472,7 +472,6 @@ count some lines
 cwd
 <AGE>
 hello again
-pin: Pinned
 === firefox: unpinned ===
 cwd
 <AGE>

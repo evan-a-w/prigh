@@ -48,7 +48,8 @@ val review_since : Review_state.Since.t -> Json.t
 
 val model : Model.t -> Json.t
 
-(** A job for [list_jobs]: id, command, running, exit, delivered, elapsed
+(** A job for [list_jobs]: id, command, running, exit, delivered, start
+    and end times in epoch milliseconds, elapsed
     seconds, bytes and last output line. *)
 val job : now:float -> Background_tasks.Task.t -> Json.t
 
