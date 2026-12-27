@@ -347,7 +347,7 @@ let%expect_test "selecting sessions: click, shift-click a range, delete them" =
   sidebar h;
   [%expect
     {|
-    0 selected (Cancel)
+    Select sessions (Search sessions, settings and commands (Ctrl+K)) (Stop selecting (Esc))
     (☐ work 3.9 KB fix the parser bug)
     (☐ work 11.7 KB Release notes)
     (☐ work 2.9 KB Open elsewhere)
@@ -442,7 +442,7 @@ let%expect_test "selecting sessions: click, shift-click a range, delete them" =
   sidebar h;
   [%expect
     {|
-    2 selected (Cancel)
+    2 selected (Search sessions, settings and commands (Ctrl+K)) (Stop selecting (Esc))
     (☐ work 3.9 KB fix the parser bug)
     (☑ work 11.7 KB Release notes)
     (☑ work 2.9 KB Open elsewhere)

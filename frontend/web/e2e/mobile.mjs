@@ -320,6 +320,19 @@ const visit = async (w, h, { safe = false } = {}) => {
         search.width < 44 || select.width < 44 || start.width < row.clientWidth - 118)
       throw new Error("New session should fill the row beside Search and Select");
   });
+  const actions = page.locator(".sidebar-actions");
+  const select = actions.getByRole("button", { name: "Select", exact: true });
+  const cancel = actions.getByRole("button", { name: "Cancel", exact: true });
+  const startBox = await select.boundingBox();
+  await select.tap();
+  await cancel.waitFor();
+  const cancelBox = await cancel.boundingBox();
+  if (cancelBox.height < 44 || cancelBox.width < 44 ||
+      startBox.x !== cancelBox.x || startBox.y !== cancelBox.y)
+    throw new Error("Cancel should stay in the Select button's place");
+  await shoot(page, tag + "-selecting");
+  await cancel.tap();
+  await select.waitFor();
   await step("the control centre", async () => {
     await page.locator("#control-open").tap();
     await page.locator("#control-centre").waitFor();
