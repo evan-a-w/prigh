@@ -6,6 +6,48 @@ module Json = Jsonaf
 (* The file browser end to end: its RPC methods, and the web server's
    ticketed transfers, on the backend host and on a network tool host. *)
 
+let%expect_test "idle expiry releases reusable inline tickets" =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let agent, _ =
+    Test_rpc.make_server t ~sw ~provider:(Faux_provider.create [])
+  in
+  let now = Core_unix.gettimeofday () in
+  let id =
+    File_tickets.issue ~now agent (Inline { path = "pic"; mime = "image/png" })
+  in
+  let available () = Result.is_ok (File_tickets.take ~now ~upload:false id) in
+  printf "before: %b %b\n" (available ()) (available ());
+  let tick, advance = Eio.Promise.create () in
+  let swept, done_ = Eio.Promise.create () in
+  let first = ref true in
+  let sleep _ =
+    if !first
+    then (
+      first := false;
+      Eio.Promise.await tick)
+    else (
+      Eio.Promise.resolve done_ ();
+      Eio.Fiber.await_cancel ())
+  in
+  File_tickets.watch_expiry
+    ~sw
+    ~sleep
+    ~now:(fun () -> now +. File_tickets.lifetime)
+    ();
+  Eio.Promise.resolve advance ();
+  Eio.Promise.await swept;
+  (* Look up at the original time so take cannot expire the ticket itself. *)
+  printf "after: %b\n" (available ());
+  [%expect
+    {|
+    before: true true
+    after: false
+    |}]
+;;
+
 let ticket_re = Re.compile (Re.Perl.re {|ticket=[0-9a-f]{32}|})
 let mtime_re = Re.compile (Re.Perl.re {|"mtime":[0-9]+|})
 

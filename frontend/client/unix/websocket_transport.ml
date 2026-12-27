@@ -434,8 +434,11 @@ let transport
        return ());
   { Transport.send_line =
       (fun line ->
-        send ~opcode:Opcode.text line;
-        Ok ())
+        if !closing || not !is_open
+        then Or_error.error_string "WebSocket is closing or closed"
+        else (
+          send ~opcode:Opcode.text line;
+          Ok ()))
   ; lines = lines_r
   ; stderr_lines = stderr_r
   ; close
