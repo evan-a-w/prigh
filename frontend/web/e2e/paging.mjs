@@ -53,7 +53,11 @@ const writeSession = () => {
   const model = "faux";
   entry(["Name", { name: "a long session" }]);
   for (let t = 1; t <= turns; t++) {
-    entry(["Message", ["User", { text: `Step ${t}: look at module ${t}.` }]]);
+    const text = t === 11 ? "Step 11:"
+      : t === 12 ? "Step 12:\n" + "界".repeat(51)
+      : t === 13 ? "Step 13: " + "check logs ".repeat(25)
+      : `Step ${t}: look at module ${t}.`;
+    entry(["Message", ["User", { text }]]);
     entry(["Message", ["Assistant", {
       content: [
         ["Text", `Running the tests of module ${t}.`],
@@ -256,6 +260,15 @@ try {
   await page.waitForFunction(() => document.querySelectorAll(".rail .tick").length === 40);
   await page.waitForTimeout(300);
   const tick = n => page.locator(`.rail .tick[aria-label*="Step ${n}:"]`);
+  // Measure the strokes, not their unchanged hit areas. The same marks
+  // come first from the outline and later from the loaded transcript.
+  const checkWidths = async () => {
+    const widths = await Promise.all([11, 12, 13, 14, 15].map(n =>
+      tick(n).evaluate(el => getComputedStyle(el, "::before").width)));
+    if (widths.join() !== "5px,11px,22px,7px,7px")
+      throw new Error(`Unexpected jump mark widths: ${widths}`);
+  };
+  await checkWidths();
   const atTop = n => page.waitForFunction(n => {
     const chat = document.getElementById("chat");
     const el = [...chat.querySelectorAll(".msg.user")].find(el => el.innerText.includes(`Step ${n}:`));
@@ -299,6 +312,7 @@ try {
   await atTop(3);
   // At the top, the page before it follows.
   await page.waitForFunction(() => !document.querySelector(".rail .tick.unloaded"));
+  await checkWidths();
   await page.waitForTimeout(300);
   section("jump: to a message not loaded");
   console.log(await loaded());
