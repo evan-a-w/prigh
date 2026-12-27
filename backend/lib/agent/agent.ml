@@ -3941,16 +3941,33 @@ let composer_context_tokens t =
 
 let composer_over_threshold t ~tokens =
   let model = shown_model t in
+  let model =
+    match (Runner.context (runner t)).window with
+    | Some window when window > 0 -> { model with context_window = window }
+    | _ -> model
+  in
   Compaction_settings.should_compact
     (compaction_settings t)
     model
     ~input_tokens:tokens
 ;;
 
+(* A harness may compact on its own and still report a large context.
+   Give it another prompt before asking it to do the same work again. *)
+let just_compacted t =
+  List.rev (Session.active_path t.session)
+  |> List.find_map ~f:(fun (entry : Session.Entry.t) ->
+    match entry.payload with
+    | Agent_compacted _ -> Some true
+    | Message _ -> Some false
+    | _ -> None)
+  |> Option.value ~default:false
+;;
+
 (* Before or after a composer turn that left its agent's context past the
    compaction threshold, between turns: an agent with a compact command is
    asked to compact ([compact_turn]); one without is compacted by prigh.
-   Codex and Claude Code compact by themselves. Whether prigh summarised
+   Returns whether prigh summarised
    (a new thread follows). *)
 let composer_auto_compact
       t
@@ -3967,7 +3984,7 @@ let composer_auto_compact
     | Compact _, _, _ | _, Some (Error _ | Aborted), _ | _, _, None -> false
   in
   match (capabilities t).compact with
-  | Command when over_threshold () ->
+  | (Native | Command) when over_threshold () && not (just_compacted t) ->
     compact_turn ();
     false
   | Summary when over_threshold () ->

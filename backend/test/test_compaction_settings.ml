@@ -46,9 +46,9 @@ let%expect_test "the threshold: 80% of the window, or the cap if lower" =
     deepseek/deepseek-flash (window 1000000), cap none: 800000
     deepseek/deepseek-flash (window 1000000), cap 200000: 200000
     deepseek/deepseek-flash (window 1000000), cap 50000: 50000
-    openai/gpt-5.5 (window 272000), cap none: 217600
-    openai/gpt-5.5 (window 272000), cap 200000: 200000
-    openai/gpt-5.5 (window 272000), cap 50000: 50000
+    openai/gpt-5.5 (window 1050000), cap none: 840000
+    openai/gpt-5.5 (window 1050000), cap 200000: 200000
+    openai/gpt-5.5 (window 1050000), cap 50000: 50000
     anthropic/claude-haiku-4-5 (window 200000), cap none: 160000
     anthropic/claude-haiku-4-5 (window 200000), cap 200000: 160000
     anthropic/claude-haiku-4-5 (window 200000), cap 50000: 50000

@@ -332,6 +332,11 @@ tools run on the tool host you choose, and prigh's own tools they lack
 ...) are served to them as an MCP server named `prigh`; your custom
 instructions and what prigh knows about you go to them too.
 
+In Bridge and Host modes, prigh asks Codex and Claude Code to compact
+between turns above 80% of the context window or `compact_at_tokens`,
+whichever comes first. The CLI can still compact during a turn.
+Use `/compact` to compact now or `/compaction` to adjust the token cap.
+
 ```
 prigh serve -engines harness,composer -adapters codex,claude,antigravity,bridge:codex,bridge:claude,bridge:antigravity,opencode
 ```
@@ -402,6 +407,15 @@ prigh login custom                     # an OpenAI-compatible endpoint (below)
 prigh auth                             # status;  prigh logout PROVIDER
 prigh models                           # the models you can use
 ```
+
+Windows depend on the provider. For example, GPT-6.3 Astra has a
+[1,050,000-token API window](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+and a [272,000-token Codex default](https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json).
+Listed prices are base API estimates. For models with [OpenAI long-context
+pricing](https://developers.openai.com/api/docs/pricing), requests above
+272,000 input tokens cost twice as much per input token and 1.5 times as
+much per output token. [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing)
+estimates use peak rates. Off-peak rates are half that.
 
 Inside any frontend, the same commands are `/login [provider]`,
 `/logout`, and `/auth`. Credentials go to `~/.config/prigh/auth.json`. A
