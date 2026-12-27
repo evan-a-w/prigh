@@ -284,6 +284,8 @@ type t =
     (** each word's sessions (by [Doc.num]) with its best weight in them *)
   ; mutable next : int (** the highest [Doc.num] given *)
   ; mutable free : int list (** [Doc.num]s given back by [remove] *)
+  ; lock : Eio.Mutex.t
+  ; offload : bool
   ; mutable indexing : unit Promise.t option (** [index] under way *)
   ; file : string option (** where it is kept between runs *)
   ; mutable read : bool (** whether [file] was read *)
@@ -420,12 +422,14 @@ module Stored = struct
   ;;
 end
 
-let create ?file () =
+let create ?(offload = false) ?file () =
   let t =
     { docs = String.Table.create ()
     ; postings = String.Table.create ()
     ; next = 0
     ; free = []
+    ; lock = Eio.Mutex.create ()
+    ; offload
     ; indexing = None
     ; file
     ; read = false
@@ -436,30 +440,34 @@ let create ?file () =
   t
 ;;
 
+let io t f = if t.offload then Eio_unix.run_in_systhread f else f ()
+
 (* On first use rather than in [create], which a server calls as it
    starts. *)
-let read_file t =
+let read_file t ~yield =
   if not t.read
   then (
+    let stored =
+      Option.bind t.file ~f:(fun path -> io t (fun () -> Stored.read ~path))
+    in
     t.read <- true;
-    Option.iter
-      (Option.bind t.file ~f:(fun path -> Stored.read ~path))
-      ~f:(fun stored ->
-        Array.iter stored.docs ~f:(fun (d : Stored.Entry.t) ->
-          add
-            t
-            { num = fresh_num t
-            ; id = d.id
-            ; path = d.path
-            ; size = d.size
-            ; mtime = d.mtime
-            ; name = d.name
-            ; texts = d.texts
-            ; words = Array.map d.words ~f:(fun w -> stored.words.(w lsr 3))
-            ; weights = Array.map d.words ~f:(fun w -> w land 7)
-            });
-        Hashtbl.iter t.postings ~f:Posting.trim;
-        t.changed <- false))
+    Option.iter stored ~f:(fun stored ->
+      Array.iter stored.docs ~f:(fun (d : Stored.Entry.t) ->
+        if t.offload then yield ();
+        add
+          t
+          { num = fresh_num t
+          ; id = d.id
+          ; path = d.path
+          ; size = d.size
+          ; mtime = d.mtime
+          ; name = d.name
+          ; texts = d.texts
+          ; words = Array.map d.words ~f:(fun w -> stored.words.(w lsr 3))
+          ; weights = Array.map d.words ~f:(fun w -> w land 7)
+          });
+      Hashtbl.iter t.postings ~f:Posting.trim;
+      t.changed <- false))
 ;;
 
 let file ~dir = Stored.file ~dir
@@ -479,7 +487,7 @@ let save t =
 let save_every = 60.
 
 let refresh ?(yield = ignore) t ~sessions ~load =
-  read_file t;
+  read_file t ~yield;
   let listed =
     String.Set.of_list
       (List.map sessions ~f:(fun (s : Session.Summary.t) -> s.path))
@@ -504,7 +512,6 @@ let refresh ?(yield = ignore) t ~sessions ~load =
        if not fresh
        then (
          let loaded = load summary in
-         (* [load] may let another search index it meanwhile. *)
          drop ();
          Option.iter loaded ~f:(fun session ->
            add t (Doc.create ~num:(fresh_num t) ~summary ~size ~mtime session))));
@@ -519,10 +526,11 @@ let index t ~sessions ~load ~yield =
     t.indexing <- Some indexing;
     Exn.protect
       ~f:(fun () ->
-        refresh t ~sessions:(sessions ()) ~load ~yield;
-        (* Growing them left up to half of each unused. *)
-        Hashtbl.iter t.postings ~f:Posting.trim;
-        save t)
+        Eio.Mutex.use_ro t.lock (fun () ->
+          refresh t ~sessions:(sessions ()) ~load ~yield;
+          (* Growing them left up to half of each unused. *)
+          Hashtbl.iter t.postings ~f:Posting.trim;
+          save t))
       ~finally:(fun () ->
         t.indexing <- None;
         Promise.resolve resolve ())
@@ -531,10 +539,13 @@ let index t ~sessions ~load ~yield =
 let indexed t = Hashtbl.length t.docs
 
 (* Each session's best score for [w]: one look at every distinct word. *)
-let scores t ~w =
+let scores t ~yield ~w =
+  let scanned = ref 0 in
   let best = Array.create ~len:(t.next + 1) 0 in
   let wanted = letters w in
   Hashtbl.iteri t.postings ~f:(fun ~key:v ~data:(posting : Posting.t) ->
+    incr scanned;
+    if !scanned mod 256 = 0 then yield ();
     (* Every match but a typo has all of [w]'s letters; a typo all but one. *)
     let missing = wanted land lnot posting.letters in
     if missing land (missing - 1) = 0
@@ -704,44 +715,101 @@ module Hit = struct
   ;;
 end
 
-let search t ~sessions ~load ~query ~limit =
+let rank ~yield t ~sessions ~ws ~limit =
+  let tables = List.map ws ~f:(fun w -> scores t ~yield ~w) in
+  let totals =
+    List.filter_map
+      (List.range 1 (t.next + 1))
+      ~f:(fun num ->
+        if List.for_all tables ~f:(fun best -> best.(num) > 0)
+        then Some (num, List.sum (module Int) tables ~f:(fun best -> best.(num)))
+        else None)
+  in
+  let by_num = Int.Table.create () in
+  Hashtbl.iter t.docs ~f:(fun (doc : Doc.t) ->
+    Hashtbl.set by_num ~key:doc.num ~data:doc);
+  let activity = String.Table.create () in
+  List.iter sessions ~f:(fun (s : Session.Summary.t) ->
+    Hashtbl.set activity ~key:s.path ~data:s.last_activity);
+  List.filter_map totals ~f:(fun (num, score) ->
+    Option.map (Hashtbl.find by_num num) ~f:(fun (doc : Doc.t) ->
+      score, Option.value (Hashtbl.find activity doc.path) ~default:0., doc))
+  |> List.sort ~compare:(fun (s1, a1, (d1 : Doc.t)) (s2, a2, (d2 : Doc.t)) ->
+    match Int.compare s2 s1 with
+    | 0 ->
+      (match Float.compare a2 a1 with
+       | 0 -> String.compare d1.path d2.path
+       | c -> c)
+    | c -> c)
+  |> Fn.flip List.take limit
+  |> List.map ~f:(fun (score, _, (doc : Doc.t)) ->
+    yield ();
+    { Hit.id = doc.id
+    ; path = doc.path
+    ; score
+    ; snippet = io t (fun () -> Snippet.create ws doc)
+    })
+;;
+
+let search ?(yield = ignore) t ~sessions ~load ~query ~limit =
   match query_words query with
   | [] -> []
   | ws ->
     Option.iter t.indexing ~f:Promise.await;
-    refresh t ~sessions ~load;
-    if Float.(Core_unix.gettimeofday () - t.saved_at >= save_every) then save t;
-    let tables = List.map ws ~f:(fun w -> scores t ~w) in
-    let totals =
-      List.filter_map
-        (List.range 1 (t.next + 1))
-        ~f:(fun num ->
-          if List.for_all tables ~f:(fun best -> best.(num) > 0)
-          then
-            Some (num, List.sum (module Int) tables ~f:(fun best -> best.(num)))
-          else None)
-    in
-    let by_num = Int.Table.create () in
-    Hashtbl.iter t.docs ~f:(fun (doc : Doc.t) ->
-      Hashtbl.set by_num ~key:doc.num ~data:doc);
-    let activity = String.Table.create () in
-    List.iter sessions ~f:(fun (s : Session.Summary.t) ->
-      Hashtbl.set activity ~key:s.path ~data:s.last_activity);
-    List.filter_map totals ~f:(fun (num, score) ->
-      Option.map (Hashtbl.find by_num num) ~f:(fun (doc : Doc.t) ->
-        score, Option.value (Hashtbl.find activity doc.path) ~default:0., doc))
-    |> List.sort ~compare:(fun (s1, a1, (d1 : Doc.t)) (s2, a2, (d2 : Doc.t)) ->
-      match Int.compare s2 s1 with
-      | 0 ->
-        (match Float.compare a2 a1 with
-         | 0 -> String.compare d1.path d2.path
-         | c -> c)
-      | c -> c)
-    |> Fn.flip List.take limit
-    |> List.map ~f:(fun (score, _, (doc : Doc.t)) ->
-      { Hit.id = doc.id
-      ; path = doc.path
-      ; score
-      ; snippet = Snippet.create ws doc
-      })
+    (* A refresh can recycle document numbers. Hold the lock through
+       scoring, including across yields while traversing the postings. *)
+    Eio.Mutex.use_ro t.lock (fun () ->
+      refresh ~yield t ~sessions ~load;
+      if Float.(Core_unix.gettimeofday () - t.saved_at >= save_every)
+      then save t;
+      rank ~yield t ~sessions ~ws ~limit)
 ;;
+
+module Document = struct
+  type t =
+    { words : string array
+    ; weights : int array
+    ; texts : Text.t array
+    }
+  [@@deriving bin_io]
+
+  let of_session ~summary session =
+    let d = Doc.create ~num:0 ~summary ~size:0L ~mtime:0. session in
+    { words = d.words; weights = d.weights; texts = d.texts }
+  ;;
+
+  let iter_words t ~f = Array.iter t.words ~f
+  let encode t = Bin_prot.Utils.bin_dump bin_writer_t t |> Bigstring.to_string
+
+  let decode data =
+    let pos_ref = ref 0 in
+    let t = bin_read_t (Bigstring.of_string data) ~pos_ref in
+    if
+      !pos_ref <> String.length data
+      || Array.length t.weights <> Array.length t.words
+    then failwith "Invalid search document";
+    t
+  ;;
+
+  let search documents ~query ~limit =
+    let t = create ~offload:true () in
+    let yield = Eio.Fiber.yield in
+    List.iter documents ~f:(fun ((s : Session.Summary.t), d) ->
+      yield ();
+      add
+        t
+        { num = fresh_num t
+        ; id = s.id
+        ; path = s.path
+        ; size = 0L
+        ; mtime = 0.
+        ; name = s.name
+        ; words = d.words
+        ; weights = d.weights
+        ; texts = d.texts
+        });
+    match query_words query with
+    | [] -> []
+    | ws -> rank ~yield t ~sessions:(List.map documents ~f:fst) ~ws ~limit
+  ;;
+end

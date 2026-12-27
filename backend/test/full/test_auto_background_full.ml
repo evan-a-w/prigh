@@ -177,7 +177,7 @@ let%expect_test "a command on a client tool host moves to the background" =
     tool_result bash: still running after Ns, so it was moved to the background as job j2 (not restarted: it keeps running). Output so far: | waiting | Its report ([job j2 exited ...] and its last lines) is delivered to you when it exits (it is killed if still running Ns after it started): keep working on something else or end your turn. job_output shows more output, job_kill stops it.
     assistant: moved again
     disconnected from 127.0.0.1:PORT
-    retrying in 50ms
+    retrying within 50ms
     connected to 127.0.0.1:PORT as client-3
     user: [job j2 exited 0] echo waiting; while [ ! -f gate2 ]; do sleep 0.02; done; tr… | waiting
     assistant: j2 noted

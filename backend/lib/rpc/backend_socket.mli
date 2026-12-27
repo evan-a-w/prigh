@@ -25,12 +25,14 @@ val close : t -> unit
     network dropped, a machine asleep, a frozen process): once a line was
     written ([hello] goes first), sends a [ping] request every [interval]
     seconds, and when nothing came for [timeout] seconds (or one write was
-    stuck for [write_timeout]), calls [on_silent] with the seconds it waited
+    stuck for [write_timeout]), allows one extra interval after a late timer,
+    calls [on_silent] with the configured limit
     and shuts the TCP connection down, so that {!read_line} returns [None]
     and writes fail. Defaults: 10, 30, 300. Returns only then. *)
 val heartbeat
   :  t
-  -> clock:_ Eio.Time.clock
+  -> clock:_ Eio.Time.Mono.t
+  -> ?log:(string -> unit)
   -> ?interval:float
   -> ?timeout:float
   -> ?write_timeout:float

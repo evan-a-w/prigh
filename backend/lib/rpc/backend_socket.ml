@@ -98,6 +98,7 @@ let close t =
 let heartbeat
       t
       ~clock
+      ?(log = ignore)
       ?(interval = 10.)
       ?(timeout = 30.)
       ?(write_timeout = 300.)
@@ -108,7 +109,7 @@ let heartbeat
   @@ fun sw ->
   Fiber.fork_daemon ~sw (fun () ->
     while true do
-      Eio.Time.sleep clock interval;
+      Eio.Time.Mono.sleep clock interval;
       (* After [hello]: a backend serving users reads it first. A ping that
          would queue behind a write in progress would only wait too. *)
       if t.written && t.writing = 0
@@ -121,21 +122,29 @@ let heartbeat
   (* Silence counts from the last line read, but not while a write is in
      progress (the backend cannot answer a ping that waits behind it) unless
      that write is stuck for [write_timeout]. *)
-  let rec watch ~seen ~quiet ~stuck =
-    Eio.Time.sleep clock interval;
-    if t.lines_read <> seen
-    then watch ~seen:t.lines_read ~quiet:0. ~stuck:0.
-    else if t.writing > 0
-    then (
-      let stuck = stuck +. interval in
-      if Float.(stuck >= write_timeout)
-      then write_timeout
-      else watch ~seen ~quiet:0. ~stuck)
+  let rec watch ~seen ~since ~writing ~checking =
+    let before = Heartbeat.now clock in
+    Eio.Time.Mono.sleep clock interval;
+    let now = Heartbeat.now clock in
+    let busy = t.writing > 0 in
+    if t.lines_read <> seen || Bool.(busy <> writing)
+    then watch ~seen:t.lines_read ~since:now ~writing:busy ~checking:false
     else (
-      let quiet = quiet +. interval in
-      if Float.(quiet >= timeout) then timeout else watch ~seen ~quiet ~stuck:0.)
+      let limit = if busy then write_timeout else timeout in
+      if Float.(now -. since < limit)
+      then watch ~seen ~since ~writing ~checking:false
+      else if
+        Heartbeat.recheck ~interval ~elapsed:(now -. before) ~checking ~log
+      then watch ~seen ~since ~writing ~checking:true
+      else limit)
   in
-  let seconds = watch ~seen:t.lines_read ~quiet:0. ~stuck:0. in
+  let seconds =
+    watch
+      ~seen:t.lines_read
+      ~since:(Heartbeat.now clock)
+      ~writing:(t.writing > 0)
+      ~checking:false
+  in
   (* Before the abort: what reads the connection ends with it. *)
   on_silent seconds;
   t.aborted <- true;

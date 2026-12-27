@@ -144,6 +144,7 @@
         });
 
         prighBackend = backendScope.prigh.overrideAttrs (oa: {
+          buildInputs = (oa.buildInputs or [ ]) ++ [ pkgs.libpq ];
           meta = (oa.meta or { }) // {
             mainProgram = "prigh";
           };

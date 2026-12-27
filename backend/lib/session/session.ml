@@ -1175,16 +1175,46 @@ let unreadable_entry (json : Json.t) =
    with the byte offset where it starts, without its newline; reads a chunk
    at a time, so a large file is never in memory whole. [yield] every
    256 KB. Returns whether the file ends without a newline. *)
-let iter_lines ?(yield = fun () -> ()) path ~f =
-  In_channel.with_file path ~f:(fun ic ->
-    let chunk = Bytes.create 65536 in
+let iter_lines ~offload ?(yield = fun () -> ()) path ~f =
+  let io f = if offload then Eio_unix.run_in_systhread f else f () in
+  (* Open, read and close small files in one trip to the worker. A full
+     chunk keeps the channel for the next read. Short reads need not be EOF. *)
+  let chunk = Bytes.create (65536 + 1) in
+  let channel = ref None in
+  let close () =
+    Option.iter !channel ~f:In_channel.close;
+    channel := None
+  in
+  let read_chunk () =
+    let ic =
+      match !channel with
+      | Some ic -> ic
+      | None ->
+        let ic = In_channel.create path in
+        channel := Some ic;
+        ic
+    in
+    let rec fill pos =
+      let len = Bytes.length chunk - pos in
+      if len = 0
+      then pos
+      else (
+        match In_channel.input ic ~buf:chunk ~pos ~len with
+        | 0 ->
+          close ();
+          pos
+        | n -> fill (pos + n))
+    in
+    fill 0
+  in
+  Exn.protect ~finally:close ~f:(fun () ->
     let partial = Buffer.create 1024 in
     let partial_at = ref 0 in
     let number = ref 0 in
     let read = ref 0 in
     let since_yield = ref 0 in
     let rec go () =
-      let n = In_channel.input ic ~buf:chunk ~pos:0 ~len:(Bytes.length chunk) in
+      let n = io read_chunk in
       if n > 0
       then (
         let base = !read in
@@ -1217,7 +1247,7 @@ let iter_lines ?(yield = fun () -> ()) path ~f =
         then (
           since_yield := 0;
           yield ());
-        go ())
+        if Option.is_some !channel then go ())
     in
     go ();
     if Buffer.length partial > 0
@@ -1283,7 +1313,7 @@ let read_json t ~number ~offset json =
    the whole session unreadable: a torn last line (prigh stopped while
    writing it) or a kind of line from a newer prigh. The file is read a
    chunk at a time: what [load] holds beyond the session is one line. *)
-let load ?yield path =
+let load_file ~offload ?yield path =
   Or_error.try_with (fun () ->
     let session = ref None in
     (* A line that is not JSON is only known to be the last one at the end;
@@ -1302,7 +1332,7 @@ let load ?yield path =
            else "skipped a line that is not JSON"))
     in
     let torn =
-      iter_lines ?yield path ~f:(fun ~number ~offset l ->
+      iter_lines ~offload ?yield path ~f:(fun ~number ~offset l ->
         if not (is_blank l)
         then (
           match !session with
@@ -1343,6 +1373,8 @@ let load ?yield path =
       t)
 ;;
 
+let load ?yield path = load_file ~offload:false ?yield path
+let load_eio path = Eio.Cancel.protect (fun () -> load_file ~offload:true path)
 let entry_offset t id = Hashtbl.find t.offsets id
 
 let read_entry_at path ~offset =

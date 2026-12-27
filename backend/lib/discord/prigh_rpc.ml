@@ -420,7 +420,7 @@ let connect
     Fiber.fork_daemon ~sw:socket_sw (fun () ->
       Backend_socket.heartbeat
         socket
-        ~clock:(Eio.Stdenv.clock env)
+        ~clock:(Eio.Stdenv.mono_clock env)
         ~on_silent:(fun _ -> close t)
         ();
       `Stop_daemon);

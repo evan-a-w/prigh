@@ -1,0 +1,45 @@
+# Add to docker-compose.yml after the one-time setup in DOCKER.md.
+services:
+  prigh:
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PRIGH_POSTGRES_FILE: /etc/prigh-conninfo
+    volumes:
+      - type: bind
+        source: /etc/prigh-postgres/conninfo
+        target: /etc/prigh-conninfo
+        read_only: true
+        bind:
+          create_host_path: false
+
+  postgres:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD_FILE: /etc/postgres-password
+      POSTGRES_INITDB_ARGS: --encoding=UTF8
+    volumes:
+      - prigh-postgres:/var/lib/postgresql/data
+      - type: bind
+        source: /etc/prigh-postgres/admin
+        target: /etc/postgres-password
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /etc/prigh-postgres/init.sql
+        target: /docker-entrypoint-initdb.d/prigh.sql
+        read_only: true
+        bind:
+          create_host_path: false
+    # The temporary server during initialisation only listens on a socket.
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "prigh", "-d", "prigh"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  prigh-postgres:

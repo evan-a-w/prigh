@@ -445,6 +445,7 @@ module Client = struct
       (** when its last line came, by [heartbeat_clock]: a tool host that
           promised heartbeats ([features] has [heartbeat]) and is silent for
           [host_timeout] is given up on *)
+    ; mutable resumable : bool
     ; mutable silent : bool (** given up on for that *)
     }
 
@@ -534,7 +535,8 @@ type t =
   ; host_grace : float
   ; host_timeout : float
     (** how long a tool host that sends heartbeats may be silent *)
-  ; heartbeat_clock : float Eio.Time.clock_ty Eio.Resource.t
+  ; heartbeat_now : unit -> float
+  ; heartbeat_sleep : float -> unit
     (** how long the executions of a host that dropped its connection wait
         for it to come back with them, and new calls for it to come back *)
   ; returning : float String.Table.t
@@ -561,6 +563,8 @@ type t =
   ; loading : Session.t Or_error.t Promise.t String.Table.t
     (** session files being parsed, by path *)
   ; search : Session_search.t (** [search_sessions]' index *)
+  ; catalog : Pg_catalog.t option
+  ; mutable pg_indexed : int option
   ; served : unit Promise.t * unit Promise.u
     (** resolved once a request has been answered: {!start_background} waits
         for it *)
@@ -754,9 +758,7 @@ let load_session t path =
     let loading, resolve = Promise.create () in
     Hashtbl.set t.loading ~key:path ~data:loading;
     let result =
-      match
-        Eio.Cancel.protect (fun () -> Session.load ~yield:Fiber.yield path)
-      with
+      match Session.load_eio path with
       | result -> result
       | exception (Eio.Cancel.Cancelled _ as exn) ->
         Hashtbl.remove t.loading path;
@@ -776,12 +778,33 @@ let live_sessions t =
   Hashtbl.iter t.agents ~f:(fun agent ->
     let session = Agent.session agent in
     Hashtbl.set live ~key:(Session.path session) ~data:session);
-  Hashtbl.find live
+  fun path ->
+    Option.bind (Hashtbl.find live path) ~f:(fun session ->
+      (* A listing can yield while a session is evicted or reopened. *)
+      Option.bind
+        (Hashtbl.find t.agents (Session.id session))
+        ~f:(fun agent ->
+          let current = Agent.session agent in
+          Option.some_if (String.equal path (Session.path current)) current))
+;;
+
+(* Bound work across small files even on a warm cache. *)
+let scan_checkpoint () =
+  let deadline () = Core_unix.gettimeofday () +. 0.002 in
+  let until = ref (deadline ()) in
+  let steps = ref 0 in
+  fun () ->
+    incr steps;
+    if !steps >= 64 || Float.(Core_unix.gettimeofday () >= !until)
+    then (
+      Fiber.yield ();
+      steps := 0;
+      until := deadline ())
 ;;
 
 (* The saved sessions; the live ones' files are summed up from memory, as
    they grow with every message. *)
-let saved_sessions ?(yield = ignore) t =
+let saved_sessions ?(yield = scan_checkpoint ()) t =
   Session.list_with
     ~yield
     ~live:(live_sessions t)
@@ -830,10 +853,17 @@ let listing t ~now ~archive_after_days summary =
   }
 ;;
 
-let listings t client =
+let catalog_sessions t =
+  let scan () = saved_sessions t in
+  match t.catalog with
+  | None -> scan ()
+  | Some db -> Option.value_or_thunk (Pg_catalog.list db ~scan) ~default:scan
+;;
+
+let listings ?(sessions = fun t -> saved_sessions t) t client =
   let now = t.now () in
   let archive_after_days = archive_after_days t client in
-  List.map (saved_sessions t) ~f:(listing t ~now ~archive_after_days)
+  List.map (sessions t) ~f:(listing t ~now ~archive_after_days)
 ;;
 
 (* Sessions from before repositories were recorded (or whose host could not
@@ -898,7 +928,10 @@ let listing_json t ~counts (l : Listing.t) =
 
 let list_sessions t client =
   let counts = lazy (client_counts t) in
-  `Array (List.map (listings t client) ~f:(listing_json t ~counts))
+  `Array
+    (List.map
+       (listings ~sessions:catalog_sessions t client)
+       ~f:(listing_json t ~counts))
 ;;
 
 (* The clients that have signed in: the namespace's events (its sessions,
@@ -943,6 +976,8 @@ let sessions_changed ?(changed = []) ?(removed = []) t =
         | Some summary -> First summary
         | None -> Second (Session.id session))
     in
+    Option.iter t.catalog ~f:(fun db ->
+      Pg_catalog.change db ~changed:summaries ~removed:(removed @ gone));
     let removed =
       ( "removed"
       , `Array
@@ -3018,15 +3053,18 @@ let create
     ; execs = String.Table.create ()
     ; host_grace
     ; host_timeout
-    ; heartbeat_clock =
-        Option.value
-          heartbeat_clock
-          ~default:
-            (Eio.Stdenv.clock env :> float Eio.Time.clock_ty Eio.Resource.t)
+    ; heartbeat_now =
+        (match heartbeat_clock with
+         | Some clock -> fun () -> Eio.Time.now clock
+         | None -> fun () -> Heartbeat.now (Eio.Stdenv.mono_clock env))
+    ; heartbeat_sleep =
+        (match heartbeat_clock with
+         | Some clock -> Eio.Time.sleep clock
+         | None -> Eio.Time.Mono.sleep (Eio.Stdenv.mono_clock env))
     ; returning = String.Table.create ()
     ; sleep =
         Option.value_or_thunk sleep ~default:(fun () ->
-          Eio.Time.sleep (Eio.Stdenv.clock env))
+          Eio.Time.Mono.sleep (Eio.Stdenv.mono_clock env))
     ; sw
     ; login_owner = None
     ; terminals = Terminal_relay.create ()
@@ -3060,7 +3098,12 @@ let create
     ; on_session_deleted = []
     ; loading = String.Table.create ()
     ; search =
-        Session_search.create ~file:(Session_search.file ~dir:sessions_dir) ()
+        Session_search.create
+          ~offload:true
+          ~file:(Session_search.file ~dir:sessions_dir)
+          ()
+    ; catalog = Pg_catalog.create ~env ~dir:sessions_dir ~namespace
+    ; pg_indexed = None
     ; served = Promise.create ()
     ; repos = String.Table.create ()
     ; nix_store
@@ -3288,7 +3331,8 @@ let connect ?signed_in ?(close = fun _ -> ()) ?send_shared t ~send =
     ; btws = String.Table.create ()
     ; generations = String.Table.create ()
     ; told = String.Set.empty
-    ; heard = Eio.Time.now t.heartbeat_clock
+    ; heard = t.heartbeat_now ()
+    ; resumable = false
     ; silent = false
     }
   in
@@ -3384,9 +3428,11 @@ let disconnect t (client : Client.t) =
   then (
     t.login_owner <- None;
     if Login_manager.in_progress t.login then Login_manager.cancel t.login);
-  (* A host that went silent is not waited for: whatever it was given fails
-     now, and so do new calls until it is back. *)
-  if client.tools && client.silent
+  (* Only hosts that can report surviving executions get grace after silence. *)
+  if
+    client.tools
+    && client.silent
+    && ((not client.resumable) || String.equal client.host_id client.id)
   then release_host_id t client ~text:(host_silent t client)
   else (
     if client.tools then await_host t client;
@@ -3477,10 +3523,24 @@ let find_temporary t ~session ~key =
 let saved_path t key =
   if Sys_unix.file_exists_exn key
   then session_file t key
-  else
-    Or_error.map
-      (Session.find_summary (saved_sessions t) key)
-      ~f:(fun s -> s.path)
+  else (
+    let id = String.strip key in
+    let indexed =
+      let open Option.Let_syntax in
+      let%bind db = t.catalog in
+      let%bind path = Pg_catalog.find db ~id in
+      let%bind path = Result.ok (session_file t path) in
+      let%bind summary =
+        Session.summary_with ~live:(live_sessions t) ~load:(load_session t) path
+      in
+      Option.some_if (String.equal summary.id id) path
+    in
+    match indexed with
+    | Some path -> Ok path
+    | None ->
+      Or_error.map
+        (Session.find_summary (saved_sessions t) key)
+        ~f:(fun s -> s.path))
 ;;
 
 (* Finds a live session by id or path, or loads it from disk for [client]
@@ -4046,6 +4106,10 @@ let hello t (client : Client.t) params =
       in
       Or_error.bind claimed ~f:(fun () ->
         client.tools <- tools;
+        client.resumable
+        <- (match param params "running_execs" with
+            | Some (`Array _) -> true
+            | _ -> false);
         client.prefer_host
         <- Option.filter (string "prefer_host") ~f:(fun _ -> not tools);
         client.features
@@ -4259,14 +4323,22 @@ let load_for_search t (s : Session.Summary.t) =
 ;;
 
 let index_sessions t =
-  Session_search.index
-    t.search
-    ~sessions:(fun () -> saved_sessions ~yield:Fiber.yield t)
-    ~load:(load_for_search t)
-    ~yield:Fiber.yield
+  let load = load_for_search t in
+  t.pg_indexed
+  <- Option.bind t.catalog ~f:(fun db ->
+       Pg_catalog.index db ~sessions:(catalog_sessions t) ~load);
+  if Option.is_none t.pg_indexed
+  then
+    Session_search.index
+      t.search
+      ~sessions:(fun () -> saved_sessions ~yield:Fiber.yield t)
+      ~load
+      ~yield:Fiber.yield
 ;;
 
-let indexed_sessions t = Session_search.indexed t.search
+let indexed_sessions t =
+  Option.value t.pg_indexed ~default:(Session_search.indexed t.search)
+;;
 
 let start_automations t =
   let prepare session =
@@ -4303,6 +4375,14 @@ let start_automations t =
 ;;
 
 let start_background t =
+  Option.iter t.catalog ~f:(fun db ->
+    Fiber.fork_daemon ~sw:t.sw (fun () ->
+      while true do
+        Eio.Time.Mono.sleep (Eio.Stdenv.mono_clock t.env) 1.;
+        Guarded.run ~what:"flush PostgreSQL session changes" (fun () ->
+          Pg_catalog.flush db)
+      done;
+      `Stop_daemon));
   Guarded.run ~what:"load automations" (fun () -> start_automations t);
   Fiber.fork_daemon ~sw:t.sw (fun () ->
     Guarded.run ~what:"background session startup" (fun () ->
@@ -4327,12 +4407,21 @@ let start_background t =
 ;;
 
 let search_hits t ~query ~limit =
-  Session_search.search
-    t.search
-    ~sessions:(saved_sessions t)
-    ~load:(load_for_search t)
-    ~query
-    ~limit
+  let sessions = catalog_sessions t in
+  let load = load_for_search t in
+  match
+    Option.bind t.catalog ~f:(fun db ->
+      Pg_catalog.search db ~sessions ~load ~query ~limit)
+  with
+  | Some hits -> hits
+  | None ->
+    Session_search.search
+      ~yield:(scan_checkpoint ())
+      t.search
+      ~sessions
+      ~load
+      ~query
+      ~limit
 ;;
 
 (* The sessions [list_sessions] lists, by what was said in them. *)
@@ -7080,18 +7169,27 @@ let sends_heartbeats (client : Client.t) =
    answers: one that sends heartbeats is given up on once it is silent for
    [host_timeout]. *)
 let watch_heartbeats t (client : Client.t) ~give_up =
-  let rec loop () =
-    Eio.Time.sleep t.heartbeat_clock (Float.min 5. (t.host_timeout /. 3.));
-    if
-      sends_heartbeats client
-      && Float.(
-           Eio.Time.now t.heartbeat_clock -. client.heard >= t.host_timeout)
-    then (
-      client.silent <- true;
-      give_up (sprintf "no reply for %gs" t.host_timeout))
-    else loop ()
+  let interval = Float.min 5. (t.host_timeout /. 3.) in
+  let rec loop checking =
+    let before = t.heartbeat_now () in
+    t.heartbeat_sleep interval;
+    let now = t.heartbeat_now () in
+    if sends_heartbeats client && Float.(now -. client.heard >= t.host_timeout)
+    then
+      if
+        Heartbeat.recheck
+          ~interval
+          ~elapsed:(now -. before)
+          ~checking
+          ~log:(fun message ->
+            eprintf "prigh: tool host %S: %s\n%!" client.name message)
+      then loop true
+      else (
+        client.silent <- true;
+        give_up (sprintf "no reply for %gs" t.host_timeout))
+    else loop false
   in
-  loop ()
+  loop false
 ;;
 
 let serve_lines ?signed_in ?(finish_requests = false) t ~read_line ~write_line =
@@ -7116,7 +7214,7 @@ let serve_lines ?signed_in ?(finish_requests = false) t ~read_line ~write_line =
     match read_line () with
     | None -> None
     | Some line ->
-      client.heard <- Eio.Time.now t.heartbeat_clock;
+      client.heard <- t.heartbeat_now ();
       if String.is_empty (String.strip line)
       then loop requests
       else (

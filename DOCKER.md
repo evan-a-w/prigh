@@ -176,6 +176,46 @@ Provider keys in the environment (`ANTHROPIC_API_KEY`, …) are ignored when
 there are tokens; they apply only with `PRIGH_ALLOW_NO_TOKEN=1` or
 `PRIGH_MODE=tui` (add them under `environment:` in `docker-compose.yml`).
 
+## PostgreSQL session index
+
+For a dedicated database on Linux with rootful Docker and no UID remapping,
+set up authentication as in Quick start, then run
+
+```sh
+sudo bash docker/setup-postgres.sh   # once, pass the backend UID if built with PRIGH_UID != 1000
+docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
+```
+
+Keep both files in subsequent Compose commands. PostgreSQL publishes no port.
+The script creates separate random passwords in `/etc/prigh-postgres`. Only
+the backend UID can read the mounted conninfo (0400). The `prigh` login owns
+its database and has no superuser rights. Keep these files with the
+`prigh-postgres` volume. Initialisation runs only on an empty volume.
+
+For an external UTF-8 database, give Prigh a dedicated login with permission
+to create tables and indexes. Mount a read-only libpq conninfo file readable
+only by the backend UID and set `PRIGH_POSTGRES_FILE` to its container path.
+
+```text
+host=db.example.org dbname=prigh user=prigh sslmode=verify-full sslrootcert=/run/secrets/db-ca.pem passfile=/run/secrets/pgpass
+```
+
+Use mode 0600 on the password file. Restart the backend after changing
+credentials. Leave `PRIGH_POSTGRES_FILE` unset to use file indexes alone.
+
+Prigh imports saved sessions on first use. The database holds session
+summaries (including first prompts), searchable words and message offsets.
+Treat it as private data. Each namespace has its own rows. Run one backend
+per sessions volume and database. The backend batches changes and checks
+for external file changes on the first listing after a minute has elapsed.
+Search updates its index at startup and on demand.
+
+Keep backing up the sessions volume. JSONL is authoritative and the indexes
+can be rebuilt in an empty database. If PostgreSQL is unavailable Prigh
+logs a warning and uses files. The next listing after the 30-second retry
+interval reconciles metadata. Remove the setting and restart to roll back.
+Old database rows remain until reconciled or removed by the administrator.
+
 ## Volumes and data
 
 | Path | Volume | Contents |
