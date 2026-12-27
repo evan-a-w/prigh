@@ -49,6 +49,8 @@ module Point = struct
     { target : Target.t
     ; kind : Kind.t
     ; text : string
+    ; chars : int
+      (** Unicode characters, capped once the mark reaches full width. *)
     ; at : Time_ns.Alternate_sexp.t option [@sexp.option]
     }
   [@@deriving sexp_of, equal]
@@ -65,37 +67,66 @@ let empty = { outline = None; fetching = None; pending = None }
 let first_line = Chat_html.first_line
 
 (* A skill's invocation as typed, also from the start of one cut short. *)
-let headline text =
+let display_text text =
   match Skill_message.parse text with
-  | Some skill -> first_line (Skill_message.invocation skill)
+  | Some skill -> Skill_message.invocation skill
   | None ->
     (match String.chop_prefix (String.lstrip text) ~prefix:"<skill name=\"" with
      | Some rest ->
        "/skill:"
        ^ Option.value_map (String.lsplit2 rest ~on:'"') ~default:rest ~f:fst
-     | None -> first_line text)
+     | None -> text)
+;;
+
+let headline text = first_line (display_text text)
+
+let chars text =
+  let rec count i n =
+    if n >= 170 || i >= String.length text
+    then n
+    else (
+      let c = Stdlib.String.get_utf_8_uchar text i in
+      count (i + Stdlib.Uchar.utf_decode_length c) (n + 1))
+  in
+  count 0 0
 ;;
 
 let user_point target (u : Message.User.t) : Point.t option =
-  let point kind text = Some { Point.target; kind; text; at = u.at } in
+  let point kind body =
+    Some
+      { Point.target
+      ; kind
+      ; text = first_line body
+      ; chars = chars body
+      ; at = u.at
+      }
+  in
   match Message.User.source u with
   | Some { kind = Summary; _ } -> point Compaction ""
-  | Some { kind = Goal | Review | Init; title } -> point User (first_line title)
+  | Some { kind = Goal | Review | Init; title } -> point User title
   | Some _ -> None
   | None ->
     let body = Message.User.body u in
     if String.is_empty (String.strip body) && List.is_empty u.images
     then None
-    else point User (headline body)
+    else point User (display_text body)
 ;;
 
 let entry_point n (entry : Chat.Entry.t) : Point.t option =
   match entry with
   | User u -> user_point (Entry n) u
   | Compaction _ ->
-    Some { target = Entry n; kind = Compaction; text = ""; at = None }
+    Some
+      { target = Entry n; kind = Compaction; text = ""; chars = 0; at = None }
   | Assistant { message = { stop_reason = Error e; at; _ }; streaming = false }
-    -> Some { target = Entry n; kind = Error; text = first_line e; at }
+    ->
+    Some
+      { target = Entry n
+      ; kind = Error
+      ; text = first_line e
+      ; chars = chars e
+      ; at
+      }
   | Assistant _ | Shell _ -> None
 ;;
 
@@ -112,15 +143,18 @@ let outline_points outline ~older =
   | _ ->
     let points =
       List.filter_map outline ~f:(fun (p : Outline.Point.t) ->
+        let body =
+          match p.kind with
+          | User -> display_text p.text
+          | Error -> p.text
+          | Compaction -> ""
+        in
         Option.some_if
           (p.index < older)
           { Point.target = Message p.index
           ; kind = Kind.of_outline p.kind
-          ; text =
-              (match p.kind with
-               | User -> headline p.text
-               | Error -> first_line p.text
-               | Compaction -> "")
+          ; text = first_line body
+          ; chars = chars body
           ; at = p.at
           })
     in
@@ -154,6 +188,7 @@ let points
       [ { Point.target = Trimmed
         ; kind = Trimmed
         ; text = Trim.label ~messages:trim.messages ~tokens:trim.tokens
+        ; chars = 0
         ; at = trim.at
         }
       ])

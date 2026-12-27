@@ -46,6 +46,12 @@ let tick ~inject times ~n (p : Jump.Point.t) =
       ; (match p.target with
          | Entry e -> Attr.create "data-jump-entry" (Int.to_string e)
          | Message _ | Trimmed -> Attr.empty)
+      ; (match p.kind with
+         | User | Error ->
+           Attr.create
+             "style"
+             (sprintf "--tick-width: %dpx" (5 + (p.chars / 10)))
+         | Trimmed | Compaction -> Attr.empty)
       ; Attr.on_click (fun _ -> inject (Action.Jump_to p.target))
       ]
     [ Node.span

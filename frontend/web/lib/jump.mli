@@ -38,6 +38,8 @@ module Point : sig
     ; kind : Kind.t
     ; text : string
       (** its first line; empty for a compaction; for [Trimmed], how much *)
+    ; chars : int
+      (** Unicode characters, capped once the mark reaches full width. *)
     ; at : Time_ns.Alternate_sexp.t option [@sexp.option]
     }
   [@@deriving sexp_of, equal]
