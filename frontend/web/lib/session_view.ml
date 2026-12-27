@@ -127,9 +127,7 @@ let more (m : App.Model.t) ~inject =
     ]
 ;;
 
-(* A toggle of the top bar, lit while what it shows is open: a panel says
-   it is expanded, the card that it is pressed. *)
-let toggle ~cls ~title ~label ~on ~on_click ?(panel = true) glyph =
+let toggle ~cls ~title ~label ~on ~on_click glyph =
   Loon.Button.view
     ~variant:Ghost
     ~size:Icon_sm
@@ -142,16 +140,14 @@ let toggle ~cls ~title ~label ~on ~on_click ?(panel = true) glyph =
     ~attrs:
       [ Attr.title title
       ; Attr.create "aria-label" label
-      ; Attr.create
-          (if panel then "aria-expanded" else "aria-pressed")
-          (Bool.to_string on)
+      ; Attr.create "aria-expanded" (Bool.to_string on)
       ]
     ~on_click
     [ icon glyph ]
 ;;
 
 (* The top bar's toggles (the transcript filter's menu hangs under them):
-   the files, the terminal, the review and the session card. *)
+   the files, the terminal and the review. *)
 let toggles (m : App.Model.t) ~inject =
   div
     ~cls:"panel-toggles flex items-center gap-0.5"
@@ -177,17 +173,6 @@ let toggles (m : App.Model.t) ~inject =
         ~on:m.review.open_
         ~on_click:(inject (Action.Review Toggle))
         Review
-    ; (if Session_card_view.something m && not (App.Model.quick_look m)
-       then
-         toggle
-           ~cls:"session-card-toggle"
-           ~title:"Subagents, jobs and worktrees"
-           ~label:"Subagents, jobs and worktrees"
-           ~panel:false
-           ~on:(if m.narrow then m.session_card.sheet else m.session_card_open)
-           ~on_click:(inject Action.Toggle_session_card)
-           Panel_right
-       else Node.none)
     ]
 ;;
 

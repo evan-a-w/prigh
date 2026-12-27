@@ -37,6 +37,7 @@ let%expect_test "the names of the controls" =
     button "Settings" -- Settings (Ctrl+, or /settings)
     button "Usage and limits" -- Usage and limits (/usage)
     button "Commands and keys" -- Commands and keys (/help)
+    button "Session activity"
     button "Files" -- Files (Ctrl+Shift+F)
     button "Terminal" -- Terminal (Ctrl+`)
     button "Review changes" -- Review changes (Alt+R)

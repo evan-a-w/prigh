@@ -450,7 +450,7 @@ let select_sessions (m : App.Model.t) ~inject =
     ~on_click:(inject (Action.Select_sessions true))
     (if m.narrow
      then [ Node.text "Select" ]
-     else [ Loon.Icon.view Clipboard_list ])
+     else [ Loon.Icon.view Circle_check ])
 ;;
 
 let toolbar (m : App.Model.t) ~inject =
@@ -741,7 +741,7 @@ let view (m : App.Model.t) ~inject =
       ~on_click:(inject Action.New_session)
       (if m.narrow
        then [ Loon.Icon.view Plus; Node.text "New" ]
-       else [ icon Pencil; Node.text name ])
+       else [ Loon.Icon.view Plus; Node.text name ])
   in
   let search =
     Button.view

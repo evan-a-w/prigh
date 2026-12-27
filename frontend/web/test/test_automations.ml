@@ -7,10 +7,12 @@ let%expect_test
   =
   let session count =
     let fields = [ "automations", `Array []; "message_count", `Number count ] in
-    H.create ~state:(H.state_json ~fields ()) ()
+    let h = H.create ~state:(H.state_json ~fields ()) () in
+    H.quiet h (fun () -> H.click h ~selector:"#quick-look-trigger");
+    h
   in
   H.text (session "0") ~selector:".session-card-automations";
-  [%expect {| |}];
+  [%expect {| (Session_card (Sheet true)) |}];
   let h = session "1" in
   H.text h ~selector:".session-card-automations";
   H.quiet h (fun () -> H.click h ~selector:".session-card-automations");
@@ -20,7 +22,9 @@ let%expect_test
   H.text h ~selector:".automation-dialog .primary";
   [%expect
     {|
+    (Session_card (Sheet true))
     (Automations)
+    (Session_card (Sheet false))
     Open_automations
     Automations
     (Confirm schedule)

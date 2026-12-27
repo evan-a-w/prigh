@@ -948,7 +948,7 @@ let loading ~title ~inject =
     ]
 ;;
 
-let inspector (d : Dialog.Inspector.t) ~inject =
+let inspector (m : App.Model.t) (d : Dialog.Inspector.t) ~inject =
   let title =
     match d.agent_id with
     | None -> "Job " ^ d.id
@@ -1012,7 +1012,21 @@ let inspector (d : Dialog.Inspector.t) ~inject =
             [ Node.text "Retry" ]
         ]
   in
+  let footer =
+    match d.detail with
+    | Some detail
+      when detail.job.running && Option.is_none d.agent_id && not m.narrow ->
+      let stopping = Set.mem m.agents.stopping (Job d.id) in
+      [ button
+          ~cls:"job-stop ghost hover:text-destructive"
+          ~disabled:stopping
+          ~on_click:(inject (Action.Kill_job d.id))
+          [ Node.text (if stopping then "Stopping…" else "Stop job") ]
+      ]
+    | _ -> []
+  in
   Modal.view
+    ~footer
     ~cls:"job-inspector phone-page"
     ~title
     ~on_close:(inject Action.Close_dialog)
@@ -1021,7 +1035,7 @@ let inspector (d : Dialog.Inspector.t) ~inject =
 
 let view (m : App.Model.t) (dialog : Dialog.t) ~inject =
   match dialog with
-  | Inspector d -> Some (inspector d ~inject)
+  | Inspector d -> Some (inspector m d ~inject)
   | Automations d -> Some (Automation_view.view m d ~inject)
   | Hotkeys -> Some (hotkeys ~inject)
   | Filter _ -> None

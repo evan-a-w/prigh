@@ -211,12 +211,6 @@ still there?
 <TIME>
 back again
 <TIME>
-=== chromium: the session's card lists its subagent ===
-Subagents
-1 finished
-Jobs
-1 finished
-Automations
 === chromium: its line opens its chat ===
 on show: a1
 Survey the project
@@ -227,7 +221,6 @@ Count the files
 The survey: 3 files.
 <TIME>
 breadcrumb: cwd / count some lines / Survey the project
-card: Parents | 1 | Root | Subagents | 1 finished
 composer: Message Survey the project…
 === chromium: Alt+1: its own subagent's chat ===
 on show: a1/n1
@@ -236,7 +229,6 @@ Count the files
 There are 3 files.
 <TIME>
 breadcrumb: cwd / count some lines / Survey the project / Count the files
-card: Parents | 2 | Root | Survey the project
 composer: Message the parent agent
 Esc: back to a1
 Esc: back to the session's chat: true
@@ -682,17 +674,17 @@ hl-prop:"name" hl-str:"prigh" hl-prop:"ok" hl-con:true hl-prop:"n" hl-num:3
 chat 700; chips: <HOSTNAME>, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
-the panels' toggles: 4 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files, Subagents, jobs and worktrees
+the panels' toggles: 4 buttons 8px from the top, 12px from the right, clear of the jump list: true, open: Files
 === chromium: the session: a 520px chat column ===
 chat 520; chips: icon, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
-the panels' toggles: 4 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files, Subagents, jobs and worktrees
+the panels' toggles: 4 buttons 8px from the top, 12px from the right, clear of the jump list: true, open: Files
 === chromium: the session: a 400px chat column ===
 chat 400; chips: icon, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
-the panels' toggles: 4 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files, Subagents, jobs and worktrees
+the panels' toggles: 4 buttons 8px from the top, 12px from the right, clear of the jump list: true, open: Files
 === chromium: settings ===
 Settings
 General
@@ -744,10 +736,6 @@ How much of tool calls and thinking the transcript shows (Ctrl+O).
 Quiet
 Normal
 Verbose
-Session activity
-Keep activity beside the conversation or open it from the top bar.
-Panel
-Quick look
 Keyboard shortcuts
 Done
 === chromium: a dialog open: the chips ===
@@ -766,17 +754,17 @@ Esc closes it, the editor has the focus: true
 chat 900; chips: <HOSTNAME>, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
-the panels' toggles: 5 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files, Subagents, jobs and worktrees
+the panels' toggles: 5 buttons 8px from the top, 12px from the right, clear of the jump list: true, open: Files
 === chromium: the session's bar: a 600px chat column without the sidebar ===
 chat 600; chips: icon, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
-the panels' toggles: 5 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files, Subagents, jobs and worktrees
+the panels' toggles: 5 buttons 8px from the top, 12px from the right, clear of the jump list: true, open: Files
 === chromium: the session's bar: a 400px chat column without the sidebar ===
 chat 400; chips: icon, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
-the panels' toggles: 5 buttons 10px from the top, 12px from the right, clear of the jump list: true, open: Files, Subagents, jobs and worktrees
+the panels' toggles: 5 buttons 8px from the top, 12px from the right, clear of the jump list: true, open: Files
 === chromium: errors ===
 none
 === chromium: temporary: desktop: the new-session screen ===
@@ -1301,10 +1289,6 @@ How much of tool calls and thinking the transcript shows (Ctrl+O).
 Quiet
 Normal
 Verbose
-Session activity
-Keep activity beside the conversation or open it from the top bar.
-Panel
-Quick look
 === chromium: themes: dark from the settings ===
 dark orange #f0b44c on #1d1d1d; checked: Dark
 === chromium: themes: the components in dark blue ===
@@ -1378,7 +1362,7 @@ prigh | <age> | The login form
 notes | <age> | Shopping list
 site | <age> | A landing page
 prigh | <age> | Tidy the docs in a worktree [selected]
-the card: Worktrees | 3
+the card: 3
 │ agent/tidy-the-docs
 │ feat/login
 │ docs | 2 changed [current]
@@ -1406,7 +1390,7 @@ prigh | <age> | The login form
 notes | <age> | Shopping list
 site | <age> | A landing page
 prigh | <age> | Tidy the docs in a worktree [selected]
-the card: Worktrees | 3 [folded]
+the card: 3 [folded]
 === chromium: worktrees: searching ===
 Tidy the docs in a worktree
 === chromium: worktrees: a switched session's menu ===
@@ -1429,7 +1413,7 @@ prigh | <age> | Tidy the docs in a worktree [selected]
 prigh | <age> | The login form
 notes | <age> | Shopping list
 site | <age> | A landing page
-the card: Worktrees | 3
+the card: 3
 │ agent/tidy-the-docs
 │ feat/login
 │ docs | 2 changed
@@ -1453,7 +1437,7 @@ prigh | <age> | Tidy the docs in a worktree [selected]
 prigh | <age> | The login form
 notes | <age> | Shopping list
 site | <age> | A landing page
-the card: Worktrees | 1
+the card: 1
 │ feat/login
 === chromium: worktrees: the /worktree picker ===
 Worktrees of <DIR>/prigh
@@ -1476,7 +1460,7 @@ in: The login form; the address names it: true
 prigh | <age> | The login form [selected]
 notes | <age> | Shopping list
 site | <age> | A landing page
-the card: Worktrees | 1
+the card: 1
 │ feat/login [current]
 === chromium: worktrees: on a phone ===
 the card: Worktrees | 1
@@ -1619,80 +1603,14 @@ A landing page [selected]
 the card: no worktrees
 === chromium: worktrees_switch: errors ===
 none
-=== chromium: session card: the card ===
-Subagents
-1 finished
-Jobs
-1
-echo started; sleep 600
-j1
-started
-running
-<age>
-1 failed
-Automations
-Worktrees
-1
 === chromium: session card: the worktrees unfolded ===
-Subagents
-1 finished
-Jobs
-1
-echo started; sleep 600
-j1
-started
-running
-<age>
-1 failed
-Automations
-Worktrees
-1
-feat/ui
-1 changed
 feat/ui 1 changed (here)
-=== chromium: session card: beside the chat, 1600px wide ===
-pane 1320px, the column centred
-card 208px wide, 12px from the pane's edge
-the column clears it (40px or more)
-the composer's left edge lines up with the column's: true
-the column keeps its left margin
-=== chromium: session card: beside the chat, 1440px wide ===
-pane 1160px, the column moved left
-card 208px wide, 12px from the pane's edge
-the column clears it (12px or more)
-the composer's left edge lines up with the column's: true
-the column keeps its left margin
-=== chromium: session card: beside the chat, 1100px wide ===
-pane 820px, the column moved left
-card 208px wide, 12px from the pane's edge
-the column clears it (12px or more)
-the composer's left edge lines up with the column's: true
-the column keeps its left margin
-=== chromium: session card: beside the chat, 900px wide ===
-pane 620px, the column centred
-card 208px wide, 12px from the pane's edge
-the card covers the column's corner
-the composer's left edge lines up with the column's: true
-the column keeps its left margin
-=== chromium: session card: the jobs that ended unfolded ===
-j1: echo started; sleep 600 | j1 | started | running | <T> (running)
-j2: echo oops; exit 3 | j2 | oops | exit 3
-=== chromium: session card: the running job killed ===
-1 killed · 1 failed
-j2: echo oops; exit 3 | j2 | oops | exit 3
-j1: echo started; sleep 600 | j1 | started | killed <age>
-=== chromium: session card: hidden from the chrome, 1440px wide ===
-pane 1160px, the column centred
-no card
-=== chromium: session card: the ended subagents unfolded ===
-Subagents | 1 finished | Count the modules | <age> | Jobs | 1 | echo again; sleep 600 | j3 | again | running | <age> | 1 killed · 1 failed | Automations | Worktrees | 1 | feat/ui | 1 changed
 === chromium: session card: a subagent's chat ===
 Count the modules
 <time>
 There are 42 modules.
 <time>
 breadcrumb: prigh / Count the modules with a subagent / Count the modules
-card: Parents | 1 | Root
 composer: 1, focus in the editor: true
 its task as a filled prompt: true
 the composer where it is in the session's chat: true

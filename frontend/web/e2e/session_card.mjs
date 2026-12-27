@@ -1,11 +1,5 @@
-// The session card in the chat's top-right corner, against a real git
-// repository and a subagent: what it lists, where it sits against the
-// transcript's column as the window narrows (the column moves left only by
-// what the margin lacks; below an 820px pane the card covers its corner),
-// hiding it, a subagent's chat in the session's place and back (Esc), and
-// on phones a sheet from the bottom, opened from the ⋯ sheet. Run by
-// prigh_web.sh; prints normalised snapshots (the expected output is in
-// ENGINE.expected).
+// Desktop Quick look opens real jobs, worktrees and subagent conversations.
+// Phones keep the activity sheet. Run by prigh_web.sh.
 //
 // Environment: PLAYWRIGHT_MODULE, PRIGH_BACKEND, SITE, TEST_DIR, TOKEN, and
 // optionally SHOTS.
@@ -102,36 +96,20 @@ const screenshot = async (label, target = page) => {
 const editor = () => page.locator(".composer textarea");
 const idle = () => page.waitForFunction(() => !document.querySelector(".streaming, .btn.stop"));
 
-// Where the card is against the transcript's column and the composer, in
-// CSS pixels of the main pane: how far the column moved, and whether the
-// card stays clear of it.
-const layout = async (label, width) => {
-  await page.setViewportSize({ width, height: 900 });
-  await page.waitForFunction(w => window.innerWidth === w, width);
-  // Two frames: the container query applies after the resize's layout.
-  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-  section(`${label}, ${width}px wide`);
-  console.log(await page.evaluate(() => {
-    const box = e => e?.getBoundingClientRect();
-    const main = box(document.querySelector(".main"));
-    const card = box(document.querySelector(".session-card"));
-    const chat = document.querySelector(".chat");
-    const entries = box(document.querySelector(".chat .entries"));
-    const composer = box(document.querySelector(".composer-box"));
-    // Where the column would be, centred in the log, against where it is.
-    const column = parseFloat(getComputedStyle(document.querySelector(".chat .entries")).maxWidth);
-    const centred = Math.max(16, (chat.clientWidth - column) / 2);
-    const moved = centred - (entries.left - box(chat).left) > 4;
-    const lines = [`pane ${Math.round(main.width)}px, the column ${moved ? "moved left" : "centred"}`];
-    if (!card) return [...lines, "no card"].join("\n");
-    lines.push(`card ${Math.round(card.width)}px wide, ${Math.round(main.right - card.right)}px from the pane's edge`);
-    const gap = Math.round(card.left - entries.right);
-    lines.push(gap >= 12 ? `the column clears it (${gap >= 40 ? "40px or more" : "12px or more"})` : "the card covers the column's corner");
-    lines.push(`the composer's left edge lines up with the column's: ${Math.abs(composer.left - entries.left) < 40}`);
-    lines.push(`the column keeps ${entries.left - main.left >= 12 ? "its left margin" : "no left margin"}`);
-    return lines.join("\n");
-  }));
-  await screenshot(`${label} ${width}`);
+const trigger = page.locator("#quick-look-trigger");
+const popup = page.locator("#quick-look-content");
+const open = async () => {
+  await trigger.click();
+  await popup.waitFor();
+  await animationsOver(page);
+};
+const dismiss = async () => {
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
+};
+const command = async text => {
+  await editor().fill(text);
+  await editor().press(text.startsWith("/") ? "Control+Enter" : "Enter");
 };
 
 try {
@@ -144,83 +122,78 @@ try {
   await editor().press("Enter");
   await page.locator(".chat", { hasText: "There are 42 modules." }).first().waitFor();
   await idle();
-  // It finished: folded into the card's one row of those that ended.
-  await page.locator(".session-card-ended").waitFor();
-  // Two background jobs: one that keeps running (its last line shows once
-  // the jobs are polled), one that fails at once, folded into the jobs'
-  // row of those that ended. Its report starts a turn: waited for.
-  await editor().fill("!&echo started; sleep 600");
-  await editor().press("Enter");
-  await page.locator(".session-card-job.running", { hasText: "started" }).waitFor();
-  await editor().fill("!&echo oops; exit 3");
-  await editor().press("Enter");
-  await page.locator(".session-card-jobs-ended").waitFor();
-  await page.locator(".chat", { hasText: "[job j2 exited 3]" }).first().waitFor().catch(() => {});
+  // Completed work alone keeps the icon available, without a badge.
+  await open();
+  await popup.locator(".quick-history").waitFor();
+  if ((await trigger.innerText()).trim() || await popup.locator(".session-card-agent").count())
+    throw new Error("Quick look shows ended agents by default");
+  await screenshot("idle");
+  await dismiss();
+
+  await command("!&echo started; sleep 600");
+  await trigger.filter({ hasText: "1 job" }).waitFor();
+  await open();
+  const live = popup.locator(".session-card-job.running[data-job=j1]");
+  await live.waitFor();
+  if (await popup.locator(".session-card-kill").count())
+    throw new Error("Job rows should only open the inspector");
+  await screenshot("running");
+  await live.click();
+  await popup.waitFor({ state: "hidden" });
+  await page.locator(".job-inspector #job-tail", { hasText: "started" }).waitFor();
+  await screenshot("job output");
+  await page.keyboard.press("Escape");
+  await page.locator(".job-inspector").waitFor({ state: "hidden" });
+
+  await command("!&echo oops; exit 3");
+  await page.locator("#chat", { hasText: "exited 3" }).waitFor();
+  await open();
+  if (await popup.locator("[data-job=j2]").count() || /failed/i.test(await trigger.innerText()))
+    throw new Error("A failed job appeared outside History");
+  await popup.locator(".quick-history").click();
+  await popup.locator(".quick-failed").waitFor();
   await idle();
-  // Into the repository's other worktree: the session's own, so the card
-  // lists it.
-  await editor().fill("/worktree open feat/ui");
-  await editor().press("Control+Enter");
-  await page.locator("[aria-controls=session-card-worktrees-content]").waitFor();
-  section("the card");
-  console.log(clean(await page.locator(".session-card").innerText()));
-  await page.locator("[aria-controls=session-card-worktrees-content]").click();
-  await page.locator(".session-card-worktree").first().waitFor();
+  if (await popup.locator(".session-card-job, .session-card-agent").count())
+    throw new Error("History initially shows completed rows");
+  await screenshot("history");
+  await popup.locator(".quick-failed").click();
+  await popup.locator("[data-job=j2]").waitFor();
+  await popup.locator(".quick-back").click();
+  await live.waitFor();
+  if (await popup.locator("[data-job=j2]").count()) throw new Error("Back did not hide failed jobs");
+  await dismiss();
+
+  await command("!&echo again; sleep 600");
+  await trigger.filter({ hasText: "2 jobs" }).waitFor();
+  await command("/worktree open feat/ui");
+  await open();
+  await popup.locator(".quick-worktrees").click();
+  await popup.locator(".session-card-worktree").first().waitFor();
   section("the worktrees unfolded");
-  console.log(clean(await page.locator(".session-card").innerText()));
-  console.log(await page.locator(".session-card-worktree").evaluateAll(rows =>
+  console.log(await popup.locator(".session-card-worktree").evaluateAll(rows =>
     rows.map(r => `${r.innerText.replace(/\n/g, " ")}${r.getAttribute("aria-current") ? " (here)" : ""}`).join("\n")));
-
-  for (const width of [1600, 1440, 1100, 900]) await layout("beside the chat", width);
-
-  // The jobs that ended, unfolded: how each ended. The running one's
-  // button kills it, and it joins them.
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.locator(".session-card-jobs-ended").click();
-  await page.waitForFunction(() => document.querySelectorAll(".session-card-job").length === 2);
-  section("the jobs that ended unfolded");
-  const jobRows = async () => (await page.locator(".session-card-job").evaluateAll(rows =>
-    rows.map(r => [r.getAttribute("data-job"), r.innerText, r.classList.contains("running")])))
-    .map(([id, text, running]) => `${id}: ${srRunning(text).replace(/\n/g, " | ")}${running ? " (running)" : ""}`)
-    .join("\n");
-  console.log(clean(await jobRows()).replace(/\b\d+(m \d\d)?s\b/g, "<T>"));
-  await screenshot("jobs");
-  await page.locator(".session-card-kill").click();
-  await page.waitForSelector(".session-card-job.running", { state: "detached" });
+  await live.click();
+  await page.locator(".job-inspector .job-stop").click();
+  await trigger.filter({ hasText: "1 job" }).waitFor();
+  if (await page.locator(".job-inspector").isVisible()) await page.keyboard.press("Escape");
+  await page.locator(".job-inspector").waitFor({ state: "hidden" });
+  await page.locator("#chat", { hasText: "killed" }).waitFor();
   await idle();
-  section("the running job killed");
-  console.log(clean(await page.locator(".session-card-jobs-ended").innerText()));
-  console.log(clean(await jobRows()).replace(/\b\d+(m \d\d)?s\b/g, "<T>"));
-  await page.locator(".session-card-jobs-ended").click();
-  await page.waitForSelector(".session-card-job", { state: "detached" });
-  // Another running for the phones' sheets.
-  await editor().fill("!&echo again; sleep 600");
-  await editor().press("Enter");
-  await page.locator(".session-card-job.running", { hasText: "again" }).waitFor();
-
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.locator(".session-card-toggle").click();
-  await page.waitForSelector(".session-card", { state: "detached" });
-  await layout("hidden from the chrome", 1440);
-  await page.locator(".session-card-toggle").click();
-  await page.locator(".session-card").waitFor();
 
   // A subagent's chat in the session's place: the composer writes to it;
-  // the breadcrumb and the card say where it is.
+  // the breadcrumb says where it is.
   const composerBox = () => page.evaluate(() => JSON.stringify(document.querySelector(".composer-box").getBoundingClientRect()));
   const sessionComposer = await composerBox();
-  await page.locator(".session-card-ended").click();
-  await page.locator(".session-card-agent").waitFor();
-  section("the ended subagents unfolded");
-  console.log(clean(await page.locator(".session-card").innerText()).replace(/\n/g, " | "));
-  await page.locator(".session-card-agent").click();
+  await open();
+  await popup.locator(".quick-history").click();
+  await popup.locator(".quick-finished").click();
+  await popup.locator(".session-card-agent").first().click();
+  await popup.waitFor({ state: "hidden" });
   await page.locator(".subagent-chat").waitFor();
   await page.locator(".subagent-chat", { hasText: "There are 42 modules." }).first().waitFor();
-  await page.locator(".session-card-parent").first().waitFor();
   section("a subagent's chat");
   console.log(clean(await page.locator("#chat").innerText()));
   console.log(`breadcrumb: ${clean(await page.locator(".session-crumbs").innerText()).replace(/\n/g, " ")}`);
-  console.log(`card: ${clean(await page.locator(".session-card").innerText()).replace(/\n/g, " | ")}`);
   console.log(`composer: ${await page.locator(".composer textarea").count()}, ` +
     `focus in the editor: ${await page.evaluate(() => document.activeElement?.matches(".composer textarea"))}`);
   console.log(await page.evaluate(() => {
@@ -238,22 +211,12 @@ try {
   console.log(`the session's transcript: ${await page.locator(".chat", { hasText: "Count the modules with a subagent" }).count() > 0}, ` +
     `focus in the editor: ${await page.evaluate(() => document.activeElement?.matches(".composer textarea"))}`);
 
-  // Quick look leaves the conversation at full width and keeps the phone sheet.
+  // The old Panel / Quick look preference is gone.
   await page.keyboard.press("Control+,");
   await page.locator(".settings-tab-appearance").click();
-  await page.locator('.setting.activity-layout .segment[aria-label="Quick look"]').click();
+  if (await page.locator(".setting.activity-layout").count())
+    throw new Error("Legacy activity preference still shown");
   await page.keyboard.press("Escape");
-  const trigger = page.locator("#quick-look-trigger");
-  const popup = page.locator("#quick-look-content");
-  await trigger.click();
-  await popup.locator(".session-card-job.running").waitFor();
-  if (await page.locator(".session-card-anchor").isVisible())
-    throw new Error("Quick look left the activity panel open");
-  if (await popup.locator(".session-card-kill").evaluate(stop => stop.scrollWidth > stop.clientWidth))
-    throw new Error("Stop button clips its label");
-  await screenshot("desktop quick look");
-  await page.keyboard.press("Escape");
-  await popup.waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 900, height: 640 });
   await trigger.click();
   await popup.waitFor();
