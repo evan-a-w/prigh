@@ -145,8 +145,8 @@ def inline_test(env, config):
         return
     if selector == "1":
         source = BACKEND / "test/test_session_search.ml"
-        line = next(i for i, s in enumerate(source.read_text().splitlines(), 1)
-                    if s.startswith('let%test_unit "PostgreSQL refresh'))
+        line = next(i for i, s in enumerate(source.read_bytes().splitlines(), 1)
+                    if s.startswith(b'let%test_unit "PostgreSQL refresh'))
         selectors = [f"{source.name}:{line}"]
     else:
         selectors = [selector]
