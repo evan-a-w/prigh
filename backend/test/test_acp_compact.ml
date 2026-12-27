@@ -704,6 +704,9 @@ let%expect_test "context windows of external models" =
     ; "codex", "gpt-5", None
     ; "backend:codex", "gpt-5", None
     ; "backend:claude", "default", None
+    ; "backend:claude", "sonnet[1m]", None
+    ; "codex", "gpt-6.3-astra", None
+    ; "backend:codex", "gpt-6.2-sol", None
     ]
     ~f:(fun (adapter, id, name) ->
       printf
@@ -711,6 +714,13 @@ let%expect_test "context windows of external models" =
         adapter
         id
         (External_model.model ~adapter ?name id).context_window);
+  let reported =
+    External_model.model
+      ~adapter:"codex"
+      ~context_window:872_000
+      "gpt-6.3-astra"
+  in
+  printf "reported: %d\n" reported.context_window;
   [%expect
     {|
     acp:antigravity/gemini-3.1-pro: 1048576
@@ -721,5 +731,9 @@ let%expect_test "context windows of external models" =
     codex/gpt-5: 200000
     backend:codex/gpt-5: 200000
     backend:claude/default: 200000
+    backend:claude/sonnet[1m]: 1000000
+    codex/gpt-6.3-astra: 272000
+    backend:codex/gpt-6.2-sol: 500000
+    reported: 872000
     |}]
 ;;
