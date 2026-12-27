@@ -49,7 +49,7 @@ let rpc ~env ~log remote ~query:_ ws =
     let watch () =
       Backend_socket.heartbeat
         socket
-        ~clock:(Eio.Stdenv.clock env)
+        ~clock:(Eio.Stdenv.mono_clock env)
         ~on_silent:(fun seconds ->
           log
             (sprintf

@@ -165,8 +165,10 @@ switches the cwd, and `~` means the host's home.
   resumes on the same host. `/host` (`set_active_host`) pins a host.
 - Disconnects: a dropped host keeps its in-flight calls for a grace period
   and resumes them on reconnect (`running_execs` in `hello`); heartbeats
-  (`Backend_socket.heartbeat`) detect silent hosts. Model tool calls wait for
-  a returning host, then fail with what to do.
+  use monotonic time and allow one extra interval when a check runs late.
+  After a heartbeat timeout, hosts with a stable ID and `running_execs` get
+  the usual 60s reconnect grace. Tool hosts jitter retries. Model tool calls
+  wait for a returning host, then fail with what to do.
 - `-no-backend-host`: the backend runs no tools itself; sessions adopt the
   first host that connects, and nothing a client sends may touch the
   backend's files (`Rpc_server.session_file`).

@@ -244,7 +244,7 @@ let%expect_test "jobs on a client tool host: output, list, kill, disconnect" =
     {"type":"response","id":"r","ok":true,"result":{"job_id":"j3"}}
     tool_exec_result failed: no tool execution "<id>/j2-3"
     disconnected from 127.0.0.1:PORT
-    retrying in 50ms
+    retrying within 50ms
     connected to 127.0.0.1:PORT as client-3
     user: [job j3 exited 0] echo waiting; while [ ! -f gate2 ]; do sleep 0.02; done | waiting
     assistant: j3 noted

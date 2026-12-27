@@ -217,7 +217,15 @@ let hits session ~words =
       | matched -> Some { Hit.index; message; text; lower; matched })
 ;;
 
-let load (s : Session.Summary.t) = Session.load ~yield:Fiber.yield s.path
+let load (s : Session.Summary.t) = Session.load_eio s.path
+
+let search_sessions ~dir =
+  Session.list_with
+    ~yield:Fiber.yield
+    ~live:(fun _ -> None)
+    ~load:Session.load_eio
+    ~dir
+;;
 
 let search_in ~current (summary : Session.Summary.t) ~words =
   let%map.Or_error session = load summary in
@@ -244,7 +252,7 @@ module Search = struct
 end
 
 let search_all ~search ~dir ~current ~query ~limit =
-  let summaries = Session.list ~dir in
+  let summaries = search_sessions ~dir in
   let lines =
     List.concat_map
       (search ~query ~limit:(limit + 1))
@@ -276,11 +284,12 @@ let search_all ~search ~dir ~current ~query ~limit =
 ;;
 
 let local_search ~dir =
-  let index = Session_search.create () in
+  let index = Session_search.create ~offload:true () in
   fun ~query ~limit ->
     Session_search.search
       index
-      ~sessions:(Session.list ~dir:(dir ()))
+      ~yield:Fiber.yield
+      ~sessions:(search_sessions ~dir:(dir ()))
       ~load:(fun summary -> Result.ok (load summary))
       ~query
       ~limit

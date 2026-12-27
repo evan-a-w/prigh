@@ -26,8 +26,9 @@ open! Core
 type t
 
 (** Starts from what [file] holds, if it can be read (else empty: it is
-    only a cache); {!index} and searches write it back. *)
-val create : ?file:string -> unit -> t
+    only a cache); {!index} and searches write it back. With [offload],
+    Eio workers read the index file and look up snippets. *)
+val create : ?offload:bool -> ?file:string -> unit -> t
 
 (** The index's file for the sessions in [dir], in its {!Session.cache_dir}
     (the format's version in its name). *)
@@ -64,9 +65,11 @@ end
 (** The best [limit] matches among [sessions] (and only those: the index
     forgets the others), best first, the most recently active first among
     equals. [load] reads a session whose file changed since it was indexed
-    ([None]: left out). No hits for a query without words. *)
+    ([None]: left out). No hits for a query without words. [yield] can
+    pause refresh and scoring. Concurrent searches wait their turn. *)
 val search
-  :  t
+  :  ?yield:(unit -> unit)
+  -> t
   -> sessions:Session.Summary.t list
   -> load:(Session.Summary.t -> Session.t option)
   -> query:string
@@ -89,3 +92,20 @@ val indexed : t -> int
 
 (** The words of [s], as text and queries are split. *)
 val words : string -> string list
+
+(** A single session's terms, weights and entry offsets. The caller supplies
+    the current summary, including the path used to read snippets. *)
+module Document : sig
+  type t
+
+  val of_session : summary:Session.Summary.t -> Session.t -> t
+  val iter_words : t -> f:(string -> unit) -> unit
+  val encode : t -> string
+  val decode : string -> t
+
+  val search
+    :  (Session.Summary.t * t) list
+    -> query:string
+    -> limit:int
+    -> Hit.t list
+end
