@@ -151,6 +151,18 @@ try {
     }
     sidebar.style.removeProperty("width");
   });
+  const toolbar = page.locator(".sidebar-actions");
+  const select = toolbar.getByRole("button", { name: "Select", exact: true });
+  const cancel = toolbar.getByRole("button", { name: "Cancel", exact: true });
+  const before = await select.boundingBox();
+  await select.click();
+  await toolbar.getByText("Select sessions", { exact: true }).waitFor();
+  const after = await cancel.boundingBox();
+  if (before.x !== after.x || before.y !== after.y)
+    throw new Error("Cancel should replace Select in place");
+  await screenshot(page, "selection mode");
+  await cancel.click();
+  await select.waitFor();
   await fourth.hover();
   await fourth.locator('.session-quick[title="Unpin"]').click();
   await fourth.locator('.session-quick[title="Pin"]').waitFor({ state: "attached" });

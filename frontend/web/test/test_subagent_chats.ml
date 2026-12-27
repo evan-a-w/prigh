@@ -108,7 +108,6 @@ let%expect_test
   where h;
   [%expect
     {|
-    (Session_card (Sheet false))
     (Open_subagent_chat a1)
     (Focus editor)
     crumbs:
@@ -128,7 +127,6 @@ let%expect_test
   where h;
   [%expect
     {|
-    (Session_card (Sheet false))
     (Open_subagent_chat a1/n1)
     (Focus editor)
     crumbs:
@@ -154,7 +152,12 @@ let%expect_test
     (New session)
     /
     Survey the repository
+    Running now ()
+    (Count the modules 0s)
+    (History)
     |}];
+  H.key h "Escape";
+  [%expect {| (Session_card (Sheet false)) |}];
   H.key h "Escape";
   where h;
   [%expect

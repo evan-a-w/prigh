@@ -315,11 +315,32 @@ const visit = async (w, h, { safe = false } = {}) => {
 
   await step("the drawer", () => page.getByRole("button", { name: "Sessions" }).first().tap());
   await page.locator(".sidebar-actions").evaluate(row => {
+    const drawer = row.closest(".sidebar");
+    const inset = parseFloat(getComputedStyle(drawer).getPropertyValue("--safe-l")) || 0;
+    if (row.getBoundingClientRect().left - drawer.getBoundingClientRect().left > inset + 1)
+      throw new Error("Unexpected extra drawer gutter");
     const [start, search, select] = [...row.querySelectorAll("button")].map(b => b.getBoundingClientRect());
     if (search.left - start.right > 5 || start.right > search.left ||
         search.width < 44 || select.width < 44 || start.width < row.clientWidth - 118)
       throw new Error("New session should fill the row beside Search and Select");
   });
+  const actions = page.locator(".sidebar-actions");
+  const select = actions.getByRole("button", { name: "Select", exact: true });
+  const cancel = actions.getByRole("button", { name: "Cancel", exact: true });
+  // Compare layout positions without the one-pixel press animation.
+  const position = button => button.evaluate(el => ({
+    x: el.offsetLeft, y: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight,
+  }));
+  const startBox = await position(select);
+  await select.tap();
+  await cancel.waitFor();
+  const cancelBox = await position(cancel);
+  if (cancelBox.height < 44 || cancelBox.width < 44 ||
+      startBox.x !== cancelBox.x || startBox.y !== cancelBox.y)
+    throw new Error("Cancel should stay in the Select button's place");
+  await shoot(page, tag + "-selecting");
+  await cancel.tap();
+  await select.waitFor();
   await step("the control centre", async () => {
     await page.locator("#control-open").tap();
     await page.locator("#control-centre").waitFor();

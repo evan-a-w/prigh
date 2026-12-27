@@ -462,7 +462,12 @@ let worktree_row
            else menu_at)
       ; Attr.on_contextmenu menu_at
       ]
-    [ Node.span
+    [ (if m.narrow
+       then Node.none
+       else if n.here
+       then Icon.view ~class_:"shrink-0 text-primary" Check
+       else Icon.view ~class_:"shrink-0 text-muted-foreground" Git_branch)
+    ; Node.span
         ~attrs:
           [ Attr.class_
               (if n.here
@@ -746,6 +751,7 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
                ~on_click:(fold Worktrees)
                [ Icon.view Git_branch
                ; Node.text (Int.to_string (List.length trees))
+               ; Icon.view (if expanded then Chevron_up else Chevron_down)
                ])
         ]
     in
@@ -760,6 +766,7 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
            div
              ~attrs:
                [ Attr.id "session-card-worktrees-content"
+               ; Attr.class_ "quick-tree-list"
                ; Attr.create "aria-hidden" (Bool.to_string (not expanded))
                ]
              (if expanded
@@ -772,7 +779,7 @@ let quick_look (m : Model.t) ~inject =
   if m.narrow
   then Node.none
   else (
-    let open_ = m.session_card.sheet in
+    let open_ = m.session_card.sheet && Option.is_none m.dialog in
     let change show = inject (Action.Session_card (Sheet show)) in
     let active = List.filter (agents m) ~f:running_agent in
     let running =
@@ -792,11 +799,6 @@ let quick_look (m : Model.t) ~inject =
       then "Session activity"
       else "Session activity: " ^ counts
     in
-    let act (a : Action.t) =
-      match a with
-      | (Action.Session_card _ | Retry_subagent _) as a -> inject a
-      | a -> Effect.Many [ change false; inject a ]
-    in
     Loon.Popover.view ~id:"quick-look" ~open_ ~on_open_change:change (fun p ->
       [ Loon.Popover.trigger
           p
@@ -810,12 +812,13 @@ let quick_look (m : Model.t) ~inject =
              ])
       ; Loon.Popover.content
           ~align:End
+          ~dismiss_on_focus_outside:false
           ~side_offset:8.
           ~attrs:[ Attr.create "aria-label" "Session activity" ]
           ~class_:"loon quick-popover session-card"
           p
           (if open_
-           then quick_content m ~inject:act ~change ~active ~running
+           then quick_content m ~inject ~change ~active ~running
            else [])
       ]))
 ;;

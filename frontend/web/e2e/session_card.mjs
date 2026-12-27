@@ -145,6 +145,8 @@ try {
   await page.keyboard.press("Escape");
   await page.locator(".job-inspector").waitFor({ state: "hidden" });
 
+  await live.waitFor();
+  await dismiss();
   await command("!&echo oops; exit 3");
   await page.locator("#chat", { hasText: "exited 3" }).waitFor();
   await open();
@@ -172,6 +174,12 @@ try {
   section("the worktrees unfolded");
   console.log(await popup.locator(".session-card-worktree").evaluateAll(rows =>
     rows.map(r => `${r.innerText.replace(/\n/g, " ")}${r.getAttribute("aria-current") ? " (here)" : ""}`).join("\n")));
+  const trees = popup.locator(".quick-tree-list");
+  if (!await trees.evaluate(el => getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)" &&
+      el.getBoundingClientRect().top >= document.querySelector(".quick-footer").getBoundingClientRect().bottom &&
+      [...el.querySelectorAll(".session-card-worktree")].every(row => row.querySelector("svg"))))
+    throw new Error("Worktrees should be grouped below the activity controls");
+  await screenshot("worktrees open");
   await live.click();
   await page.locator(".job-inspector .job-stop").click();
   await trigger.filter({ hasText: "1 job" }).waitFor();
@@ -179,6 +187,9 @@ try {
   await page.locator(".job-inspector").waitFor({ state: "hidden" });
   await page.locator("#chat", { hasText: "killed" }).waitFor();
   await idle();
+
+  await popup.locator(".session-card-worktree").first().waitFor();
+  await dismiss();
 
   // A subagent's chat in the session's place: the composer writes to it;
   // the breadcrumb says where it is.
@@ -188,8 +199,9 @@ try {
   await popup.locator(".quick-history").click();
   await popup.locator(".quick-finished").click();
   await popup.locator(".session-card-agent").first().click();
-  await popup.waitFor({ state: "hidden" });
   await page.locator(".subagent-chat").waitFor();
+  await popup.waitFor();
+  await dismiss();
   await page.locator(".subagent-chat", { hasText: "There are 42 modules." }).first().waitFor();
   section("a subagent's chat");
   console.log(clean(await page.locator("#chat").innerText()));
