@@ -1,10 +1,8 @@
 open! Core
 open! Import
 
-(** The session card's own state (in the chat's top-right corner; a sheet
-    from the bottom on a phone): which of its sections are unfolded, and
-    whether the phone's sheet is open. Whether the card shows beside the chat
-    is [Model.session_card_open]. *)
+(** The desktop activity popover and the phone sheet share visibility.
+    The desktop history groups and the phone sections fold independently. *)
 
 module Section : sig
   type t =
@@ -13,6 +11,9 @@ module Section : sig
     | Ended (** the finished and failed subagents, in one row *)
     | Jobs
     | Ended_jobs (** the jobs that exited or were killed, in one row *)
+    | History
+    | Failed
+    | Finished
     | Worktrees
   [@@deriving sexp_of, equal]
 end
@@ -20,7 +21,7 @@ end
 module Action : sig
   type t =
     | Fold of Section.t (** fold or unfold it *)
-    | Sheet of bool (** a phone's sheet opens or closes *)
+    | Sheet of bool (** open or close activity, resetting desktop history *)
   [@@deriving sexp_of]
 end
 
@@ -30,6 +31,9 @@ type t =
   ; jobs_open : bool
   ; ended_jobs_open : bool
   ; worktrees_open : bool
+  ; history_open : bool
+  ; failed_open : bool
+  ; finished_open : bool
   ; sheet : bool
   }
 [@@deriving sexp_of, equal]

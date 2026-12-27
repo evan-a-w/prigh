@@ -305,15 +305,13 @@ const showChips = async (label, cover) => {
 };
 
 // A subagent's chat in the session's place: which, its transcript, the
-// breadcrumb, the session card and the composer, elapsed times replaced.
+// breadcrumb and the composer, elapsed times replaced.
 const showSubagent = async label => {
   section(label);
   const times = t => clean(t).replace(/\b\d+(m \d\d)?s\b/g, "<T>");
-  const ages = t => clean(t).replace(/\b(now|\d+[smhd])$/gm, "<age>");
   console.log(`on show: ${await page.locator(".subagent-chat").getAttribute("data-subagent")}`);
   console.log(times(await page.locator(".subagent-chat").innerText()));
   console.log(`breadcrumb: ${times(await page.locator(".session-crumbs").innerText()).replace(/\n/g, " ")}`);
-  console.log(`card: ${ages(await page.locator(".session-card").innerText()).replace(/\n/g, " | ")}`);
   console.log(`composer: ${await page.locator(".composer textarea").getAttribute("placeholder")}`);
   await screenshot(label);
 };
@@ -839,22 +837,22 @@ try {
 
   // 8. Subagents (one nested in a background one) are chats: a line in the
   //    transcript opens its chat in the session's place, Alt+N its Nth
-  //    subagent's; the breadcrumb and the session card show its lineage;
+  //    subagent's; the breadcrumb shows its lineage;
   //    Esc goes to the parent's chat.
   await send("survey it");
   await bodyHas("Started a survey and a job.");
   await idle();
-  await page.waitForFunction(() => document.querySelector(".session-card-ended")
-    && !document.querySelector(".session-card-agent.running"));
-  section("the session's card lists its subagent");
-  console.log(clean(await page.locator(".session-card").innerText()).replace(/\b(now|\d+[smhd])$/gm, "<age>"));
+  await page.locator("#quick-look-trigger").click();
+  await page.locator(".quick-history").click();
+  await page.locator(".quick-finished").click();
+  await page.locator(".session-card-agent", { hasText: "Survey the project" }).first().waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("#quick-look-content").waitFor({ state: "hidden" });
   await page.locator("#chat .tool-subagent .tool-head[data-agent=a1]").click();
   await page.waitForSelector(".subagent-chat[data-subagent=a1] .entries");
-  await page.locator(".session-card-parent").first().waitFor();
   await showSubagent("its line opens its chat");
   await page.keyboard.press("Alt+1");
   await page.waitForSelector(".subagent-chat[data-subagent='a1/n1'] .entries");
-  await page.waitForFunction(() => document.querySelectorAll(".session-card-parent").length === 2);
   await showSubagent("Alt+1: its own subagent's chat");
   await page.keyboard.press("Escape");
   await page.waitForSelector(".subagent-chat[data-subagent=a1]");

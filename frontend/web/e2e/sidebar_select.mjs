@@ -140,6 +140,10 @@ try {
     for (const width of [200, 246, 280]) {
       sidebar.style.width = width + "px";
       const { left, right } = sidebar.getBoundingClientRect();
+      const start = sidebar.querySelector(".new-session").getBoundingClientRect();
+      const search = sidebar.querySelector("#control-open").getBoundingClientRect();
+      if (search.left - start.right > 4 || start.right > search.left)
+        throw new Error("New session should fill the space up to Search at " + width);
       for (const el of sidebar.querySelectorAll(".sessions-toolbar button, .sidebar-actions button")) {
         const box = el.getBoundingClientRect();
         if (box.left < left || box.right > right) throw new Error(el.innerText + " outside " + width);

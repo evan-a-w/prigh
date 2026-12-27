@@ -433,7 +433,6 @@ module Action = struct
     | Set_utc_offset of Time_ns.Span.t
     | Set_browser_time_zone of string
     | Set_narrow of bool
-    | Set_quick_look of bool
     | Code_size of int
     | Set_desktop of bool
     | Set_origin of string
@@ -856,7 +855,6 @@ module Model = struct
     ; code : Code_editor.t
     ; review : Code_review.t
     ; review_memory : Review_memory.t
-    ; quick_look : bool
     ; code_size : Code_size.t
     ; model_menu : Model_menu.t
       (** the model chip's menu: its tab, "Show more", the access menu *)
@@ -902,7 +900,6 @@ module Model = struct
     ; prefs : Pref_sync.t
     ; generate : Generate.t
     ; git_bar : Git_bar.t
-    ; session_card_open : bool
     ; session_card : Session_card.t
     ; job_seq : int
     ; agent_jobs : Agents.Job.t list
@@ -983,7 +980,6 @@ module Model = struct
         ; files
         ; review
         ; review_memory
-        ; quick_look
         ; code_size
         ; model_menu
         ; favourite_models
@@ -1022,7 +1018,6 @@ module Model = struct
         ; prefs
         ; generate
         ; git_bar
-        ; session_card_open
         ; session_card
         ; job_seq
         ; agent_jobs
@@ -1098,7 +1093,6 @@ module Model = struct
     && phys_equal files b.files
     && phys_equal review b.review
     && phys_equal review_memory b.review_memory
-    && phys_equal quick_look b.quick_look
     && phys_equal code_size b.code_size
     && phys_equal model_menu b.model_menu
     && phys_equal favourite_models b.favourite_models
@@ -1137,7 +1131,6 @@ module Model = struct
     && phys_equal prefs b.prefs
     && phys_equal generate b.generate
     && phys_equal git_bar b.git_bar
-    && Bool.equal session_card_open b.session_card_open
     && phys_equal session_card b.session_card
     && job_seq = b.job_seq
     && phys_equal agent_jobs b.agent_jobs
@@ -1190,8 +1183,6 @@ module Model = struct
     ; narrow = t.narrow
     }
   ;;
-
-  let quick_look t = t.quick_look && not t.narrow
 
   let running t =
     match t.state with
@@ -1505,7 +1496,6 @@ let init =
   ; code = Code_editor.empty
   ; review = Code_review.empty
   ; review_memory = Review_memory.empty
-  ; quick_look = false
   ; code_size = Code_size.default
   ; model_menu = Model_menu.init
   ; favourite_models = []
@@ -1544,7 +1534,6 @@ let init =
   ; prefs = Pref_sync.init
   ; generate = Generate.empty
   ; git_bar = Git_bar.empty
-  ; session_card_open = true
   ; session_card = Session_card.default
   ; job_seq = 0
   ; agent_jobs = []
@@ -1789,7 +1778,7 @@ let with_review (m : Model.t) ((review : Code_review.t), outs) =
       { m with
         files = fst (Files.update m.files Close)
       ; sidebar_open = false
-      ; session_card = { m.session_card with sheet = false }
+      ; session_card = Session_card.apply m.session_card (Sheet false)
       }
     else m
   in
@@ -1828,7 +1817,7 @@ let with_code (m : Model.t) ((code : Code_editor.t), outs) =
       ; sidebar_open = m.sidebar_open && not m.narrow
       ; session_card =
           (if m.narrow
-           then { m.session_card with sheet = false }
+           then Session_card.apply m.session_card (Sheet false)
            else m.session_card)
       }
     else m
@@ -1886,7 +1875,7 @@ let with_files (m : Model.t) ((files : Files.t), outs) =
     then
       { m with
         sidebar_open = false
-      ; session_card = { m.session_card with sheet = false }
+      ; session_card = Session_card.apply m.session_card (Sheet false)
       }
     else m
   in
@@ -2506,7 +2495,7 @@ let open_dialog (m : Model.t) ?(focus = "dialog") dialog =
       dialog = Some dialog
     ; completion = None
     ; return_to_settings = false
-    ; session_card = { m.session_card with sheet = false }
+    ; session_card = Session_card.apply m.session_card (Sheet false)
     }
   , [ Command.Focus focus ] )
 ;;
@@ -3275,15 +3264,6 @@ let fetch_prefs (m : Model.t) =
   | None -> [ rpc "get_prefs" (Prefs.get_params ~keys:Key.all) ~tag:Prefs ]
 ;;
 
-let set_quick_look (m : Model.t) quick_look =
-  if Bool.equal m.quick_look quick_look
-  then m
-  else if m.narrow
-  then { m with quick_look }
-  else
-    { m with quick_look; session_card = { m.session_card with sheet = false } }
-;;
-
 (* A preference from the browser's cache, the backend or another of the
    user's frontends. Whether the terminal is open follows only at [startup]:
    another browser opening its own is no reason to open ours. *)
@@ -3383,13 +3363,6 @@ let apply_pref (m : Model.t) ~startup ({ key; value } : Prefs.Change.t) =
       { m with history = History.of_list entries })
   else if String.equal key Key.review
   then { m with review_memory = Review_memory.of_json value }
-  else if String.equal key Key.quick_look
-  then
-    set_quick_look
-      m
-      (match value with
-       | Some `True -> true
-       | _ -> false)
   else if String.equal key Key.code_size
   then
     { m with
@@ -3644,7 +3617,7 @@ let open_terminal (m : Model.t) =
     ; review_drawer = false
     ; session_card =
         (if m.narrow
-         then { m.session_card with sheet = false }
+         then Session_card.apply m.session_card (Sheet false)
          else m.session_card)
     }
   , (if m.terminal.open_ then [] else save_pref m Key.terminal_open (Some `True))
@@ -3698,16 +3671,13 @@ let refetch_shown (m : Model.t) =
 
 (* ---- the session card, and a subagent's chat in the session's place *)
 
-(* On a phone the card is a sheet, closed until asked for. *)
 let toggle_session_card (m : Model.t) =
-  if m.narrow || Model.quick_look m
-  then
-    ( { m with
-        session_card = { m.session_card with sheet = not m.session_card.sheet }
-      ; status_tray = false
-      }
-    , [] )
-  else { m with session_card_open = not m.session_card_open }, []
+  ( { m with
+      session_card =
+        Session_card.apply m.session_card (Sheet (not m.session_card.sheet))
+    ; status_tray = false
+    }
+  , [] )
 ;;
 
 (* The composer writes to the subagent on show ([Model.recipient]); its
@@ -3721,7 +3691,7 @@ let open_subagent_chat (m : Model.t) id =
         subagent_chat = Some id
       ; agent_jobs = []
       ; agent_poll = None
-      ; session_card = { m.session_card with sheet = false }
+      ; session_card = Session_card.apply m.session_card (Sheet false)
       ; status_tray = false
       }
     , fetch @ [ focus_editor ] )
@@ -3735,7 +3705,7 @@ let close_subagent_chat (m : Model.t) =
         subagent_chat = None
       ; agent_jobs = []
       ; agent_poll = None
-      ; session_card = { m.session_card with sheet = false }
+      ; session_card = Session_card.apply m.session_card (Sheet false)
       }
     , [ focus_editor ] )
 ;;
@@ -3941,11 +3911,8 @@ let with_item (m : Model.t) arg ~f =
 
 (* [/agents] and [/jobs]: the session card, which lists them. *)
 let show_session_card (m : Model.t) =
-  if m.narrow || Model.quick_look m
-  then
-    ( { m with session_card = { m.session_card with sheet = true } }
-    , [ list_subagents; list_jobs ] )
-  else { m with session_card_open = true }, [ list_subagents; list_jobs ]
+  ( { m with session_card = Session_card.apply m.session_card (Sheet true) }
+  , [ list_subagents; list_jobs ] )
 ;;
 
 (* [/agents cancel] and [/jobs kill]. *)
@@ -5966,7 +5933,6 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
     ; generate = Generate.empty
     ; downsizing = []
     ; git_bar = Git_bar.empty
-    ; quick_look = false
     ; session_card = Session_card.default
     ; agent_jobs = []
     ; agent_poll = None
@@ -12175,7 +12141,6 @@ let setting_opener (m : Model.t) (setting : Control_setting.t) =
   | Corners
   | Font
   | Code_font
-  | Activity_layout
   | Default_directory
   | Budget
   | Archive_after
@@ -12330,7 +12295,6 @@ let setting_value (m : Model.t) (setting : Control_setting.t) =
     | Corners -> Some (Theme.Radius.to_string m.theme.radius)
     | Font -> Some (Theme.Sans.to_string m.theme.sans)
     | Code_font -> Some (Theme.Mono.to_string m.theme.mono)
-    | Activity_layout -> Some (if m.quick_look then "Quick look" else "Panel")
     | _ when Control_setting.session setting -> Some (session_value m setting)
     | _ -> Option.bind m.config ~f:(fun c -> config_value m c setting)
   in
@@ -12345,7 +12309,6 @@ let control_settings (m : Model.t) =
     if
       (Control_setting.superuser_only setting && not (superuser m))
       || (Control_setting.composer_only setting && not (composer_engine m))
-      || (m.narrow && Control_setting.equal setting Activity_layout)
     then None
     else
       Some
@@ -12947,15 +12910,12 @@ let update_connected (m : Model.t) (action : Action.t) =
     else
       ( { m with
           narrow
-        ; session_card = { m.session_card with sheet = false }
+        ; session_card = Session_card.apply m.session_card (Sheet false)
         ; sidebar_open = not narrow
         ; review_drawer = false
         ; review = { m.review with narrow; display_open = false }
         }
       , [] )
-  | Set_quick_look quick_look ->
-    ( set_quick_look m quick_look
-    , save_pref m Key.quick_look (Option.some_if quick_look `True) )
   | Code_size by ->
     let code_size = Code_size.step m.code_size by in
     let m, cmds =

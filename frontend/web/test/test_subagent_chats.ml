@@ -30,7 +30,8 @@ let%expect_test "bridge progress and report without chat messages" =
   show ();
   H.event h (end_ ~call:"s1" ~agent:"a1" ~turns:1 "Checked the parser");
   show ();
-  [%expect {|
+  [%expect
+    {|
     Running…
     Checking the parser
     (Rpc (method_ list_subagents) (params ()) (tag Subagents))
@@ -78,15 +79,16 @@ let where h =
   print_endline "crumbs:";
   H.text h ~selector:".chrome-center";
   print_endline "card:";
-  H.text h ~selector:".session-card";
+  H.quiet h (fun () -> H.act h (Session_card (Sheet true)));
+  H.text h ~selector:".quick-popover";
   print_endline "shown:";
   H.elements h ~selector:"[data-subagent]";
   H.names h ~selector:".composer .editor"
 ;;
 
 let%expect_test
-    "a subagent's chat: its lineage in the breadcrumb and the card, Back to \
-     its parent, Esc to the session"
+    "a subagent's chat: breadcrumb lineage and Quick look, Back to its parent, \
+     Esc to the session"
   =
   let h = H.create () in
   survey h;
@@ -96,8 +98,9 @@ let%expect_test
     crumbs:
     New session
     card:
-    (Subagents 1)
-    (Survey the repository working…)
+    Running now ()
+    (Survey the repository 0s)
+    (History)
     shown:
     textarea "Message"
     |}];
@@ -105,6 +108,7 @@ let%expect_test
   where h;
   [%expect
     {|
+    (Session_card (Sheet false))
     (Open_subagent_chat a1)
     (Focus editor)
     crumbs:
@@ -112,10 +116,9 @@ let%expect_test
     /
     Survey the repository
     card:
-    (Parents 1)
-    (Root)
-    (Subagents 1)
-    (Count the modules thinking…)
+    Running now ()
+    (Count the modules 0s)
+    (History)
     shown:
     <div class="subagent-chat">
     textarea "Message"
@@ -125,6 +128,7 @@ let%expect_test
   where h;
   [%expect
     {|
+    (Session_card (Sheet false))
     (Open_subagent_chat a1/n1)
     (Focus editor)
     crumbs:
@@ -134,25 +138,22 @@ let%expect_test
     /
     Count the modules
     card:
-    (Parents 2)
-    (Root) (Survey the repository)
+    Session activity ()
+    Nothing running
+    (History)
     shown:
     <div class="subagent-chat">
     textarea "Message"
     |}];
   H.act h Subagent_back;
   H.text h ~selector:".chrome-center";
-  H.text h ~selector:".session-card";
+  H.text h ~selector:".quick-popover";
   [%expect
     {|
     (Focus editor)
     (New session)
     /
     Survey the repository
-    (Parents 1)
-    (Root)
-    (Subagents 1)
-    (Count the modules thinking…)
     |}];
   H.key h "Escape";
   where h;
@@ -163,8 +164,9 @@ let%expect_test
     crumbs:
     New session
     card:
-    (Subagents 1)
-    (Survey the repository working…)
+    Running now ()
+    (Survey the repository 0s)
+    (History)
     shown:
     textarea "Message"
     |}]

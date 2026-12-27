@@ -269,6 +269,7 @@ let%expect_test
     {|
     (Sessions (Ctrl+B))
     New session
+    (Session activity)
     (Files (Ctrl+Shift+F)) (Terminal (Ctrl+`)) (Review changes (Alt+R))
     (Settings (Ctrl+, or /settings))
     |}];

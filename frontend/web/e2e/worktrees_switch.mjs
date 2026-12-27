@@ -1,10 +1,6 @@
-// A session's worktrees are in the session card as soon as the user is back
-// in it from another session (in another repository), with no frame where
-// they are gone: subagents of a pinned session make worktrees, the user goes
-// to a session in another repository and back, more are made, and away and
-// back again; on a desktop and on a 390x844 phone (the card a sheet there). Run by
-// prigh_web.sh; prints normalised snapshots (the expected output is in
-// ENGINE.expected).
+// A pinned session's worktrees after switching between repositories.
+// Count them on every frame the list is visible in Quick look, and check
+// the phone sheet after opening it. Run by prigh_web.sh.
 //
 // Environment: PLAYWRIGHT_MODULE, PRIGH_BACKEND, SITE, TEST_DIR, TOKEN, and
 // optionally SHOTS.
@@ -150,7 +146,8 @@ const startCounting = (target, title, want) => target.evaluate(([title, want]) =
   const count = () => {
     const open = document.querySelector(".session.selected .session-title")?.innerText.trim() === title
       && !document.querySelector(".session.opening");
-    if (!open) return;
+    // Only an open, expanded popover can display a worktree count.
+    if (!open || !document.querySelector('#quick-look-content [aria-controls=session-card-worktrees-content][aria-expanded=true]')) return;
     const n = document.querySelectorAll(".session-card .session-card-worktree").length;
     seen.frames++;
     seen.least = Math.min(seen.least, n);
@@ -201,9 +198,15 @@ const worktreesInCard = (p, n) => p.waitForFunction(n =>
   document.querySelectorAll(".session-card .session-card-worktree").length === n, n);
 // The card's worktrees unfolded (they start folded; it stays so after).
 const unfold = async p => {
+  if (p === desktop && !await p.locator("#quick-look-content").isVisible())
+    await p.locator("#quick-look-trigger").click();
   const fold = p.locator(".session-card [aria-controls=session-card-worktrees-content]");
   await fold.waitFor();
   if (await fold.getAttribute("aria-expanded") !== "true") await fold.click();
+};
+const dismissActivity = async p => {
+  await p.keyboard.press("Escape");
+  await p.locator("#quick-look-content").waitFor({ state: "hidden" });
 };
 // A phone's session card: a sheet from ⋯, its worktrees unfolded.
 const sheet = async p => {
@@ -229,11 +232,19 @@ const drawer = async p => {
 // worktrees are looked at once it opens.
 const switchTo = async (p, title, watched, want, label, { phone = false } = {}) => {
   if (phone) await drawer(p);
-  if (!phone) await startCounting(p, watched, want);
+  if (!phone) {
+    await startCounting(p, watched, want);
+    if (title !== watched) {
+      await unfold(p);
+      await worktreesInCard(p, want);
+      await dismissActivity(p);
+    }
+  }
   const row = titled(p, title).locator(".session-open");
   if (phone) await row.tap(); else await row.click();
   await selected(p, title);
   await p.waitForFunction(() => !document.querySelector(".session.opening"));
+  if (!phone && title === watched) await unfold(p);
   // The listings asked for on the way answered, and drawn.
   const calls = listing.get(p);
   if (calls.pending.size) await new Promise(go => calls.waiting.push(go));
@@ -248,7 +259,7 @@ const switchTo = async (p, title, watched, want, label, { phone = false } = {}) 
   }
   await p.mouse.move(1000, 400).catch(() => {});
   await tree(label, p);
-  if (phone && title === watched) await closeSheet(p);
+  if (title === watched) await (phone ? closeSheet(p) : dismissActivity(p));
 };
 
 try {
@@ -259,8 +270,9 @@ try {
   await send(desktop, work);
   await unfold(desktop);
   await worktreesInCard(desktop, 1);
+  await dismissActivity(desktop);
   await run(desktop, "/pin");
-  await desktop.locator(".sessions", { hasText: "Pinned" }).waitFor();
+  await desktop.locator(".sessions .session-pin").waitFor();
 
   // Another session, in another repository.
   await desktop.locator(".new-session").click();
@@ -270,9 +282,12 @@ try {
   await send(desktop, "A landing page");
   // Its row is listed once the backend has the session: wait for it.
   await desktop.locator(".sessions .session.selected", { hasText: "A landing page" }).waitFor();
+  await desktop.locator("#quick-look-trigger").click();
+  await desktop.locator("#quick-look-content").waitFor();
   await worktreesInCard(desktop, 0);
   await desktop.mouse.move(1000, 400);
   await tree("in the other session", desktop);
+  await dismissActivity(desktop);
 
   // A phone, also first in the other session, then in the work session:
   // both have the work repository's listing from before the next worktrees.
@@ -289,8 +304,10 @@ try {
 
   // Two more subagents, two more worktrees, while both are in it.
   await send(desktop, "More subagents");
+  await unfold(desktop);
   await worktreesInCard(desktop, 3);
   await tree("more worktrees", desktop);
+  await dismissActivity(desktop);
   await sheet(phone);
   await worktreesInCard(phone, 3);
   await tree("on a phone: more worktrees", phone);

@@ -65,6 +65,7 @@ module Icon : sig
     | User_plus
     | Copy
     | Check
+    | List_checks
     | Terminal
     | Restart
     | Target
@@ -116,7 +117,7 @@ module Icon : sig
     | Deepseek
     | Monitor (** a tool host *)
     | Square_pen (** a new session *)
-    | Panel_right (** the session card *)
+    | Activity (** the session card *)
     | Panel_bottom (** the terminal *)
     | Usage (** a bar chart: usage and cost *)
     | Gemini

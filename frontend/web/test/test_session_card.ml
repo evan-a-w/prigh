@@ -2,9 +2,7 @@ open! Core
 module H = Harness
 open Agent_events
 
-(* The session card in the chat's top-right corner: the session's subagents
-   (each opens its transcript in the chat's place) and its worktrees (each
-   opens its menu); on a phone a sheet from the bottom. *)
+(* Desktop Quick look and the phone activity sheet. *)
 
 let events h = List.iter ~f:(H.event h)
 
@@ -74,83 +72,46 @@ let with_worktrees () =
     ()
 ;;
 
-let%expect_test
-    "the card: subagents unfolded, worktrees folded; the chat keeps its margin"
-  =
+let open_phone_sheet h =
+  H.quiet h (fun () ->
+    H.act h (Set_narrow true);
+    H.act h Toggle_session_card)
+;;
+
+let open_activity h =
+  H.quiet h (fun () -> H.click h ~selector:"#quick-look-trigger")
+;;
+
+let%expect_test "activity opens worktrees without moving the transcript" =
   let h = with_worktrees () in
   two_agents h;
   H.reply h "list_worktrees" worktrees;
-  H.text h ~selector:".session-card";
-  [%expect
-    {|
-    (Subagents 2)
-    (Fix the touch targets working…) (Review the phone layout thinking…)
-    (Worktrees 2)
-    |}];
-  (* Unfolding the worktrees, the session's own (the sidebar no longer
-     lists them): each opens its menu. *)
-  H.click h ~selector:"[aria-controls=session-card-worktrees-content]";
-  H.text h ~selector:".session-card";
+  H.names h ~selector:"#quick-look-trigger";
+  open_activity h;
+  H.text h ~selector:".quick-popover";
+  H.elements h ~selector:".main";
+  H.click h ~selector:".quick-worktrees";
   H.names h ~selector:".session-card-worktree";
+  H.right_click h ~nth:1 ~selector:".session-card-worktree";
   [%expect
     {|
+    button "Session activity: 2 agents"
+    (Session_card (Sheet true))
+    Running now ()
+    (Fix the touch targets 0s) (Review the phone layout 0s)
+    (History) (2)
+    <main class="main">
     (Session_card (Fold Worktrees))
-    (Subagents 2)
-    (Fix the touch targets working…) (Review the phone layout thinking…)
-    (Worktrees 2)
-    (feat/ui 3 changed) (fix/chips)
     button "feat/ui 3 changed" -- ~/.prigh/worktrees/work/feat-ui
     button "fix/chips" -- ~/.prigh/worktrees/work/fix-chips
-    |}];
-  H.click h ~nth:1 ~selector:".session-card-worktree";
-  [%expect
-    {|
+    (Session_card (Sheet false))
     (Open_menu
      ((target
        (Worktree (session /sessions/s1.jsonl)
         (path /home/ada/.prigh/worktrees/work/fix-chips)))
-      (anchor (Element worktree-s1--home-ada--prigh-worktrees-work-fix-chips))))
+      (anchor (Element quick-look-trigger))))
     (Focus dialog)
-    (Place_menu (Element worktree-s1--home-ada--prigh-worktrees-work-fix-chips))
-    |}];
-  (* Folding the subagents away. *)
-  H.click h ~selector:"[aria-controls=session-card-subagents-content]";
-  H.text h ~selector:".session-card";
-  [%expect
-    {|
-    (Session_card (Fold Subagents))
-    (Subagents 2)
-    (Worktrees 2)
-    (feat/ui 3 changed) (fix/chips)
-    |}];
-  (* The main pane is a size container that pads the chat clear of the
-     card by what its margin lacks. *)
-  H.elements h ~selector:".main";
-  [%expect
-    {| <main class="*:[--push:max(0px,calc(var(--column)/2+232px-50cqw))] @container @max-[820px]:*:[--push:0px] @max-[820px]:[&_.chat]:pr-(--edge) [&>.composer]:ml-[max(0px,calc((100%-var(--column))/2-var(--edge)-var(--push)))] [&>.composer]:mr-auto [&_.chat]:pr-[232px] main session-card-push"> |}];
-  (* The chrome's button hides it, and the padding goes with it. *)
-  H.click h ~selector:".session-card-toggle";
-  H.elements h ~selector:".session-card";
-  H.elements h ~selector:".main";
-  [%expect
-    {|
-    Toggle_session_card
-    <main class="main">
-    |}];
-  H.show h ~selector:".session-card-toggle";
-  [%expect
-    {|
-    <button type="button"
-            data-slot="button"
-            data-variant="ghost"
-            data-size="icon-sm"
-            title="Subagents, jobs and worktrees"
-            aria-label="Subagents, jobs and worktrees"
-            aria-pressed="false"
-            class="[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0 active:not-aria-[haspopup]:translate-y-px aria-expanded:bg-muted aria-expanded:text-foreground aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-clip-padding border border-transparent dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:hover:bg-muted/50 disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 font-medium group/button hover:bg-muted hover:text-foreground in-data-[slot=button-group]:rounded-lg inline-flex items-center justify-center outline-none rounded-[min(var(--radius-md),12px)] rounded-lg select-none session-card-toggle shrink-0 size-7 text-muted-foreground text-sm transition-all whitespace-nowrap"
-            @on_click>
-      <icon class="panel_right"> </icon>
-    </button>
+    (Place_menu (Element quick-look-trigger))
     |}]
 ;;
 
@@ -163,6 +124,7 @@ let%expect_test "a subagent finishes: how long ago, then failed" =
       [ end_ ~call:"s1" ~agent:"a1" ~turns:2 "Done: 44px everywhere."
       ; end_ ~error:true ~call:"s2" ~agent:"a2" ~turns:1 "The phone died."
       ]);
+  open_phone_sheet h;
   H.text h ~selector:".session-card";
   H.click h ~selector:".session-card-ended";
   H.texts h ~selector:".session-card-agent" |> List.iter ~f:print_endline;
@@ -171,6 +133,7 @@ let%expect_test "a subagent finishes: how long ago, then failed" =
   H.texts h ~selector:".session-card-agent" |> List.iter ~f:print_endline;
   [%expect
     {|
+    Activity
     (Subagents)
     (1 finished · 1 failed)
     (Session_card (Fold Ended))
@@ -184,9 +147,12 @@ let%expect_test "a subagent finishes: how long ago, then failed" =
 let%expect_test "a subagent's chat in the session's place; Esc goes back" =
   let h = H.create () in
   two_agents h;
+  open_activity h;
   H.click h ~selector:".session-card-agent";
   [%expect
     {|
+    (Session_card (Sheet true))
+    (Session_card (Sheet false))
     (Open_subagent_chat a1)
     (Focus editor)
     |}];
@@ -196,7 +162,6 @@ let%expect_test "a subagent's chat in the session's place; Esc goes back" =
     {|
     bash dune build
     <div class="chrome-anchor loon">
-    <div class="h-0 loon relative session-card-anchor z-[5]">
     <Vdom.Node.none-widget class="">
     <div class="chat-frame">
     <div class="toast-anchor">
@@ -299,7 +264,7 @@ let%expect_test
     <main class="main">
     Toggle_status_tray
     Toggle_session_card
-    This session
+    Activity
     (Subagents 2)
     (Fix the touch targets working…) (Review the phone layout thinking…)
     (Session_card (Sheet false))
@@ -314,6 +279,7 @@ let%expect_test
   two_agents h;
   H.quiet h (fun () ->
     events h [ end_ ~call:"s1" ~agent:"a1" ~turns:2 "Done: 44px everywhere." ]);
+  open_phone_sheet h;
   H.text h ~selector:".session-card";
   H.names h ~selector:".session-card-ended";
   H.quiet h (fun () ->
@@ -335,20 +301,25 @@ let%expect_test
   print_s [%sexp ((H.model h).session_card : Prigh_web.Session_card.t)];
   [%expect
     {|
+    Activity
     (Subagents 1)
     (Review the phone layout thinking…) (1 finished)
     button "1 finished"
+    Activity
     (Subagents)
     (1 finished · 1 failed)
     (Session_card (Fold Ended))
+    Activity
     (Subagents)
     (1 finished · 1 failed) (Fix the touch targets now) (Review the phone layout failed now)
     (Session_card (Fold Ended))
+    Activity
     (Subagents)
     (1 finished · 1 failed)
     (Session_card (Fold Ended))
     ((subagents_open true) (ended_open false) (jobs_open true)
-     (ended_jobs_open false) (worktrees_open false) (sheet false))
+     (ended_jobs_open false) (worktrees_open false) (history_open false)
+     (failed_open false) (finished_open false) (sheet false))
     |}]
 ;;
 
@@ -369,9 +340,11 @@ let%expect_test
   two_agents h;
   H.reply h "list_worktrees" worktrees;
   H.reply h "list_jobs" jobs;
+  open_phone_sheet h;
   H.text h ~selector:".session-card";
   [%expect
     {|
+    Activity
     (Subagents 2)
     (Fix the touch targets working…) (Review the phone layout thinking…)
     (Jobs 1)
@@ -415,6 +388,7 @@ let%expect_test
   [%expect
     {|
     (Session_card (Fold Jobs))
+    Activity
     (Subagents 2)
     (Fix the touch targets working…) (Review the phone layout thinking…)
     (Jobs 1)
@@ -425,6 +399,7 @@ let%expect_test
 let%expect_test "a running job's button kills it: acknowledged at once" =
   let h = H.create () in
   H.reply h "list_jobs" jobs;
+  open_phone_sheet h;
   H.names h ~selector:".session-card-kill";
   H.click h ~selector:".session-card-kill";
   H.names h ~selector:".session-card-kill";
@@ -444,6 +419,7 @@ let%expect_test "a running job's button kills it: acknowledged at once" =
     button "Kill j1" -- Killing j1…
     <button class="[&_svg:not([class*='size-'])]:size-3 [&_svg]:pointer-events-none [&_svg]:shrink-0 active:not-aria-[haspopup]:translate-y-px aria-expanded:bg-muted aria-expanded:text-foreground aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-clip-padding border border-transparent dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:hover:bg-muted/50 disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 font-medium group/button hover:bg-muted hover:text-destructive in-data-[slot=button-group]:rounded-lg inline-flex items-center justify-center narrow:size-11 outline-none rounded-[min(var(--radius-md),10px)] rounded-lg select-none session-card-kill shrink-0 size-6 text-muted-foreground text-sm transition-all whitespace-nowrap">
     (Rpc (method_ list_jobs) (params ()) (tag Jobs))
+    Activity
     (Jobs)
     (1 killed)
     |}]
@@ -456,6 +432,7 @@ let%expect_test
   let h = H.create () in
   two_agents h;
   H.reply h "list_jobs" jobs;
+  open_phone_sheet h;
   H.quiet h (fun () -> H.click h ~selector:".session-card-jobs-ended");
   H.quiet h (fun () -> H.act h (Open_subagent_chat "a1"));
   H.elements h ~selector:".session-card-job";
@@ -472,14 +449,9 @@ let%expect_test
   [%expect
     {|
     (Session_card (Fold Ended_jobs))
-    (Parents 1)
-    (Root)
-    <div class="flex gap-1 hover:bg-accent items-center narrow:min-h-11 pl-2 pr-1 py-1 rounded-md running session-card-job text-[12px] w-full">
-    <div class="flex gap-1 hover:bg-accent items-center narrow:min-h-11 pl-2 pr-1 py-1 rounded-md session-card-job text-[12px] w-full">
-    <div class="flex gap-1 hover:bg-accent items-center narrow:min-h-11 pl-2 pr-1 py-1 rounded-md session-card-job text-[12px] w-full">
-    <div class="flex gap-1 hover:bg-accent items-center narrow:min-h-11 pl-2 pr-1 py-1 rounded-md session-card-job text-[12px] w-full">
     ((subagents_open true) (ended_open false) (jobs_open true)
-     (ended_jobs_open false) (worktrees_open false) (sheet false))
+     (ended_jobs_open false) (worktrees_open false) (history_open false)
+     (failed_open false) (finished_open false) (sheet false))
     |}]
 ;;
 
@@ -536,6 +508,40 @@ let%expect_test "phone job inspector: refresh until exit, ignore closed replies"
   [%expect {| Loading output… |}]
 ;;
 
+let%expect_test
+    "Quick look links directly to output and stop is in the inspector"
+  =
+  let h = H.create () in
+  two_agents h;
+  H.reply h "list_jobs" jobs;
+  H.names h ~selector:"#quick-look-trigger";
+  open_activity h;
+  H.text h ~selector:".quick-popover";
+  H.click h ~selector:".session-card-job";
+  H.elements h ~selector:".quick-popover";
+  H.reply h "job_detail" (detail ~running:true);
+  H.text h ~selector:"#job-tail";
+  H.click h ~selector:".job-stop";
+  H.text h ~selector:".job-stop[disabled]";
+  [%expect
+    {|
+    button "Session activity: 2 agents \194\183 1 job"
+    (Session_card (Sheet true))
+    Running now ()
+    (Fix the touch targets 0s) (Review the phone layout 0s) (npm run dev 1m 15s)
+    (History)
+    (Session_card (Sheet false))
+    (Inspect_job j1)
+    (Focus dialog)
+    (Rpc (method_ job_detail) (params ((id j1))) (tag (Job_detail 1)))
+    ready
+    warning
+    (Kill_job j1)
+    (Rpc (method_ kill_job) (params ((job_id j1))) (tag Show_error))
+    (Stopping…)
+    |}]
+;;
+
 let%expect_test "subagent job list and inspection use the active owner" =
   let h = H.create () in
   two_agents h;
@@ -543,10 +549,14 @@ let%expect_test "subagent job list and inspection use the active owner" =
     H.act h (Open_subagent_chat "a1");
     H.act h (Clock H.now);
     H.act h (Reply (Agent_jobs 1, Ok (Jsonaf.of_string jobs))));
-  H.elements h ~selector:".session-card-kill";
-  H.click h ~selector:".session-card-job button";
+  open_activity h;
+  H.click h ~selector:".session-card-job";
+  H.reply h "job_detail" (detail ~running:true);
+  H.elements h ~selector:".job-stop";
   [%expect
     {|
+    (Session_card (Sheet true))
+    (Session_card (Sheet false))
     (Inspect_job j1)
     (Focus dialog)
     (Rpc (method_ job_detail) (params ((id j1) (agent_id a1)))
@@ -554,11 +564,12 @@ let%expect_test "subagent job list and inspection use the active owner" =
     |}]
 ;;
 
-let%expect_test "Quick look shows failures and retry leaves the draft alone" =
+let%expect_test
+    "Quick look hides failures until requested and retry preserves the draft"
+  =
   let h = H.create () in
   two_agents h;
   H.quiet h (fun () ->
-    H.act h (Set_quick_look true);
     H.type_ h "keep this";
     events
       h
@@ -567,19 +578,39 @@ let%expect_test "Quick look shows failures and retry leaves the draft alone" =
       ]);
   H.text h ~selector:"#quick-look-trigger";
   H.click h ~selector:"#quick-look-trigger";
-  H.text h ~selector:".quick-agents";
+  H.text h ~selector:".quick-popover";
+  H.click h ~selector:".quick-history";
+  H.text h ~selector:".quick-popover";
+  H.click h ~selector:".quick-failed";
+  H.text h ~selector:".quick-popover";
   H.click h ~selector:".quick-look-retry";
   print_endline (H.model h).draft;
-  [%expect {|
-    (1 finished 1 failed)
+  H.quiet h (fun () ->
+    H.act h (Session_card (Sheet false));
+    H.act h (Session_card (Sheet true)));
+  H.text h ~selector:".quick-popover";
+  [%expect
+    {|
+    (Session activity)
     (Session_card (Sheet true))
-    (Subagents 1 finished 1 failed)
+    Session activity ()
+    Nothing running
+    (History)
+    (Session_card (Fold History))
+    () History ()
+    (Failed 1) (Finished 1)
+    (Session_card (Fold Failed))
+    () History ()
+    (Failed 1)
     (Review the phone layout failed now) (Retry)
-    (Show finished)
+    (Finished 1)
     (Retry_subagent a2)
     (Rpc (method_ steer_agent)
      (params ((agent_id a2) (text "Retry your last task.")))
      (tag (Notice "Retry requested")))
     keep this
+    Session activity ()
+    Nothing running
+    (History)
     |}]
 ;;

@@ -174,13 +174,25 @@ const worktree = (branch, target = page) =>
   target.locator(".session-card .session-card-worktree", { has: target.locator("span", { hasText: new RegExp(`^${branch}$`) }) });
 // The card's worktrees, unfolded (they start folded).
 const unfoldWorktrees = async (target = page) => {
+  if (target === page && !await target.locator("#quick-look-content").isVisible())
+    await target.locator("#quick-look-trigger").click();
   const fold = target.locator(".session-card [aria-controls=session-card-worktrees-content]");
   await fold.waitFor();
   if (await fold.getAttribute("aria-expanded") !== "true") await fold.click();
   await target.locator(".session-card .session-card-worktree").first().waitFor();
 };
-const here = branch => page.waitForFunction(b =>
-  document.querySelector(".session-card .session-card-worktree[aria-current=true]")?.innerText.includes(b), branch);
+const dismissActivity = async () => {
+  const popup = page.locator("#quick-look-content");
+  if (!await popup.isVisible()) return;
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
+};
+const here = async branch => {
+  await unfoldWorktrees();
+  await page.waitForFunction(b =>
+    document.querySelector(".session-card .session-card-worktree[aria-current=true]")?.innerText.includes(b), branch);
+  await dismissActivity();
+};
 const choose = async item => {
   await page.locator(`.context-menu.placed [data-item=${item}]`).click();
   await page.waitForSelector(".context-menu", { state: "detached" });
@@ -208,6 +220,7 @@ try {
   await worktree("agent/tidy-the-docs").waitFor();
   await page.locator(".chat", { hasText: "agent/tidy-the-docs" }).first().waitFor();
   const first = session("Tidy the docs");
+  await dismissActivity();
 
   // The session's menu, by right-click: New worktree… moves it there.
   await first.locator(".session").click({ button: "right", position: { x: 60, y: 12 } });
@@ -236,21 +249,26 @@ try {
   // which shares it.
   await first.locator(".session-open").click();
   await page.locator(".session.selected", { hasText: "Tidy the docs" }).waitFor();
+  await unfoldWorktrees();
   await worktree("feat/login").click();
   await menuText("a worktree's menu");
   await choose("new_session_here");
   await toastHas("New session in");
   await send("The login form");
   await page.locator(".session.selected", { hasText: "The login form" }).waitFor();
+  await unfoldWorktrees();
   await worktree("feat/login").waitFor();
+  await dismissActivity();
 
   // Back to the first session.
   await first.locator(".session-open").click();
   await page.locator(".session.selected", { hasText: "Tidy the docs" }).waitFor();
+  await unfoldWorktrees();
   await page.waitForFunction(() =>
     /\d+ changed/.test(document.querySelector(".session-card")?.innerText ?? ""));
   await page.mouse.move(1000, 400);
   await tree("sessions and their worktrees");
+  await dismissActivity();
   // How it looks, the menus open, in the dark and light themes
   // (screenshots only).
   const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
@@ -266,11 +284,13 @@ try {
     await page.waitForTimeout(200);
     await screenshot(`sessions, ${look}, a session's menu`);
     await closeMenu();
+    await unfoldWorktrees();
     await worktree("agent/tidy-the-docs").click({ button: "right" });
     await page.locator(".context-menu.placed").waitFor();
     await page.waitForTimeout(200);
     await screenshot(`sessions, ${look}, a subagent's worktree's menu`);
     await closeMenu();
+    await dismissActivity();
   }
   await run(`/theme ${started}`);
   await page.waitForFunction(t => document.documentElement.dataset.theme === t, started);
@@ -289,8 +309,10 @@ try {
   console.log(await page.locator(".session.selected .session-title").textContent());
 
   // A terminal in a worktree: a shell of its own there.
+  await unfoldWorktrees();
   await worktree("feat/login").click({ button: "right" });
   await choose("terminal");
+  await dismissActivity();
   // Connected, the shell drawn: closing earlier would cut the connection.
   const shellUp = () => page.waitForFunction(() =>
     !/connecting/.test(document.querySelector(".terminal-state")?.textContent ?? "")
@@ -307,12 +329,14 @@ try {
   await page.locator(".terminal-panel").waitFor({ state: "detached" });
 
   // Folding the card's worktrees: their count stays on its heading.
+  await unfoldWorktrees();
   const fold = page.locator(".session-card [aria-controls=session-card-worktrees-content]");
   await fold.click();
   await page.locator(".session-card .session-card-worktree").first().waitFor({ state: "detached" });
   await page.mouse.move(1000, 400);
   await tree("folded");
   await unfoldWorktrees();
+  await dismissActivity();
 
   // The control centre finds sessions by their worktrees' branches.
   await page.locator("#control-open").click();
@@ -331,6 +355,7 @@ try {
   await menuText("a switched session's menu");
   await choose("switch_back");
   await toastHas("Back in main");
+  await unfoldWorktrees();
   await page.waitForFunction(() => !document.querySelector(".session-card .session-card-worktree[aria-current=true]"));
   await page.mouse.move(1000, 400);
   await tree("switched back");
@@ -347,6 +372,7 @@ try {
   await show("remove: refused with changes", ".remove-worktree-dialog");
   await page.getByRole("button", { name: "Discard changes and remove" }).click();
   await toastHas("Removed the worktree docs");
+  await unfoldWorktrees();
   await worktree("docs").waitFor({ state: "detached" });
   // The subagent's, with Delete on its row: its session forgets it.
   await worktree("agent/tidy-the-docs").focus();
@@ -354,9 +380,11 @@ try {
   await page.locator(".remove-worktree-dialog").waitFor();
   await page.keyboard.press("Enter");
   await toastHas("Removed the worktree agent/tidy-the-docs");
+  await unfoldWorktrees();
   await worktree("agent/tidy-the-docs").waitFor({ state: "detached" });
   await page.mouse.move(1000, 400);
   await tree("removed");
+  await dismissActivity();
 
   // /worktree: a picker of all the repository's worktrees.
   await run("/worktree");
@@ -387,7 +415,9 @@ try {
       `the address names it: ${new URL(location.href).searchParams.get("session") === id}`;
   })));
   await page.mouse.move(1000, 400);
+  await unfoldWorktrees();
   await tree("the session we were in deleted");
+  await dismissActivity();
 
   // On a phone: the session card is a sheet from ⋯; a long press on a
   // worktree's row opens its menu, a sheet at the foot of the screen.
