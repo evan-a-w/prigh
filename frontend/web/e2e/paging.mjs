@@ -265,10 +265,25 @@ try {
   const checkWidths = async () => {
     const widths = await Promise.all([11, 12, 13, 14, 15].map(n =>
       tick(n).evaluate(el => getComputedStyle(el, "::before").width)));
-    if (widths.join() !== "5px,11px,22px,7px,7px")
+    if (widths.join() !== "10px,14px,22px,11px,11px")
       throw new Error(`Unexpected jump mark widths: ${widths}`);
   };
   await checkWidths();
+  await tick(11).evaluate(el => {
+    const error = el.cloneNode(true);
+    error.classList.replace("user", "error");
+    el.after(error);
+    try {
+      for (const mark of [el, error]) {
+        const s = getComputedStyle(mark);
+        if (s.flexDirection !== "row" || s.justifyContent !== "center" ||
+            s.paddingLeft !== s.paddingRight || s.flexBasis !== "16px")
+          throw new Error("Jump marks should share a centred, evenly spaced column");
+      }
+    } finally {
+      error.remove();
+    }
+  });
   const atTop = n => page.waitForFunction(n => {
     const chat = document.getElementById("chat");
     const el = [...chat.querySelectorAll(".msg.user")].find(el => el.innerText.includes(`Step ${n}:`));
@@ -336,6 +351,34 @@ try {
   await page.locator(".picker-dialog").waitFor({ state: "detached" });
   await atTop(17);
   console.log("step 17 at the top");
+
+  // Growing the draft can shrink the transcript without resizing the window.
+  await page.setViewportSize({ width: 1040, height: 480 });
+  const fits = async () => {
+    await page.waitForFunction(() => {
+      const marks = [...document.querySelectorAll(".rail .tick")];
+      const visible = marks.filter(el => el.offsetHeight);
+      const composer = document.querySelector(".composer").getBoundingClientRect();
+      return visible.length >= 2 && visible.length < marks.length &&
+        visible[0] === marks[0] && visible.at(-1) === marks.at(-1) &&
+        visible.every(el => {
+          const box = el.getBoundingClientRect();
+          return box.height >= 11.9 && box.top >= 0 && box.bottom <= composer.top;
+        });
+    });
+    return page.locator(".rail .tick:visible").count();
+  };
+  const short = await fits();
+  const draft = page.locator(".composer textarea");
+  await draft.fill("line\n".repeat(6));
+  await page.waitForFunction(n =>
+    document.querySelectorAll(".rail .tick:not(.rail-skip)").length < n - 1, short);
+  await fits();
+  await screenshot("short rail");
+  await draft.fill("");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForFunction(() =>
+    document.querySelectorAll(".rail .tick:not(.rail-skip)").length === 40);
 
   // 10. On a phone: no rail, the button opens the list.
   await page.setViewportSize({ width: 390, height: 800 });

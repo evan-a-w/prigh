@@ -83,7 +83,47 @@ let arrived (el : Dom_html.element Js.t) =
   set_current (Option.bind (attribute el "data-entry") ~f:Int.of_string_opt)
 ;;
 
+(* Sample by available transcript height, including when the composer grows
+   or the terminal opens. Keep both ends and leave room for the current mark. *)
+let fit_rail () =
+  List.iter
+    (all Dom_html.document##.documentElement ".jump-nav")
+    ~f:(fun nav ->
+      let ticks = all nav ".rail .tick" in
+      let n = List.length ticks in
+      let slots = (nav##.clientHeight - 4) / 12 in
+      let count = if n <= slots then n else Int.max 2 (slots - 1) in
+      List.iteri ticks ~f:(fun i tick ->
+        let skip =
+          i > 0 && i * (count - 1) / (n - 1) = (i - 1) * (count - 1) / (n - 1)
+        in
+        let cls = Js.string "rail-skip" in
+        if skip then tick##.classList##add cls else tick##.classList##remove cls))
+;;
+
 let install () =
+  let watched = ref None in
+  let watch_rail () =
+    let nav = List.hd (all Dom_html.document##.documentElement ".jump-nav") in
+    (match !watched, nav with
+     | Some (old, _), Some el when phys_equal old el -> ()
+     | previous, _ ->
+       Option.iter
+         previous
+         ~f:(fun (_, (observer : ResizeObserver.resizeObserver Js.t)) ->
+           observer##disconnect);
+       watched
+       := Option.bind nav ~f:(fun el ->
+            if ResizeObserver.is_supported ()
+            then
+              Some
+                ( el
+                , ResizeObserver.observe ~node:el ~f:(fun _ _ -> fit_rail ()) ()
+                )
+            else None));
+    fit_rail ()
+  in
+  watch_rail ();
   ignore
     (Dom_html.addEventListener
        Dom_html.document
@@ -114,7 +154,9 @@ let install () =
                       [ "jump-nav"; "rail"; "chat-frame" ]
                       ~f:(fun cls ->
                         Js.to_bool (el##.classList##contains (Js.string cls)))))
-         then mark_soon ()))
+         then (
+           watch_rail ();
+           mark_soon ())))
   in
   let options = MutationObserver.empty_mutation_observer_init () in
   options##.childList := true;
