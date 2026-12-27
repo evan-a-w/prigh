@@ -144,7 +144,14 @@
         });
 
         prighBackend = backendScope.prigh.overrideAttrs (oa: {
-          buildInputs = (oa.buildInputs or [ ]) ++ [ pkgs.libpq ];
+          # The OCaml toolchain links against opam-nix's glibc. A newer
+          # libpq from our nixpkgs can require symbols its loader lacks.
+          buildInputs = (oa.buildInputs or [ ]) ++ [
+            opam-nix.inputs.nixpkgs.legacyPackages.${system}.libpq
+          ];
+          postFixup = (oa.postFixup or "") + ''
+            "$out/bin/prigh" --help >/dev/null
+          '';
           meta = (oa.meta or { }) // {
             mainProgram = "prigh";
           };
