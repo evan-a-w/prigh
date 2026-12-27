@@ -60,15 +60,3 @@
   .tray .tray-branch { display: none; }
   .tray .tray-where:has(.tray-branch) { flex: 0 0 44px; }
 }
-
-/* Inset the pill without shrinking its touch target. */
-.app.narrow .composer-row .temporary-chip {
-  border: 7px solid transparent;
-  background: color-mix(in srgb, var(--foreground) 8%, transparent) padding-box;
-  padding-inline: 10px;
-  gap: 5px;
-}
-.app.narrow .composer-row .temporary-chip.on {
-  background-color: var(--foreground);
-  color: var(--background);
-}

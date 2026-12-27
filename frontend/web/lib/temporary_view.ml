@@ -59,14 +59,12 @@ let chip (m : App.Model.t) ~inject =
     ~attrs:
       [ classes
           [ "btn"
-          ; "temporary-chip h-[30px] flex-none gap-[7px] rounded-full \
-             border-transparent bg-transparent pr-3 pl-2.5 text-[13px] \
-             font-medium text-muted-foreground hover:bg-accent \
+          ; "temporary-chip h-[30px] flex-none gap-1 rounded-md border-0 \
+             bg-transparent px-1.5 text-xs font-normal text-muted-foreground \
              hover:text-foreground focus-visible:outline-2 \
              focus-visible:outline-offset-1 focus-visible:outline-ring \
-             narrow:min-h-11 max-[359px]:px-2.5 [&_.icon]:size-4 \
-             [&.on]:border-foreground/30 [&.on]:bg-foreground/10 \
-             [&.on]:text-foreground"
+             focus-visible:shadow-none narrow:min-h-11 [&_.icon]:size-3.5 \
+             [&.on]:text-primary"
           ]
           [ "on", on ]
       ; Attr.type_ "button"

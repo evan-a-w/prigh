@@ -315,6 +315,10 @@ const visit = async (w, h, { safe = false } = {}) => {
 
   await step("the drawer", () => page.getByRole("button", { name: "Sessions" }).first().tap());
   await page.locator(".sidebar-actions").evaluate(row => {
+    const drawer = row.closest(".sidebar");
+    const inset = parseFloat(getComputedStyle(drawer).getPropertyValue("--safe-l")) || 0;
+    if (row.getBoundingClientRect().left - drawer.getBoundingClientRect().left > inset + 1)
+      throw new Error("Unexpected extra drawer gutter");
     const [start, search, select] = [...row.querySelectorAll("button")].map(b => b.getBoundingClientRect());
     if (search.left - start.right > 5 || start.right > search.left ||
         search.width < 44 || select.width < 44 || start.width < row.clientWidth - 118)

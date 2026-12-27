@@ -269,6 +269,11 @@ const screen = async (w, h, label) => {
 
   section(`${label}: Temporary on`);
   await temporaryOn();
+  if (phone) await page.locator(".temporary-chip").evaluate(chip => {
+    const style = getComputedStyle(chip);
+    if (chip.offsetHeight < 44 || parseFloat(style.borderWidth) > 0 || parseFloat(style.fontSize) > 12)
+      throw new Error("Temporary should stay compact with a full touch target");
+  });
   say("heading:", await text(".hero"));
   say("listed:", await listed());
   say("controls:", await reachable(".tray button, .temporary-chip, .composer .send"));

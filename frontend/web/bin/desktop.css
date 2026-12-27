@@ -118,11 +118,6 @@
     left: calc(var(--composer-inset) - 6px + var(--attach-size) + 4px);
     /* Footer gap, field border, bottom padding and 1px to centre. */
     bottom: calc(100% + 6px + 1px + 6px + 1px);
-    background: color-mix(in srgb, var(--foreground) 8%, transparent);
-  }
-  .app:not(.narrow) .tray .temporary-chip:is(.on, :hover) {
-    background: color-mix(in srgb, var(--foreground) 15%, transparent);
-    color: var(--foreground);
   }
   .app:not(.narrow) .tray-where { min-width: 32px; padding-inline: 4px; }
   .app:not(.narrow) .tray-where .chevron,
