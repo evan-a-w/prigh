@@ -31,7 +31,7 @@ let menu h path =
 let%expect_test "pinned sessions first, under Pinned and Recent headings" =
   let h = H.create ~sessions () in
   sidebar h;
-  H.show h ~selector:".session-pin";
+  H.elements h ~selector:".session-title .pin";
   H.elements h ~selector:".sessions-group";
   [%expect
     {|
@@ -40,12 +40,6 @@ let%expect_test "pinned sessions first, under Pinned and Recent headings" =
     Recent 2
     (work 2m fix the parser bug) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
     (work 2m Release notes) (Pin) (Archive) (More (right-click, Shift+F10)) (Archive) (Delete) (Pin)
-    <span role="img"
-          aria-label="Pinned"
-          title="Pinned to the top (P unpins)"
-          class="align-[-1px] inline-flex mr-1 session-pin text-primary">
-      <icon class="pin"> </icon>
-    </span>
     <div class="flex font-medium gap-2 items-center min-h-7 pt-2 px-2.5 sessions-divider sessions-group text-muted-foreground text-xs">
     <div class="flex font-medium gap-2 items-center min-h-7 pt-2 px-2.5 sessions-divider sessions-group text-muted-foreground text-xs">
     |}];
@@ -209,25 +203,9 @@ let%expect_test
         <div class="ml-auto"> </div>
         <span class="session-age shrink-0 tabular-nums"> 2h </span>
       </div>
-      <span dir="auto" class="session-title text-[13px] truncate">
-        <span role="img"
-              aria-label="Pinned"
-              title="Pinned to the top (P unpins)"
-              class="align-[-1px] inline-flex mr-1 session-pin text-primary">
-          <icon class="pin"> </icon>
-        </span>
-        Weekly notes
-      </span>
+      <span dir="auto" class="session-title text-[13px] truncate"> Weekly notes </span>
     </div>
-    <span dir="auto" class="session-title text-[13px] truncate">
-      <span role="img"
-            aria-label="Pinned"
-            title="Pinned to the top (P unpins)"
-            class="align-[-1px] inline-flex mr-1 session-pin text-primary">
-        <icon class="pin"> </icon>
-      </span>
-      Deploy checklist
-    </span>
+    <span dir="auto" class="session-title text-[13px] truncate"> Deploy checklist </span>
     |}]
 ;;
 

@@ -427,10 +427,10 @@ const phone = async (w, h, { pwa = false } = {}) => {
     throw new Error("Expected only the pin action after a short swipe");
   await shoot(tag + "-pin");
   await page.locator(".session.swiped .pin").tap();
-  await page.locator(".session.selected .session-pin").waitFor();
+  await page.locator(".session.selected .session-swipe-action.pin:has-text('Unpin')").waitFor({ state: "attached" });
   await swipeRow(70);
   await page.locator(".session.swiped .pin", { hasText: "Unpin" }).tap();
-  await page.locator(".session.selected .session-pin").waitFor({ state: "detached" });
+  await page.locator(".session.selected .session-swipe-action.pin:has-text('Unpin')").waitFor({ state: "detached" });
   await swipeRow();
   await settle();
   say(`a row to the left: its actions: ${await page.locator(".session.swiped .session-swipe-action").evaluateAll(bs => bs.map(b => b.innerText.trim()).join(", "))}`);

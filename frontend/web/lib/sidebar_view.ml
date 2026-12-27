@@ -147,11 +147,10 @@ let swipe_actions ~inject (s : Session_summary.t) =
 ;;
 
 (* What the search matched, marked. *)
-let marked_text ?(before = []) ~cls text ranges =
+let marked_text ~cls text ranges =
   Node.span
     ~attrs:[ Attr.class_ cls; Attr.create "dir" "auto" ]
-    (before
-     @ List.map (Prigh_ui.Session_search.pieces text ranges) ~f:(function
+    (List.map (Prigh_ui.Session_search.pieces text ranges) ~f:(function
        | `Plain, s -> Node.text s
        | `Match, s ->
          Node.create
@@ -316,21 +315,6 @@ let row ~inject (s : Session_summary.t) (row : Row.t) =
                           "session-title truncate text-[13px] \
                            text-muted-foreground"
                         else "session-title truncate text-[13px]")
-                     ~before:
-                       (if Session_list.is_pinned s
-                        then
-                          [ Node.span
-                              ~attrs:
-                                [ Attr.class_
-                                    "session-pin mr-1 inline-flex align-[-1px] \
-                                     text-primary"
-                                ; Attr.role "img"
-                                ; Attr.create "aria-label" "Pinned"
-                                ; Attr.title "Pinned to the top (P unpins)"
-                                ]
-                              [ icon ~cls:"size-3" Pin ]
-                          ]
-                        else [])
                      title
                      matched
                  ]
