@@ -9,7 +9,7 @@
    offline's). After the first message the composer goes down to its place
    and the chat is as any other. On a phone the composer stays at the foot
    (in reach of the thumb), the heading in the middle, the tray under the
-   composer. */
+   composer and Temporary beside Attach. */
 
 /* {1 Centred: the heading over the composer, a little above the middle} */
 
@@ -54,3 +54,21 @@
 .app.narrow .main.fresh .chat { display: flex; flex-direction: column; justify-content: safe center; padding-bottom: 12px; }
 .app.narrow .main.fresh .tray-where { min-width: var(--tap); }
 .app.narrow .main.fresh .tray-where > span { min-width: 0; }
+.tray.compact .tray-where { padding-inline: 4px; }
+.tray.compact .tray-where .chevron { display: none; }
+@container composer (width < 350px) {
+  .tray.compact .tray-branch { display: none; }
+  .tray.compact .tray-where:has(.tray-branch) { flex: 0 0 44px; }
+}
+
+/* Inset the pill without shrinking its touch target. */
+.app.narrow .composer-row .temporary-chip {
+  border: 7px solid transparent;
+  background: color-mix(in srgb, var(--foreground) 8%, transparent) padding-box;
+  padding-inline: 10px;
+  gap: 5px;
+}
+.app.narrow .composer-row .temporary-chip.on {
+  background-color: var(--foreground);
+  color: var(--background);
+}

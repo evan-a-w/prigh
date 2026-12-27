@@ -294,9 +294,9 @@ module Part = struct
       outside_composer a b
       && (phys_equal m.now m'.now
           || not
-               (Model.quick_look m
+               ((not m.narrow)
                 && m.session_card.sheet
-                && Session_card_view.has_running_job m)))
+                && Session_card_view.has_running_activity m)))
   ;;
 
   (* The new-session screen lists sessions with their ages. *)
@@ -443,15 +443,9 @@ let view (m : Model.t) ~inject ~terminal ~code_editor =
                   ; "temporary", App.temporary_shown m
                   ; "landing", m.landing
                   ]
-              ; Session_card_view.main_attr m
               ]
             [ Part.chrome m ~inject (fun m ->
                 layered modal_composer (Session_view.chrome m ~inject))
-            ; (if m.narrow
-               then Node.none
-               else
-                 Part.session_card m ~inject (fun m ->
-                   layered modal_composer (Session_card_view.view m ~inject)))
             ; under_drawer (banner m ~inject)
             ; Part.chat m ~inject (fun m ->
                 under_drawer

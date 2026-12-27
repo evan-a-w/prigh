@@ -524,7 +524,7 @@
 
 /* The project, branch and host each remain a touch target as labels go. */
 @container composer (width < 600px) {
-  .app.narrow .composer-footer:has(.composer-where) .chip-button {
+  .app.narrow .composer-footer:has(.composer-where, .tray.compact) .chip-button {
     min-height: 44px;
     min-width: 44px;
     padding-inline: 4px;

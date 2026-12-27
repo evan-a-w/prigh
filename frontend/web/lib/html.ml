@@ -33,8 +33,7 @@ let button
   let look =
     match variant, size with
     | None, None -> String.strip ("btn " ^ cls)
-    | _ ->
-      Loon.Button.classes ?variant ?size ~class_:cls ()
+    | _ -> Loon.Button.classes ?variant ?size ~class_:cls ()
   in
   Node.button
     ~attrs:
@@ -93,6 +92,7 @@ module Icon = struct
     | User_plus
     | Copy
     | Check
+    | List_checks
     | Terminal
     | Restart
     | Target
@@ -144,7 +144,7 @@ module Icon = struct
     | Deepseek
     | Monitor
     | Square_pen
-    | Panel_right
+    | Activity
     | Panel_bottom
     | Usage
     | Gemini
@@ -251,6 +251,8 @@ module Icon = struct
     | Copy ->
       (* copy *)
       {|<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>|}
+    | List_checks ->
+      {|<path d="m3 7 2 2 4-4m-6 12 2 2 4-4M13 7h8m-8 10h8"/>|}
     | Check ->
       (* check *)
       {|<path d="M20 6 9 17l-5-5"/>|}
@@ -369,8 +371,7 @@ module Icon = struct
       (* text *)
       {|<path d="M17 6.1H3"/><path d="M21 12.1H3"/><path d="M15.1 18H3"/>|}
     | Ghost ->
-      (* circle-dashed *)
-      {|<path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/>|}
+      {|<path d="M4 21V10a8 8 0 1 1 16 0v11l-4-3-4 3-4-3-4 3ZM9 10v1m6-1v1"/>|}
     | Keep ->
       (* circle-check *)
       {|<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>|}
@@ -401,9 +402,8 @@ module Icon = struct
     | Square_pen ->
       (* square-pen *)
       {|<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>|}
-    | Panel_right ->
-      (* panel-right *)
-      {|<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>|}
+    | Activity ->
+      {|<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>|}
     | Panel_bottom ->
       (* panel-bottom *)
       {|<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 15h18"/>|}

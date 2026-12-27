@@ -171,7 +171,16 @@ const screen = async (w, h, label) => {
   }));
   else say("composer at the foot:", await page.evaluate(() =>
     innerHeight - document.querySelector(".composer").getBoundingClientRect().bottom < 2));
-  say("controls:", await reachable(".tray button, .composer .send"));
+  say("controls:", await reachable(".tray button, .temporary-chip, .composer .send"));
+  if (phone) await page.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect();
+    const attach = box(".composer .attach"), chip = box(".temporary-chip");
+    if (chip.left < attach.right || Math.abs(chip.top - attach.top) > 3 || chip.height < 44)
+      throw new Error("Temporary should sit beside Attach with a full touch target");
+    const footer = box(".composer-footer");
+    if (footer.height > 52 || footer.right > innerWidth || footer.left < 0)
+      throw new Error("New session controls should fit on one line");
+  });
   await shoot("1-new");
 
   // The real pointer (not element.click()): a menu under its own backdrop
@@ -236,7 +245,7 @@ const screen = async (w, h, label) => {
   await temporaryOn();
   say("heading:", await text(".hero"));
   say("listed:", await listed());
-  say("controls:", await reachable(".tray button, .composer .send"));
+  say("controls:", await reachable(".tray button, .temporary-chip, .composer .send"));
   await shoot("2-temporary-on");
   if (process.env.SHOTS)
     for (const theme of ["light", "original"]) {

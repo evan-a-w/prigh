@@ -4,7 +4,7 @@
 .app:not(.narrow) .sidebar-actions { gap: 2px; padding-block: 3px 9px; }
 .app:not(.narrow) .sidebar-actions button { height: 32px; }
 .app:not(.narrow) .sidebar-actions svg { width: 16px; height: 16px; }
-.app:not(.narrow) .new-session { gap: 9px; font-size: 14px; font-weight: 400; }
+.app:not(.narrow) .new-session { flex: 1; justify-content: flex-start; gap: 9px; font-size: 14px; font-weight: 400; }
 .app:not(.narrow) .archive-toggle { height: 40px; }
 .app:not(.narrow) .sessions-group { min-height: 37px; padding-block: 0; }
 .app:not(.narrow) .sessions-group .divider-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -35,40 +35,64 @@
    available even when there is no room for the counts. */
 .chrome-anchor:has(.quick-trigger) { container-type: inline-size; }
 .chrome-anchor:has(.quick-popover) { z-index: var(--z-menu-anchor); }
-.quick-trigger { height: 32px; font-size: 13px; font-variant-numeric: tabular-nums; }
-.quick-trigger > svg:first-child { color: var(--primary); }
+.quick-trigger {
+  height: 32px;
+  font-size: 14px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.chrome-tools .quick-trigger:is(:hover, [aria-expanded="true"]) { background: transparent !important; }
 @container (max-width: 660px) {
-  .quick-trigger { width: 32px; overflow: hidden; font-size: 0; gap: 0; }
-  .quick-trigger > :not(:first-child) { display: none; }
+  .quick-trigger { width: 32px; padding: 0; }
+  .quick-trigger > span { display: none; }
 }
 .quick-popover.session-card {
-  width: min(370px, calc(100vw - 24px));
+  width: min(387px, calc(100vw - 24px));
   max-height: calc(100dvh - 76px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 12px 18px;
-  gap: 6px;
-  border-radius: var(--radius);
+  padding: 9px 14px 7px;
+  gap: 0;
+  border-radius: 14px;
   border: 1px solid var(--border);
-  box-shadow: 0 12px 36px #0004;
+  box-shadow: 0 8px 24px #0003;
 }
 .quick-popover > * { flex-shrink: 0; }
-.quick-popover :is(.quick-agents, .quick-jobs-list) {
-  border-block: 1px solid var(--border);
-  padding-block: 7px;
+.quick-popover .quick-row {
+  width: 100%;
+  min-width: 0;
+  height: 43px;
+  padding-inline: 5px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 400;
+  gap: 10px;
 }
-.quick-popover .quick-jobs-list + .quick-agents { border-top: none; padding-top: 0; }
-.quick-popover .session-card-agent { height: 40px; font-size: 14px; min-width: 0; }
-.quick-popover .session-card-job { font-size: 14px; min-height: 48px; }
-.quick-popover .session-card-job.running::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--primary);
-  margin-right: 5px;
+.quick-row svg { color: var(--muted-foreground); }
+.quick-row.session-card-job > span:first-of-type { font: 13px var(--mono); }
+.quick-empty {
+  padding: 14px 5px 18px;
+  font-size: 14px;
+  color: var(--muted-foreground);
 }
-.quick-popover .session-card-kill { width: auto; height: 30px; padding-inline: 10px; background: var(--muted); }
-.quick-popover :is(.session-card-automations, .session-card-section > button, .quick-agents-toggle) { height: 40px; font-size: 14px; padding-inline: 4px; }
-.quick-popover .quick-agents-toggle > span:not(:first-of-type), .quick-popover .quick-ended { font-size: 12px; font-weight: 400; }
+.quick-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-top: 1px solid var(--border);
+  margin-top: 6px;
+  padding-top: 5px;
+}
+.quick-footer button {
+  padding-inline: 5px;
+  height: 40px;
+  font-weight: 400;
+  font-size: 13px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+}
+.quick-footer button:hover { color: var(--foreground); background: var(--accent); }
+.quick-footer button svg { width: 16px; height: 16px; }
+.quick-footer .session-card-automations > svg:last-child { display: none; }
+.quick-popover .session-card-worktree { height: 38px; font-size: 13px; }

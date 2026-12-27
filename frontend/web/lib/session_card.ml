@@ -8,6 +8,9 @@ module Section = struct
     | Ended (** the finished and failed subagents, in one row *)
     | Jobs
     | Ended_jobs (** the jobs that exited or were killed, in one row *)
+    | History
+    | Failed
+    | Finished
     | Worktrees
   [@@deriving sexp_of, equal]
 end
@@ -25,6 +28,9 @@ type t =
   ; jobs_open : bool
   ; ended_jobs_open : bool
   ; worktrees_open : bool
+  ; history_open : bool
+  ; failed_open : bool
+  ; finished_open : bool
   ; sheet : bool
   }
 [@@deriving sexp_of, equal]
@@ -35,12 +41,23 @@ let default =
   ; jobs_open = true
   ; ended_jobs_open = false
   ; worktrees_open = false
+  ; history_open = false
+  ; failed_open = false
+  ; finished_open = false
   ; sheet = false
   }
 ;;
 
+let reset_history t =
+  { t with history_open = false; failed_open = false; finished_open = false }
+;;
+
 let for_session t =
-  { t with ended_open = false; ended_jobs_open = false; sheet = false }
+  { (reset_history t) with
+    ended_open = false
+  ; ended_jobs_open = false
+  ; sheet = false
+  }
 ;;
 
 let is_open t (section : Section.t) =
@@ -50,6 +67,9 @@ let is_open t (section : Section.t) =
   | Ended -> t.ended_open
   | Jobs -> t.jobs_open
   | Ended_jobs -> t.ended_jobs_open
+  | History -> t.history_open
+  | Failed -> t.failed_open
+  | Finished -> t.finished_open
   | Worktrees -> t.worktrees_open
 ;;
 
@@ -61,7 +81,10 @@ let apply t (action : Action.t) =
   | Fold Jobs -> { t with jobs_open = not t.jobs_open }
   | Fold Ended_jobs -> { t with ended_jobs_open = not t.ended_jobs_open }
   | Fold Worktrees -> { t with worktrees_open = not t.worktrees_open }
-  | Sheet sheet -> { t with sheet }
+  | Fold History -> { (reset_history t) with history_open = not t.history_open }
+  | Fold Failed -> { t with failed_open = not t.failed_open }
+  | Fold Finished -> { t with finished_open = not t.finished_open }
+  | Sheet sheet -> { (reset_history t) with sheet }
 ;;
 
 module Activity = struct

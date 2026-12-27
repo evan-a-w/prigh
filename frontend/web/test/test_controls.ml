@@ -441,6 +441,7 @@ let%expect_test "with one host the chip still names it, and says how to add one"
     <button class="btn chip-button host-chip">
     (Sessions (Ctrl+B))
     New session
+    (Session activity)
     (Files (Ctrl+Shift+F)) (Terminal (Ctrl+`)) (Review changes (Alt+R))
     (Settings (Ctrl+, or /settings))
     |}]
@@ -539,6 +540,7 @@ let%expect_test "the context ring: idle, running, and what applies" =
   [%expect
     {|
     (Sessions (Ctrl+B))
+    (Session activity)
     (Files (Ctrl+Shift+F)) (Terminal (Ctrl+`)) (Review changes (Alt+R))
     (Settings (Ctrl+, or /settings))
     |}]

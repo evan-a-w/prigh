@@ -26,7 +26,6 @@ type t =
   | Corners
   | Font
   | Code_font
-  | Activity_layout
   | Archive_after
   | Notifications
   | Computer_stop_on_input

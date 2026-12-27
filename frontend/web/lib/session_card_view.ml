@@ -52,34 +52,12 @@ let something (m : Model.t) =
         && List.is_empty (worktrees m))
 ;;
 
-let inline (m : Model.t) =
-  m.session_card_open
-  && (not (Model.quick_look m))
-  && (not m.narrow)
-  && something m
+let running_agent ((a : Agents.Agent.t), _) =
+  Agents.Status.equal a.status Running
 ;;
 
-(* The card is 208px wide, 12px in from the pane's right edge, with 12px
-   between it and the log's column: the column clears it when its right edge
-   is 232px in. Centred ([--column] wide), it does from a pane of
-   [--column] + 464px; in a narrower one [--push] (which chat.css takes
-   off the column's left padding) moves it left by what the margin lacks, and
-   the log's right padding keeps it out from under the card once it has
-   reached the left edge. The composer moves left with it but keeps its
-   width (the card is above it).
-   Below an 820px pane the chat would get too narrow: the card covers its
-   corner instead. The
-   variables are set on the pane's children, so that [cqw] is the pane's. *)
-let main_attr (m : Model.t) =
-  if inline m
-  then
-    Attr.class_
-      "session-card-push @container \
-       *:[--push:max(0px,calc(var(--column)/2+232px-50cqw))] \
-       [&_.chat]:pr-[232px] @max-[820px]:*:[--push:0px] \
-       @max-[820px]:[&_.chat]:pr-(--edge) [&>.composer]:mr-auto \
-       [&>.composer]:ml-[max(0px,calc((100%-var(--column))/2-var(--edge)-var(--push)))]"
-  else Attr.empty
+let has_running_activity m =
+  has_running_job m || List.exists (agents m) ~f:running_agent
 ;;
 
 let heading =
@@ -100,6 +78,7 @@ let section
   let open_ = Session_card.is_open m.session_card which in
   let id =
     match which with
+    | History | Finished | Failed -> assert false
     | Parents -> "session-card-parents"
     | Subagents -> "session-card-subagents"
     | Ended -> "session-card-ended"
@@ -301,8 +280,7 @@ let job_row (m : Model.t) ~inject (j : Agents.Job.t) =
           ]
         ~on_click:
           (if stopping then Effect.Ignore else inject (Action.Kill_job id))
-        ([ Icon.view (if stopping then Loader_circle else Square) ]
-         @ if Model.quick_look m then [ Node.text "Stop" ] else [])
+        [ Icon.view (if stopping then Loader_circle else Square) ]
   in
   Node.div
     ~attrs:
@@ -447,7 +425,10 @@ let worktree_row
     let x = Float.to_int (Js_of_ocaml.Js.to_float ev##.clientX)
     and y = Float.to_int (Js_of_ocaml.Js.to_float ev##.clientY) in
     let anchor : Context_menu.Anchor.t =
-      if x = 0 && y = 0 then Element id else Point { x; y }
+      (* The desktop row disappears when its popover closes. *)
+      if x = 0 && y = 0
+      then Element (if m.narrow then id else "quick-look-trigger")
+      else Point { x; y }
     in
     Js_of_ocaml.Dom.preventDefault ev;
     Effect.Many
@@ -474,8 +455,11 @@ let worktree_row
       ; Attr.title
           (Tilde.of_path ?host_home:(Tilde.session_host_home m.state s) w.path)
       ; (if n.here then Attr.create "aria-current" "true" else Attr.empty)
-      ; Attr.on_click (fun _ ->
-          inject (Action.Open_menu { target; anchor = Element id }))
+      ; Attr.on_click
+          (if m.narrow
+           then
+             fun _ -> inject (Action.Open_menu { target; anchor = Element id })
+           else menu_at)
       ; Attr.on_contextmenu menu_at
       ]
     [ Node.span
@@ -498,91 +482,6 @@ let worktree_row
              ]
            [ Node.text (sprintf "%d changed" c) ]
        | None -> Node.none)
-    ]
-;;
-
-let agent_counts rows =
-  let count status =
-    List.count rows ~f:(fun ((a : Agents.Agent.t), _) ->
-      Agents.Status.equal a.status status)
-  in
-  count Running, count Complete, count Failed
-;;
-
-let summary rows =
-  let running, finished, failed = agent_counts rows in
-  List.filter_map
-    [ running, "running"; finished, "finished"; failed, "failed" ]
-    ~f:(fun (n, label) ->
-      Option.some_if
-        (n > 0)
-        (span
-           ~cls:
-             (if String.equal label "failed"
-              then "text-destructive"
-              else "text-muted-foreground")
-           (sprintf "%d %s" n label)))
-;;
-
-let quick_agents (m : Model.t) ~inject rows =
-  let can_retry =
-    Option.is_none m.subagent_chat
-    && Option.exists m.state ~f:(fun s ->
-      Session_engine.supports s.engine Steer_subagent)
-  in
-  let ended = Session_card.is_open m.session_card Ended in
-  let row (((a : Agents.Agent.t), _) as pair) =
-    match a.status with
-    | Complete when not ended -> None
-    | Failed when can_retry ->
-      Some
-        (div
-           ~cls:"flex items-center"
-           [ subagent_row m ~inject pair
-           ; Loon.Button.view
-               ~variant:Ghost
-               ~size:Sm
-               ~class_:"quick-look-retry text-primary"
-               ~attrs:
-                 [ Attr.title "Ask this subagent to retry its last task"
-                 ; Attr.create "aria-label" ("Retry " ^ Agents.Agent.title a)
-                 ]
-               ~on_click:(inject (Action.Retry_subagent a.id))
-               [ Node.text "Retry"; Icon.view Rotate_ccw ]
-           ])
-    | _ -> Some (subagent_row m ~inject pair)
-  in
-  let _, finished, _ = agent_counts rows in
-  let open_ = Session_card.is_open m.session_card Subagents in
-  div
-    ~cls:"quick-agents"
-    [ button
-        ~variant:Ghost
-        ~cls:"quick-agents-toggle w-full"
-        ~attrs:[ Attr.create "aria-expanded" (Bool.to_string open_) ]
-        ~on_click:(inject (Action.Session_card (Fold Subagents)))
-        ([ Icon.view Bot; span ~cls:"mr-auto" "Subagents" ]
-         @ summary rows
-         @ [ Icon.view (if open_ then Chevron_down else Chevron_right) ])
-    ; (if not open_
-       then Node.none
-       else
-         div
-           ~cls:"pl-5"
-           (List.filter_map rows ~f:row
-            @
-            if finished = 0
-            then []
-            else
-              [ button
-                  ~variant:Ghost
-                  ~cls:"quick-ended text-muted-foreground"
-                  ~attrs:[ Attr.create "aria-expanded" (Bool.to_string ended) ]
-                  ~on_click:(inject (Action.Session_card (Fold Ended)))
-                  [ Node.text
-                      (if ended then "Hide finished" else "Show finished")
-                  ]
-              ]))
     ]
 ;;
 
@@ -617,13 +516,8 @@ let sections (m : Model.t) ~inject =
          ~glyph:Arrow_up
          ~name:"Parents"
          rows))
-  ; (if Model.quick_look m && not (List.is_empty jobs)
-     then div ~cls:"quick-jobs-list" (job_rows m ~inject jobs)
-     else Node.none)
   ; (if List.is_empty agents
      then Node.none
-     else if Model.quick_look m
-     then quick_agents m ~inject agents
      else (
        let active =
          List.count agents ~f:(fun ((a : Agents.Agent.t), _) ->
@@ -637,7 +531,7 @@ let sections (m : Model.t) ~inject =
          ~name:"Subagents"
          ~count:(Option.some_if (active > 0) active)
          (subagent_rows m ~inject agents)))
-  ; (if Model.quick_look m || List.is_empty jobs
+  ; (if List.is_empty jobs
      then Node.none
      else (
        let active =
@@ -666,72 +560,270 @@ let sections (m : Model.t) ~inject =
   ]
 ;;
 
+let quick_row ~cls ~attrs ~on_click ~icon ~label ~time ~running =
+  button
+    ~variant:Ghost
+    ~cls:(cls ^ " quick-row" ^ if running then " running" else "")
+    ~attrs
+    ~on_click
+    [ Icon.view icon
+    ; span ~cls:"min-w-0 flex-1 truncate" label
+    ; span ~cls:"shrink-0 text-xs tabular-nums text-muted-foreground" time
+    ; Icon.view Chevron_right
+    ]
+;;
+
+let quick_agent (m : Model.t) ~inject ~now ((a : Agents.Agent.t), _) =
+  let running = Agents.Status.equal a.status Running in
+  let row =
+    quick_row
+      ~cls:"session-card-agent"
+      ~attrs:[ Attr.title (String.strip a.task) ]
+      ~on_click:(inject (Action.Open_subagent_chat a.id))
+      ~icon:Bot
+      ~label:(Agents.Agent.title a)
+      ~running
+      ~time:
+        (if running
+         then Agents.format_span (Agents.agent_elapsed a ~now)
+         else
+           Session_card.Activity.to_string
+             (Session_card.Activity.of_agent a ~now))
+  in
+  if
+    Agents.Status.equal a.status Failed
+    && Option.is_none m.subagent_chat
+    && Option.exists m.state ~f:(fun s ->
+      Session_engine.supports s.engine Steer_subagent)
+  then
+    div
+      ~cls:"flex items-center"
+      [ row
+      ; button
+          ~variant:Ghost
+          ~size:Sm
+          ~cls:"quick-look-retry text-primary"
+          ~title:"Ask this subagent to retry its last task"
+          ~label:("Retry " ^ Agents.Agent.title a)
+          ~on_click:(inject (Action.Retry_subagent a.id))
+          [ Node.text "Retry"; Icon.view Rotate_ccw ]
+      ]
+  else row
+;;
+
+let quick_job ~inject ~now (j : Agents.Job.t) =
+  let id = j.info.id in
+  let label = Chat_html.first_line j.info.command in
+  quick_row
+    ~cls:"session-card-job"
+    ~attrs:
+      [ Attr.create "data-job" id
+      ; Attr.create "aria-label" ("Inspect job " ^ id ^ ": " ^ label)
+      ; Attr.title
+          (String.concat
+             ~sep:"\n"
+             (id
+              :: String.strip j.info.command
+              :: Option.to_list j.info.last_line))
+      ]
+    ~on_click:(inject (Action.Inspect_job id))
+    ~icon:Square_terminal
+    ~label
+    ~running:j.info.running
+    ~time:
+      (Session_card.Job_state.to_string
+         (Session_card.Job_state.of_job j)
+         ~elapsed:(Agents.job_elapsed j ~now))
+;;
+
+let quick_content (m : Model.t) ~inject ~change ~active ~running =
+  let now = Option.value m.now ~default:Time_ns.epoch in
+  let rows agents jobs =
+    List.map agents ~f:(quick_agent m ~inject ~now)
+    @ List.map jobs ~f:(quick_job ~inject ~now)
+  in
+  let fold which = inject (Action.Session_card (Fold which)) in
+  let history = Session_card.is_open m.session_card History in
+  let idle = List.is_empty active && List.is_empty running in
+  let header =
+    div
+      ~cls:"flex items-center gap-1"
+      [ (if history
+         then
+           button
+             ~variant:Ghost
+             ~size:Icon_sm
+             ~cls:"quick-back"
+             ~label:"Back to activity"
+             ~on_click:(fold History)
+             [ Icon.view Chevron_left ]
+         else Node.none)
+      ; span
+          ~cls:"mr-auto px-1 font-semibold text-sm"
+          (if history
+           then "History"
+           else if idle
+           then "Session activity"
+           else "Running now")
+      ; button
+          ~variant:Ghost
+          ~size:Icon_sm
+          ~label:"Close session activity"
+          ~on_click:(change false)
+          [ Icon.view X ]
+      ]
+  in
+  if history
+  then (
+    let failed_agents, finished_agents =
+      agents m
+      |> List.filter ~f:(fun ((a : Agents.Agent.t), _) ->
+        not (Agents.Status.equal a.status Running))
+      |> List.partition_tf ~f:(fun ((a : Agents.Agent.t), _) ->
+        Agents.Status.equal a.status Failed)
+    in
+    let failed_jobs, finished_jobs =
+      jobs m
+      |> List.rev
+      |> List.filter ~f:(fun (j : Agents.Job.t) -> not j.info.running)
+      |> List.partition_tf ~f:(fun j ->
+        match Session_card.Job_state.of_job j with
+        | Failed _ -> true
+        | Killed | Done | Running -> false)
+    in
+    let group which cls label agents jobs =
+      let count = List.length agents + List.length jobs in
+      let expanded = Session_card.is_open m.session_card which in
+      if count = 0
+      then []
+      else
+        button
+          ~variant:Ghost
+          ~cls:(cls ^ " quick-row")
+          ~attrs:[ Attr.create "aria-expanded" (Bool.to_string expanded) ]
+          ~on_click:(fold which)
+          [ span ~cls:"mr-auto" label
+          ; Node.text (Int.to_string count)
+          ; Icon.view (if expanded then Chevron_down else Chevron_right)
+          ]
+        :: (if expanded then rows agents jobs else [])
+    in
+    let groups =
+      group Failed "quick-failed" "Failed" failed_agents failed_jobs
+      @ group Finished "quick-finished" "Finished" finished_agents finished_jobs
+    in
+    [ header ]
+    @
+    if List.is_empty groups
+    then [ span ~cls:"quick-empty" "No past activity" ]
+    else groups)
+  else (
+    let trees = if Option.is_some m.subagent_chat then [] else worktrees m in
+    let expanded = Session_card.is_open m.session_card Worktrees in
+    let footer =
+      div
+        ~cls:"quick-footer"
+        [ button
+            ~variant:Ghost
+            ~size:Sm
+            ~cls:"quick-history"
+            ~on_click:(fold History)
+            [ Icon.view Rotate_ccw; Node.text "History" ]
+        ; Automation_view.row m ~inject ~cls:"flex items-center gap-1.5"
+        ; (if List.is_empty trees
+           then Node.none
+           else
+             button
+               ~variant:Ghost
+               ~size:Sm
+               ~cls:"quick-worktrees ml-auto"
+               ~label:"Worktrees"
+               ~title:"Worktrees"
+               ~attrs:
+                 [ Attr.create "aria-controls" "session-card-worktrees-content"
+                 ; Attr.create "aria-expanded" (Bool.to_string expanded)
+                 ]
+               ~on_click:(fold Worktrees)
+               [ Icon.view Git_branch
+               ; Node.text (Int.to_string (List.length trees))
+               ])
+        ]
+    in
+    [ header ]
+    @ (if idle
+       then [ span ~cls:"quick-empty" "Nothing running" ]
+       else rows active running)
+    @ [ footer
+      ; (if List.is_empty trees
+         then Node.none
+         else
+           div
+             ~attrs:
+               [ Attr.id "session-card-worktrees-content"
+               ; Attr.create "aria-hidden" (Bool.to_string (not expanded))
+               ]
+             (if expanded
+              then List.map trees ~f:(worktree_row m ~inject)
+              else []))
+      ])
+;;
+
 let quick_look (m : Model.t) ~inject =
-  if not (Model.quick_look m && something m)
+  if m.narrow
   then Node.none
   else (
     let open_ = m.session_card.sheet in
     let change show = inject (Action.Session_card (Sheet show)) in
-    let rows = agents m in
-    let n = List.count (jobs m) ~f:(fun (j : Agents.Job.t) -> j.info.running) in
+    let active = List.filter (agents m) ~f:running_agent in
+    let running =
+      List.filter (jobs m) ~f:(fun (j : Agents.Job.t) -> j.info.running)
+    in
+    let counts =
+      List.filter_map
+        [ List.length active, "agent"; List.length running, "job" ]
+        ~f:(fun (n, noun) ->
+          if n = 0
+          then None
+          else Some (sprintf "%d %s%s" n noun (if n = 1 then "" else "s")))
+      |> String.concat ~sep:" · "
+    in
+    let title =
+      if String.is_empty counts
+      then "Session activity"
+      else "Session activity: " ^ counts
+    in
     let act (a : Action.t) =
       match a with
-      | (Action.Session_card _ | Kill_job _ | Retry_subagent _) as a -> inject a
+      | (Action.Session_card _ | Retry_subagent _) as a -> inject a
       | a -> Effect.Many [ change false; inject a ]
     in
     Loon.Popover.view ~id:"quick-look" ~open_ ~on_open_change:change (fun p ->
       [ Loon.Popover.trigger
           p
           (Loon.Button.view
-             ~variant:Secondary
-             ~size:Sm
-             ~class_:"quick-trigger"
-             ~attrs:
-               [ Attr.title "Session activity"
-               ; Attr.create "aria-label" "Session activity"
-               ]
-             ([ Icon.view Activity
-              ; (if n > 0
-                 then
-                   span
-                     ~cls:"quick-jobs"
-                     (sprintf "%d job%s" n (if n = 1 then "" else "s"))
-                 else if List.is_empty rows
-                 then Node.text "Activity"
-                 else Node.none)
-              ]
-              @ (if List.is_empty rows
-                 then []
-                 else Icon.view Bot :: summary rows)
-              @ [ Icon.view Chevron_down ]))
+             ~variant:Ghost
+             ~size:(if String.is_empty counts then Icon_sm else Sm)
+             ~class_:"quick-trigger text-muted-foreground hover:text-foreground"
+             ~attrs:[ Attr.title title; Attr.create "aria-label" title ]
+             [ Icon.view Activity
+             ; (if String.is_empty counts then Node.none else span counts)
+             ])
       ; Loon.Popover.content
           ~align:End
           ~side_offset:8.
           ~attrs:[ Attr.create "aria-label" "Session activity" ]
           ~class_:"loon quick-popover session-card"
           p
-          (if not open_
-           then []
-           else
-             div
-               ~cls:"flex items-center justify-between"
-               [ span ~cls:"font-semibold text-base" "Session activity"
-               ; button
-                   ~variant:Ghost
-                   ~size:Icon_sm
-                   ~label:"Close session activity"
-                   ~on_click:(change false)
-                   [ Icon.view X ]
-               ]
-             :: sections m ~inject:act)
+          (if open_
+           then quick_content m ~inject:act ~change ~active ~running
+           else [])
       ]))
 ;;
 
 let view (m : Model.t) ~inject =
-  if not (something m)
+  if not (m.narrow && something m)
   then Node.none
-  else if m.narrow
-  then
+  else
     Loon.Drawer.view
       ~id:"session-card-sheet"
       ~open_:m.session_card.sheet
@@ -741,7 +833,7 @@ let view (m : Model.t) ~inject =
              d
              ~class_:"loon session-card sheet"
              [ Loon.Drawer.header
-                 [ Loon.Drawer.title d [ Node.text "This session" ] ]
+                 [ Loon.Drawer.title d [ Node.text "Activity" ] ]
              ; div
                  ~cls:
                    "flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto \
@@ -750,20 +842,4 @@ let view (m : Model.t) ~inject =
                  (sections m ~inject)
              ]
          ])
-  else if Model.quick_look m || not m.session_card_open
-  then Node.none
-  else
-    div
-      ~cls:"loon session-card-anchor relative z-[5] h-0"
-      [ Node.aside
-          ~attrs:
-            [ Attr.class_
-                "session-card absolute top-13 right-3 flex \
-                 max-h-[calc(100dvh-5rem)] w-[208px] flex-col overflow-y-auto \
-                 overscroll-contain rounded-xl border bg-card p-1.5 \
-                 text-card-foreground"
-            ; Attr.create "aria-label" "This session"
-            ]
-          (sections m ~inject)
-      ]
 ;;
