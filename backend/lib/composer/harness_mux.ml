@@ -45,7 +45,6 @@ module Pending_kind = struct
         { session : Session.t
         ; orig_id : Json.t
         }
-    | Internal_ignore
 end
 
 module Server_req = struct
@@ -119,10 +118,12 @@ let req_key : Json.t -> string = function
   | json -> "j:" ^ Json.to_string json
 ;;
 
-let alloc_wire_id t =
+(* Odd IDs mark opens that may need cleanup after the lease is gone.
+   A peer that never replies must not leave even a tombstone behind. *)
+let alloc_wire_id ?(open_request = false) t =
   let id = t.next_wire_id in
-  t.next_wire_id <- id + 1;
-  id
+  t.next_wire_id <- id + 2;
+  if open_request then id + 1 else id
 ;;
 
 let write_physical t line =
@@ -142,7 +143,6 @@ let send_acp_close t ~session_id =
   if t.alive && t.acp_close_session
   then (
     let wire_id = alloc_wire_id t in
-    Hashtbl.set t.pending ~key:wire_id ~data:Internal_ignore;
     let line =
       Json.to_string
         (`Object
@@ -159,7 +159,6 @@ let send_codex_unsubscribe t ~thread_id =
   if t.alive
   then (
     let wire_id = alloc_wire_id t in
-    Hashtbl.set t.pending ~key:wire_id ~data:Internal_ignore;
     let line =
       Json.to_string
         (`Object
@@ -289,7 +288,24 @@ let handle_server_line t line =
           | None -> ()
           | Some wire_id ->
             (match Hashtbl.find_and_remove t.pending wire_id with
-             | None | Some Internal_ignore -> ()
+             | None ->
+               if wire_id > 0 && wire_id < t.next_wire_id && wire_id mod 2 = 1
+               then (
+                 match field "error" json with
+                 | Some err -> if is_auth_error t err then t.on_drain t
+                 | None ->
+                   let result = obj (field "result" json) in
+                   (match t.protocol with
+                    | Acp ->
+                      Option.iter (str "sessionId" result) ~f:(fun session_id ->
+                        if not (Hashtbl.mem t.by_route_id session_id)
+                        then send_acp_close t ~session_id)
+                    | Codex ->
+                      Option.iter
+                        (str "id" (obj (field "thread" result)))
+                        ~f:(fun thread_id ->
+                          if not (Hashtbl.mem t.by_route_id thread_id)
+                          then send_codex_unsubscribe t ~thread_id)))
              | Some (Initialize resolve) -> Promise.resolve resolve (Ok json)
              | Some (Acp_open { session; orig_id; pre_registered }) ->
                (match field "error" json with
@@ -304,24 +320,10 @@ let handle_server_line t line =
                       (Option.bind (field "result" json) ~f:(str "sessionId"))
                       pre_registered
                   in
-                  if session.stopped
-                  then (
-                    Option.iter pre_registered ~f:(fun key ->
-                      ignore (unregister_if_owned t ~key session : bool));
-                    Option.iter sid ~f:(fun session_id ->
-                      if
-                        (not
-                           (Option.equal
-                              String.equal
-                              session.acp_session_id
-                              (Some session_id)))
-                        && not (owned_by_other t ~key:session_id session)
-                      then send_acp_close t ~session_id))
-                  else (
-                    Option.iter sid ~f:(fun sid ->
-                      session.acp_session_id <- Some sid;
-                      Hashtbl.set t.by_route_id ~key:sid ~data:session);
-                    push_session session (Json.to_string (with_id json orig_id))))
+                  Option.iter sid ~f:(fun sid ->
+                    session.acp_session_id <- Some sid;
+                    Hashtbl.set t.by_route_id ~key:sid ~data:session);
+                  push_session session (Json.to_string (with_id json orig_id)))
              | Some (Codex_open { session; orig_id; pre_registered }) ->
                (match field "error" json with
                 | Some err ->
@@ -334,20 +336,12 @@ let handle_server_line t line =
                     Option.bind (field "result" json) ~f:(fun r ->
                       Option.bind (field "thread" r) ~f:(str "id"))
                   in
-                  if session.stopped
-                  then (
-                    Option.iter pre_registered ~f:(fun key ->
-                      ignore (unregister_if_owned t ~key session : bool));
-                    Option.iter tid ~f:(fun thread_id ->
-                      if not (owned_by_other t ~key:thread_id session)
-                      then send_codex_unsubscribe t ~thread_id))
-                  else (
-                    Option.iter tid ~f:(fun tid ->
-                      Hash_set.add session.codex_threads tid;
-                      session.codex_main_threads
-                      <- tid :: session.codex_main_threads;
-                      Hashtbl.set t.by_route_id ~key:tid ~data:session);
-                    push_session session (Json.to_string (with_id json orig_id))))
+                  Option.iter tid ~f:(fun tid ->
+                    Hash_set.add session.codex_threads tid;
+                    session.codex_main_threads
+                    <- tid :: session.codex_main_threads;
+                    Hashtbl.set t.by_route_id ~key:tid ~data:session);
+                  push_session session (Json.to_string (with_id json orig_id)))
              | Some (Codex_login { session; orig_id; token }) ->
                (match field "error" json with
                 | None when not (String.is_empty token) ->
@@ -458,6 +452,12 @@ let stop_session t (session : Session.t) =
   then (
     session.stopped <- true;
     Hashtbl.remove t.sessions session.id;
+    Hashtbl.filter_inplace t.pending ~f:(function
+      | Initialize _ -> true
+      | Acp_open { session = owner; _ }
+      | Codex_open { session = owner; _ }
+      | Codex_login { session = owner; _ }
+      | Forward { session = owner; _ } -> owner.id <> session.id);
     (match t.protocol with
      | Acp ->
        Option.iter session.acp_session_id ~f:(fun sid ->
@@ -551,7 +551,10 @@ let handle_client_line t (session : Session.t) line =
          Option.iter pre_registered ~f:(fun sid ->
            session.acp_session_id <- Some sid;
            Hashtbl.set t.by_route_id ~key:sid ~data:session);
-         let wire_id = alloc_wire_id t in
+         (* A pre-registered ACP session is already closed by stop_session. *)
+         let wire_id =
+           alloc_wire_id ~open_request:(Option.is_none pre_registered) t
+         in
          Hashtbl.set
            t.pending
            ~key:wire_id
@@ -572,7 +575,7 @@ let handle_client_line t (session : Session.t) line =
          Option.iter pre_registered ~f:(fun tid ->
            Hash_set.add session.codex_threads tid;
            Hashtbl.set t.by_route_id ~key:tid ~data:session);
-         let wire_id = alloc_wire_id t in
+         let wire_id = alloc_wire_id ~open_request:true t in
          Hashtbl.set
            t.pending
            ~key:wire_id
@@ -706,6 +709,7 @@ let lease t =
 ;;
 
 let active_sessions t = Hashtbl.length t.sessions
+let pending_requests t = Hashtbl.length t.pending
 let alive t = t.alive
 
 let stop t =
@@ -753,7 +757,7 @@ let create
   let t =
     { protocol
     ; transport
-    ; next_wire_id = 1
+    ; next_wire_id = 2
     ; next_session_id = 1
     ; next_route_id = 1
     ; init_response = None

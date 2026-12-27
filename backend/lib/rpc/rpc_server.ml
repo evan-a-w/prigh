@@ -2945,6 +2945,10 @@ let create
       ?default_agent
       ()
   =
+  File_tickets.watch_expiry
+    ~sw
+    ~sleep:(Eio.Time.sleep (Eio.Stdenv.clock env))
+    ();
   let forges =
     match forges with
     | Some forges -> forges
