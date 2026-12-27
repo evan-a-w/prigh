@@ -330,6 +330,11 @@ tools run on the tool host you choose, and prigh's own tools they lack
 ...) are served to them as an MCP server named `prigh`; your custom
 instructions and what prigh knows about you go to them too.
 
+In Bridge and Host modes, prigh asks Codex and Claude Code to compact
+between turns above 80% of the context window or `compact_at_tokens`,
+whichever comes first. The CLI can still compact during a turn.
+Use `/compact` to compact now or `/compaction` to adjust the token cap.
+
 ```
 prigh serve -engines harness,composer -adapters codex,claude,antigravity,bridge:codex,bridge:claude,bridge:antigravity,opencode
 ```

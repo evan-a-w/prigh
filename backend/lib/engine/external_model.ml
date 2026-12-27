@@ -73,7 +73,13 @@ let known_window ~id ~name =
 let window ~adapter ~id ~name =
   match known_window ~id ~name with
   | Some window -> window
-  | None -> if List.mem fixed adapter ~equal:String.equal then 200_000 else 0
+  | None ->
+    let adapter =
+      Option.value
+        (String.chop_prefix adapter ~prefix:"backend:")
+        ~default:adapter
+    in
+    if List.mem fixed adapter ~equal:String.equal then 200_000 else 0
 ;;
 
 let model
