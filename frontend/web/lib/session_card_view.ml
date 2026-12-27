@@ -833,7 +833,7 @@ let view (m : Model.t) ~inject =
              d
              ~class_:"loon session-card sheet"
              [ Loon.Drawer.header
-                 [ Loon.Drawer.title d [ Node.text "This session" ] ]
+                 [ Loon.Drawer.title d [ Node.text "Activity" ] ]
              ; div
                  ~cls:
                    "flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto \

@@ -246,7 +246,7 @@ try {
     section(`a phone, ${w}x${h}`);
     console.log(`card beside the chat: ${await p.locator(".session-card-anchor").count()}`);
     await p.locator(".more-toggle").tap();
-    await p.locator(".session-card-row").tap();
+    await p.getByRole("button", { name: "Activity", exact: true }).tap();
     const sheet = p.locator(".session-card.sheet");
     await sheet.waitFor();
     // It slides in: measured once its animations (and its parent's) are done.

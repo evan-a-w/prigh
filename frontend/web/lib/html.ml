@@ -33,8 +33,7 @@ let button
   let look =
     match variant, size with
     | None, None -> String.strip ("btn " ^ cls)
-    | _ ->
-      Loon.Button.classes ?variant ?size ~class_:cls ()
+    | _ -> Loon.Button.classes ?variant ?size ~class_:cls ()
   in
   Node.button
     ~attrs:
@@ -144,7 +143,7 @@ module Icon = struct
     | Deepseek
     | Monitor
     | Square_pen
-    | Panel_right
+    | Activity
     | Panel_bottom
     | Usage
     | Gemini
@@ -400,9 +399,8 @@ module Icon = struct
     | Square_pen ->
       (* square-pen *)
       {|<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>|}
-    | Panel_right ->
-      (* panel-right *)
-      {|<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>|}
+    | Activity ->
+      {|<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>|}
     | Panel_bottom ->
       (* panel-bottom *)
       {|<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 15h18"/>|}

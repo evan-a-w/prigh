@@ -159,7 +159,7 @@ Beyond the TUI it has:
   of long sessions.
 
 **Automations.** In a saved session, open **Automations** from
-Quick look or the phone activity sheet. Review a message to send
+Quick look or **⋯ → Activity** on a phone. Review a message to send
 every N minutes or hours, for a number of hours, until a local date and
 time, or until stopped. **Each run can cost money** and uses the session's
 then-current model, tools, approvals and budget, even with the browser

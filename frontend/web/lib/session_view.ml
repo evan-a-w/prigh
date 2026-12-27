@@ -71,9 +71,9 @@ let sheet (m : App.Model.t) ~inject =
         then
           [ sheet_row
               ~cls:"session-card-row session-card-toggle"
-              ~name:"Subagents, jobs and worktrees"
+              ~name:"Activity"
               ~on:m.session_card.sheet
-              ~glyph:Panel_right
+              ~glyph:Activity
               ~on_click:(go Action.Toggle_session_card)
               ()
           ]
