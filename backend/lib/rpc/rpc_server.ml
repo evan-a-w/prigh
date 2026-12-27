@@ -790,14 +790,18 @@ let saved_sessions ?(yield = ignore) t =
 ;;
 
 (* The file is reread so that a change made from another session counts. *)
-let archive_after_days t (client : Client.t) =
-  let config =
-    match Option.map t.home ~f:(fun home -> Config.load ~home) with
-    | Some (Ok config) -> config
-    | Some (Error _) | None -> Agent.config client.agent
-  in
-  config.archive_after_days
+let archive_policy t =
+  let shared = lazy (Option.map t.home ~f:(fun home -> Config.load ~home)) in
+  fun (client : Client.t) ->
+    let config =
+      match Lazy.force shared with
+      | Some (Ok config) -> config
+      | Some (Error _) | None -> Agent.config client.agent
+    in
+    config.archive_after_days
 ;;
+
+let archive_after_days t client = archive_policy t client
 
 (* A saved session as [list_sessions] shows it. *)
 module Listing = struct
@@ -854,14 +858,28 @@ let with_repo t (s : Session.Summary.t) =
     else s
 ;;
 
-let listing_json t (l : Listing.t) =
+let client_counts t =
+  let counts = String.Table.create () in
+  Hashtbl.iter t.clients ~f:(fun (c : Client.t) ->
+    if c.authed
+    then (
+      let id = session_id c.agent in
+      if Option.exists (Hashtbl.find t.agents id) ~f:(phys_equal c.agent)
+      then Hashtbl.incr counts id));
+  counts
+;;
+
+let listing_json t ~counts (l : Listing.t) =
   let bool b = if b then `True else `False in
   let int n = `Number (Int.to_string n) in
   let live =
     match l.agent with
     | Some agent ->
       [ "live", `True
-      ; "clients", int (List.length (clients_of t agent))
+      ; ( "clients"
+        , int
+            (Hashtbl.find (Lazy.force counts) l.summary.id
+             |> Option.value ~default:0) )
       ; "waiting", int (waiting agent)
       ]
     | None -> [ "live", `False ]
@@ -879,7 +897,8 @@ let listing_json t (l : Listing.t) =
 ;;
 
 let list_sessions t client =
-  `Array (List.map (listings t client) ~f:(listing_json t))
+  let counts = lazy (client_counts t) in
+  `Array (List.map (listings t client) ~f:(listing_json t ~counts))
 ;;
 
 (* The clients that have signed in: the namespace's events (its sessions,
@@ -932,14 +951,18 @@ let sessions_changed ?(changed = []) ?(removed = []) t =
              ~f:(fun id -> `String id)) )
     in
     let now = t.now () in
+    let counts = lazy (client_counts t) in
+    let policy = archive_policy t in
     iter_authed t ~f:(fun (c : Client.t) ->
-      let archive_after_days = archive_after_days t c in
       c.send
         (event
            [ ( "changed"
              , `Array
                  (List.map summaries ~f:(fun summary ->
-                    listing_json t (listing t ~now ~archive_after_days summary)))
+                    listing_json
+                      t
+                      ~counts
+                      (listing t ~now ~archive_after_days:(policy c) summary)))
              )
            ; removed
            ])))
