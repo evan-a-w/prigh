@@ -468,9 +468,8 @@ let%expect_test "capabilities come from what the agent advertises" =
   [%expect
     {|
     ((fork By_handoff) (rewind Unsupported) (context_edit false)
-     (compact Summary) (steer Between_turns) (btw false)
-     (subagents Unsupported) (model_fallback false) (images true)
-     (ask_user true))
+     (compact Summary) (steer Between_turns) (btw false) (subagents Unsupported)
+     (model_fallback false) (images true) (ask_user true))
     |}]
 ;;
 
@@ -2345,9 +2344,7 @@ let%expect_test "ACP skips git checkpoints when rollback is Unsupported" =
     |}]
 ;;
 
-let%expect_test
-    "ACP prewarm applies initial mode, model and thinking before first prompt"
-  =
+let%expect_test "ACP prewarm applies model and thinking before first prompt" =
   let prewarmed, mark_prewarmed = Eio.Promise.create () in
   with_sandbox
   @@ fun t ->
@@ -2380,8 +2377,6 @@ let%expect_test
                          {"value":"low","name":"Low"},{"value":"medium","name":"Medium"},
                          {"value":"high","name":"High"}]}]}|}
                   P.modes);
-             let m = P.expect p "session/set_mode" in
-             P.result p m "{}";
              let md = P.expect p "session/set_model" in
              P.result p md "{}";
              let th = P.expect p "session/set_config_option" in

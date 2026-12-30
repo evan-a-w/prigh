@@ -259,7 +259,6 @@ let%expect_test
     prompt: ok
     one: Using another client
     set_active_host: ok
-    set_mode: ok
     new_session: ok
     prompt: ok
     elsewhere: Using another client

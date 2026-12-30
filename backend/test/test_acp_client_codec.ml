@@ -37,7 +37,7 @@ let init_response =
 ;;
 
 let new_session_response =
-  {|{"jsonrpc":"2.0","id":1,"result":{"sessionId":"ses_1","modes":{"currentModeId":"build","availableModes":[{"id":"build","name":"Build"}]},"configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"sonnet","options":[{"value":"sonnet","name":"Sonnet"},{"name":"OpenAI","options":[{"value":"gpt-5","name":"GPT-5"}]}]},{"id":"fast","name":"Fast","type":"boolean","currentValue":false}]}}|}
+  {|{"jsonrpc":"2.0","id":1,"result":{"sessionId":"ses_1","modes":{"currentModeId":"build","availableModes":[{"id":"build","name":"Build"},{"id":"read","name":"Read","description":"Read only"}]},"configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"sonnet","options":[{"value":"sonnet","name":"Sonnet"},{"name":"OpenAI","options":[{"value":"gpt-5","name":"GPT-5"}]}]},{"id":"fast","name":"Fast","type":"boolean","currentValue":false}]}}|}
 ;;
 
 let started ?quirks () =
@@ -91,14 +91,14 @@ let%expect_test "initialize and session/new" =
        (((id login) (name "Log in") (description ("Run opencode auth login"))
          (terminal true))))))
     > {"jsonrpc":"2.0","id":1,"method":"session/new","params":{"cwd":"/work","mcpServers":[{"name":"prigh","command":"prigh","args":["mcp"],"env":[{"name":"A","value":"1"}]},{"type":"http","name":"web","url":"http://h/mcp","headers":[{"name":"Authorization","value":"x"}]}],"_meta":{"antigravity":{"eagerMcpServers":["prigh","web"]}}}}
-    < {"jsonrpc":"2.0","id":1,"result":{"sessionId":"ses_1","modes":{"currentModeId":"build","availableModes":[{"id":"build","name":"Build"}]},"configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"sonnet","options":[{"value":"sonnet","name":"Sonnet"},{"name":"OpenAI","options":[{"value":"gpt-5","name":"GPT-5"}]}]},{"id":"fast","name":"Fast","type":"boolean","currentValue":false}]}}
+    < {"jsonrpc":"2.0","id":1,"result":{"sessionId":"ses_1","modes":{"currentModeId":"build","availableModes":[{"id":"build","name":"Build"},{"id":"read","name":"Read","description":"Read only"}]},"configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"sonnet","options":[{"value":"sonnet","name":"Sonnet"},{"name":"OpenAI","options":[{"value":"gpt-5","name":"GPT-5"}]}]},{"id":"fast","name":"Fast","type":"boolean","currentValue":false}]}}
     (Response
      (Session_opened (kind New_session) (session_id ses_1)
       (config
        ((current_mode (build))
         (modes
          (((id build) (name Build) (description ()))
-          ((id plan) (name Plan) (description ("Read only")))))
+          ((id read) (name Read) (description ("Read only")))))
         (config_options
          (((id model) (name Model) (description ()) (category (model))
            (value
@@ -446,7 +446,7 @@ let%expect_test "prompt errors, images, set_mode and set_config_option" =
   ignore ([%expect.output] : string);
   ok (C.prompt t [ Image { mime_type = "image/png"; data = "AAAA" } ]);
   ok_line (C.set_mode t ~mode_id:"yolo");
-  ok_line (C.set_mode t ~mode_id:"plan");
+  ok_line (C.set_mode t ~mode_id:"read");
   recv t {|{"jsonrpc":"2.0","id":2,"result":{}}|};
   ok_line (C.set_config_option t ~config_id:"model" (`Id "gpt-6"));
   ok_line (C.set_config_option t ~config_id:"model" (`Bool true));
@@ -460,15 +460,15 @@ let%expect_test "prompt errors, images, set_mode and set_config_option" =
   [%expect
     {|
     (Error "this agent does not take images")
-    (Error ("the agent offers no such mode" yolo (modes (build plan))))
-    > {"jsonrpc":"2.0","id":2,"method":"session/set_mode","params":{"sessionId":"ses_1","modeId":"plan"}}
+    (Error ("the agent offers no such mode" yolo (modes (build read))))
+    > {"jsonrpc":"2.0","id":2,"method":"session/set_mode","params":{"sessionId":"ses_1","modeId":"read"}}
     < {"jsonrpc":"2.0","id":2,"result":{}}
-    (Response (Mode_set plan))
+    (Response (Mode_set read))
     (Config_changed
-     ((current_mode (plan))
+     ((current_mode (read))
       (modes
        (((id build) (name Build) (description ()))
-        ((id plan) (name Plan) (description ("Read only")))))
+        ((id read) (name Read) (description ("Read only")))))
       (config_options
        (((id model) (name Model) (description ()) (category (model))
          (value
@@ -488,10 +488,10 @@ let%expect_test "prompt errors, images, set_mode and set_config_option" =
       (((id fast) (name Fast) (description ()) (category ())
         (value (Boolean true))))))
     (Config_changed
-     ((current_mode (plan))
+     ((current_mode (read))
       (modes
        (((id build) (name Build) (description ()))
-        ((id plan) (name Plan) (description ("Read only")))))
+        ((id read) (name Read) (description ("Read only")))))
       (config_options
        (((id fast) (name Fast) (description ()) (category ())
          (value (Boolean true)))))))
@@ -523,7 +523,7 @@ let%expect_test "session/load drops the replay; other sessions and odd lines" =
     {|{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"other","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"not ours"}}}}|};
   recv
     t
-    {|{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_old","update":{"sessionUpdate":"current_mode_update","currentModeId":"plan"}}}|};
+    {|{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_old","update":{"sessionUpdate":"current_mode_update","currentModeId":"read"}}}|};
   recv
     t
     {|{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_old","update":{"sessionUpdate":"session_info_update","title":"Fix the build"}}}|};
@@ -563,8 +563,8 @@ let%expect_test "session/load drops the replay; other sessions and odd lines" =
       > {"jsonrpc":"2.0","id":2,"method":"session/prompt","params":{"sessionId":"ses_old","prompt":[{"type":"text","text":"hi"}]}}
     (Turn_started (turn_id turn-1))
     < {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"other","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"not ours"}}}}
-    < {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_old","update":{"sessionUpdate":"current_mode_update","currentModeId":"plan"}}}
-    (Config_changed ((current_mode (plan)) (modes ()) (config_options ())))
+    < {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_old","update":{"sessionUpdate":"current_mode_update","currentModeId":"read"}}}
+    (Config_changed ((current_mode (read)) (modes ()) (config_options ())))
     < {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_old","update":{"sessionUpdate":"session_info_update","title":"Fix the build"}}}
     (Title ("Fix the build"))
     < {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_old","update":{"sessionUpdate":"notice","severity":"warning","title":"Rate limited","description":"retrying in 5s"}}}
@@ -593,7 +593,7 @@ let%expect_test
   recv
     t
     {|{"jsonrpc":"2.0","method":"$/cancel_request","params":{"requestId":5}}|};
-  send (C.set_mode t ~mode_id:"plan" |> Or_error.ok_exn);
+  send (C.set_mode t ~mode_id:"read" |> Or_error.ok_exn);
   List.iter
     (C.process_exited t ~code:(Some 1) ~stderr_tail:"panic")
     ~f:print_output;
@@ -612,7 +612,7 @@ let%expect_test
     < {"jsonrpc":"2.0","method":"$/cancel_request","params":{"requestId":5}}
       > {"jsonrpc":"2.0","id":5,"error":{"code":-32800,"message":"request cancelled"}}
     (Request_withdrawn (request_id 5))
-    > {"jsonrpc":"2.0","id":3,"method":"session/set_mode","params":{"sessionId":"ses_1","modeId":"plan"}}
+    > {"jsonrpc":"2.0","id":3,"method":"session/set_mode","params":{"sessionId":"ses_1","modeId":"read"}}
     (Tool_end (id c1) (ok false) (output "") (changes ()) (images ()))
     (Tool_end (id c2) (ok false) (output "") (changes ()) (images ()))
     (Turn_end (turn_id (turn-1))
@@ -1366,20 +1366,20 @@ let%expect_test
   ignore (C.new_session t ~cwd:"/w" ~mcp_servers:[] : string);
   recv
     t
-    {|{"jsonrpc":"2.0","id":1,"result":{"sessionId":"ses_1","modes":{"currentModeId":"default","availableModes":[{"id":"default","name":"Default"},{"id":"plan","name":"Plan"}]},"models":{"currentModelId":"m1","availableModels":[{"modelId":"m1","name":"Model 1"},{"modelId":"m2","name":"Model 2"}]},"configOptions":[{"id":"thought","name":"Thinking","category":"thought_level","type":"select","currentValue":"high","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}]}}|};
+    {|{"jsonrpc":"2.0","id":1,"result":{"sessionId":"ses_1","modes":{"currentModeId":"default","availableModes":[{"id":"default","name":"Default"},{"id":"read","name":"Read"}]},"models":{"currentModelId":"m1","availableModels":[{"modelId":"m1","name":"Model 1"},{"modelId":"m2","name":"Model 2"}]},"configOptions":[{"id":"thought","name":"Thinking","category":"thought_level","type":"select","currentValue":"high","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}]}}|};
   ignore
     (C.load_session t ~session_id:"ses_1" ~cwd:"/w" ~mcp_servers:[] : string);
   recv t {|{"jsonrpc":"2.0","id":2,"result":{}}|};
   [%expect
     {|
-    < {"jsonrpc":"2.0","id":1,"result":{"sessionId":"ses_1","modes":{"currentModeId":"default","availableModes":[{"id":"default","name":"Default"},{"id":"plan","name":"Plan"}]},"models":{"currentModelId":"m1","availableModels":[{"modelId":"m1","name":"Model 1"},{"modelId":"m2","name":"Model 2"}]},"configOptions":[{"id":"thought","name":"Thinking","category":"thought_level","type":"select","currentValue":"high","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}]}}
+    < {"jsonrpc":"2.0","id":1,"result":{"sessionId":"ses_1","modes":{"currentModeId":"default","availableModes":[{"id":"default","name":"Default"},{"id":"read","name":"Read"}]},"models":{"currentModelId":"m1","availableModels":[{"modelId":"m1","name":"Model 1"},{"modelId":"m2","name":"Model 2"}]},"configOptions":[{"id":"thought","name":"Thinking","category":"thought_level","type":"select","currentValue":"high","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}]}}
     (Response
      (Session_opened (kind New_session) (session_id ses_1)
       (config
        ((current_mode (default))
         (modes
          (((id default) (name Default) (description ()))
-          ((id plan) (name Plan) (description ()))))
+          ((id read) (name Read) (description ()))))
         (config_options
          (((id thought) (name Thinking) (description ())
            (category (thought_level))
@@ -1402,7 +1402,7 @@ let%expect_test
        ((current_mode (default))
         (modes
          (((id default) (name Default) (description ()))
-          ((id plan) (name Plan) (description ()))))
+          ((id read) (name Read) (description ()))))
         (config_options
          (((id thought) (name Thinking) (description ())
            (category (thought_level))

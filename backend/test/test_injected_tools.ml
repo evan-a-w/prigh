@@ -56,8 +56,7 @@ let%expect_test "default set" =
     (render_ui memory custom_instructions sessions ask_session answer_session
      pull_request issue repo worktree reply_to_comment subagent)
     (render_ui memory custom_instructions sessions ask_session answer_session
-     pull_request issue repo worktree reply_to_comment subagent
-     ask_user)
+     pull_request issue repo worktree reply_to_comment subagent ask_user)
     |}];
   let canonical server tool =
     print_s
@@ -377,12 +376,12 @@ let%expect_test "all_tools mode (backend-hosted)" =
     {|{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"bash","arguments":{"command":"uname -s"}}}|};
   [%expect
     {|
-    (bash read write edit ls grep find web_fetch web_search render_ui
+    (bash read write edit ls grep find web_fetch web_search render_ui worktree
+     memory pull_request sessions issue repo subagent ask_session answer_session
+     custom_instructions reply_to_comment)
+    (bash read write edit ls grep find web_fetch web_search ask_user render_ui
      worktree memory pull_request sessions issue repo subagent ask_session
      answer_session custom_instructions reply_to_comment)
-    (bash read write edit ls grep find web_fetch web_search ask_user
-     render_ui worktree memory pull_request sessions issue repo subagent
-     ask_session answer_session custom_instructions reply_to_comment)
     (prigh bash (bash))
     (prigh read (read))
     (prigh edit (edit))

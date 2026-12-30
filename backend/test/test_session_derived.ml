@@ -441,8 +441,8 @@ let%expect_test "cached = uncached after random changes" =
   [%expect
     {|
     (!differences 0)
-    ((Call 160) (Compact 171) (Delete 146) (Fork 161) (Mask 175) (Reload 166)
-     (Reply 151) (Rewind 176) (Setting 158) (Spend 140) (Trim 162)
-     (Trim_after 170) (Undelete 168) (Untrim 149) (User 147))
+    ((Call 153) (Compact 170) (Delete 138) (Fork 167) (Mask 175) (Reload 167)
+     (Reply 156) (Rewind 175) (Setting 173) (Spend 147) (Trim 156)
+     (Trim_after 160) (Undelete 159) (Untrim 153) (User 151))
     |}]
 ;;

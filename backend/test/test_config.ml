@@ -15,15 +15,15 @@ let%expect_test "a missing file yields the default" =
       (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())
       (default_thinking ()) (fallback_models ()) (default_cwd ())
       (default_host ()) (worktrees_dir ~/.prigh/worktrees) (max_budget_usd ())
-      (resume_on_limit_reset true)
-      (ask_user_timeout_seconds 300) (archive_after_days 7) (notify Bell)
-      (snippets ()) (auto_background_seconds 30) (generate_model ())
-      (mask_observations true) (computer_screenshots 3)
-      (computer_screenshots_max 8) (computer_native true)
-      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
-      (computer_monitor ()) (compact_at_tokens 200000) (compaction_model ())
-      (naming_model ()) (approval_model ()) (memory_note_max_bytes ())
-      (memory_max_notes ()) (trace Default)))
+      (resume_on_limit_reset true) (ask_user_timeout_seconds 300)
+      (archive_after_days 7) (notify Bell) (snippets ())
+      (auto_background_seconds 30) (generate_model ()) (mask_observations true)
+      (computer_screenshots 3) (computer_screenshots_max 8)
+      (computer_native true) (computer_stop_on_input true)
+      (computer_stop_keybind (Ctrl+Shift+Escape)) (computer_monitor ())
+      (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
+      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
+      (trace Default)))
     |}]
 ;;
 
@@ -117,8 +117,8 @@ let%expect_test "save then load round trips" =
       (default_model (anthropic/claude-fable-5)) (default_thinking ((On (High))))
       (fallback_models ()) (default_cwd ()) (default_host ())
       (worktrees_dir ~/work/trees) (max_budget_usd ())
-      (resume_on_limit_reset true)
-      (ask_user_timeout_seconds 600) (archive_after_days 7) (notify Bell)
+      (resume_on_limit_reset true) (ask_user_timeout_seconds 600)
+      (archive_after_days 7) (notify Bell)
       (snippets
        (((name review) (text  "Review the diff for bugs.\
                              \nBe brief."))))
@@ -148,15 +148,15 @@ let%expect_test "unknown fields are ignored" =
       (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())
       (default_thinking ()) (fallback_models ()) (default_cwd ())
       (default_host ()) (worktrees_dir ~/.prigh/worktrees) (max_budget_usd ())
-      (resume_on_limit_reset true)
-      (ask_user_timeout_seconds 300) (archive_after_days 7) (notify Bell)
-      (snippets ()) (auto_background_seconds 30) (generate_model ())
-      (mask_observations true) (computer_screenshots 3)
-      (computer_screenshots_max 8) (computer_native true)
-      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
-      (computer_monitor ()) (compact_at_tokens 200000) (compaction_model ())
-      (naming_model ()) (approval_model ()) (memory_note_max_bytes ())
-      (memory_max_notes ()) (trace Default)))
+      (resume_on_limit_reset true) (ask_user_timeout_seconds 300)
+      (archive_after_days 7) (notify Bell) (snippets ())
+      (auto_background_seconds 30) (generate_model ()) (mask_observations true)
+      (computer_screenshots 3) (computer_screenshots_max 8)
+      (computer_native true) (computer_stop_on_input true)
+      (computer_stop_keybind (Ctrl+Shift+Escape)) (computer_monitor ())
+      (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
+      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
+      (trace Default)))
     |}]
 ;;
 
@@ -261,30 +261,30 @@ let%expect_test "null defaults are unset" =
       (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())
       (default_thinking ()) (fallback_models ()) (default_cwd ())
       (default_host ()) (worktrees_dir ~/.prigh/worktrees) (max_budget_usd ())
-      (resume_on_limit_reset true)
-      (ask_user_timeout_seconds 300) (archive_after_days 7) (notify Bell)
-      (snippets ()) (auto_background_seconds 30) (generate_model ())
-      (mask_observations true) (computer_screenshots 3)
-      (computer_screenshots_max 8) (computer_native true)
-      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
-      (computer_monitor ()) (compact_at_tokens 200000) (compaction_model ())
-      (naming_model ()) (approval_model ()) (memory_note_max_bytes ())
-      (memory_max_notes ()) (trace Default)))
+      (resume_on_limit_reset true) (ask_user_timeout_seconds 300)
+      (archive_after_days 7) (notify Bell) (snippets ())
+      (auto_background_seconds 30) (generate_model ()) (mask_observations true)
+      (computer_screenshots 3) (computer_screenshots_max 8)
+      (computer_native true) (computer_stop_on_input true)
+      (computer_stop_keybind (Ctrl+Shift+Escape)) (computer_monitor ())
+      (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
+      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
+      (trace Default)))
     (Ok
      ((scoped_models ()) (approval_mode Auto)
       (permissions ((allow ()) (ask ()) (deny ())))
       (default_model (deepseek/deepseek-flash)) (default_thinking ((On ())))
       (fallback_models ()) (default_cwd ()) (default_host ())
       (worktrees_dir ~/.prigh/worktrees) (max_budget_usd ())
-      (resume_on_limit_reset true)
-      (ask_user_timeout_seconds 300) (archive_after_days 7) (notify Bell)
-      (snippets ()) (auto_background_seconds 30) (generate_model ())
-      (mask_observations true) (computer_screenshots 3)
-      (computer_screenshots_max 8) (computer_native true)
-      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
-      (computer_monitor ()) (compact_at_tokens 200000) (compaction_model ())
-      (naming_model ()) (approval_model ()) (memory_note_max_bytes ())
-      (memory_max_notes ()) (trace Default)))
+      (resume_on_limit_reset true) (ask_user_timeout_seconds 300)
+      (archive_after_days 7) (notify Bell) (snippets ())
+      (auto_background_seconds 30) (generate_model ()) (mask_observations true)
+      (computer_screenshots 3) (computer_screenshots_max 8)
+      (computer_native true) (computer_stop_on_input true)
+      (computer_stop_keybind (Ctrl+Shift+Escape)) (computer_monitor ())
+      (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
+      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
+      (trace Default)))
     |}]
 ;;
 
@@ -334,12 +334,12 @@ let%expect_test "a leftover reminders setting says where reminders went" =
     Off
     (reminders notify scoped_models approval_mode default_model default_thinking
      fallback_models default_cwd default_host worktrees_dir max_budget_usd
-     resume_on_limit_reset ask_user_timeout_seconds
-     archive_after_days snippets auto_background_seconds generate_model
-     mask_observations computer_screenshots computer_screenshots_max
-     computer_native computer_stop_on_input computer_stop_keybind
-     computer_monitor compact_at_tokens compaction_model naming_model
-     approval_model memory_note_max_bytes memory_max_notes trace)
+     resume_on_limit_reset ask_user_timeout_seconds archive_after_days snippets
+     auto_background_seconds generate_model mask_observations
+     computer_screenshots computer_screenshots_max computer_native
+     computer_stop_on_input computer_stop_keybind computer_monitor
+     compact_at_tokens compaction_model naming_model approval_model
+     memory_note_max_bytes memory_max_notes trace)
     |}]
 ;;
 
@@ -365,12 +365,12 @@ let%expect_test
     Off
     (notify scoped_models approval_mode default_model default_thinking
      fallback_models default_cwd default_host worktrees_dir max_budget_usd
-     resume_on_limit_reset ask_user_timeout_seconds
-     archive_after_days snippets auto_background_seconds generate_model
-     mask_observations computer_screenshots computer_screenshots_max
-     computer_native computer_stop_on_input computer_stop_keybind
-     computer_monitor compact_at_tokens compaction_model naming_model
-     approval_model memory_note_max_bytes memory_max_notes trace)
+     resume_on_limit_reset ask_user_timeout_seconds archive_after_days snippets
+     auto_background_seconds generate_model mask_observations
+     computer_screenshots computer_screenshots_max computer_native
+     computer_stop_on_input computer_stop_keybind computer_monitor
+     compact_at_tokens compaction_model naming_model approval_model
+     memory_note_max_bytes memory_max_notes trace)
     |}]
 ;;
 
