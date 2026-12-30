@@ -730,6 +730,8 @@ let%expect_test "keymap: every binding resolves to its intent and is documented"
     /unarchive [session]                                       unarchive a session (the current one without an argument)
     /pin [session]                                             pin a session to the top of /sessions, where it is never archived for being idle (the current one without an argument)
     /unpin [session]                                           unpin a session (the current one without an argument)
+    /hide                                                      hide this child session from the session list
+    /unhide                                                    show this child session in the session list
     /delete-archived                                           delete every archived session, after a confirmation
     /auto-archive [DAYS|off]                                   show how long a session goes without activity before it is archived; DAYS|off: archive after DAYS days (off: never, only by hand)
     /agents [steer|cancel ...]                                 focus a subagent (Ctrl+D cancels one); steer N TEXT: tell subagent N (its number or id) at its next step, follow-up N TEXT: before it reports; cancel N

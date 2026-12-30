@@ -50,7 +50,7 @@ let tick ~inject times ~n (p : Jump.Point.t) =
          | User | Error ->
            Attr.create
              "style"
-             (sprintf "--tick-width: %dpx" (10 + (p.chars / 14)))
+             (sprintf "--tick-width: %dpx" (14 + (p.chars / 21)))
          | Trimmed | Compaction -> Attr.empty)
       ; Attr.on_click (fun _ -> inject (Action.Jump_to p.target))
       ]

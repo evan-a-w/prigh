@@ -140,6 +140,58 @@ let connect server ~token ?(fields = "") () =
 
 let show t json = print_endline (mask t (Json.to_string json))
 
+let%expect_test "hidden session links stay in the authenticated namespace" =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let router, worlds = make_router t ~sw "a=tok-a,b=tok-b" in
+  let world = List.Assoc.find_exn worlds ~equal:String.equal "a" in
+  let child =
+    Session.create ~dir:world.sessions_dir ~cwd:t.dir ~parent:"root" ()
+  in
+  ignore
+    (Session.append_message child (Message.user "private") : Session.Entry.t);
+  Session.set_work child { Session_tree.idle with delegated = true };
+  let id = Session.id child in
+  List.iter [ "a"; "b" ] ~f:(fun user ->
+    let server = server router user in
+    let token = "tok-" ^ user in
+    let client, _, _ = connect server ~token () in
+    let listed =
+      String.is_substring
+        (Json.to_string (call server client "list_sessions"))
+        ~substring:id
+    in
+    let opened reply =
+      match Json.member "result" reply with
+      | Some result ->
+        String.equal
+          id
+          (Json.member_exn "state" result
+           |> Json.member_exn "session_id"
+           |> Json.string_exn)
+      | None -> false
+    in
+    let switched =
+      call server client ~params:(sprintf {|{"path":"%s"}|} id) "switch_session"
+    in
+    let _, _, hello =
+      connect server ~token ~fields:(sprintf {|,"session":"%s"|} id) ()
+    in
+    printf
+      "%s listed=%b switched=%b reloaded=%b\n"
+      user
+      listed
+      (opened switched)
+      (opened hello));
+  [%expect
+    {|
+    a listed=false switched=true reloaded=true
+    b listed=false switched=false reloaded=false
+    |}]
+;;
+
 let%expect_test "namespaces: worlds, sessions, logins, tool hosts, config" =
   with_sandbox
   @@ fun t ->

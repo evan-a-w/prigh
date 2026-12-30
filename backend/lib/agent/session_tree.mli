@@ -17,6 +17,7 @@ type t =
   { status : Status.t
   ; reason : string
   ; delegated : bool
+  ; hidden : bool option [@jsonaf.option] [@sexp.option]
   ; tools : string list option [@jsonaf.option] [@sexp.option]
   }
 [@@deriving sexp, jsonaf, equal]
@@ -35,6 +36,13 @@ end
 
 val idle : t
 val visible : t -> bool
+
+val sidebar_status
+  :  children:(string -> String.Set.t)
+  -> status:(string -> Status.t)
+  -> id:string
+  -> Status.t
+  -> Status.t
 
 val node
   :  id:string

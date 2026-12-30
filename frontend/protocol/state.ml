@@ -40,6 +40,21 @@ module Job = struct
   ;;
 end
 
+module Session_ancestor = struct
+  type t =
+    { id : string
+    ; name : string
+    }
+  [@@deriving sexp_of, equal]
+
+  let of_json j =
+    let open Or_error.Let_syntax in
+    let%bind id = Json.string_field j "id" in
+    let%map name = Json.string_field j "name" in
+    { id; name }
+  ;;
+end
+
 module Session_node = struct
   type t =
     { id : string
@@ -87,6 +102,7 @@ type t =
   ; goal : Goal.t option
   ; reminders : Reminder.t list
   ; session_tree : Session_node.t list [@sexp.omit_nil]
+  ; session_ancestors : Session_ancestor.t list [@sexp.omit_nil]
   ; resume_at : Time_ns.t option
   ; approval_mode : Approval_mode.t
   ; plan_mode : bool
@@ -161,6 +177,9 @@ let of_json j =
   let%bind reminders =
     Json.optional_list_field j "reminders" ~f:Reminder.of_json
   in
+  let%bind session_ancestors =
+    Json.optional_list_field j "session_ancestors" ~f:Session_ancestor.of_json
+  in
   let%bind session_tree =
     Json.optional_list_field j "session_tree" ~f:Session_node.of_json
   in
@@ -219,6 +238,7 @@ let of_json j =
   ; goal
   ; reminders
   ; session_tree
+  ; session_ancestors
   ; resume_at
   ; approval_mode
   ; plan_mode

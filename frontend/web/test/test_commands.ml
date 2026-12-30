@@ -117,6 +117,8 @@ let%expect_test "every command does something (none is unknown)" =
     /unarchive                 toast: This session isn't saved yet: send a message first.
     /pin                       toast: This session isn't saved yet: send a message first.
     /unpin                     toast: This session isn't saved yet: send a message first.
+    /hide                      rpc set_hidden
+    /unhide                    rpc set_hidden
     /delete                    loading Delete a message: rpc push_pref, rpc get_message_points
     /delete-archived           toast: There are no archived sessions.
     /auto-archive              toast: Sessions are archived after 7 days without activity (/auto-archive DAYS|off)

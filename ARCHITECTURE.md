@@ -449,10 +449,11 @@ The composer (`composer/`), from the bottom up:
   `fork` copies conversation context. The server registers the session
   through the same agent factory as a session opened by a user. Delegation
   has no separate depth or turn budget.
-- `Session_work` records status, reason, delegation and any explicit tool
-  selection in the session log. Only delegated sessions treat their
-  parent as an orchestration link. The sidebar excludes them. The
-  `session_tree` state field contains self, parent and direct children.
+- `Session_work` records status, reason, delegation, visibility and tool
+  selection. Only delegated sessions use parent links for orchestration.
+  They start hidden. `set_hidden` changes list and search visibility.
+  Sidebar `work_status` includes descendants, while `session_tree` gives
+  the individual states of self, parent and direct children.
   `Rpc_server` rebuilds those links from summaries on startup and resumes
   working and partially blocked sessions when their host is ready.
 - `session_status` reports progress. Child reports and `subagent_message`

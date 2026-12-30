@@ -28,6 +28,14 @@ module Job : sig
   [@@deriving sexp_of, equal]
 end
 
+module Session_ancestor : sig
+  type t =
+    { id : string
+    ; name : string
+    }
+  [@@deriving sexp_of, equal]
+end
+
 module Session_node : sig
   type t =
     { id : string
@@ -68,6 +76,8 @@ type t =
   ; goal : Goal.t option
   ; reminders : Reminder.t list (** [/remind] *)
   ; session_tree : Session_node.t list [@sexp.omit_nil]
+  ; session_ancestors : Session_ancestor.t list [@sexp.omit_nil]
+    (** Delegating sessions, root first, excluding this session. *)
   ; resume_at : Time_ns.t option
     (** when a run stopped by a usage limit resumes by itself *)
   ; approval_mode : Approval_mode.t

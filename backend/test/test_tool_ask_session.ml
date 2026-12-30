@@ -816,8 +816,35 @@ let%expect_test
   printf
     "hidden: %b\n"
     (not (String.is_substring (rpc "list_sessions" []) ~substring:child.id));
+  printf
+    "reject hide on parent: %b\n"
+    (String.is_substring
+       (rpc "set_hidden" [ "hidden", `True ])
+       ~substring:"Open a child session");
+  Agent.report_status parent Working "Checking CI";
+  printf
+    "sidebar status: %b\n"
+    (String.is_substring
+       (rpc "list_sessions" [])
+       ~substring:{|"work_status":"Partially blocked"|});
   ignore (rpc "switch_session" [ "path", `String child.id ] : string);
   let agent = Rpc_server.agent_of_client w.server client in
+  let visibility hidden =
+    ignore (rpc "set_hidden" [ "hidden", hidden ] : string);
+    let saved =
+      Or_error.ok_exn (Session.load (Session.path (Agent.session agent)))
+    in
+    printf
+      "listed: %b, searchable: %b, persisted visible: %b, linked: %b\n"
+      (String.is_substring (rpc "list_sessions" []) ~substring:child.id)
+      (String.is_substring
+         (rpc "search_sessions" [ "query", `String "Child report" ])
+         ~substring:(sprintf {|"id":"%s"|} child.id))
+      (Session_tree.visible (Session.work saved))
+      (Option.equal String.equal (Session.node saved).parent (Some (id parent)))
+  in
+  visibility `False;
+  visibility `True;
   let original = Model.key (Agent.state parent).model in
   let model =
     List.find_exn Model.all ~f:(fun m ->
@@ -842,7 +869,100 @@ let%expect_test
     catalogue matches the validator: true
     Review: Blocked (Need input)
     hidden: true
+    reject hide on parent: true
+    sidebar status: true
+    listed: true, searchable: true, persisted visible: true, linked: true
+    listed: false, searchable: false, persisted visible: false, linked: true
     opened: true, linked: true, persisted: true, parent unchanged: true
+    |}]
+;;
+
+let%expect_test "only active work and mixed blockers propagate to the sidebar" =
+  let open Session_tree.Status in
+  let children = function
+    | "root" -> String.Set.of_list [ "a"; "b" ]
+    | "a" -> String.Set.singleton "leaf"
+    | _ -> String.Set.empty
+  in
+  let show own a b leaf =
+    let status = function
+      | "a" -> a
+      | "b" -> b
+      | _ -> leaf
+    in
+    Session_tree.sidebar_status ~children ~status ~id:"root" own
+    |> label
+    |> print_endline
+  in
+  show Done Done Done Working;
+  show Done Done Done Partially_blocked;
+  show Done Blocked Working Done;
+  show Done Done Working Blocked;
+  show Done Blocked Blocked Done;
+  show Blocked Done Done Done;
+  show Blocked Working Done Done;
+  show Working Done Done Blocked;
+  show Done Done Done Done;
+  [%expect
+    {|
+    Working
+    Partially blocked
+    Partially blocked
+    Partially blocked
+    Done
+    Blocked
+    Partially blocked
+    Partially blocked
+    Done
+    |}]
+;;
+
+let%expect_test "restored delegation stops at a fork and keeps Activity local" =
+  with_world
+  @@ fun w ->
+  let saved ?parent ?(delegated = false) name =
+    let s =
+      Session.create
+        ~dir:(World.sessions_dir w.sandbox)
+        ~cwd:w.sandbox.dir
+        ?parent
+        ()
+    in
+    ignore (Session.append_message s (Message.user name) : Session.Entry.t);
+    ignore (Session.set_name s ~name : Session.Entry.t);
+    Session.set_work s { Session_tree.idle with delegated };
+    Session.id s
+  in
+  let original = saved "Original" in
+  let root = saved ~parent:original "Fork" in
+  let parent = saved ~parent:root ~delegated:true "dave" in
+  let child = saved ~parent ~delegated:true "jane" in
+  Rpc_server.restore_resumes w.server;
+  let client = Rpc_server.connect w.server ~send:ignore in
+  let state =
+    Rpc_server.handle
+      w.server
+      client
+      (`Object
+          [ "id", `String "r"
+          ; "method", `String "switch_session"
+          ; "params", `Object [ "path", `String child ]
+          ])
+    |> Json.member_exn "result"
+    |> Json.member_exn "state"
+  in
+  List.iter [ "session_ancestors"; "session_tree" ] ~f:(fun field ->
+    let names =
+      Json.member_exn field state
+      |> Json.list_exn
+      |> List.map ~f:(fun node ->
+        Json.member_exn "name" node |> Json.string_exn)
+    in
+    printf "%s: %s\n" field (String.concat ~sep:" / " names));
+  [%expect
+    {|
+    session_ancestors: Fork / dave
+    session_tree: jane / dave
     |}]
 ;;
 

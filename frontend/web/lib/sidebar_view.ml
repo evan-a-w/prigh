@@ -220,7 +220,13 @@ let row ~inject (s : Session_summary.t) (row : Row.t) =
     else (
       match status with
       | Some word ->
-        span ~cls:"session-status working shrink-0 text-sidebar-foreground" word
+        let tone =
+          match word with
+          | "Blocked" -> "text-destructive"
+          | "Partially blocked" -> "text-primary"
+          | _ -> "working text-sidebar-foreground"
+        in
+        span ~cls:("session-status shrink-0 " ^ tone) word
       | None -> span ~cls:"session-age shrink-0 tabular-nums" age)
   in
   Node.div
@@ -380,14 +386,15 @@ let session
     | _ -> s.cwd
   in
   let status =
-    (* Only the current session says what its agent is doing; another
-       works (its turn, or only its subagents and jobs) or not. *)
-    match selected, current_activity m with
-    | true, Some word -> Some word
+    match s.work_status with
+    | Some ("Blocked" | "Partially blocked" | "Working") -> s.work_status
+    | Some "Done" -> None
     | _ ->
-      if (s.running || s.background > 0) && not s.archived
-      then Some "working…"
-      else None
+      (match selected, current_activity m with
+       | true, Some word -> Some word
+       | _ when (s.running || s.background > 0) && not s.archived ->
+         Some "working…"
+       | _ -> None)
   in
   let deps =
     { Row.selected

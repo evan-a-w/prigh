@@ -75,6 +75,61 @@ let survey h =
       ])
 ;;
 
+let%expect_test "session links reach hidden ancestors on desktop and phone" =
+  let state id name ancestors =
+    H.state_json
+      ~fields:
+        [ "session_id", `String id
+        ; "session_name", `String name
+        ; "session_ancestors", Jsonaf.of_string ancestors
+        ]
+      ()
+  in
+  let root = "Improve session reliability" in
+  let sessions = sprintf "[%s]" (H.session_json ~name:root "root") in
+  let h =
+    H.create
+      ~sessions
+      ~state:
+        (state
+           "leaf"
+           "jane"
+           {|[{"id":"root","name":"root"},{"id":"hidden","name":"dave"}]|})
+      ()
+  in
+  let follow id state =
+    H.quiet h (fun () ->
+      H.act h (Follow_session_link { id; new_window = false });
+      H.reply h "switch_session" (sprintf {|{"state":%s}|} state))
+  in
+  let header () = H.text h ~selector:".chrome-center" in
+  header ();
+  H.quiet h (fun () -> H.act h (Set_narrow true));
+  header ();
+  follow "hidden" (state "hidden" "dave" {|[{"id":"root","name":"root"}]|});
+  header ();
+  H.quiet h (fun () -> H.act h (Set_narrow false));
+  follow "root" (state "root" root "[]");
+  header ();
+  [%expect
+    {|
+    (Improve session reliability)
+    /
+    (dave)
+    /
+    jane
+    (Improve session reliability)
+    /
+    (dave)
+    /
+    jane
+    (Improve session reliability)
+    /
+    dave
+    Improve session reliability
+    |}]
+;;
+
 let where h =
   print_endline "crumbs:";
   H.text h ~selector:".chrome-center";
