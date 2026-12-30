@@ -191,7 +191,7 @@ let model_items ~logged_in ~engines ~current (models : P.Model.t list) =
         sprintf
           "%s @ %s %s %s"
           model.name
-          (P.Engine_mode.to_string mode)
+          (P.Engine_mode.label mode ^ " " ^ P.Engine_mode.to_string mode)
           (P.Session_engine.harness_label model.provider)
           model.key
       else model.name ^ " " ^ model.key

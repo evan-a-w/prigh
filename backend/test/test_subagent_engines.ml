@@ -45,6 +45,8 @@ let%expect_test "Engine_choice.names and Engines.resolve" =
   in
   resolve "harness";
   resolve "prigh harness";
+  resolve "api";
+  resolve "native";
   resolve "codex";
   resolve "Claude Code";
   resolve "cla";
@@ -63,13 +65,15 @@ let%expect_test "Engine_choice.names and Engines.resolve" =
   resolve ~t:single_composer "composer";
   [%expect
     {|
-    harness (prigh harness): harness, prigh harness, native
+    harness (API): api, harness, prigh harness, native
     codex (Codex): codex
     claude (Claude Code): claude, claude code
     acp:antigravity (Antigravity): agy, antigravity, acp:antigravity, Antigravity
     acp:gemini (Gemini CLI): gemini, acp:gemini, Gemini CLI
     resolve "harness" -> harness
     resolve "prigh harness" -> harness
+    resolve "api" -> harness
+    resolve "native" -> harness
     resolve "codex" -> codex
     resolve "Claude Code" -> claude
     resolve "cla" -> claude
@@ -79,8 +83,8 @@ let%expect_test "Engine_choice.names and Engines.resolve" =
     resolve "gemini" -> acp:gemini
     resolve "c" -> ERROR "c" matches several engines (codex, claude): name one of them
     resolve "composer" -> ERROR composer needs an adapter: this backend drives codex, claude, acp:antigravity, acp:gemini
-    resolve "cursor" -> ERROR no engine "cursor" here: this backend runs harness, codex, claude, acp:antigravity, acp:gemini
-    resolve "codex" -> ERROR no engine "codex" here: this backend runs harness
+    resolve "cursor" -> ERROR no engine "cursor" here: this backend runs API, codex, claude, acp:antigravity, acp:gemini
+    resolve "codex" -> ERROR no engine "codex" here: this backend runs API
     resolve "composer" -> codex
     |}]
 ;;
@@ -613,7 +617,7 @@ let%expect_test "Claude can choose the harness via MCP in Auto mode" =
     subagent a1 starts engine=harness model=deepseek-flash
     subagent a1 ends: harness reply
     [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]
-      [claude] mcp subagent -> started agent a1 on prigh harness (harness task); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
+      [claude] mcp subagent -> started agent a1 on API (harness task); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
     |}]
 ;;
 

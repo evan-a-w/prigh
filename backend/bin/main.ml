@@ -880,6 +880,7 @@ let serve_command =
                         (Some "off")))
              ())
        in
+       let backups = ref None in
        let create_server ?token ?namespace ?world () =
          let member =
            Option.map2 shares namespace ~f:(fun shares user ->
@@ -925,10 +926,27 @@ let serve_command =
                exit 2);
              new_agent ~session ~cwd:(Session.cwd session) ())
          in
+         let backups =
+           match !backups with
+           | Some service -> service
+           | None ->
+             let auth =
+               match namespace with
+               | None -> Auth_store.path world.store
+               | Some _ -> Auth_store.default_path ()
+             in
+             let service =
+               Backups.create ~home:(home ()) ~auth ~now:(fun () ->
+                 Eio.Time.now (Eio.Stdenv.clock env))
+             in
+             backups := Some service;
+             service
+         in
          let server =
            Rpc_server.create
              ~env
              ~sw
+             ~backups
              ?token
              ?namespace
              ?member
@@ -971,6 +989,7 @@ let serve_command =
                  ~world
                  ())
        in
+       Option.iter !backups ~f:(Backups.start ~sw ~env);
        Option.iter listen ~f:(fun (addr, port) ->
          let socket =
            listen_or_exit ~flag:"-listen" (addr, port) (fun () ->

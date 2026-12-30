@@ -292,7 +292,8 @@ let parse_approval_reply text =
 let format_model_origin ~provider =
   let p = String.lowercase provider in
   if
-    String.is_prefix p ~prefix:"acp:"
+    String.is_prefix p ~prefix:"backend:"
+    || String.is_prefix p ~prefix:"acp:"
     || String.is_prefix p ~prefix:"bridge:"
     || String.equal p "google-antigravity"
     || String.equal p "claude"
@@ -300,7 +301,7 @@ let format_model_origin ~provider =
   then "@ bridge"
   else if String.is_prefix p ~prefix:"host:"
   then "@ host"
-  else "@ native"
+  else "@ API"
 ;;
 
 let help_text =
@@ -317,7 +318,7 @@ let help_text =
     ; "`/init-server [--force]` — initialize this Discord server with per-user \
        private session categories & channels (owner only)"
     ; "`/model [query]` — show current model and list models, or switch model"
-    ; "`/engine [native|bridge|host|<adapter>]` — show or switch engine/adapter"
+    ; "`/engine [api|bridge|host|<adapter>]` — show or switch engine/adapter"
     ; "`/thinking [off|low|medium|high|xhigh]` — set thinking level"
     ; "`/host [name]` — show or switch active tool host"
     ; "`/stop` or `/abort` — abort the current turn"

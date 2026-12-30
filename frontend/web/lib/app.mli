@@ -333,6 +333,7 @@ module Reply_tag : sig
     | Prefs (** [get_prefs]: the user's preferences ({!Pref_sync}) *)
     | Generated of string (** [generate_text]: the draft's id *)
     | Git of Git_bar.Reply.t (** the review's git bar *)
+    | Backups_loaded of { saved : bool }
     | Nix_status of { open_settings : bool }
     (** [nix_store_status]; [/nix-gc] opens Settings once it is in *)
     | Nix_collected (** [nix_store_gc] *)
@@ -654,6 +655,7 @@ module Action : sig
     (** Alt+N: pick a snippet to insert at this caret (else the last edit's) *)
     | Open_help
     | Open_settings (** the gear, Ctrl+, *)
+    | Backup_save of { enabled : bool; time : string }
     | Usage_refresh (** Settings → Usage's Refresh *)
     | Adapters_refresh (** Settings → Engines' Refresh: checks the hosts again *)
     | Copy_text of
@@ -1133,6 +1135,7 @@ module Model : sig
     (** the first message of a new session was just sent: the composer
         goes down to its place *)
     ; forges : Forges.t (** the user's git hosts *)
+    ; backups : (Backup_status.t, string) Result.t option
     ; nix_gc : Nix_gc.t (** superusers': the Nix store *)
     ; usage : Usage_page.t (** the settings page's Usage *)
     ; adapters : Adapters_page.t (** the settings page's Engines *)

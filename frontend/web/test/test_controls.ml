@@ -131,6 +131,7 @@ let%expect_test
       ()
   in
   H.show h ~selector:".host-chip";
+  H.show h ~selector:".composer-controls > span";
   [%expect
     {|
     <button type="button"
@@ -142,8 +143,8 @@ let%expect_test
             @on_click>
       <icon class="server"> </icon>
       <span class="chip-label"> desktop </span>
-      <icon class="chevron"> </icon>
     </button>
+    <span aria-hidden="true" class="select-none text-muted-foreground"> · </span>
     |}];
   (* Its menu: the hosts, the current one checked, with /host's choices and
      a filter to type in. *)
@@ -267,7 +268,6 @@ let%expect_test
     <icon class="server_off">
     <span class="chip-label">
     <span class="chip-state">
-    <icon class="chevron">
     button "c7, disconnected" -- Tools wait for c7 to reconnect: run prigh tool-host -connect (or a TUI) there, or /host picks another
     (Rpc (method_ list_worktrees) (params ())
      (tag (Worktrees (place  "s1\

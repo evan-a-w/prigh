@@ -188,6 +188,11 @@ module Method = struct
         ; host : string option
         ; confirm : bool
         }
+    | Backup_status
+    | Set_backup_schedule of
+        { enabled : bool
+        ; time : string
+        }
     | Nix_store_status
     | Nix_store_gc of { delete_generations : Nix_generations.t option }
     | Get_memory
@@ -294,6 +299,8 @@ module Method = struct
     | Set_adapter_login _ -> "set_adapter_login"
     | Set_session_login _ -> "set_session_login"
     | Import_adapter_login _ -> "import_adapter_login"
+    | Backup_status -> "backup_status"
+    | Set_backup_schedule _ -> "set_backup_schedule"
     | Nix_store_status -> "nix_store_status"
     | Nix_store_gc _ -> "nix_store_gc"
     | Get_memory -> "get_memory"
@@ -337,6 +344,7 @@ module Method = struct
     | Forge_status
     | Usage_limits
     | Get_review
+    | Backup_status
     | Nix_store_status
     | Get_memory
     | Get_custom_instructions
@@ -348,6 +356,8 @@ module Method = struct
     | Get_message_points
     | Undelete -> []
     | Nix_store_gc { delete_generations = None } -> []
+    | Set_backup_schedule { enabled; time } ->
+      [ "enabled", Json.bool enabled; "time", Json.str time ]
     | List_adapters { refresh = false } -> []
     | List_adapters { refresh = true } -> [ "refresh", Json.bool true ]
     | Retry_models -> []

@@ -229,7 +229,7 @@ let of_state_json j =
 let rec harness_label = function
   | "codex" -> "Codex"
   | "claude" -> "Claude Code"
-  | "prigh" -> "prigh"
+  | "prigh" -> "API"
   | adapter ->
     (match String.chop_prefix adapter ~prefix:"backend:" with
      | Some inner -> harness_label inner
@@ -253,7 +253,7 @@ let adapter_label_with_mode adapter =
 ;;
 
 let engine_label = function
-  | "harness" -> "Harness"
+  | "harness" -> "API"
   | "composer" -> "Composer"
   | engine -> String.capitalize engine
 ;;

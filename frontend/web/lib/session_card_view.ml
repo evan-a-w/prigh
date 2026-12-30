@@ -954,16 +954,10 @@ let quick_look (m : Model.t) ~inject =
           p
           (Loon.Button.view
              ~variant:Ghost
-             ~size:
-               (if String.is_empty counts && List.is_empty (related m)
-                then Icon_sm
-                else Sm)
+             ~size:(if String.is_empty counts then Icon_sm else Sm)
              ~class_:"quick-trigger text-muted-foreground hover:text-foreground"
              ~attrs:[ Attr.title title; Attr.create "aria-label" title ]
              [ Icon.view Activity
-             ; (match related m with
-                | [] -> Node.none
-                | self :: _ -> span self.status)
              ; (if String.is_empty counts then Node.none else span counts)
              ])
       ; Loon.Popover.content

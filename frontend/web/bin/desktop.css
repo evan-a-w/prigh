@@ -40,10 +40,11 @@
   font-size: 14px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+  padding-inline: 5px;
 }
 .chrome-tools .quick-trigger:is(:hover, [aria-expanded="true"]) { background: transparent !important; }
 @container (max-width: 660px) {
-  .quick-trigger { width: 32px; padding: 0; }
+  .quick-trigger { width: 28px; padding: 0; }
   .quick-trigger > span { display: none; }
 }
 .quick-popover.session-card {

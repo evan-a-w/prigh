@@ -1009,7 +1009,7 @@ let model_items m ~logged_in_only =
         sprintf
           "%s @ %s %s %s"
           model.name
-          (P.Engine_mode.to_string mode)
+          (P.Engine_mode.label mode ^ " " ^ P.Engine_mode.to_string mode)
           (P.Session_engine.harness_label model.provider)
           model.key
       else model.name ^ " " ^ model.key
@@ -1240,7 +1240,9 @@ let new_command m args =
   | [ arg ] when P.Deployed_engines.has_choice m.deployed ->
     engine_chosen m ~switch:false arg
   | [ _ ] ->
-    ( error m "this backend runs only the harness: /new starts a session on it"
+    ( error
+        m
+        "this backend runs only the API engine: /new starts a session on it"
     , [] )
   | _ -> error m "usage: /new [engine]  (e.g. /new codex)", []
 ;;
@@ -2164,7 +2166,7 @@ let agents_picker m =
                   sprintf
                     "  %s"
                     (if String.equal key "harness"
-                     then "prigh harness"
+                     then P.Session_engine.engine_label key
                      else P.Session_engine.adapter_label key)))
                a.model
                (Option.value_map a.host ~default:"" ~f:(sprintf "  on %s")))

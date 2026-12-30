@@ -341,7 +341,7 @@ let host_chip (m : App.Model.t) (state : State.t) ~fixed ~inject =
        else aria)
     ~attrs:(if fixed then [] else menu_attrs m Host)
     ~on_click:(inject (Action.Open_chip Host))
-    (content @ [ icon ~cls:"chevron" Chevron ])
+    content
 ;;
 
 (* Where tools run and the model, at the right of the row under the text,
@@ -365,6 +365,12 @@ let chips (m : App.Model.t) ~inject =
           Host
           (host_chip m state ~fixed ~inject)
           ~inject
+      ; Node.span
+          ~attrs:
+            [ Attr.class_ "select-none text-muted-foreground"
+            ; Attr.create "aria-hidden" "true"
+            ]
+          [ Node.text "·" ]
       ; Session_chips_view.anchor
           m
           Model

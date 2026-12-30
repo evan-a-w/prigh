@@ -46,17 +46,18 @@ let key t =
 
 let display_name t =
   match t.adapter with
+  | Some Prigh -> "API"
   | Some a -> Adapter_id.label a
   | None ->
     (match t.engine with
-     | Harness -> "prigh harness"
+     | Harness -> "API"
      | Composer -> "composer")
 ;;
 
 let names t =
   match t.engine, t.adapter with
   | Harness, _ | Composer, Some Prigh ->
-    [ "harness"; "prigh harness"; "native" ]
+    [ "api"; "harness"; "prigh harness"; "native" ]
   | Composer, Some Codex -> [ "codex" ]
   | Composer, Some Claude -> [ "claude"; "claude code" ]
   | Composer, Some (Acp name) ->

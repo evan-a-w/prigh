@@ -151,6 +151,7 @@ let methods =
   @ Files_rpc.methods
   @ Review_rpc.methods
   @ Git_rpc.methods
+  @ [ "backup_status"; "set_backup_schedule" ]
   @ Nix_store_rpc.methods
 ;;
 
@@ -575,6 +576,7 @@ type t =
   ; repos : Git_location.t option String.Table.t
     (** where the cwds of saved sessions that recorded none are in git, read
         from the backend's files once (see [with_repo]) *)
+  ; backups : Backups.t option
   ; nix_store : Nix_store.t option
   ; usage_http : Subscription_usage.Http.t
   ; temporaries : Temporary.t String.Table.t (** by session id *)
@@ -3290,6 +3292,7 @@ let create
       ?custom_instructions
       ?mcp_settings
       ?mcp_auth
+      ?backups
       ?nix_store
       ?usage_http
       ~login
@@ -3407,6 +3410,7 @@ let create
     ; pg_indexed = None
     ; served = Promise.create ()
     ; repos = String.Table.create ()
+    ; backups
     ; nix_store
     ; usage_http =
         Option.value_or_thunk usage_http ~default:(fun () ->
@@ -6602,6 +6606,8 @@ let dispatch_server t (client : Client.t) ~meth ~params
   | "update_mcp_server"
   | "remove_mcp_server"
   | "set_mcp_server_enabled" -> Some (mcp_settings t ~meth ~params)
+  | "backup_status" | "set_backup_schedule" ->
+    Backups.dispatch t.backups ~signed_in:client.signed_in ~meth ~params
   | "nix_store_status" | "nix_store_gc" ->
     Nix_store_rpc.dispatch
       t.nix_store

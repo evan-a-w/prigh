@@ -34,7 +34,6 @@ module Choice = struct
   let label t =
     match t.adapter, t.engine with
     | Some adapter, _ -> Session_engine.adapter_label_with_mode adapter
-    | None, "harness" -> "prigh harness"
     | None, engine -> Session_engine.engine_label engine
   ;;
 
@@ -43,11 +42,10 @@ module Choice = struct
     | Some "codex", _ -> "OpenAI's Codex CLI on the session's tool host"
     | Some "claude", _ ->
       "Anthropic's Claude Code CLI on the session's tool host"
-    | Some "prigh", _ -> "prigh's harness, run by the composer"
+    | Some "prigh", _ | None, "harness" -> "Prigh calls the model API directly"
     | Some a, _ when String.is_prefix a ~prefix:"backend:" ->
       "runs on the prigh server, bridging tools to the host over MCP"
     | Some _, _ -> "an ACP agent on the session's tool host"
-    | None, "harness" -> "prigh's own agent, calling the model directly"
     | None, _ -> "external agents on the session's tool host"
   ;;
 
@@ -107,14 +105,15 @@ let find_in choices arg =
   let arg = String.lowercase (String.strip arg) in
   let mode_matches =
     match arg with
-    | "native" -> Some (List.filter choices ~f:is_native)
+    | "api" | "native" | "prigh harness" ->
+      Some (List.filter choices ~f:is_native)
     | "bridge" -> Some (List.filter choices ~f:is_bridge)
     | "host" -> Some (List.filter choices ~f:is_host)
     | _ -> None
   in
   match mode_matches with
   | Some [ c ] -> Ok c
-  | Some (c :: _) when String.equal arg "native" -> Ok c
+  | Some (c :: _) when is_native c -> Ok c
   | _ ->
     let matches (c : Choice.t) =
       String.equal arg (Choice.key c)
@@ -134,5 +133,8 @@ let find_in choices arg =
           Or_error.errorf
             "no engine %S here: this backend runs %s"
             arg
-            (String.concat ~sep:", " (List.map choices ~f:Choice.key))))
+            (String.concat
+               ~sep:", "
+               (List.map choices ~f:(fun c ->
+                  if is_native c then Choice.label c else Choice.key c)))))
 ;;

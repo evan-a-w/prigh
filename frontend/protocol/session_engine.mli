@@ -107,7 +107,7 @@ val adapter_label : string -> string
     {!harness_label}. *)
 val adapter_label_with_mode : string -> string
 
-(** "Harness", "Composer". *)
+(** "API", "Composer". *)
 val engine_label : string -> string
 
 (** Who the session's messages name: its adapter's label, else its

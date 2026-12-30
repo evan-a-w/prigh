@@ -241,6 +241,11 @@ module Method : sig
         }
     (** {!Adapter_login.Import}: moves the host's own CLI login into
         prigh; without [confirm] only finds it, for the user to consent *)
+    | Backup_status
+    | Set_backup_schedule of
+        { enabled : bool
+        ; time : string
+        }
     | Nix_store_status (** superusers: {!Nix_store_status} *)
     | Nix_store_gc of { delete_generations : Nix_generations.t option }
     (** superusers: {!Nix_gc_progress} events, then a {!Nix_gc_report}; can

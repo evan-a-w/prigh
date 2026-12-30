@@ -240,15 +240,17 @@ let resolve_engine ~engines_opt ~default_engine args =
         | None -> choice)
      | None ->
        if
-         String.Caseless.equal raw "harness"
-         || String.Caseless.equal raw "prigh harness"
+         List.mem
+           (Engine_choice.names Engine_choice.harness)
+           raw
+           ~equal:String.Caseless.equal
        then Engine_choice.harness
        else
          raise
            (Tool_args.Invalid
               (sprintf
-                 "no engine %S here: this backend runs harness only (start \
-                  prigh serve with -engines harness,composer)"
+                 "no engine %S here: this backend runs API only (start prigh \
+                  serve with -engines harness,composer)"
                  raw)))
 ;;
 

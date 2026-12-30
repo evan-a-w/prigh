@@ -13,12 +13,13 @@ type t =
   | Mcp
   | Git_hosting
   | Nix_store
+  | Admin
   | Account
 [@@deriving sexp_of, equal, enumerate]
 
 let available ?(composer = false) ~superuser () =
   List.filter all ~f:(function
-    | Nix_store -> superuser
+    | Nix_store | Admin -> superuser
     | Engines -> composer
     | Appearance
     | Sessions
@@ -52,6 +53,7 @@ let name = function
   | Mcp -> "MCP servers"
   | Git_hosting -> "Git hosting"
   | Nix_store -> "Nix store"
+  | Admin -> "Admin"
   | Account -> "Account"
 ;;
 
@@ -92,6 +94,7 @@ let about = function
      host's ~/.prigh/mcp.json and a project's .mcp.json add their own."
   | Git_hosting ->
     "The hosts agents push branches to and open pull requests on."
+  | Admin -> "Manage automatic backups for everyone on this backend."
   | Nix_store ->
     "The packages agents fetch with Nix, on the shared /nix volume."
   | Account -> "Who you are on this backend."
@@ -110,6 +113,7 @@ let arg = function
   | Mcp -> "mcp"
   | Git_hosting -> "git"
   | Nix_store -> "nix"
+  | Admin -> "admin"
   | Account -> "account"
 ;;
 

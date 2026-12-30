@@ -887,7 +887,7 @@ let subagent_header (m : App.Model.t) (a : Agent_view.t) : Content.Line.t =
   let engine_label =
     Option.map a.engine ~f:(fun key ->
       if String.equal key "harness"
-      then "prigh harness"
+      then P.Session_engine.engine_label key
       else P.Session_engine.adapter_label key)
   in
   [ span
@@ -1656,7 +1656,7 @@ let sidebar (m : App.Model.t) ~width ~rows : Content.t =
              List.filter_opt
                [ Option.map a.engine ~f:(fun key ->
                    if String.equal key "harness"
-                   then "prigh harness"
+                   then P.Session_engine.engine_label key
                    else P.Session_engine.adapter_label key)
                ; Option.map a.host ~f:(fun host -> "on " ^ host)
                ]

@@ -94,7 +94,7 @@ let%expect_test "/new uses the configured default unless an engine is explicit" 
     (Focus editor)
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new gemini") (max 500))) (tag Ignore))
-    no engine "gemini" here: this backend runs harness, codex, claude (Dismiss)
+    no engine "gemini" here: this backend runs API, codex, claude (Dismiss)
     |}]
 ;;
 
@@ -136,7 +136,7 @@ let%expect_test "the model menu still picks an engine on a fresh session" =
     (Close (Esc))
     []
     Codex OpenAI's Codex CLI on the session's tool host ✓
-    prigh harness prigh's own agent, calling the model directly
+    API Prigh calls the model API directly
     Claude Code Anthropic's Claude Code CLI on the session's tool host
     ↑↓ to move, Enter to choose, Esc to close
     (Focus editor)
@@ -164,7 +164,7 @@ let%expect_test "/engine switches the adapter (set_adapter)" =
     (Close (Esc))
     []
     Codex OpenAI's Codex CLI on the session's tool host ✓
-    prigh harness prigh's own agent, calling the model directly
+    API Prigh calls the model API directly
     Claude Code Anthropic's Claude Code CLI on the session's tool host
     ↑↓ to move, Enter to choose, Esc to close
     (Focus editor)
@@ -514,7 +514,7 @@ let%expect_test "Alt+E with one engine says how to have more" =
     |}]
 ;;
 
-let%expect_test "turn footers name Native, Bridge and Host models" =
+let%expect_test "turn footers name API, Bridge and Host models" =
   let h =
     session
       ~fields:
@@ -875,7 +875,7 @@ let%expect_test
 ;;
 
 let%expect_test
-    "An open menu follows native login availability and preserves a disabled \
+    "An open menu follows API login availability and preserves a disabled \
      catalogue row"
   =
   let h = H.create () in
@@ -1022,6 +1022,97 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test
+    "API accepts the old mode and engine aliases without changing wire values"
+  =
+  let module M = Prigh_protocol.Engine_mode in
+  let module D = Prigh_protocol.Deployed_engines in
+  let choices = D.choices D.harness_only in
+  List.iter [ "API"; "native" ] ~f:(fun arg ->
+    let mode = Option.value_exn (M.of_string arg) in
+    printf "%s: %s (%s)\n" arg (M.label mode) (M.to_string mode));
+  List.iter [ "api"; "native"; "harness"; "prigh harness" ] ~f:(fun arg ->
+    let choice = Or_error.ok_exn (D.find_in choices arg) in
+    printf "%s: %s (%s)\n" arg (D.Choice.label choice) (D.Choice.key choice));
+  [%expect
+    {|
+    API: API (native)
+    native: API (native)
+    api: API (harness)
+    native: API (harness)
+    harness: API (harness)
+    prigh harness: API (harness)
+    |}]
+;;
+
+let%expect_test
+    "Catalogue filters use model keys even when deployment omits Bridge"
+  =
+  let h = H.create () in
+  let models providers =
+    let rows =
+      List.map providers ~f:(fun provider ->
+        Jsonaf.of_string (H.model_json ~provider ~id:"astra" ~name:"Astra" ()))
+    in
+    H.act h (Reply (Models, Ok (`Array rows)))
+  in
+  H.quiet h (fun () ->
+    hello
+      ~deployed:{ engines = [ "harness"; "composer" ]; adapters = [ "codex" ] }
+      h;
+    models [ "openai"; "backend:codex"; "codex" ];
+    H.key h "l" ~ctrl:true;
+    H.click h ~selector:".preset-open";
+    H.click h ~selector:".pe-add");
+  let select nth =
+    H.quiet h (fun () ->
+      H.click h ~nth ~selector:".pe-catalogue .pe-options button");
+    H.text h ~selector:".pe-catalogue .pe-list"
+  in
+  List.iter [ 1; 2; 3; 0 ] ~f:select;
+  H.quiet h (fun () -> H.input h ~selector:"#preset-search" "backend:codex");
+  select 2;
+  select 3;
+  H.quiet h (fun () ->
+    H.input h ~selector:"#preset-search" "";
+    models [ "openai" ]);
+  select 2;
+  [%expect
+    {|
+    (Open_chip Model)
+    Open_presets
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Native))))
+    (Astra openai/astra Sign in to use)
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Bridge))))
+    (Astra backend:codex/astra Codex Bridge)
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Host))))
+    (Astra codex/astra Codex Host)
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
+    (Astra openai/astra Sign in to use) (Astra backend:codex/astra Codex Bridge) (Astra codex/astra Codex Host)
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query backend:codex) (mode ())))
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query backend:codex)
+      (mode (Bridge))))
+    (Astra backend:codex/astra Codex Bridge)
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query backend:codex)
+      (mode (Host))))
+    No matches. Try a shorter search or choose All engines.
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Host))))
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Bridge))))
+    No Bridge models available. Choose All engines or check Settings.
+    |}]
+;;
+
 let%expect_test "Advanced catalogue probes the host" =
   let h = H.create () in
   H.quiet h (fun () ->
@@ -1054,7 +1145,7 @@ let%expect_test "Advanced catalogue probes the host" =
     (Edit_preset
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
     []
-    (All) (Native) (Host)
+    (All engines) (API) (Bridge) (Host)
     (default codex/default Unavailable) (gpt-6.3-astra codex/gpt-6.3-astra Codex Host)
     (Edit_preset
      ((draft
@@ -1135,7 +1226,7 @@ let%expect_test "Settings -> New sessions default_model shows @ mode tags" =
     (Close (Esc))
     []
     Auto From signed-in providers
-    Gemini 4 Neon @ native google, 200k ctx
+    Gemini 4 Neon @ API google, 200k ctx
     Gemini 4 Neon @ bridge Antigravity, 200k ctx ✓
     Gemini 4 Neon @ host Antigravity, 200k ctx
     ↑↓ to move, Enter to choose, Esc to close
