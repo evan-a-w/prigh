@@ -6,6 +6,7 @@ module User = struct
     ; images : Image.t list [@sexp.list]
     ; origin : Origin.t option [@sexp.option]
     ; at : Time_ns.Alternate_sexp.t option [@sexp.option]
+    ; client_message_id : string option [@sexp.option]
     }
   [@@deriving sexp_of, equal]
 
@@ -18,8 +19,9 @@ module User = struct
       | None -> Ok None
       | Some o -> Origin.of_json ~text o >>| Option.some
     in
-    let%map at = Json.time_ms_opt_field j "at" in
-    { text; images; origin; at }
+    let%bind at = Json.time_ms_opt_field j "at" in
+    let%map client_message_id = Json.string_opt_field j "client_message_id" in
+    { text; images; origin; at; client_message_id }
   ;;
 
   let source t = Option.bind t.origin ~f:(fun o -> o.source)

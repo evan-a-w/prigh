@@ -185,6 +185,9 @@ module Queued : sig
     ; ui_action : Ui_action.t option
       (** an answer through a component: sent as its {!Ui_action.note},
           [text] being its summary *)
+    ; client_message_id : string option
+      (** stable id supplied by a client for idempotent retries and
+          reconnect reconciliation *)
     }
   [@@deriving sexp_of]
 end
@@ -454,6 +457,7 @@ val prompt
   -> ?images:Image.t list
   -> ?client:Client_kind.t
   -> ?ui_action:Ui_action.t
+  -> ?client_message_id:string
   -> t
   -> string
   -> unit Or_error.t
@@ -465,6 +469,7 @@ val steer
   -> ?pasted:string list
   -> ?images:Image.t list
   -> ?client:Client_kind.t
+  -> ?client_message_id:string
   -> t
   -> string
   -> unit Or_error.t
@@ -476,6 +481,7 @@ val follow_up
   -> ?images:Image.t list
   -> ?client:Client_kind.t
   -> ?ui_action:Ui_action.t
+  -> ?client_message_id:string
   -> t
   -> string
   -> unit Or_error.t
@@ -548,6 +554,10 @@ val remove_queued
     last [Queue_update] said). *)
 val queued_texts : t -> string list * string list
 
+(** Whether this session has already accepted a send with [client_message_id]
+    (either persisted in the session or accepted in memory). O(1). *)
+val has_client_message_id : t -> string -> bool
+
 (** Confirmations still unanswered, by call id. *)
 val pending_confirms : t -> Pending_confirm.t list
 
@@ -615,7 +625,8 @@ val cancel_subagent : t -> agent_id:string -> unit Or_error.t
     before taking a message drops it with a [Notice]. Emits [Queue_update]
     whenever a subagent's queue changes. *)
 val steer_subagent
-  :  t
+  :  ?client_message_id:string
+  -> t
   -> agent_id:string
   -> kind:Steer_queue.Kind.t
   -> string

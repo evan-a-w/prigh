@@ -7,6 +7,9 @@ module User : sig
     ; origin : Injected.t option
       (** how [text] is made up, when the harness added to it; [None] for the
         user's own text and for messages recorded before it *)
+    ; client_message_id : string option [@sexp.option] [@jsonaf.option]
+      (** stable id supplied by a client so reconnect reconciliation and
+          same-id retries can recognise delivery without guessing *)
     }
   [@@deriving sexp, jsonaf, equal]
 
@@ -50,7 +53,12 @@ type t =
   | Tool_result of Tool_result.t
 [@@deriving sexp, jsonaf, equal]
 
-val user : ?images:Image.t list -> ?origin:Injected.t -> string -> t
+val user
+  :  ?images:Image.t list
+  -> ?origin:Injected.t
+  -> ?client_message_id:string
+  -> string
+  -> t
 
 (** Each image becomes a line of text saying it was left out, for models that
     cannot see images. *)

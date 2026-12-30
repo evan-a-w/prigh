@@ -242,8 +242,9 @@ let index_param params =
 let unit_result r = Or_error.map r ~f:(fun () -> `Object [])
 
 (* [hello]'s reply's [features]: what this backend takes beyond the basics
-   ([pasted_text]: prompts' [pasted]). *)
-let backend_features = [ "pasted_text" ]
+   ([pasted_text]: prompts' [pasted]; [client_message_id]: idempotent sends
+   and session-scoped delivery confirmation). *)
+let backend_features = [ "pasted_text"; "client_message_id" ]
 
 (* A client's [hello] [features] with this takes [message_update]s as deltas
    (see [Stream_sync]); without it each carries the whole message so far. *)
@@ -7090,6 +7091,22 @@ let dispatch
     ok (`Object [])
   | ("prompt" | "steer" | "follow_up") as meth ->
     let open Or_error.Let_syntax in
+    let%bind expected_session = string_param_opt params "session" in
+    let%bind () =
+      match expected_session with
+      | Some expected when not (String.equal expected (session_id agent)) ->
+        Or_error.errorf
+          "session changed (attached to %s, message was for %s)"
+          (session_id agent)
+          expected
+      | Some _ | None -> Ok ()
+    in
+    let%bind client_message_id =
+      let%map id = string_param_opt params "client_message_id" in
+      Option.bind id ~f:(fun s ->
+        let s = String.strip s in
+        Option.some_if (not (String.is_empty s)) s)
+    in
     let%bind ui_action = ui_action_param params ~meth in
     let%bind text =
       match ui_action with
@@ -7109,10 +7126,19 @@ let dispatch
             ~images
             ~client
             ?ui_action
+            ?client_message_id
             agent
             text)
      | "steer" ->
-       unit_result (Agent.steer ~attachments ~pasted ~images ~client agent text)
+       unit_result
+         (Agent.steer
+            ~attachments
+            ~pasted
+            ~images
+            ~client
+            ?client_message_id
+            agent
+            text)
      | _ ->
        unit_result
          (Agent.follow_up
@@ -7121,6 +7147,7 @@ let dispatch
             ~images
             ~client
             ?ui_action
+            ?client_message_id
             agent
             text))
   | "list_skills" ->
@@ -7218,10 +7245,27 @@ let dispatch
     Or_error.map (Agent.remove_queued agent ~queue ~index ~text) ~f:queued_json
   | "steer_agent" ->
     let open Or_error.Let_syntax in
+    let%bind expected_session = string_param_opt params "session" in
+    let%bind () =
+      match expected_session with
+      | Some expected when not (String.equal expected (session_id agent)) ->
+        Or_error.errorf
+          "session changed (attached to %s, message was for %s)"
+          (session_id agent)
+          expected
+      | Some _ | None -> Ok ()
+    in
+    let%bind client_message_id =
+      let%map id = string_param_opt params "client_message_id" in
+      Option.bind id ~f:(fun s ->
+        let s = String.strip s in
+        Option.some_if (not (String.is_empty s)) s)
+    in
     let%bind agent_id = string_param params "agent_id" in
     let%bind text = string_param params "text" in
     let%bind kind = queue_param params "mode" ~default:Steer in
-    unit_result (Agent.steer_subagent agent ~agent_id ~kind text)
+    unit_result
+      (Agent.steer_subagent ?client_message_id agent ~agent_id ~kind text)
   | "dequeue_agent" ->
     Or_error.bind (string_param params "agent_id") ~f:(fun agent_id ->
       Or_error.map (Agent.dequeue_subagent agent ~agent_id) ~f:(function
@@ -7260,9 +7304,18 @@ let dispatch
                   ])))
   | "get_state" -> ok (state_json (Agent.state agent))
   | "get_pending" ->
+    let open Or_error.Let_syntax in
+    let%bind confirmed_client_message_ids =
+      match param params "client_message_ids" with
+      | None | Some `Null -> Ok None
+      | Some _ ->
+        let%map ids = string_list_param params "client_message_ids" in
+        Some (List.filter ids ~f:(Agent.has_client_message_id agent))
+    in
     let steer, follow_up = Agent.queued_texts agent in
     ok
       (Rpc_json.pending
+         ~confirmed_client_message_ids
          ~steer
          ~follow_up
          ~agents:(Agent.subagent_queues agent)

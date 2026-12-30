@@ -133,12 +133,24 @@ await page.addInitScript(() => {
       const methods = new Map();
       const send = this.send.bind(this);
       this.send = data => {
-        try { const m = JSON.parse(data); if (m.id) methods.set(m.id, m.method); } catch {}
+        try {
+          const m = JSON.parse(data);
+          if (window.__stallPrompt && m.method === "prompt") {
+            window.__stallPrompt = false;
+            window.__pongs = 0;
+            return;
+          }
+          if (m.id) methods.set(m.id, m.method);
+        } catch {}
         send(data);
       };
       let handler = null;
       let delivered = Promise.resolve();
       super.onmessage = ev => {
+        if (window.__pongs !== undefined) {
+          const m = JSON.parse(ev.data);
+          if (m.type === "response" && methods.get(m.id) === "ping" && m.ok) window.__pongs++;
+        }
         if (sessionStorage.getItem("e2e-ws-drop")) {
           const m = JSON.parse(ev.data);
           if (m.type === "response" && methods.get(m.id) === "get_messages_page") { this.close(); return; }
@@ -242,6 +254,17 @@ try {
     await page.waitForFunction(() => window.__reconnectedToasts > 0);
     console.log(`"Reconnected" said: ${await page.evaluate(() => window.__reconnectedToasts)}`);
     await screenshot("retry now");
+
+    // The socket stays open and answers ping, but this prompt never arrives.
+    // Without a deadline on the send itself the page stays on Sending forever.
+    const beforeStall = await opened();
+    await page.evaluate(() => { window.__stallPrompt = true; });
+    await page.locator(".composer textarea").fill("missing acknowledgement");
+    await page.locator(".btn.send").click();
+    await page.waitForFunction(() => window.__pongs > 0);
+    await page.locator(".delivery-unconfirmed", { hasText: "missing acknowledgement" })
+      .waitFor({ timeout: 45000 });
+    if (await opened() !== beforeStall + 1) throw new Error("expected one reconnect for stalled send");
   }
 
   section("errors");
