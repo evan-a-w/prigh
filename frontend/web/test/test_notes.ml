@@ -338,6 +338,7 @@ let%expect_test
     (Send (Enter))
     (/work work) (main) (Temporary)
     (backend)
+    ·
     (Opus 5.5)
     (0%) Ready
     Context 0 / 200k
