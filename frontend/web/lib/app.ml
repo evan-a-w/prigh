@@ -152,6 +152,7 @@ module Reply_tag = struct
     | Paths of string
     | Restored
     | Dequeued
+    | Interrupt_requested of string * string
     | Unqueued of string
     | Sessions_deleted
     | Moved_and_deleted of Switch_to.t
@@ -629,6 +630,7 @@ module Action = struct
     | Automation_edit of Automation_form.Action.t
     | Dequeue
     | Edit_queued of Recipient.t * Queued.Message.t
+    | Interrupt of string * string
     | Remove_queued of Recipient.t * Queued.Message.t
     | Remove_reminder of string
     | New_session_in of string
@@ -1272,6 +1274,13 @@ module Model = struct
     match t.subagent_chat with
     | Some id -> Agent id
     | None -> Main
+  ;;
+
+  let interrupt_target t =
+    match t.connection, t.state, t.session_gone, recipient t with
+    | Connected, Some s, None, Main when s.running ->
+      Option.map (Queued.interrupt_id t.queue) ~f:(fun id -> s.session_id, id)
+    | _ -> None
   ;;
 
   let shown_subagent t =
@@ -10047,6 +10056,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
                 Queued.empty
                 ~steer:pending.steer_texts
                 ~follow_up:pending.follow_up_texts
+                ~interrupt_id:pending.interrupt_id
           ; agent_queues = pending.agents
           }
           ~confirms:pending.confirms
@@ -10205,6 +10215,12 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
      | Some (Login flow) ->
        { m with dialog = Some (Login { flow with failed = Some e }) }, []
      | _ -> error m e)
+  | Interrupt_requested _, Error "backend closed" -> m, []
+  | Interrupt_requested (session, id), Error e ->
+    if String.equal session (session_id m)
+    then error { m with queue = Queued.interrupt_failed m.queue id } e
+    else m, []
+  | Interrupt_requested _, Ok _ -> m, []
   | (Dequeued | Unqueued _), Error e ->
     (* Shown removed at once: the backend's queue is the truth. *)
     let m, cmds = error m (String.capitalize e) in
@@ -10795,6 +10811,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
               Queued.empty
               ~steer:pending.steer_texts
               ~follow_up:pending.follow_up_texts
+              ~interrupt_id:pending.interrupt_id
         ; agent_queues = pending.agents
         }
         ~confirms:pending.confirms
@@ -11354,8 +11371,8 @@ let main_event (m : Model.t) (event : Event.t) =
   | Notice text -> toast m text
   | Masked { masked; tokens_saved } ->
     toast m (Event.masked_notice ~masked ~tokens_saved)
-  | Queue_update { steer; follow_up } ->
-    { m with queue = Queued.update m.queue ~steer ~follow_up }, []
+  | Queue_update { steer; follow_up; interrupt_id } ->
+    { m with queue = Queued.update m.queue ~steer ~follow_up ~interrupt_id }, []
   | Agent_queues agent_queues -> { m with agent_queues }, []
   | Subagent { agent_id; event = Message_start (User user); _ } ->
     (match user_steer user with
@@ -13744,6 +13761,17 @@ let update_connected (m : Model.t) (action : Action.t) =
               })
        in
        m, cmds @ [ Command.Place_menu menu.anchor ])
+  | Interrupt (session, id) ->
+    (match Model.interrupt_target m with
+     | Some (current, token)
+       when String.equal current session && String.equal token id ->
+       ( { m with queue = Queued.interrupt m.queue }
+       , [ rpc
+             "interrupt"
+             [ "session_id", str session; "interrupt_id", str id ]
+             ~tag:(Interrupt_requested (session, id))
+         ] )
+     | _ -> m, [])
   | Remove_queued (recipient, q) -> unqueue m recipient q ~tag:(Unqueued q.text)
   | Toggle_sidebar when Model.focused m ->
     { m with review_drawer = not m.review_drawer }, []

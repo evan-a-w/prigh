@@ -10,6 +10,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { png } from "./png.mjs";
 import { end } from "./end.mjs";
 import { holdGates, waitFor } from "./gates.mjs";
 import { normalVerbosity } from "./verbose_prefs.mjs";
@@ -27,7 +28,9 @@ holdGates(home);
 const cwd = join(dir, "cwd");
 mkdirSync(home, { recursive: true });
 mkdirSync(cwd, { recursive: true });
-const gates = ["sub-go", "main-go"];
+const sizes = [[1280, 800], [390, 844], [320, 640]];
+if (engineName === "chromium") sizes.push([390, 844, true]);
+const gates = ["sub-go", "main-go", ...sizes.map((_, i) => `hold-${i}`)];
 
 writeFileSync(
   join(dir, "script.json"),
@@ -47,6 +50,12 @@ writeFileSync(
     { text: "Summary: **3** files, all tested." },
     { text: "Carrying on: the docs are fine too." },
     { text: "The survey is in." },
+    ...sizes.flatMap((_, i) => [
+      { text: `Waiting ${i}.`, tool_calls: [
+        { id: `wait${i}`, name: "bash", arguments: { command: waitFor(`hold-${i}`) } },
+      ] },
+      { text: `Resumed ${i}.` },
+    ]),
   ]),
 );
 
@@ -106,6 +115,91 @@ const parent = async () => {
 };
 const chatHas = text => page.waitForFunction(t =>
   document.querySelector("#chat")?.innerText.includes(t), text);
+
+// Watch the rendered controls even during the brief Sending state.
+async function exerciseComposer(chat, i, touch, standalone) {
+  const editor = chat.locator("#editor");
+  const tap = selector => chat.locator(selector)[touch ? "tap" : "click"]();
+  const shot = async state => {
+    if (process.env.SHOTS) await chat.screenshot({
+      path: join(process.env.SHOTS, `${engineName}-composer-${i}-${state}.png`), animations: "disabled",
+    });
+  };
+  const check = async action => {
+    await chat.locator(`.composer-buttons .${action}:not(.busy)`).waitFor();
+    const failure = await chat.evaluate(() => window.checkRow());
+    if (failure) throw new Error(`Composer ${i} ${action}: ${failure}`);
+  };
+  await chat.locator(".composer .model-chip").waitFor();
+  await chat.evaluate(standalone => {
+    let baseline, failure;
+    window.checkRow = () => {
+      const row = document.querySelector(".composer-row");
+      const buttons = [...row.querySelectorAll("button")].filter(b => b.offsetWidth);
+      const [plus, model, primary] = buttons;
+      if (buttons.length !== 3 || !plus.matches(".plus") || !model.matches(".model-chip") ||
+          !primary.matches(".send, .stop") || document.querySelector(".composer-footer .composer-controls > span"))
+        return failure = "Unexpected controls: " + buttons.map(b => b.className);
+      const a = model.getBoundingClientRect(), b = primary.getBoundingClientRect();
+      const pos = [a.left, a.width, b.left, b.width, b.height];
+      baseline ??= pos;
+      if (pos.some((n, k) => Math.abs(n - baseline[k]) > 1) ||
+          b.left < a.right || b.left - a.right > 9 || b.right > innerWidth ||
+          b.bottom > innerHeight - (standalone ? 34 : 0) || Math.abs(a.top + a.height/2 - b.top - b.height/2) > 1)
+        failure = "Controls shifted or have a gap: " + JSON.stringify({ baseline, pos });
+      return failure;
+    };
+    new MutationObserver(window.checkRow).observe(document.querySelector(".composer"), {
+      childList: true, subtree: true, attributes: true, attributeFilter: ["class"],
+    });
+  }, standalone);
+  await check("send");
+  await editor.fill(`Check ${i}`);
+  await check("send");
+  await editor.press("Enter");
+  await check("stop");
+  await chat.locator("#chat").getByText(`Waiting ${i}.`, { exact: true }).first().waitFor();
+  await editor.fill(" ");
+  await check("send");
+  await editor.fill("");
+  await check("stop");
+  await chat.locator("#chat-attach-input").setInputFiles({
+    name: "sample.png", mimeType: "image/png", buffer: png(32, 32, () => [30, 160, 90]),
+  });
+  await check("send");
+  await tap(".remove-image");
+  await check("stop");
+  const texts = [`First ${i}`, `Second ${i}`];
+  await editor.fill(texts[0]);
+  await check("send");
+  await tap(".composer .send");
+  await check("stop");
+  await editor.fill(texts[1]);
+  await check("send");
+  await shot("draft");
+  await editor.press("Enter");
+  await check("stop");
+  await chat.locator(".queued.steer").nth(1).waitFor();
+  await chat.evaluate(() => window.dropSocket());
+  await chat.locator(".composer.offline").waitFor();
+  await check("stop");
+  await chat.locator(".composer:not(.offline) .queued-interrupt").waitFor();
+  await check("stop");
+  const interrupts = chat.locator('button[aria-label="Interrupt"]');
+  const box = await interrupts.boundingBox();
+  if (!box || (touch && (box.height < 44 || box.width < 44)) ||
+      !await interrupts.evaluate(b => b.title === "Interrupt" && b.closest(".queued.steer:first-child")))
+    throw new Error("Expected one interrupt on the oldest steer");
+  await shot("queue");
+  await tap(".queued-interrupt");
+  await chat.locator("#chat").getByText(`Resumed ${i}.`, { exact: true }).first().waitFor();
+  await check("send");
+  const messages = await chat.locator("#chat .msg.user").allTextContents();
+  const delivered = messages.flatMap(m => texts.filter(t => m.includes(t)));
+  if (delivered.join() !== texts.join() || await chat.locator(".queued").count())
+    throw new Error("Steers lost, reordered or duplicated: " + delivered);
+  await shot("finished");
+}
 
 try {
   await page.goto(url);
@@ -168,6 +262,34 @@ try {
   for (const text of ["all tested", "the docs are fine too"])
     console.log(text, reports.some(line => line.includes(text)));
   await screenshot("reports");
+
+  for (const [i, [width, height, standalone]] of sizes.entries()) {
+    const touch = width < 600;
+    const context = await browser.newContext({
+      viewport: { width, height }, hasTouch: touch, isMobile: touch && engineName !== "firefox",
+    });
+    try {
+      const chat = await context.newPage();
+      chat.on("pageerror", e => errors.push(e.message));
+      if (standalone) {
+        const cdp = await context.newCDPSession(chat);
+        await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "display-mode", value: "standalone" }] });
+        await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
+      }
+      await chat.addInitScript(() => {
+        window.WebSocket = class extends WebSocket {
+          constructor(...args) { super(...args); window.dropSocket = () => this.close(); }
+        };
+      });
+      await chat.goto(page.url());
+      await chat.locator("form input[type=password]").fill(token);
+      await chat.locator("form button[type=submit]").click();
+      await chat.locator("#chat").getByText("The survey is in.", { exact: true }).first().waitFor();
+      await exerciseComposer(chat, i, touch, standalone);
+    } finally {
+      await context.close();
+    }
+  }
 
   section("errors");
   console.log(errors.length ? errors.join("\n") : "none");

@@ -546,7 +546,6 @@
 @media (max-width: 359px) {
   .app.narrow .composer-box { padding-left: 4px; padding-right: 4px; }
   .app.narrow .composer .model-chip { padding-left: 6px; padding-right: 6px; }
-  /* The model keeps a target's width beside a long host chip. */
   .composer-controls .chip-anchor.model { min-width: 40px; }
 }
 

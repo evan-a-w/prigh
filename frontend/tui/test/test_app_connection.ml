@@ -151,7 +151,11 @@ let%expect_test
   let h = on (remote "10.0.0.5:7777") in
   H.event
     h
-    (Queue_update { steer = [ "steer on the old server" ]; follow_up = [] });
+    (Queue_update
+       { interrupt_id = None
+       ; steer = [ "steer on the old server" ]
+       ; follow_up = []
+       });
   H.keys h "/connect 10.0.0.6:7777";
   H.enter h;
   [%expect {| (Relink (generation 1) (change (Connect (10.0.0.6:7777)))) |}];

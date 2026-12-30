@@ -5,10 +5,24 @@ module Message = Prigh_ui.Queued_message
 type t =
   { items : Message.t list
   ; delivering : Message.t list
+  ; interrupt_id : string option
+  ; interrupting : bool
   }
 [@@deriving sexp_of]
 
-let empty = { items = []; delivering = [] }
+let empty =
+  { items = []; delivering = []; interrupt_id = None; interrupting = false }
+;;
+
+let interrupt_id t = if t.interrupting then None else t.interrupt_id
+let interrupt t = { t with interrupting = true }
+
+let interrupt_failed t id =
+  if Option.equal String.equal t.interrupt_id (Some id)
+  then { t with interrupting = false }
+  else t
+;;
+
 let items t = t.items
 let count t = List.length t.items
 
@@ -31,10 +45,13 @@ let missing items ~from:others =
 (* Some never show (an abort from another frontend): the newest only. *)
 let max_delivering = 10
 
-let update t ~steer ~follow_up =
+let update t ~steer ~follow_up ~interrupt_id =
   let gone = missing t.items ~from:(steer @ follow_up) in
   let delivering = t.delivering @ gone in
   { items = Message.of_queues ~steer ~follow_up
+  ; interrupt_id
+  ; interrupting =
+      t.interrupting && Option.equal String.equal t.interrupt_id interrupt_id
   ; delivering = List.drop delivering (List.length delivering - max_delivering)
   }
 ;;
@@ -42,7 +59,11 @@ let update t ~steer ~follow_up =
 let remove t (m : Message.t) =
   let items = List.filter t.items ~f:(Fn.non (Message.equal m)) in
   { t with
-    items =
+    interrupt_id =
+      (if Message.Kind.equal m.kind Steer && m.index = 0
+       then None
+       else t.interrupt_id)
+  ; items =
       Message.of_queues
         ~steer:(texts items Steer)
         ~follow_up:(texts items Follow_up)
@@ -60,4 +81,6 @@ let delivered t ~text =
   | None -> t, None
 ;;
 
-let forget_delivering t = { t with delivering = [] }
+let forget_delivering t =
+  { t with delivering = []; interrupt_id = None; interrupting = false }
+;;

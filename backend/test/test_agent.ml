@@ -41,7 +41,7 @@ let with_agent ?tools ?on_request ?auto_describe replies f =
       | Review_changed r ->
         Some (sprintf "review: %d comments" (List.length r.comments))
       | Notice n -> Some ("notice: " ^ n)
-      | Queue_update { steer; follow_up } ->
+      | Queue_update { steer; follow_up; _ } ->
         Some
           (sprintf
              "queue: steer=%d follow_up=%d"
@@ -797,6 +797,34 @@ let%expect_test "confirm_tools: summaries are path/command by tool" =
     tool_result: hi
     assistant: done
     state: running=false messages=6
+    |}]
+;;
+
+let%expect_test
+    "stop during interrupt restores the queue and prevents a restart"
+  =
+  with_agent [ Reply.text "original" ]
+  @@ fun _ agent _ ->
+  let runs = ref 0 in
+  Agent.subscribe agent ~f:(function
+    | Loop Agent_start -> incr runs
+    | _ -> ());
+  Or_error.ok_exn (Agent.prompt agent "start");
+  Or_error.ok_exn (Agent.follow_up agent "later");
+  Or_error.ok_exn (Agent.steer agent "next");
+  Or_error.ok_exn
+    (Agent.interrupt
+       agent
+       ~session_id:(Session.id (Agent.session agent))
+       ~interrupt_id:(Option.value_exn (Agent.interrupt_id agent)));
+  assert (Option.is_none (Agent.interrupt_id agent));
+  print_s [%sexp (Agent.abort agent : string list)];
+  Agent.wait_idle agent;
+  printf "runs: %d\n" !runs;
+  [%expect
+    {|
+    (next later)
+    runs: 1
     |}]
 ;;
 

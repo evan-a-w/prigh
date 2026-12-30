@@ -18,7 +18,18 @@ val count : t -> int
 
 (** The backend's queues. What left them (and was not [remove]d here) is on
     its way to the agent. *)
-val update : t -> steer:string list -> follow_up:string list -> t
+val update
+  :  t
+  -> steer:string list
+  -> follow_up:string list
+  -> interrupt_id:string option
+  -> t
+
+(** Only the backend can authorise an interrupt for the current head. *)
+val interrupt_id : t -> string option
+
+val interrupt : t -> t
+val interrupt_failed : t -> string -> t
 
 (** Taken out at once, before the backend confirms. *)
 val remove : t -> Message.t -> t

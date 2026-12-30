@@ -174,6 +174,7 @@ module Reply_tag : sig
     | Paths of string (** the completion prefix listed *)
     | Restored (** [abort]: queued prompts back to the editor *)
     | Dequeued (** [dequeue], or [remove_queued] to edit it *)
+    | Interrupt_requested of string * string
     | Unqueued of string (** [remove_queued]: its text *)
     | Sessions_deleted (** [delete_sessions] or [delete_archived] *)
     | Moved_and_deleted of Switch_to.t
@@ -782,6 +783,7 @@ module Action : sig
     (** the last message queued for the composer's recipient back into the
         editor *)
     | Edit_queued of Recipient.t * Queued.Message.t (** back into the editor *)
+    | Interrupt of string * string
     | Remove_queued of Recipient.t * Queued.Message.t
     | Remove_reminder of string (** by name, from the [/remind] picker *)
     | New_session_in of string
@@ -1229,6 +1231,7 @@ module Model : sig
   (** Who the composer writes to: the subagent whose chat is on show, else
       the main agent. *)
   val recipient : t -> Recipient.t
+  val interrupt_target : t -> (string * string) option
 
   (** Names for transcript models, from the catalog and the states on show. *)
   val model_names : t -> string String.Map.t

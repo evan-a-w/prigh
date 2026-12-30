@@ -978,6 +978,11 @@ let agent_queues agents =
          ]))
 ;;
 
+let interrupt_field = function
+  | None -> []
+  | Some id -> [ "interrupt_id", str id ]
+;;
+
 let rec event ?now ?(resync = false) (e : Agent.Event.t) =
   let fields =
     match e with
@@ -1128,13 +1133,14 @@ let rec event ?now ?(resync = false) (e : Agent.Event.t) =
     | Notice text -> [ "event", str "notice"; "text", str text ]
     | Subagent_queues agents ->
       [ "event", str "agent_queues"; "agents", agent_queues agents ]
-    | Queue_update { steer; follow_up } ->
+    | Queue_update { steer; follow_up; interrupt_id } ->
       [ "event", str "queue_update"
       ; "steer", int (List.length steer)
       ; "follow_up", int (List.length follow_up)
       ; "steer_texts", `Array (List.map steer ~f:str)
       ; "follow_up_texts", `Array (List.map follow_up ~f:str)
       ]
+      @ interrupt_field interrupt_id
     | Tool_exec
         { host; session_id; exec_id; call_id; name; arguments; cwd; stdin } ->
       [ "event", str "tool_exec"
@@ -1203,30 +1209,32 @@ let subagent ((s : Subagent_log.Summary.t), messages) =
     ]
 ;;
 
-let pending ~steer ~follow_up ~agents ~confirms ~questions =
+let pending ~steer ~follow_up ~interrupt_id ~agents ~confirms ~questions =
   `Object
-    [ "steer_texts", `Array (List.map steer ~f:str)
-    ; "follow_up_texts", `Array (List.map follow_up ~f:str)
-    ; "agents", agent_queues agents
-    ; ( "confirms"
-      , `Array
-          (List.map confirms ~f:(fun (c : Agent.Pending_confirm.t) ->
-             `Object
-               ([ "call_id", str c.call_id
-                ; "agent_id", Option.value_map c.agent_id ~default:`Null ~f:str
-                ; "name", str c.name
-                ; "summary", str c.summary
-                ; "rules", `Array (List.map c.rules ~f:str)
-                ]
-                @ Confirm_kind.to_json_fields c.kind))) )
-    ; ( "questions"
-      , `Array
-          (List.map questions ~f:(fun (q : Agent.Pending_question.t) ->
-             `Object
-               [ "call_id", str q.call_id
-               ; ( "questions"
-                 , `Array (List.map q.questions ~f:User_question.to_json) )
-               ; "deadline_ms", Option.value_map q.deadline ~default:`Null ~f:ms
-               ])) )
-    ]
+    ([ "steer_texts", `Array (List.map steer ~f:str)
+     ; "follow_up_texts", `Array (List.map follow_up ~f:str)
+     ; "agents", agent_queues agents
+     ; ( "confirms"
+       , `Array
+           (List.map confirms ~f:(fun (c : Agent.Pending_confirm.t) ->
+              `Object
+                ([ "call_id", str c.call_id
+                 ; "agent_id", Option.value_map c.agent_id ~default:`Null ~f:str
+                 ; "name", str c.name
+                 ; "summary", str c.summary
+                 ; "rules", `Array (List.map c.rules ~f:str)
+                 ]
+                 @ Confirm_kind.to_json_fields c.kind))) )
+     ; ( "questions"
+       , `Array
+           (List.map questions ~f:(fun (q : Agent.Pending_question.t) ->
+              `Object
+                [ "call_id", str q.call_id
+                ; ( "questions"
+                  , `Array (List.map q.questions ~f:User_question.to_json) )
+                ; ( "deadline_ms"
+                  , Option.value_map q.deadline ~default:`Null ~f:ms )
+                ])) )
+     ]
+     @ interrupt_field interrupt_id)
 ;;

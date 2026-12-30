@@ -166,6 +166,7 @@ module Event = struct
     | Queue_update of
         { steer : string list
         ; follow_up : string list
+        ; interrupt_id : string option
         }
     | Subagent_queues of Subagent_inbox.Listing.t list
     | Tool_exec of
@@ -203,6 +204,8 @@ module Run = struct
   type t =
     { cancel : Cancellation.t
     ; finished : unit Promise.t
+    ; mutable interrupt : (int * string) option
+    ; mutable draining : bool
     }
 end
 
@@ -978,9 +981,27 @@ let queued_texts t =
   texts Steer, texts Follow_up
 ;;
 
+let interrupt_id t =
+  match t.run, Steer_queue.oldest_steer t.queue with
+  | Some run, Some serial
+    when (not
+            (t.shutting_down
+             || run.draining
+             || Cancellation.is_cancelled run.cancel))
+         && Option.is_none t.dependency
+         && Option.is_none t.unavailable ->
+    (match run.interrupt with
+     | Some (head, id) when head = serial -> Some id
+     | _ ->
+       let id = Pkce.random_hex 8 in
+       run.interrupt <- Some (serial, id);
+       Some id)
+  | _ -> None
+;;
+
 let queue_update t =
   let steer, follow_up = queued_texts t in
-  broadcast t (Queue_update { steer; follow_up })
+  broadcast t (Queue_update { steer; follow_up; interrupt_id = interrupt_id t })
 ;;
 
 let signal_steer t = Eio.Condition.broadcast t.steer_signal
@@ -4428,7 +4449,7 @@ and run_now ~kind ~tried ~then_ t prompts =
     | Some d -> Cancellation.child d.caller.cancel
   in
   let finished, resolve = Promise.create () in
-  let run = { Run.cancel; finished } in
+  let run = { Run.cancel; finished; interrupt = None; draining = false } in
   t.run <- Some run;
   let session = t.session in
   if managed t
@@ -4513,6 +4534,7 @@ and run_now ~kind ~tried ~then_ t prompts =
                ; steer =
                    (fun () ->
                      match kind with
+                     | _ when Cancellation.is_cancelled cancel -> []
                      | Compact _ -> []
                      | Prompt | Autonomous ->
                        let l = Steer_queue.take_steers t.queue in
@@ -4827,7 +4849,8 @@ and run_now ~kind ~tried ~then_ t prompts =
                    (run_outcome ~cancelled added));
              (* Steering messages that arrived after the last turn boundary go
        first: they were sent before any follow-up still queued. *)
-             if Steer_queue.steers_first t.queue then queue_update t;
+             if (not run.draining) && Steer_queue.steers_first t.queue
+             then queue_update t;
              let summarised =
                if not root
                then false
@@ -4906,6 +4929,16 @@ and run_now ~kind ~tried ~then_ t prompts =
              let next =
                if t.shutting_down || stopped t
                then None
+               else if run.draining
+               then
+                 if (not current) || Option.is_some t.unavailable
+                 then None
+                 else (
+                   match Steer_queue.take_chronological t.queue with
+                   | [] -> None
+                   | queued ->
+                     queue_update t;
+                     Some (`Queued queued))
                else (
                  match handover with
                  | Some prompts -> Some (`Handover prompts)
@@ -4918,7 +4951,7 @@ and run_now ~kind ~tried ~then_ t prompts =
                      match Steer_queue.take_follow_up t.queue with
                      | Some queued ->
                        queue_update t;
-                       Some (`Queued queued)
+                       Some (`Queued [ queued ])
                      | None ->
                        if
                          (not cancelled)
@@ -4991,8 +5024,9 @@ and run_now ~kind ~tried ~then_ t prompts =
              Option.iter next ~f:(function
                | `Handover prompts -> start_run ~tried t prompts
                | `Queued queued ->
+                 (* Resolve attachments under the successor's cancellation token. *)
                  start_run t [] ~then_:(fun ~cancel ->
-                   [ user_message ~cancel t queued ])
+                   List.map queued ~f:(user_message ~cancel t))
                | `Prompts prompts -> start_run t prompts
                | `Autonomous -> start_run ~kind:Autonomous t []);
              if root then auto_describe t))
@@ -5699,9 +5733,27 @@ let follow_up ?attachments ?pasted ?images ?client ?ui_action t text =
   enqueue t Follow_up ?attachments ?pasted ?images ?client ?ui_action text
 ;;
 
+let interrupt t ~session_id ~interrupt_id:expected =
+  if not (String.equal session_id (Session.id t.session))
+  then
+    Or_error.error_string
+      "session changed: check the queue in the intended session"
+  else (
+    match t.run, interrupt_id t with
+    | Some run, Some id when String.equal id expected ->
+      run.draining <- true;
+      Cancellation.cancel run.cancel;
+      queue_update t;
+      Ok ()
+    | _ ->
+      Or_error.error_string
+        "turn or oldest steer changed: check the current queue")
+;;
+
 (* Queued text is restored verbatim: attachments are only inlined when the
    message is actually sent. *)
 let abort_queued t =
+  Option.iter t.run ~f:(fun run -> run.draining <- false);
   t.external_wakeup_pending <- false;
   let restored =
     List.filter (Steer_queue.take_all t.queue) ~f:(fun (q : Queued.t) ->

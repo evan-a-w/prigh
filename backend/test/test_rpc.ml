@@ -683,6 +683,87 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test
+    "interrupt checks the session and queue head, then sends one batch"
+  =
+  let tool id =
+    Reply.tool_call ~id ~name:"bash" ~arguments:{|{"command":"echo wait"}|} ()
+  in
+  with_agent [ tool "c1"; tool "c2" ]
+  @@ fun t agent h ->
+  write t "a.txt" "attachment";
+  Agent.set_mode agent ~approval:Ask;
+  let first, mark_first = Eio.Promise.create () in
+  let second, mark_second = Eio.Promise.create () in
+  let starts = ref 0 in
+  Agent.subscribe agent ~f:(function
+    | Loop Agent_start -> incr starts
+    | Loop (Tool_confirm { call_id; _ }) ->
+      Eio.Promise.resolve
+        (if String.equal call_id "c1" then mark_first else mark_second)
+        ()
+    | _ -> ());
+  let session = Session.id (Agent.session agent) in
+  let interrupt session id =
+    call
+      t
+      h
+      "interrupt"
+      ~params:(sprintf {|{"session_id":"%s","interrupt_id":"%s"}|} session id)
+  in
+  let head () = Option.value_exn (Agent.interrupt_id agent) in
+  Or_error.ok_exn (Agent.prompt agent "start");
+  Eio.Promise.await first;
+  Or_error.ok_exn (Agent.follow_up agent "first");
+  assert (Option.is_none (Agent.interrupt_id agent));
+  Or_error.ok_exn (Agent.steer agent "same");
+  let old = head () in
+  Or_error.ok_exn (Agent.steer agent "same");
+  ignore
+    (Agent.remove_queued agent ~queue:Steer ~index:0 ~text:(Some "same")
+     |> Or_error.ok_exn
+     : Agent.Queued.t);
+  let id = head () in
+  Or_error.ok_exn (Agent.follow_up agent ~attachments:[ "a.txt" ] "third");
+  Or_error.ok_exn (Agent.steer agent ~pasted:[ "paste" ] "fourth");
+  interrupt "another" id;
+  interrupt session old;
+  interrupt session id;
+  interrupt session id;
+  Eio.Promise.await second;
+  Or_error.ok_exn (Agent.steer agent "same");
+  interrupt session id;
+  let restored = Agent.abort agent in
+  Agent.wait_idle agent;
+  printf "runs: %d, restored: %s\n" !starts (String.concat restored);
+  List.iter
+    (List.drop (Agent.messages agent) 1)
+    ~f:(function
+      | User u -> print_endline u.text
+      | _ -> ());
+  [%expect
+    {|
+    {"type":"response","id":"r1","ok":false,"error":"session changed: check the queue in the intended session"}
+    {"type":"response","id":"r1","ok":false,"error":"turn or oldest steer changed: check the current queue"}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":false,"error":"turn or oldest steer changed: check the current queue"}
+    {"type":"response","id":"r1","ok":false,"error":"turn or oldest steer changed: check the current queue"}
+    runs: 2, restored: same
+    first
+    same
+    third
+
+    <file path="a.txt">
+    attachment
+    </file>
+    fourth
+
+    <pasted_text name="Pasted text #1" lines="1">
+    paste
+    </pasted_text>
+    |}]
+;;
+
 let%expect_test "abort returns restored messages and emits queue_update" =
   with_agent
     [ Reply.tool_call
@@ -712,8 +793,8 @@ let%expect_test "abort returns restored messages and emits queue_update" =
     {"type":"event","event":"message_end","message":{"role":"user","text":"[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\ngo","origin":{"body":"go","notes":[{"kind":"client","title":"Using another client","text":"[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]"}]}}}
     {"type":"event","event":"turn_start"}
     {"type":"event","event":"message_start","message":{"role":"assistant","content":[],"stop_reason":{"type":"end_turn"},"usage":{"input":0,"output":0,"cache_read":0},"model":"deepseek-flash"}}
-    {"type":"event","event":"queue_update","steer":1,"follow_up":0,"steer_texts":["first steer"],"follow_up_texts":[]}
-    {"type":"event","event":"queue_update","steer":1,"follow_up":1,"steer_texts":["first steer"],"follow_up_texts":["second follow up"]}
+    {"type":"event","event":"queue_update","steer":1,"follow_up":0,"steer_texts":["first steer"],"follow_up_texts":[],"interrupt_id":"<id>"}
+    {"type":"event","event":"queue_update","steer":1,"follow_up":1,"steer_texts":["first steer"],"follow_up_texts":["second follow up"],"interrupt_id":"<id>"}
     {"type":"event","event":"queue_update","steer":0,"follow_up":0,"steer_texts":[],"follow_up_texts":[]}
     {"type":"event","event":"message_end","message":{"role":"assistant","content":[],"stop_reason":{"type":"aborted"},"usage":{"input":20,"output":8,"cache_read":5},"model":"deepseek-flash"}}
     {"type":"event","event":"turn_end","assistant":{"role":"assistant","content":[],"stop_reason":{"type":"aborted"},"usage":{"input":20,"output":8,"cache_read":5},"model":"deepseek-flash"},"tool_results":[]}
@@ -1152,7 +1233,7 @@ let%expect_test "remove_queued removes a queued message by queue and index" =
     {"type":"response","id":"r1","ok":true,"result":{"text":"later","attachments":[]}}
     {"type":"response","id":"r1","ok":false,"error":"param \"queue\" is \"later\": use \"steer\" or \"follow_up\""}
     {"type":"response","id":"r1","ok":false,"error":"param \"index\" must be a natural number"}
-    {"type":"response","id":"r1","ok":true,"result":{"steer_texts":["steer one"],"follow_up_texts":[],"agents":[],"confirms":[],"questions":[]}}
+    {"type":"response","id":"r1","ok":true,"result":{"steer_texts":["steer one"],"follow_up_texts":[],"agents":[],"confirms":[],"questions":[],"interrupt_id":"<id>"}}
     |}]
 ;;
 

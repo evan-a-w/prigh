@@ -106,7 +106,7 @@ be mirrored in `frontend/protocol/`.
 The methods are grouped in `Rpc_server` and a few helpers: session
 lifecycle (`new_session`, `switch_session`, `fork`, `clone`, `import`,
 `export`, `rewind`, `trim`), running (`prompt`, `steer`, `follow_up`,
-`abort`, `shell`), state and config (`get_state`, `set_model`, `set_cwd`,
+`abort`, `interrupt`, `shell`), state and config (`get_state`, `set_model`, `set_cwd`,
 `set_active_host`, `get_config`, `set_config`), transcripts
 (`get_messages_page`, `get_outline`, `search_sessions`), files
 (`Files_rpc`: `fs_*`), git (`Git_rpc`), review (`Review_rpc`), pull
@@ -201,6 +201,10 @@ request rejected as too long is masked, then compacted, and retried.
 `!cmd` shells, automatic compaction after a run, model hand-over to
 `fallback_models` when a usage limit is hit (`Usage_limit`), goals, reminders
 and budgets, delivery of background work's reports, and eviction.
+`queue_update` and `get_pending` expose an optional `interrupt_id` for the
+current run's oldest steer. `interrupt` checks it and `session_id`, cancels
+that run and lets its successor take both queues in original send order.
+`abort` still restores the queue to the caller.
 
 | Feature | Modules |
 |---|---|

@@ -19,8 +19,8 @@ What are we building?
 / for commands, @ for files
 === firefox: signed in: the session's card ===
 New session
-<HOSTNAME>
 V4.1 Flash
+<HOSTNAME>
 === firefox: a dialog keeps the focus ===
 Tab: dialog: Close (Esc)
 Tab: dialog: KEYS
@@ -104,8 +104,8 @@ cwd
 /
 count some lines
 Done
-<HOSTNAME>
 V4.1 Flash
+<HOSTNAME>
 === firefox: a budget in the ring's card ===
 This session
 $<COST> · $<COST>/$<COST>
@@ -137,16 +137,16 @@ a red flag with a blue stripe
 === firefox: the read tool's image ===
 data:image/png;base64, 24x16
 === firefox: an image open: the chips ===
-host: under dialog.viewer
 model: under dialog.viewer
+host: under dialog.viewer
 === firefox: drawing on the read tool's image ===
 viewer closed: true
 Saving attaches the drawing to your next message.
 Cancel
 Attach
 === firefox: a chip's menu open: the chips ===
-host: the chip, on top
 model: the chip, on top
+host: the chip, on top
 === firefox: attached in the composer ===
 data:image/png;base64, 20x10
 data:image/png;base64, 12x30
@@ -301,8 +301,8 @@ anything new?
 [Environment: the working directory is now <CWD>/sub. Project instructions for it may differ from the ones above. Re-reading AGENTS.md/CLAUDE.md there is at your discretion: they are often unchanged, and missing an update is not serious.]
 anything new?
 === firefox: the model and host controls ===
-<HOSTNAME>
 V4.1 Flash
+<HOSTNAME>
 === firefox: the host picker ===
 Where tools run
 <HOSTNAME>
@@ -341,8 +341,8 @@ host's menu: above the composer, at the chip's left edge, inside the window; foc
 === firefox: mode ask ===
 Context 0% full, $<COST>: details
 mode: Asks: edits & commands
-<HOSTNAME>
 V4.1 Flash
+<HOSTNAME>
 === firefox: a confirmation ===
 Confirm
 Run bash: echo built-ok?
@@ -383,8 +383,8 @@ SQLite it is.
 === firefox: plan mode (/plan) ===
 Context 0% full, $<COST>: details
 mode: Plan mode
-<HOSTNAME>
 V4.1 Flash
+<HOSTNAME>
 === firefox: plan mode: the composer's placeholder ===
 Plan mode: /plan off or Alt+M to implement
 === firefox: the plan, in plan mode ===
@@ -403,8 +403,8 @@ Test it
 Context 0% full, $<COST>: details
 mode: Auto: never asks
 Plan: Write the schema
-<HOSTNAME>
 V4.1 Flash
+<HOSTNAME>
 === firefox: implementing ===
 ◇
 Plan mode off: the model was told it can change files
@@ -422,6 +422,7 @@ Done
 === firefox: two queued messages ===
 Steer
 also check the docs
+Interrupt
 Edit
 Remove from the queue
 Queued
@@ -431,6 +432,7 @@ Remove from the queue
 === firefox: one removed ===
 Steer
 also check the docs
+Interrupt
 Edit
 Remove from the queue
 === firefox: the steer delivered ===
@@ -441,8 +443,8 @@ also check the docs
 Done waiting.
 <TIME>
 === firefox: phone: the drawer open: the chips ===
-host: under .sidebar, .scrim
 model: under .sidebar, .scrim
+host: under .sidebar, .scrim
 === firefox: phone: a chip's menu ===
 attach's menu: a sheet across the bottom; focus in it: true
 === firefox: pinned ===
@@ -657,17 +659,17 @@ on a phone: 0 handles
 hl-kw:let hl-kw:rec hl-kw:if hl-num:2 hl-kw:then hl-kw:else hl-num:1 hl-num:2 hl-com:(* slow *)
 hl-prop:"name" hl-str:"prigh" hl-prop:"ok" hl-con:true hl-prop:"n" hl-num:3
 === firefox: the session: a 700px chat column ===
-chat 700; chips: <HOSTNAME>, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
+chat 700; chips: V4.1 Flash, <HOSTNAME>; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
 the panels' toggles: 4 buttons 8px from the top, 12px from the right, clear of the jump list: true, open: Files
 === firefox: the session: a 520px chat column ===
-chat 520; chips: icon, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
+chat 520; chips: V4.1 Flash, icon; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
 the panels' toggles: 4 buttons 8px from the top, 12px from the right, clear of the jump list: true, open: Files
 === firefox: the session: a 400px chat column ===
-chat 400; chips: icon, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
+chat 400; chips: V4.1 Flash, icon; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
 the panels' toggles: 4 buttons 8px from the top, 12px from the right, clear of the jump list: true, open: Files
@@ -725,8 +727,8 @@ Verbose
 Keyboard shortcuts
 Done
 === firefox: a dialog open: the chips ===
-host: under .modal-backdrop
 model: under .modal-backdrop
+host: under .modal-backdrop
 a choice keeps it open: true
 === firefox: settings: the sections ===
 clicked Sessions: tab Sessions, focus Sessions, showing Sessions (labelled by settings-tab-sessions)
@@ -737,17 +739,17 @@ desktop: dialog 940x704, in the window: true; sections down the side; panel fits
 phone: dialog 390x844, the screen: true; back: Settings; panel fits: true
 Esc closes it, the editor has the focus: true
 === firefox: the session's bar: a 900px chat column without the sidebar ===
-chat 900; chips: <HOSTNAME>, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
+chat 900; chips: V4.1 Flash, <HOSTNAME>; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
 the panels' toggles: 5 buttons 8px from the top, 12px from the right, clear of the jump list: true, open: Files
 === firefox: the session's bar: a 600px chat column without the sidebar ===
-chat 600; chips: icon, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
+chat 600; chips: V4.1 Flash, icon; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
 the panels' toggles: 5 buttons 8px from the top, 12px from the right, clear of the jump list: true, open: Files
 === firefox: the session's bar: a 400px chat column without the sidebar ===
-chat 400; chips: icon, V4.1 Flash; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
+chat 400; chips: V4.1 Flash, icon; status: Context 0% full, $<COST>: details; .chat-chrome 48px high
 .chat-chrome: fits
 .composer: fits
 the panels' toggles: 5 buttons 8px from the top, 12px from the right, clear of the jump list: true, open: Files
@@ -2731,6 +2733,7 @@ same session: true
 === firefox: steer: queued for it ===
 Steer
 use the tests
+Interrupt
 Edit
 Remove from the queue
 Queued
@@ -2900,7 +2903,7 @@ none
 New session: wide, 32px high
 Search: narrow, 32px high
 Select: narrow, 32px high
-composer: Add files or images, Send, <HOSTNAME>, Model, Context 0% full, $0.00
+composer: Add files or images, Model, Send, <HOSTNAME>, Context 0% full, $0.00
 === firefox: search: Ctrl+K: the session's settings, recent sessions, commands ===
 focus in the filter: control-input
 -- This session --
@@ -3185,7 +3188,8 @@ ring: Context 0% full, $<COST>: details; Ready; calm
 mode: Smart: a model decides; over the chat: nothing
 fits
 === firefox: card: the composer's chips ===
-chips 1: <HOSTNAME> | V4.1 Flash
+chips 1: V4.1 Flash
+chips 2: <HOSTNAME>
 chip problems: none
 === firefox: card: another host to choose ===
 ✓ <HOSTNAME>
@@ -3194,7 +3198,8 @@ build-runner-eu-west-a-long-hostname (in <SESSION>)
 ring: Context 0% full, $<COST>: details; Ready; calm
 mode: Smart: a model decides; over the chat: nothing
 fits
-chips 1: build-runner-eu-west-a-long-hostname | V4.1 Flash
+chips 1: V4.1 Flash
+chips 2: build-runner-eu-west-a-long-hostname
 chip problems: none (host name truncated)
 === firefox: card: the ring's card's Details open the session's details ===
 Session
@@ -3206,17 +3211,18 @@ fits
 ring: Context 0% full, $<COST>: details; Ready; calm
 mode: Smart: a model decides; over the chat: nothing
 fits
-chips 1: icon | V4.1 Flash
+chips 1: V4.1 Flash
+chips 2: icon
 chip problems: none
 === firefox: status: desktop 1280: the row ===
-the row: attach, send, host, model, ring; in order: true; settings below send: true
+the row: attach, model, send, host, ring; in order: true; settings below send: true
 the ring shows: true; clear of send: true
 the row fits: true
 the model: V4.1 Flash; whole: true
 the ring says: Context 36% full, $0.03: details
 no glow around the focused composer: true
 === firefox: status: desktop 700: the row ===
-the row: attach, send, host, model, ring; in order: true; settings below send: true
+the row: attach, model, send, host, ring; in order: true; settings below send: true
 the ring shows: true; clear of send: true
 the row fits: true
 the model: V4.1 Flash; whole: true
@@ -3242,7 +3248,7 @@ a click keeps it open: true
 its Details open: Session
 === firefox: status: 390x844: the composer's row ===
 the row fits: true
-the row: attach, send, host, model, ring; in order: true
+the row: attach, model, send, host, ring; in order: true
 the model: V4.1 Flash; whole: true
 under 40px: none
 === firefox: status: 390x844: the sheets' choices act ===
@@ -3269,7 +3275,7 @@ the viewer at fit, aside: 1 / 2 to 2 / 2
 down: closed: true
 === firefox: status: 320x640: the composer's row ===
 the row fits: true
-the row: attach, send, host, model, ring; in order: true
+the row: attach, model, send, host, ring; in order: true
 the model: V4.1 Flash; whole: true
 under 40px: none
 === firefox: status: 320x640: the sheets' choices act ===

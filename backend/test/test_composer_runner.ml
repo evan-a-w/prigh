@@ -2664,10 +2664,7 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test
-    "claude (Between_turns): steer stays queued during the turn and runs on \
-     the next turn"
-  =
+let claude_queued ~interrupt =
   let in_turn1, mark_in_turn1 = Eio.Promise.create () in
   let release_turn1, do_release_turn1 = Eio.Promise.create () in
   let turns = ref 0 in
@@ -2712,32 +2709,46 @@ let%expect_test
                      ; "model", `String "claude-sonnet-4-6"
                      ]);
                Eio.Promise.resolve mark_in_turn1 ();
-               Eio.Promise.await release_turn1);
-             write
-               (`Object
-                   [ "type", `String "assistant"
-                   ; "parent_tool_use_id", `Null
-                   ; "session_id", `String "s-1"
-                   ; ( "message"
-                     , `Object
-                         [ "id", `String (sprintf "m-%d" n)
-                         ; "role", `String "assistant"
-                         ; ( "content"
-                           , `Array
-                               [ `Object
-                                   [ "type", `String "text"
-                                   ; "text", `String (sprintf "reply %d" n)
-                                   ]
-                               ] )
-                         ] )
-                   ]);
-             write
-               (`Object
-                   [ "type", `String "result"
-                   ; "subtype", `String "success"
-                   ; "is_error", `False
-                   ; "session_id", `String "s-1"
-                   ])
+               if interrupt
+               then (
+                 let request = Option.value_exn (read ()) |> Json.to_string in
+                 assert (String.is_substring request ~substring:{|"interrupt"|}))
+               else Eio.Promise.await release_turn1);
+             if interrupt && n = 1
+             then
+               write
+                 (`Object
+                     [ "type", `String "result"
+                     ; "subtype", `String "error_during_execution"
+                     ; "is_error", `True
+                     ; "session_id", `String "s-1"
+                     ])
+             else (
+               write
+                 (`Object
+                     [ "type", `String "assistant"
+                     ; "parent_tool_use_id", `Null
+                     ; "session_id", `String "s-1"
+                     ; ( "message"
+                       , `Object
+                           [ "id", `String (sprintf "m-%d" n)
+                           ; "role", `String "assistant"
+                           ; ( "content"
+                             , `Array
+                                 [ `Object
+                                     [ "type", `String "text"
+                                     ; "text", `String (sprintf "reply %d" n)
+                                     ]
+                                 ] )
+                           ] )
+                     ]);
+               write
+                 (`Object
+                     [ "type", `String "result"
+                     ; "subtype", `String "success"
+                     ; "is_error", `False
+                     ; "session_id", `String "s-1"
+                     ]))
            | _ -> ());
           loop ()
       in
@@ -2749,8 +2760,37 @@ let%expect_test
   Eio.Fiber.yield ();
   let steers, _ = Agent.queued_texts agent in
   printf "queued_during_turn=%s\n" (String.concat ~sep:"," steers);
-  Eio.Promise.resolve do_release_turn1 ();
+  if interrupt
+  then (
+    Or_error.ok_exn (Agent.follow_up agent "then this");
+    Or_error.ok_exn
+      (Agent.interrupt
+         agent
+         ~session_id:(Session.id (Agent.session agent))
+         ~interrupt_id:(Option.value_exn (Agent.interrupt_id agent))))
+  else Eio.Promise.resolve do_release_turn1 ();
   Agent.wait_idle agent;
+  assert (!turns = 2)
+;;
+
+let%expect_test "claude: interrupt delivers both queues in one new turn" =
+  claude_queued ~interrupt:true;
+  [%expect
+    {|
+    user: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nfirst"
+    spawn #1: claude --output-format
+    queued_during_turn=queued for next turn
+    user: "queued for next turn"
+    user: "then this"
+    assistant (claude/claude-sonnet-4-6, End_turn): "reply 2"
+    |}]
+;;
+
+let%expect_test
+    "claude (Between_turns): steer stays queued during the turn and runs on \
+     the next turn"
+  =
+  claude_queued ~interrupt:false;
   [%expect
     {|
     user: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nfirst"

@@ -16,6 +16,7 @@ let methods =
   ; "steer"
   ; "follow_up"
   ; "abort"
+  ; "interrupt"
   ; "dequeue"
   ; "remove_queued"
   ; "steer_agent"
@@ -7153,6 +7154,11 @@ let dispatch
     Or_error.map
       (Agent.mcp_sign_out agent ~source ~server)
       ~f:(mcp_listing_json agent)
+  | "interrupt" ->
+    let open Or_error.Let_syntax in
+    let%bind session_id = string_param params "session_id" in
+    let%bind interrupt_id = string_param params "interrupt_id" in
+    unit_result (Agent.interrupt agent ~session_id ~interrupt_id)
   | "abort" ->
     let restored = Agent.abort_queued agent in
     ok
@@ -7262,6 +7268,7 @@ let dispatch
     let steer, follow_up = Agent.queued_texts agent in
     ok
       (Rpc_json.pending
+         ~interrupt_id:(Agent.interrupt_id agent)
          ~steer
          ~follow_up
          ~agents:(Agent.subagent_queues agent)

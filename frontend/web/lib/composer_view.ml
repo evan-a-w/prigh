@@ -346,38 +346,18 @@ let host_chip (m : App.Model.t) (state : State.t) ~fixed ~inject =
     content
 ;;
 
-(* Where tools run and the model, at the right of the row under the text,
-   each opening its menu over itself; the model's has the reasoning level
-   and the mode too. *)
-let chips (m : App.Model.t) ~inject =
+let control (m : App.Model.t) chip render ~inject =
   match App.Model.shown_state m with
   | None -> Node.none
   | Some state ->
     let fixed = Option.is_some (App.Model.shown_subagent m) in
-    Node.div
+    div
       ~attrs:
         [ classes
             [ "composer-controls" ]
-            [ "menu-open", Session_chips_view.menu_open m [ Model; Host ] ]
-        ; Attr.role "group"
-        ; Attr.create "aria-label" "Host and model"
+            [ "menu-open", Session_chips_view.menu_open m [ chip ] ]
         ]
-      [ Session_chips_view.anchor
-          m
-          Host
-          (host_chip m state ~fixed ~inject)
-          ~inject
-      ; Node.span
-          ~attrs:
-            [ Attr.class_ "select-none text-muted-foreground"
-            ; Attr.create "aria-hidden" "true"
-            ]
-          [ Node.text "·" ]
-      ; Session_chips_view.anchor
-          m
-          Model
-          (model_chip m state ~fixed ~inject)
-          ~inject
+      [ Session_chips_view.anchor m chip (render m state ~fixed ~inject) ~inject
       ]
 ;;
 
@@ -482,17 +462,14 @@ let view (m : App.Model.t) ~inject =
        && List.is_empty m.pasted
        && List.is_empty m.files.attachments)
   in
-  let sending = m.pending.sending > 0 in
+  let sending = m.pending.sending > 0 || not (List.is_empty m.pending.unsure) in
   let stop_button =
-    if running
-    then
-      button
-        ~cls:"primary round stop"
-        ~title:stop_title
-        ~label:"Stop"
-        ~on_click:(inject stop)
-        [ icon Stop ]
-    else Node.none
+    button
+      ~cls:"primary round stop"
+      ~title:stop_title
+      ~label:"Stop"
+      ~on_click:(inject stop)
+      [ icon Stop ]
   in
   let fresh = App.fresh m in
   let connected = connected m in
@@ -583,11 +560,11 @@ let view (m : App.Model.t) ~inject =
                 ; (if m.narrow && fresh
                    then rest (Temporary_view.chip m ~inject)
                    else Node.none)
+                ; control m Model model_chip ~inject
                 ; rest
                   @@ div
                        ~cls:"composer-buttons"
-                       [ stop_button
-                       ; (if sending
+                       [ (if sending
                           then
                             button
                               ~cls:"primary round send busy"
@@ -597,8 +574,11 @@ let view (m : App.Model.t) ~inject =
                               ~attrs:[ Attr.create "aria-busy" "true" ]
                               ~on_click:Effect.Ignore
                               [ Html.lamp () ]
-                          else if running && not has_input
-                          then Node.none
+                          else if
+                            running
+                            && (not has_input)
+                            && String.is_empty m.draft
+                          then stop_button
                           else (
                             let slash_command =
                               String.is_prefix
@@ -640,7 +620,7 @@ let view (m : App.Model.t) ~inject =
                (Composer_where.of_model m)
                ~default:Node.none
                ~f:(fun where -> rest (Composer_where.view where ~inject)))
-        ; chips m ~inject
+        ; control m Host host_chip ~inject
         ; rest (Context_ring_view.view m ~inject)
         ]
     ]

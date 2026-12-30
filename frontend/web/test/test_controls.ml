@@ -2,7 +2,7 @@ open! Core
 open Prigh_web
 module H = Harness
 
-(* The model and the host along the strip under the composer's box: always
+(* The model in the composer and the host in its footer: always
    shown, each opening the picker its command opens (the thinking level and
    the approval mode are set from the keyboard and their commands). The session's status is in the docked
    sidebar's card, with the panels' toggles over the chat's corner, else in
@@ -131,7 +131,7 @@ let%expect_test
       ()
   in
   H.show h ~selector:".host-chip";
-  H.show h ~selector:".composer-controls > span";
+  H.elements h ~selector:".composer-footer .composer-controls > span";
   [%expect
     {|
     <button type="button"
@@ -144,7 +144,6 @@ let%expect_test
       <icon class="server"> </icon>
       <span class="chip-label"> desktop </span>
     </button>
-    <span aria-hidden="true" class="select-none text-muted-foreground"> · </span>
     |}];
   (* Its menu: the hosts, the current one checked, with /host's choices and
      a filter to type in. *)

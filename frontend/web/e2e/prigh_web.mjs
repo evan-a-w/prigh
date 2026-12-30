@@ -232,7 +232,7 @@ const showStatus = async label => {
   console.log(clean(await page.evaluate(() =>
     [document.querySelector(".composer .context-ring")?.getAttribute("aria-label") ?? "(no ring)",
       `mode: ${document.querySelector(".context-card .mode-line .status-detail-value")?.textContent.trim()}`,
-      ...[...document.querySelectorAll(".composer-footer .chip-button, .chat-chrome .status-notes:not(:empty)")]
+      ...[...document.querySelectorAll(".composer-controls .chip-button, .chat-chrome .status-notes:not(:empty)")]
         .filter(e => getComputedStyle(e).display !== "none" && !e.closest("#chip-popover, .context-card"))
         .map(e => e.innerText)].join("\n"))));
   await screenshot(label);
@@ -243,7 +243,7 @@ const showStatus = async label => {
 const showSession = async label => {
   section(label);
   console.log(clean(await page.evaluate(() =>
-    [...document.querySelectorAll(".chat-chrome *, .composer-footer .composer-controls *")]
+    [...document.querySelectorAll(".chat-chrome *, .composer-controls *")]
       .filter(e => e.getClientRects().length > 0)
       .filter(e => e.tagName === "SELECT" || e.matches(".where")
         || (e.children.length === 0 && e.tagName !== "OPTION" && !e.closest(".where, .context-card, #chip-popover")))
@@ -354,7 +354,7 @@ const layoutProblems = selector => page.evaluate(selector => {
 // The composer's chips as shown: each chip's text, or "icon" for an icon
 // alone.
 const controlsShown = () => page.evaluate(() => {
-  return [...document.querySelectorAll(".composer-footer .chip-button")].filter(c => c.getClientRects().length > 0 && !c.closest("#chip-popover")).map(chip => {
+  return [...document.querySelectorAll(".composer-controls .chip-button")].filter(c => c.getClientRects().length > 0 && !c.closest("#chip-popover")).map(chip => {
     const after = getComputedStyle(chip, "::after");
     const extra = after.display !== "none" && after.content.startsWith('"') ? after.content.slice(1, -1) : "";
     const text = (chip.innerText.trim().replace(/\s+/g, " ") + " " + extra).trim();

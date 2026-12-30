@@ -1,4 +1,4 @@
-// The composer (attach and send above the host, model and context ring), the model's menu (opaque from its first
+// The composer (attach, model and send above the host and context ring), the model's menu (opaque from its first
 // frame; its reasoning and access mode) and the ring's card, on a desktop
 // by mouse and keyboard and on phones by touch, and the phone's drags. It
 // prints, as stable lines:
@@ -102,7 +102,7 @@ const rowOrder = ({ apart = false } = {}) => page.evaluate(apart => {
     : b.matches(".model-chip") ? "model" : b.matches(".context-ring") ? "ring" : b.matches(".send, .stop") ? "send"
     : (b.getAttribute("aria-label") || b.className.split(" ")[0]);
   const kinds = bs.map(kind);
-  const want = ["attach", "send", "host", "model", "ring"];
+  const want = ["attach", "model", "send", "host", "ring"];
   const inOrder = want.every(k => kinds.includes(k)) && want.every((k, i) => i === 0 || kinds.indexOf(want[i - 1]) < kinds.indexOf(k));
   const at = k => bs[kinds.indexOf(k)]?.getBoundingClientRect();
   const below = at("send") && at("host") && at("host").top >= at("send").bottom;
