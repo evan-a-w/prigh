@@ -402,8 +402,8 @@ let%expect_test
   chrome ();
   [%expect
     {|
-    button "server-laptop" -- Tools run on server-laptop, in /home/lloyd (/host switches)
     button "Model: Claude Opus 5.5, High" -- Claude Opus 5.5, reasoning High: models, reasoning and access (Ctrl+L)
+    button "server-laptop" -- Tools run on server-laptop, in /home/lloyd (/host switches)
     button "Folder: ~/projects/prigh. Change it" -- ~/projects/prigh. Start in another folder (/cd)
     button "Branch: main. Change it" -- main. Work in another worktree (/worktree)
     button "Context 25% full, $1.50: details"
@@ -413,8 +413,8 @@ let%expect_test
   chrome ();
   [%expect
     {|
-    button "The subagent's tool host: desktop" -- The subagent's tools run on desktop, set when it started
     button "The subagent's model: Claude Sonnet 5, Low" -- Claude Sonnet 5, reasoning Low: the subagent's own, set when it started
+    button "The subagent's tool host: desktop" -- The subagent's tools run on desktop, set when it started
     button "The subagent's folder: ~/.prigh/worktrees/prigh/fix-acp-login-status" -- ~/.prigh/worktrees/prigh/fix-acp-login-status: the subagent's folder
     button "The subagent's branch: fix/acp-login-status" -- fix/acp-login-status: the subagent's branch
     button "Context 11% full, $0.07: details"
@@ -447,8 +447,8 @@ let%expect_test
     {|
     Subagent_back
     (Focus editor)
-    button "server-laptop" -- Tools run on server-laptop, in /home/lloyd (/host switches)
     button "Model: Claude Opus 5.5, High" -- Claude Opus 5.5, reasoning High: models, reasoning and access (Ctrl+L)
+    button "server-laptop" -- Tools run on server-laptop, in /home/lloyd (/host switches)
     button "Folder: ~/projects/prigh. Change it" -- ~/projects/prigh. Start in another folder (/cd)
     button "Branch: main. Change it" -- main. Work in another worktree (/worktree)
     button "Context 25% full, $1.50: details"
@@ -487,7 +487,7 @@ let%expect_test
   [%expect
     {|
     subagent Audit parser (Open its chat)
-    button "The subagent's tool host: laptop, disconnected" -- Tools wait for laptop to reconnect: run prigh tool-host -connect (or a TUI) there, or /host picks another
     button "The subagent's model: Codex \194\183 GPT 5, Provider controlled" -- Codex · GPT 5, reasoning Provider controlled: the subagent's own, set when it started
+    button "The subagent's tool host: laptop, disconnected" -- Tools wait for laptop to reconnect: run prigh tool-host -connect (or a TUI) there, or /host picks another
     |}]
 ;;

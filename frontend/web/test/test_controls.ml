@@ -18,8 +18,8 @@ let%expect_test
   H.show h ~selector:".model-chip";
   [%expect
     {|
-    (backend)
     (Opus 5.5)
+    (backend)
     <button type="button"
             title="Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)"
             aria-label="Model: Claude Opus 5.5, Medium"
@@ -58,8 +58,8 @@ let%expect_test
     (Low) (Medium · default) (High) (Extra High ✓) (Max)
     Close_dialog
     (Focus editor)
-    (backend)
     (Opus 5.5)
+    (backend)
     |}];
   H.reply h "set_thinking" "{}";
   H.event
@@ -73,13 +73,13 @@ let%expect_test
   controls h;
   [%expect
     {|
-    (backend)
     (Opus 5.5)
+    (backend)
     Cycle_thinking
     (Expire_toast (id 0) (after_ms 2500))
     (Rpc (method_ set_thinking) (params ((thinking xhigh))) (tag Thinking_set))
-    (backend)
     (Opus 5.5)
+    (backend)
     |}]
 ;;
 
@@ -106,8 +106,8 @@ let%expect_test
   controls h;
   [%expect
     {|
-    (backend)
     (DeepSeek Chat)
+    (backend)
     |}];
   H.quiet h (fun () -> H.click h ~selector:".model-chip");
   H.text h ~selector:".model-reasoning";
@@ -386,8 +386,8 @@ let%expect_test "with one host the chip still names it, and says how to add one"
   H.key h "Enter" ~target:Field;
   [%expect
     {|
-    (container)
     (Opus 5.5)
+    (container)
     (Open_chip Host)
     (Focus popover-filter)
     Place_popover

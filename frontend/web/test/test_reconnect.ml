@@ -709,7 +709,9 @@ let%expect_test "a message sent as the connection went" =
     Harness.quiet h (fun () ->
       Harness.act h Send;
       Harness.fail h "prompt" "backend closed";
-      Harness.act h Backend_closed;
+      Harness.act h Backend_closed);
+    Harness.names h ~selector:".composer-buttons button";
+    Harness.quiet h (fun () ->
       Harness.act h (Reply (Reconnect 1, Ok (Jsonaf.of_string "{}")));
       Harness.reply h "get_state" (Harness.state_json ());
       Harness.reply
@@ -727,6 +729,7 @@ let%expect_test "a message sent as the connection went" =
   lost_while_sending ~arrived:true;
   [%expect
     {|
+    button "Sending" -- Sending…
     first
     one
     second
@@ -738,6 +741,7 @@ let%expect_test "a message sent as the connection went" =
   lost_while_sending ~arrived:false;
   [%expect
     {|
+    button "Sending" -- Sending…
     first
     one
     second

@@ -488,7 +488,7 @@ kbd {
   .btn.ghost.round:not(:disabled):hover { background: var(--muted); color: var(--foreground); }
 }
 .chip-anchor.open > .btn.plus { background: var(--muted); color: var(--foreground); }
-.composer-buttons { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.composer-buttons { display: flex; flex-shrink: 0; }
 /* Send: a sodium disc; with nothing to send, an empty ring. Running with
    nothing typed, the disc stops. */
 /* In the composer's row: quieter and smaller than the page's round buttons.
@@ -514,9 +514,6 @@ kbd {
   .composer-stack { transition: none; }
 }
 
-/* Where the message goes: at the right, before the ring and send, on the
-   card's own surface (names are cut with an ellipsis; a narrow composer
-   shows the host as its server alone). */
 /* Settings of the message, quiet words until pointed at. Their chevrons
    (and a hover's wash) say they open something; the pickers are the
    commands' own. */
@@ -1207,13 +1204,13 @@ kbd {
   .modal-backdrop:has(> .annotate-dialog) { padding: 0; }
 }
 
-/* Keep the whole "No host" label beside the model. */
+/* Keep the whole "No host" label beside the ring. */
 .chip-anchor.host:has(> .host-chip.warm),
 .composer-controls .host-chip.warm { flex-shrink: 0; }
 
 /* {1 The composer's row}
 
-   Keep the actions inside the field and the session settings below it. */
+   The workspace, host and context sit below the field. */
 .composer-footer {
   display: flex;
   align-items: center;
