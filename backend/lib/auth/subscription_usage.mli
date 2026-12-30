@@ -80,12 +80,17 @@ type t =
 module Harness_usage : sig
   type t =
     { adapter : string
+    ; host_id : string
+    ; host_name : string
+    ; account : (Provider_id.t * Account_ref.t) option
     ; name : string
     ; status : Status.t
     }
 end
 
-(** [{fetched_at_ms, providers: [{provider, name, status, plan?, windows?,
+(** Linked CLI logins are folded into the exact provider account. Independent
+    CLI rows carry [host_id] and [host_name].
+    [{fetched_at_ms, providers: [{provider, name, status, plan?, windows?,
     error?, accounts: [{ref, id, label, default, shared_by?, status, ...}]}]}], [status] one of [not_signed_in], [api_key], [limits] and
     [error]; a window is [{id, label, used_percent, resets_at_ms}]. *)
 val to_json : ?harnesses:Harness_usage.t list -> t -> Json.t

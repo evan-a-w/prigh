@@ -150,6 +150,7 @@ try {
   // Bob is no superuser: no Nix store in Settings, and no /nix-gc.
   await page.locator(".settings-toggle").first().click();
   await page.locator(".settings-dialog").waitFor();
+  if (await page.locator("[data-settings-tab=admin]").count()) throw new Error("Admin exposed to Bob");
   section("bob's settings");
   console.log((await page.locator(".settings-tab").allInnerTexts()).join("\n"));
   await page.keyboard.press("Escape");
@@ -192,6 +193,51 @@ try {
     await screenshot(label);
   };
   await page.locator(".settings-toggle").first().click();
+  await page.locator(".settings-tab-admin").click();
+  const daily = page.getByLabel("Daily time (UTC)", { exact: true });
+  if (await daily.inputValue() !== "03:00") throw new Error("Unexpected backup default");
+  await daily.fill("04:15");
+  await daily.blur();
+  await page.locator(".backup-time", { hasText: "04:15 UTC" }).waitFor();
+  await screenshot("admin");
+  if (engineName === "chromium") {
+    for (const [width, height, standalone] of [[390, 844, false], [320, 640, false], [390, 844, true]]) {
+      const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+      try {
+        const phone = await context.newPage();
+        if (standalone) {
+          await phone.addInitScript(() => {
+            const match = window.matchMedia.bind(window);
+            window.matchMedia = q => q === "(display-mode: standalone)" ? match("all") : match(q);
+          });
+          const cdp = await context.newCDPSession(phone);
+          await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
+        }
+        await phone.goto(url);
+        await phone.fill("#user", "alice");
+        await phone.fill("#password", "a");
+        await phone.locator("#signin-form button[type=submit]").tap();
+        await phone.getByRole("button", { name: "Panels and settings" }).tap();
+        await phone.locator(".chrome-menu .settings-row").tap();
+        await phone.locator(".settings-home-row[data-settings-tab=admin]").tap();
+        await phone.locator(".backup-time", { hasText: "04:15 UTC" }).waitFor();
+        if (process.env.SHOTS) await phone.screenshot({ path: join(process.env.SHOTS, `admin-${width}-${standalone}.png`) });
+        for (const selector of [".backup-enabled button", ".backup-time input", ".backup-status button"]) {
+          const control = phone.locator(selector);
+          await control.tap({ trial: true });
+          const box = await control.boundingBox();
+          if (box.height < 44 || box.x < 0 || box.x + box.width > width || box.y + box.height > height)
+            throw new Error(`Backup control ${selector} at ${width}: ${JSON.stringify(box)}`);
+        }
+        await phone.locator(".backup-enabled button").tap();
+        await phone.locator(".backup-time", { hasText: "Paused" }).waitFor();
+        await phone.locator(".backup-enabled button").tap();
+        await phone.locator(".backup-time", { hasText: "04:15 UTC" }).waitFor();
+      } finally {
+        await context.close();
+      }
+    }
+  }
   await page.locator(".settings-tab-nix").click();
   await page.locator(".setting.nix-store .setting-about", { hasText: "GiB" }).waitFor();
   await nixStore("alice's nix store");

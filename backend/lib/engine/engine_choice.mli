@@ -26,7 +26,7 @@ val label : t -> string
     frontends. *)
 val key : t -> string
 
-(** ["prigh harness"], ["Codex"], ["Claude Code"], ["Antigravity"]. *)
+(** ["API"], ["Codex"], ["Claude Code"], ["Antigravity"]. *)
 val display_name : t -> string
 
 (** Aliases accepted by [Engines.resolve] for this engine or adapter. *)

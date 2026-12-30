@@ -36,6 +36,8 @@ module Key : sig
   (** How large code shows in diffs ({!Code_size}). *)
   val code_size : string
 
+  val model_presets : string
+
   (** The model menu's starred models: their keys, in the order starred. *)
   val favourite_models : string
 

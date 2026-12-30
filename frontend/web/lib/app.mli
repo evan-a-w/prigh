@@ -282,6 +282,7 @@ module Reply_tag : sig
         follow *)
     | Plan_entered of Context_menu.Plan.t (** [set_cwd], likewise *)
     | Mode_set of string (** [set_mode]: the new state; the notice is shown *)
+    | Preset_set of string
     | Model_set (** [set_model]: the choice is no longer pending *)
     | Filter_saved of string
     (** [set_transcript_filter] in this session: one fewer pending *)
@@ -335,6 +336,7 @@ module Reply_tag : sig
     | Prefs (** [get_prefs]: the user's preferences ({!Pref_sync}) *)
     | Generated of string (** [generate_text]: the draft's id *)
     | Git of Git_bar.Reply.t (** the review's git bar *)
+    | Backups_loaded of { saved : bool }
     | Nix_status of { open_settings : bool }
     (** [nix_store_status]; [/nix-gc] opens Settings once it is in *)
     | Nix_collected (** [nix_store_gc] *)
@@ -649,12 +651,11 @@ module Action : sig
     | Model_menu_step of int (** the next provider along the rail (← →) *)
     | Model_menu_more (** "Show more": the provider's older models *)
     | Model_menu_access (** opens or closes the access menu in its foot *)
-    | Model_menu_engine
-    (** opens or closes the mode selector in its foot (asking the adapters'
-        health the first time) *)
-    | Model_menu_mode_pick of Engine_mode.t
-    (** switches the browsed execution mode ({!Engine_mode.t}) in the model
-        menu, keeping the menu open and probing host catalogs if needed *)
+    | Open_presets
+    | Edit_preset of Preset_editor.t
+    | Use_preset of string
+    | Save_preset of Model_preset.t
+    | Remove_preset of string
     | Model_menu_engine_picker (** Alt+E: the engine picker, by keyboard *)
     | Model_menu_nth of int (** Alt+1…9: the list's Nth model *)
     | Toggle_favourite of string option
@@ -664,6 +665,7 @@ module Action : sig
     (** Alt+N: pick a snippet to insert at this caret (else the last edit's) *)
     | Open_help
     | Open_settings (** the gear, Ctrl+, *)
+    | Backup_save of { enabled : bool; time : string }
     | Usage_refresh (** Settings → Usage's Refresh *)
     | Adapters_refresh (** Settings → Engines' Refresh: checks the hosts again *)
     | Copy_text of
@@ -1114,6 +1116,9 @@ module Model : sig
     ; code_size : Code_size.t (** how large code shows in diffs (a preference) *)
     ; model_menu : Model_menu.t
       (** the model chip's menu: its tab, "Show more", the access menu *)
+    ; presets : Model_preset.t list
+    ; previous_presets : string list
+    ; active_preset : string option
     ; favourite_models : string list
       (** starred in the model menu, oldest first (a preference) *)
     ; layout : Resize.t (** the panels' sizes *)
@@ -1140,6 +1145,7 @@ module Model : sig
     (** the first message of a new session was just sent: the composer
         goes down to its place *)
     ; forges : Forges.t (** the user's git hosts *)
+    ; backups : (Backup_status.t, string) Result.t option
     ; nix_gc : Nix_gc.t (** superusers': the Nix store *)
     ; usage : Usage_page.t (** the settings page's Usage *)
     ; adapters : Adapters_page.t (** the settings page's Engines *)
@@ -1313,6 +1319,7 @@ val compact_tokens : int -> string
 val more_id : string
 
 (** The models the model menu offers ({!Model_menu.offered}). *)
+val current_preset : Model.t -> Model_preset.t option
 val offered_models : Model.t -> Llm.t list
 
 (** Whether the user signed in as a superuser. *)

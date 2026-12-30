@@ -65,7 +65,7 @@ val parse_command : string -> Command.t option
     [Some true], ["no"]/["n"]/["deny"] -> [Some false], else [None]. *)
 val parse_approval_reply : string -> bool option
 
-(** Formats a model's engine/origin tag (["@ native"], ["@ bridge"], or
+(** Formats a model's engine/origin tag (["@ API"], ["@ bridge"], or
     ["@ host"]). *)
 val format_model_origin : provider:string -> string
 

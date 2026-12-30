@@ -665,7 +665,7 @@ let entry (e : Session.Entry.t) =
   let payload =
     match e.payload with
     | Message m -> [ "kind", str "message"; "message", message m ]
-    | Model { model; thinking = t; account = _ } ->
+    | Model { model; thinking = t; _ } ->
       [ "kind", str "model"; "model", str model; "thinking", thinking t ]
     | Compaction { summary; kept_from; pinned } ->
       [ "kind", str "compaction"

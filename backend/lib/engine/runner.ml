@@ -10,7 +10,9 @@ type t =
       ; close : unit -> unit
       ; on_backend : bool
       ; rewind : Session.t -> to_:string -> unit Or_error.t
-      ; limits : unit -> Subscription_usage.Status.t option
+      ; limits :
+          unit
+          -> (Account_ref.t option * Subscription_usage.Status.t option) option
       ; live : unit -> bool
       ; prewarm : Engine_intf.Services.t -> Engine_intf.Turn.Input.t -> unit
       ; compacted : unit -> unit

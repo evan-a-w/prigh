@@ -202,15 +202,30 @@ module Make (Config : sig
   ;;
 
   let model_of (m : Codex_codec.Model_info.t) ~id =
-    External_model.model
-      ~adapter:id
-      ~name:m.display_name
-      ~thinking_levels:
-        (List.filter_map m.efforts ~f:level_of_effort
-         |> List.dedup_and_sort ~compare:Thinking.Level.compare)
-      ~can_disable_thinking:(List.mem m.efforts "none" ~equal:String.equal)
-      ~images:m.images
-      m.id
+    let model =
+      External_model.model
+        ~adapter:id
+        ~name:m.display_name
+        ~thinking_levels:
+          (List.filter_map m.efforts ~f:level_of_effort
+           |> List.dedup_and_sort ~compare:Thinking.Level.compare)
+        ~can_disable_thinking:(List.mem m.efforts "none" ~equal:String.equal)
+        ~images:m.images
+        m.id
+    in
+    let thinking_default =
+      Option.bind m.default_effort ~f:(fun effort ->
+        let level =
+          if String.equal effort "none"
+          then Some Thinking.Off
+          else
+            Option.map (level_of_effort effort) ~f:(fun l ->
+              Thinking.On (Some l))
+        in
+        Option.bind level ~f:(fun level ->
+          Result.ok (Model.check_thinking model level)))
+    in
+    { model with thinking_default }
   ;;
 
   (* The models Codex offers (its default first, as [default]): asked once
@@ -476,7 +491,13 @@ module Make (Config : sig
         then None
         else read_limits t
       in
-      Ok { Adapter.Catalog.models; limits }
+      Ok
+        { Adapter.Catalog.models
+        ; limits
+        ; account =
+            Option.map t.login ~f:(fun l ->
+              Cli_credential.account (Codex_login.credential l))
+        }
   ;;
 
   let complete

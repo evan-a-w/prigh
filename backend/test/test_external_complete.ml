@@ -4,6 +4,49 @@ open Tool_test_helpers
 module Json = Jsonaf
 module Reply = Faux_provider.Reply
 
+let%expect_test
+    "external effort defaults require a documented version and support"
+  =
+  let show
+        ?name
+        ?resolved
+        ?(levels = Thinking.Level.[ Medium; High ])
+        adapter
+        id
+    =
+    let model =
+      External_model.model ~adapter ?name ?resolved ~thinking_levels:levels id
+    in
+    printf
+      "%s %s\n"
+      id
+      (Option.value_map
+         model.thinking_default
+         ~default:"provider"
+         ~f:Thinking.to_string)
+  in
+  let bridge = "backend:acp:antigravity" in
+  show bridge "gemini-helium";
+  show ~name:"Gemini 4 Hydrogen" bridge "opaque";
+  show ~levels:[ Thinking.Level.Medium ] bridge "gemini-4-neon";
+  show bridge "gemini-4-carbon";
+  show bridge "gemini-4-argon";
+  show ~resolved:"claude-opus-5-6" "backend:claude" "opus";
+  show ~resolved:"claude-opus-6" ~name:"Opus 5.6" "backend:claude" "opus";
+  show "backend:claude" "sonnet";
+  [%expect
+    {|
+    gemini-helium high
+    opaque medium
+    gemini-4-neon provider
+    gemini-4-carbon provider
+    gemini-4-argon provider
+    opus medium
+    opus provider
+    sonnet provider
+    |}]
+;;
+
 (* --- Unit tests: fast-model picking and external model spec parsing --- *)
 
 let%expect_test

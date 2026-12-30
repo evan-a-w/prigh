@@ -916,7 +916,13 @@ let init_info json : Init_info.t =
   ; account
   ; models =
       List.filter_map (list json "models") ~f:(fun m ->
-        let%map.Option value = str m "value" in
+        let%bind.Option value = str m "value" in
+        let%map.Option () =
+          Option.some_if
+            ((not (Option.value (bool m "hidden") ~default:false))
+             && Option.value (bool m "isAvailable") ~default:true)
+            ()
+        in
         { Model_info.value
         ; display_name = Option.value (str m "displayName") ~default:value
         ; description = str m "description"

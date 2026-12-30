@@ -366,7 +366,7 @@ let chrome (m : App.Model.t) ~inject =
                  | None -> Node.none)
               ]
           ; div
-              ~cls:"chrome-tools ml-auto flex items-center gap-2"
+              ~cls:"chrome-tools ml-auto flex items-center gap-0.5"
               [ Status_view.notes m ~inject
               ; Session_card_view.quick_look m ~inject
               ; toggles m ~inject

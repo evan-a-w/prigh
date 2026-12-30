@@ -748,7 +748,7 @@ let present
       in
       Option.map key ~f:(fun key ->
         if String.equal key "harness"
-        then "prigh harness"
+        then Session_engine.engine_label key
         else Session_engine.adapter_label key)
     in
     let host =

@@ -200,7 +200,7 @@ let%expect_test
     {|
     <Vdom.Node.none-widget class="">
     <div class="chrome-center flex items-center min-w-0">
-    <div class="chrome-tools flex gap-2 items-center ml-auto">
+    <div class="chrome-tools flex gap-0.5 items-center ml-auto">
     <div class="status-notes">
     <button class="[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0 active:not-aria-[haspopup]:translate-y-px aria-expanded:bg-muted aria-expanded:text-foreground aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-clip-padding border border-transparent dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:hover:bg-muted/50 disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 font-medium group/button hover:bg-muted hover:text-foreground in-data-[slot=button-group]:rounded-lg inline-flex items-center justify-center outline-none quick-trigger rounded-[min(var(--radius-md),12px)] rounded-lg select-none shrink-0 size-7 text-muted-foreground text-sm transition-all whitespace-nowrap">
     <Vdom.Node.none-widget class="">

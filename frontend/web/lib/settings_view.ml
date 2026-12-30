@@ -560,8 +560,8 @@ let compaction (m : App.Model.t) ~inject =
 
 let providers (m : App.Model.t) ~inject =
   let logged_in =
-    List.filter_map m.auth ~f:(fun (s : Auth_status.t) ->
-      Option.map s.configured ~f:(fun _ -> s.name))
+    List.filter_map (Lab.groups m.adapters m.auth) ~f:(fun lab ->
+      Option.some_if (Lab.connected lab) lab.name)
   in
   row
     ~cls:"providers"
@@ -584,37 +584,62 @@ let providers (m : App.Model.t) ~inject =
 let logins (m : App.Model.t) ~inject =
   let module Logins = Prigh_ui.Provider_logins in
   let run command = inject (Action.Run command) in
-  List.concat_map m.auth ~f:(fun (p : Auth_status.t) ->
+  let rows ~lab (p : Auth_status.t) =
     if Option.is_some p.custom || List.is_empty p.accounts
     then []
     else
-      [ group
-          ~title:p.name
-          (List.map p.accounts ~f:(fun account ->
-             Login_usage_view.row
-               m
-               ~inject
-               { Logins.Login.provider = p; account })
-           @ [ row
-                 ~cls:"provider-login-add"
-                 ~name:"Another login"
-                 ~about:
-                   (if String.equal p.provider "google-antigravity"
-                    then
-                      "Choose a login per Antigravity session from the model \
-                       menu."
-                    else
-                      "Another account, under a label: pin a session to it \
-                       with /model MODEL@LABEL.")
+      List.map p.accounts ~f:(fun account ->
+        Login_usage_view.row
+          m
+          ~inject
+          ~lab
+          { Logins.Login.provider = p; account })
+      @ [ row
+            ~cls:"provider-login-add"
+            ~name:("Another " ^ Lab.connection p ^ " login")
+            ~about:
+              (if String.equal p.provider "google-antigravity"
+               then
+                 "Choose a login per Antigravity session from the model menu."
+               else "Pin a session to a named account with /model MODEL@LABEL.")
+            [ button
+                ~cls:"small"
+                ~title:(sprintf "/login %s as LABEL" p.provider)
+                ~label:(sprintf "Add a %s login" p.name)
+                ~on_click:(run (sprintf "/login %s as" p.provider))
+                [ Node.text "Add login" ]
+            ]
+        ]
+  in
+  List.filter_map (Lab.groups m.adapters m.auth) ~f:(fun lab ->
+    let accounts = List.concat_map lab.providers ~f:(rows ~lab:lab.name) in
+    let missing =
+      if List.is_empty lab.hosts
+      then []
+      else
+        List.filter_map lab.providers ~f:(fun p ->
+          if
+            Option.is_some p.configured
+            || Option.is_some p.custom
+            || not
+                 (List.exists p.methods ~f:(fun meth ->
+                    String.equal meth.method_ "oauth"))
+          then None
+          else
+            Some
+              (row
+                 ~cls:"lab-extra-login"
+                 ~name:(Lab.connection p ^ " in prigh")
+                 ~about:"Sign in to use this subscription outside the CLI."
                  [ button
                      ~cls:"small"
-                     ~title:(sprintf "/login %s as LABEL" p.provider)
-                     ~label:(sprintf "Add a %s login" p.name)
-                     ~on_click:(run (sprintf "/login %s as" p.provider))
-                     [ Node.text "Add login" ]
-                 ]
-             ])
-      ])
+                     ~on_click:(inject (Action.Start_login p.provider))
+                     [ Node.text "Sign in" ]
+                 ]))
+    in
+    match accounts @ Usage_view.connections m ~inject lab @ missing with
+    | [] -> None
+    | entries -> Some (group ~title:lab.name entries))
 ;;
 
 let git_host (m : App.Model.t) (a : Forge_account.t) ~inject =
@@ -722,6 +747,70 @@ let keep_days (n : Nix_gc.t) =
   | Loaded { schedule = Some { keep_days = Some days; _ }; _ } when days > 0 ->
     days
   | _ -> 14
+;;
+
+let backups (m : App.Model.t) ~inject =
+  let refresh =
+    button
+      ~cls:"small ghost narrow:min-h-11"
+      ~title:"Refresh backup status"
+      ~on_click:(inject (Action.Settings_section Admin))
+      [ Node.text "Refresh" ]
+  in
+  match m.backups with
+  | None ->
+    [ row
+        ~cls:"backup-status"
+        ~name:"Daily backups"
+        ~about:"Checking schedule…"
+        []
+    ]
+  | Some (Error message) ->
+    [ row ~cls:"backup-status" ~name:"Daily backups" ~about:message [ refresh ]
+    ]
+  | Some (Ok s) ->
+    [ row
+        ~cls:"backup-enabled"
+        ~name:"Daily backups"
+        ~about:
+          "Keep the last seven successful copies in the backend’s \
+           ~/.prigh-backups directory."
+        [ switch
+            ~label:"Daily backups"
+            ~title:(if s.enabled then "Pause backups" else "Resume backups")
+            ~on:s.enabled
+            ~on_click:
+              (inject
+                 (Action.Backup_save { enabled = not s.enabled; time = s.time }))
+            ()
+        ]
+    ; row
+        ~cls:"backup-time"
+        ~name:"Daily time (UTC)"
+        ~about:("Next run · " ^ s.next)
+        [ Node.input
+            ~attrs:
+              [ Attr.class_
+                  (input_cls "h-9 w-[142px] narrow:min-h-11 narrow:text-base")
+              ; Attr.type_ "time"
+              ; Attr.create "aria-label" "Daily time (UTC)"
+              ; Attr.value s.time
+              ; Attr.on_change (fun _ time ->
+                  inject (Action.Backup_save { enabled = s.enabled; time }))
+              ]
+            ()
+        ]
+    ; row ~cls:"backup-status" ~name:"Last result" ~about:s.last [ refresh ]
+    ; row
+        ~cls:"backup-coverage"
+        ~name:"What’s included"
+        ~about:
+          "Saved sessions, automations, settings, memory and credentials for \
+           all backend users. Protect these copies like live data. Projects, \
+           tool host uploads, temporary chats and rebuildable PostgreSQL \
+           indexes are excluded."
+        []
+    ]
 ;;
 
 let nix_store (m : App.Model.t) ~inject =
@@ -1760,6 +1849,7 @@ let content (m : App.Model.t) (section : Section.t) ~inject =
        ])
   | Mcp -> Mcp_settings_view.groups m ~inject
   | Git_hosting -> [ group ~title:"Hosts" (git_hosts m ~inject) ]
+  | Admin -> if App.superuser m then [ group (backups m ~inject) ] else []
   | Nix_store -> [ group (nix_store m ~inject) ]
   | Engines -> Adapters_view.groups m ~inject
   | Usage ->
@@ -1779,6 +1869,7 @@ let section_icon : Section.t -> Icon.t = function
   | Custom_instructions -> Toc
   | Mcp -> Plug
   | Git_hosting -> Repo
+  | Admin -> Shield
   | Nix_store -> Package
   | Usage -> Gauge
   | Account -> User
@@ -1791,6 +1882,7 @@ let nav_groups : (string * Section.t list) list =
   ; "Models", [ Models; Engines; Usage ]
   ; "You", [ Memory; About_you; Custom_instructions ]
   ; "Integrations", [ Mcp; Git_hosting; Nix_store ]
+  ; "Server", [ Admin ]
   ]
 ;;
 
@@ -1899,6 +1991,7 @@ let phone_home (m : App.Model.t) ~inject =
     | Custom_instructions -> "How agents should respond"
     | Mcp -> "Servers and tools"
     | Git_hosting -> "Accounts and repositories"
+    | Admin -> "Daily backups"
     | Nix_store -> "Shared packages"
     | Account -> "Sign-in details"
   in

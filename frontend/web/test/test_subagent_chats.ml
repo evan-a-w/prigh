@@ -488,6 +488,6 @@ let%expect_test
     {|
     subagent Audit parser (Open its chat)
     button "The subagent's tool host: laptop, disconnected" -- Tools wait for laptop to reconnect: run prigh tool-host -connect (or a TUI) there, or /host picks another
-    button "The subagent's model: Codex \194\183 GPT 5, Default" -- Codex · GPT 5, reasoning Default: the subagent's own, set when it started
+    button "The subagent's model: Codex \194\183 GPT 5, Provider controlled" -- Codex · GPT 5, reasoning Provider controlled: the subagent's own, set when it started
     |}]
 ;;

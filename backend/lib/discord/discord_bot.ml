@@ -487,7 +487,7 @@ let ensure_rpc_locked t (ch : channel_ctx) =
 
 let engine_args_of_input raw =
   match String.lowercase (String.strip raw) with
-  | "native" | "harness" -> Some "harness", None
+  | "api" | "native" | "harness" -> Some "harness", None
   | "composer" -> Some "composer", None
   | other -> Some "composer", Some other
 ;;
@@ -772,14 +772,14 @@ let handle_command
               | Ok s ->
                 sprintf
                   "Current engine: `%s`.\n\
-                   Use `/engine native` or `/engine <adapter>` to switch."
+                   Use `/engine api` or `/engine <adapter>` to switch."
                   (Prigh_rpc.State.engine_display s)
               | Error err ->
                 sprintf "Failed to get state: %s" (Error.to_string_hum err))
            | Engine (Some name) ->
              let adapter =
                match String.lowercase (String.strip name) with
-               | "native" | "harness" -> "harness"
+               | "api" | "native" | "harness" -> "harness"
                | other -> other
              in
              (match Prigh_rpc.set_adapter rpc ~adapter with

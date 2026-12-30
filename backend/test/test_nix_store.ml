@@ -376,7 +376,7 @@ let%expect_test "one garbage collection at a time, progress, last one" =
     |}]
 ;;
 
-let make_server t ~sw ?nix_store () =
+let make_server t ~sw ?nix_store ?backups () =
   let provider = Faux_provider.create [] in
   let sessions_dir = Filename.concat t.dir "sessions" in
   let home = Filename.concat t.dir "home" in
@@ -396,6 +396,7 @@ let make_server t ~sw ?nix_store () =
     ~env:t.env
     ~sw
     ?nix_store
+    ?backups
     ~login:
       (Login_manager.create
          ~env:t.env

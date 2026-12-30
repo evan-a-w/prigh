@@ -125,6 +125,7 @@ module Make (Config : sig
     External_model.model
       ~adapter:id
       ~name:(name_of m)
+      ?resolved:m.resolved
       ~thinking_levels
       ~can_disable_thinking:true
       m.value
@@ -487,7 +488,12 @@ module Make (Config : sig
 
   let catalog ~sw ?request_timeout transport start =
     let%map.Result t = open_process ~sw ?request_timeout transport start in
-    { Adapter.Catalog.models = t.models; limits = read_limits t }
+    { Adapter.Catalog.models = t.models
+    ; limits = read_limits t
+    ; account =
+        Option.map t.login ~f:(fun l ->
+          Cli_credential.account (Claude_login.credential l))
+    }
   ;;
 
   let start ~sw ?interrupt_grace ?request_timeout ?injected transport start =

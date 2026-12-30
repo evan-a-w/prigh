@@ -373,7 +373,9 @@ val external_models : t -> Model.t list option
 
 (** How much of the external harness's login's usage limits it said were
     used ([None] for the harness engine, or before it said). *)
-val external_limits : t -> Subscription_usage.Status.t option
+val external_limits
+  :  t
+  -> (Account_ref.t option * Subscription_usage.Status.t option) option
 
 (** Whether the external harness's process is up (or starting) for the
     session. *)
@@ -703,8 +705,16 @@ val start_job : t -> command:string -> string
 (** Switches model; a thinking setting the new model does not take becomes
     the closest one it does ({!Model.clamp_thinking}), with a notice. [account]
     pins one of the provider's logins (default: whichever is its default
-    when a request is made). *)
-val set_model : ?account:Account_ref.t -> t -> Model.t -> unit
+    when a request is made). A preset supplies validated [thinking] and
+    optionally [compact_percent], a session-local cap until the model or
+    preset changes. The configured token limit still applies. *)
+val set_model
+  :  ?account:Account_ref.t
+  -> ?thinking:Thinking.t
+  -> ?compact_percent:int
+  -> t
+  -> Model.t
+  -> unit
 
 (** Tells the session's clients (a [Notice]). *)
 val notice : t -> string -> unit

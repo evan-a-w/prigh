@@ -38,6 +38,7 @@ let%expect_test "the mode chip in smart mode, and Alt+M on from it" =
     (Expire_toast (id 0) (after_ms 6000))
     (Open_chip Model)
     (Smart)
+    (…)
     Model_menu_access
     (Smart Smart: a model decides ✓) (Full access Auto: never asks)
     |}];

@@ -1026,11 +1026,12 @@ try {
   // The model chip's menu has the reasoning levels beside the models: one
   // picked, the chip's tooltip says it; Esc closes the menu.
   await page.locator(".model-chip").click();
-  await page.locator("#chip-popover .reasoning-row", { has: page.locator(".reasoning-label", { hasText: /^High$/ }) }).waitFor();
+  const high = page.locator("#chip-popover .reasoning-row .reasoning-label", { hasText: /^High(?: · default)?$/ });
+  await high.waitFor();
   await risen();
   await show("the model menu's reasoning", "#chip-popover .model-reasoning");
   console.log(await popoverPlace());
-  await page.locator("#chip-popover .reasoning-row", { has: page.locator(".reasoning-label", { hasText: /^High$/ }) }).click();
+  await high.click();
   await page.locator(".model-chip:not(.awaiting)[title*='reasoning High']").waitFor();
   await page.keyboard.press("Escape");
   await page.waitForSelector("#chip-popover", { state: "detached" });

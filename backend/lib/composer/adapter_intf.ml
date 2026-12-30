@@ -220,6 +220,8 @@ module Catalog = struct
   type t =
     { models : Model.t list
     ; limits : Subscription_usage.Status.t option
+    ; account : Account_ref.t option
+      (** Prigh login actually accepted by the adapter. *)
     }
   [@@deriving sexp_of]
 end
