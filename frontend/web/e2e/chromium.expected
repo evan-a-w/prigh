@@ -1072,6 +1072,29 @@ draft: half-written thought!
 sign-in page: false
 === chromium: reconnect: errors ===
 none
+=== chromium: reconnect_delivery: drop before receipt then safe retry ===
+status: Not confirmed
+buttons: Retry, Edit, Dismiss
+status visible: true, primary contrast: true
+echoes remaining: 0
+same client_message_id on retry: true
+confirmed user bubbles: 1
+=== chromium: reconnect_delivery: drop after receipt before ack ===
+echoes remaining: 0
+confirmed user bubbles: 1
+=== chromium: reconnect_delivery: repeat reconnect then edit ===
+restored draft: Draft through repeat drops
+echoes after edit: 0
+=== chromium: reconnect_delivery: session switch isolation ===
+echoes leaked into session B: 0
+back in session A: Only for session A
+session A echoes after retry: 0
+=== chromium: reconnect_delivery: phone 390x844 ===
+buttons=3 minH>=44:true onScreen:true overflow<=0:true
+phone edit restored: Phone 390x844 message
+=== chromium: reconnect_delivery: phone 320x640 ===
+buttons=3 minH>=44:true onScreen:true overflow<=0:true
+phone dismiss left: 0
 === chromium: paging: opened ===
 steps 26 to 40 (15)
 earlier: Show earlier messages 100 more

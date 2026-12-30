@@ -1121,6 +1121,9 @@ button.image:focus-visible { outline: 2px solid var(--primary); outline-offset: 
 .bone.line { width: 70%; }
 .bone.line.short { width: 40%; }
 .entries + .entries.echoes { margin-top: 34px; }
+/* Keep recovery buttons clear of the bottom toast zone (e.g. "Reconnected")
+   so Retry/Edit/Dismiss are immediately clickable/tappable on reconnect. */
+.entries.echoes:has(.delivery-actions) { padding-bottom: 58px; }
 .msg.user.sending { opacity: 0.72; }
 .msg.user.sending.delivery-waiting { opacity: 0.85; }
 .msg.user.sending.delivery-unconfirmed,
@@ -1163,6 +1166,9 @@ button.image:focus-visible { outline: 2px solid var(--primary); outline-offset: 
 .delivery-foot > .time {
   margin-top: 0;
 }
+.msg.user.sending .time.delivery-status {
+  opacity: 1;
+}
 .delivery-kind {
   font-size: 11px;
   font-weight: 500;
@@ -1204,9 +1210,14 @@ button.image:focus-visible { outline: 2px solid var(--primary); outline-offset: 
   outline-offset: 1px;
 }
 .delivery-action.primary {
+  background: var(--primary);
   border-color: var(--primary);
-  color: var(--primary);
+  color: var(--primary-foreground);
   font-weight: 500;
+}
+.delivery-action.primary:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--primary) 82%, transparent);
+  color: var(--primary-foreground);
 }
 
 /* A landmark or message the transcript filter (Filter_view) hides keeps an
