@@ -73,6 +73,7 @@ type t =
   ; agents : Agent_queue.t list (** the subagents' queues, those not empty *)
   ; confirms : Confirm.t list
   ; questions : Ask.t list
+  ; confirmed_client_message_ids : string list [@sexp.list]
   }
 [@@deriving sexp_of, equal]
 
@@ -89,6 +90,15 @@ let of_json j =
   let%bind confirms =
     Json.optional_list_field j "confirms" ~f:Confirm.of_json
   in
-  let%map questions = Json.optional_list_field j "questions" ~f:Ask.of_json in
-  { steer_texts; follow_up_texts; agents; confirms; questions }
+  let%bind questions = Json.optional_list_field j "questions" ~f:Ask.of_json in
+  let%map confirmed_client_message_ids =
+    strings "confirmed_client_message_ids"
+  in
+  { steer_texts
+  ; follow_up_texts
+  ; agents
+  ; confirms
+  ; questions
+  ; confirmed_client_message_ids
+  }
 ;;

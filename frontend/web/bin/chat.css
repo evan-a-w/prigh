@@ -1132,7 +1132,93 @@ button.image:focus-visible { outline: 2px solid var(--primary); outline-offset: 
 .bone.line { width: 70%; }
 .bone.line.short { width: 40%; }
 .entries + .entries.echoes { margin-top: 34px; }
-.msg.user.sending { opacity: 0.7; }
+.msg.user.sending { opacity: 0.72; }
+.msg.user.sending.delivery-waiting { opacity: 0.85; }
+.msg.user.sending.delivery-unconfirmed,
+.msg.user.sending.delivery-failed { opacity: 1; }
+.msg.user.sending.delivery-unconfirmed > .bubble {
+  border: 1px solid color-mix(in srgb, var(--primary) 42%, var(--border));
+}
+.msg.user.sending.delivery-failed > .bubble {
+  border: 1px solid var(--err-border);
+  background: var(--err-bg);
+}
+.delivery-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.delivery-chip {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--muted-foreground);
+  background: var(--well);
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  padding: 2px 8px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.delivery-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+.delivery-foot > .time {
+  margin-top: 0;
+}
+.delivery-kind {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  background: var(--well);
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  padding: 1px 6px;
+}
+.msg.user.sending.delivery-unconfirmed .delivery-status {
+  color: var(--foreground);
+}
+.msg.user.sending.delivery-failed .delivery-status {
+  color: var(--destructive);
+}
+.delivery-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.delivery-action {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  padding: 5px 10px;
+  border-radius: var(--r-control);
+  cursor: pointer;
+}
+.delivery-action:hover {
+  background: var(--well);
+}
+.delivery-action:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.delivery-action.primary {
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 500;
+}
 
 /* A landmark or message the transcript filter (Filter_view) hides keeps an
    empty .filtered for the jump rail and scrolling to land on. */

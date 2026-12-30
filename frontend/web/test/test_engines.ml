@@ -265,7 +265,7 @@ let%expect_test
       ""
         ~draft:(m.draft : string)
         ~sending:(m.pending.sending : int)
-        ~prompts:(List.length m.pending.prompts : int)];
+        ~prompts:(List.length m.pending.deliveries : int)];
   toasts h;
   H.click h ~selector:".engine-banner-new";
   [%expect

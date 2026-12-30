@@ -12,6 +12,7 @@ module Queued = struct
     ; images : Image.t list
     ; client : Client_kind.t option
     ; ui_action : Ui_action.t option
+    ; client_message_id : string option
     }
   [@@deriving sexp_of]
 end
@@ -285,6 +286,9 @@ type t =
   ; mutable describing : unit Promise.t option
   ; auto_describe : bool
   ; queue : Queued.t Steer_queue.t
+  ; mutable seen_client_ids : String.Hash_set.t
+    (** O(1) index of client_message_ids accepted by the active session,
+        hydrated once from session entries on load/switch and updated on accept *)
   ; steer_signal : Eio.Condition.t
     (** broadcast whenever steering messages, deliveries, mail, reminders or
         mode notes become available during a run *)
@@ -3575,6 +3579,7 @@ let user_message ~cancel t (q : Queued.t) =
     let notes = Ui_action.note action :: take_notes t in
     Message.user
       ~origin:{ Injected.empty with notes }
+      ?client_message_id:q.client_message_id
       (String.concat ~sep:"\n" (List.map notes ~f:(fun n -> n.text)))
   | None ->
     let text = Option.value q.expanded ~default:q.text in
@@ -3587,6 +3592,7 @@ let user_message ~cancel t (q : Queued.t) =
     Message.user
       ~images:(q.images @ attached)
       ?origin:(Option.some_if (not (Injected.is_empty origin)) origin)
+      ?client_message_id:q.client_message_id
       (Injected.prefix_notes notes text)
 ;;
 
@@ -5444,6 +5450,14 @@ let create_internal
     ; describing = None
     ; auto_describe
     ; queue = Steer_queue.create ()
+    ; seen_client_ids =
+        (let ids = String.Hash_set.create () in
+         List.iter (Session.entries session) ~f:(fun (entry : Session.Entry.t) ->
+           match entry.payload with
+           | Message (User { client_message_id = Some id; _ }) ->
+             Hash_set.add ids id
+           | _ -> ());
+         ids)
     ; steer_signal = Eio.Condition.create ()
     ; subscribers = []
     ; config
@@ -5563,7 +5577,16 @@ let check_pasted pasted =
 
 (* What [prompt], [steer] and [follow_up] queue: the text with its skill
    expanded, or the answer through a component. *)
-let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
+let to_queue
+      t
+      ~attachments
+      ~pasted
+      ~images
+      ~client
+      ~ui_action
+      ~client_message_id
+      text
+  =
   match ui_action with
   | Some _
     when not
@@ -5585,6 +5608,7 @@ let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
         ; images = []
         ; client
         ; ui_action = Some action
+        ; client_message_id
         })
   | None ->
     let%bind.Or_error () = check_pasted pasted in
@@ -5597,7 +5621,23 @@ let to_queue t ~attachments ~pasted ~images ~client ~ui_action text =
       ; images
       ; client
       ; ui_action = None
+      ; client_message_id
       })
+;;
+
+let hydrate_client_ids session =
+  let ids = String.Hash_set.create () in
+  List.iter (Session.entries session) ~f:(fun (entry : Session.Entry.t) ->
+    match entry.payload with
+    | Message (User { client_message_id = Some id; _ }) -> Hash_set.add ids id
+    | _ -> ());
+  ids
+;;
+
+let has_client_message_id t id = Hash_set.mem t.seen_client_ids id
+
+let record_client_id t client_message_id =
+  Option.iter client_message_id ~f:(Hash_set.add t.seen_client_ids)
 ;;
 
 (* Why a message cannot start a run now: it needs a
@@ -5617,26 +5657,45 @@ let prompt
       ?(images = [])
       ?client
       ?ui_action
+      ?client_message_id
       t
       text
   =
-  let running () =
-    Or_error.error_string "a run is already in progress; use steer or follow_up"
+  let already_seen () =
+    Option.exists client_message_id ~f:(Hash_set.mem t.seen_client_ids)
   in
-  if is_busy t
-  then running ()
-  else if Option.is_some (cannot_start t)
-  then Or_error.error_string (Option.value_exn (cannot_start t))
-  else
-    Or_error.bind
-      (to_queue t ~attachments ~pasted ~images ~client ~ui_action text)
-      ~f:(fun queued ->
-        if is_busy t
-        then running ()
-        else
-          Ok
-            (start_run t [] ~then_:(fun ~cancel ->
-               [ user_message ~cancel t queued ])))
+  if already_seen ()
+  then Ok ()
+  else (
+    let running () =
+      Or_error.error_string
+        "a run is already in progress; use steer or follow_up"
+    in
+    if is_busy t
+    then running ()
+    else if Option.is_some (cannot_start t)
+    then Or_error.error_string (Option.value_exn (cannot_start t))
+    else
+      Or_error.bind
+        (to_queue
+           t
+           ~attachments
+           ~pasted
+           ~images
+           ~client
+           ~ui_action
+           ~client_message_id
+           text)
+        ~f:(fun queued ->
+          if already_seen ()
+          then Ok ()
+          else if is_busy t
+          then running ()
+          else (
+            record_client_id t client_message_id;
+            Ok
+              (start_run t [] ~then_:(fun ~cancel ->
+                 [ user_message ~cancel t queued ])))))
 ;;
 
 let enqueue_queued t kind queued =
@@ -5656,22 +5715,59 @@ let enqueue
       ?(images = [])
       ?client
       ?ui_action
+      ?client_message_id
       text
   =
-  match if is_busy t then budget_exhausted t else cannot_start t with
-  | Some reason -> Or_error.error_string reason
-  | None ->
-    Or_error.map
-      (to_queue t ~attachments ~pasted ~images ~client ~ui_action text)
-      ~f:(enqueue_queued t kind)
+  let already_seen () =
+    Option.exists client_message_id ~f:(Hash_set.mem t.seen_client_ids)
+  in
+  if already_seen ()
+  then Ok ()
+  else (
+    match if is_busy t then budget_exhausted t else cannot_start t with
+    | Some reason -> Or_error.error_string reason
+    | None ->
+      Or_error.map
+        (to_queue
+           t
+           ~attachments
+           ~pasted
+           ~images
+           ~client
+           ~ui_action
+           ~client_message_id
+           text)
+        ~f:(fun queued ->
+          if not (already_seen ())
+          then (
+            record_client_id t client_message_id;
+            enqueue_queued t kind queued)))
 ;;
 
-let steer ?attachments ?pasted ?images ?client t text =
-  enqueue t Steer ?attachments ?pasted ?images ?client text
+let steer ?attachments ?pasted ?images ?client ?client_message_id t text =
+  enqueue t Steer ?attachments ?pasted ?images ?client ?client_message_id text
 ;;
 
-let follow_up ?attachments ?pasted ?images ?client ?ui_action t text =
-  enqueue t Follow_up ?attachments ?pasted ?images ?client ?ui_action text
+let follow_up
+      ?attachments
+      ?pasted
+      ?images
+      ?client
+      ?ui_action
+      ?client_message_id
+      t
+      text
+  =
+  enqueue
+    t
+    Follow_up
+    ?attachments
+    ?pasted
+    ?images
+    ?client
+    ?ui_action
+    ?client_message_id
+    text
 ;;
 
 (* Queued text is restored verbatim: attachments are only inlined when the
@@ -5784,11 +5880,19 @@ let add_spend t ~usage ~cost_usd =
   ignore (Session.add_spend t.session ~usage ~cost_usd : Session.Entry.t)
 ;;
 
-let steer_subagent t ~agent_id ~kind text =
-  let%bind.Or_error () =
-    if has_managed_subagent t ~agent_id then Ok () else require t Steer_subagent
-  in
-  Background_tasks.send t.background ~id:agent_id kind ~from:User text
+let steer_subagent ?client_message_id t ~agent_id ~kind text =
+  if Option.exists client_message_id ~f:(Hash_set.mem t.seen_client_ids)
+  then Ok ()
+  else (
+    let%bind.Or_error () =
+      if has_managed_subagent t ~agent_id
+      then Ok ()
+      else require t Steer_subagent
+    in
+    let%map.Or_error () =
+      Background_tasks.send t.background ~id:agent_id kind ~from:User text
+    in
+    record_client_id t client_message_id)
 ;;
 
 let dequeue_subagent t ~agent_id =
@@ -6270,6 +6374,7 @@ let command_prompt ?client t ~text ~expanded ~source =
       ; images = []
       ; client
       ; ui_action = None
+      ; client_message_id = None
       };
     Ok ()
 ;;
@@ -6341,6 +6446,7 @@ let submit_review ?client ?root t =
           ; images = []
           ; client
           ; ui_action = None
+          ; client_message_id = None
           };
         count)
 ;;
@@ -6685,6 +6791,7 @@ let replace_session t session ~keep_host =
   t.unavailable <- None;
   t.aux_noted <- false;
   t.session <- session;
+  t.seen_client_ids <- hydrate_client_ids session;
   Hashtbl.clear t.judgements;
   t.tracer <- tracer_for ~clock:t.trace_clock ~config:t.config session;
   Reminder.Tracker.reset t.reminder_tracker;

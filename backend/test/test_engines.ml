@@ -395,7 +395,7 @@ let%expect_test "hello and state: nothing new from a harness-only backend" =
      @ engine_paths [ "result"; "state" ]);
   [%expect
     {|
-    result.features: ["pasted_text"]
+    result.features: ["pasted_text","client_message_id"]
     result.engines: -
     result.adapters: -
     result.state.engine: -
@@ -423,7 +423,7 @@ let%expect_test "hello, new_session and state with the composer deployed" =
      @ engine_paths [ "result"; "state" ]);
   [%expect
     {|
-    result.features: ["pasted_text","engines"]
+    result.features: ["pasted_text","client_message_id","engines"]
     result.engines: ["harness","composer"]
     result.adapters: ["codex","claude"]
     result.state.engine: -

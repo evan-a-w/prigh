@@ -1917,7 +1917,7 @@ let%expect_test "tools: search flags, other tools, and narrow terminals" =
 
 let%expect_test "turns: the prompt opens a turn; the agent's steps hang below" =
   let user text : Prigh_protocol.Message.User.t =
-    { text; images = []; origin = None; at = None }
+    { text; images = []; origin = None; at = None; client_message_id = None }
   in
   let t =
     List.fold

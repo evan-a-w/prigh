@@ -7,6 +7,7 @@ module User : sig
     ; origin : Origin.t option [@sexp.option]
     (** how [text] is made up, when the harness added to it *)
     ; at : Time_ns.Alternate_sexp.t option [@sexp.option]
+    ; client_message_id : string option [@sexp.option]
     }
   [@@deriving sexp_of, equal]
 

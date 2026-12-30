@@ -223,7 +223,7 @@ let input_items
     match m with
     | Tool_result r when computer && is_computer r.tool_name ->
       computer_outputs messages r
-    | User { text; images; origin = _ } ->
+    | User { text; images; origin = _; client_message_id = _ } ->
       [ `Object
           [ "type", `String "message"
           ; "role", `String "user"

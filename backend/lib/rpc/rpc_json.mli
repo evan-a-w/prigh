@@ -108,7 +108,8 @@ val subagent : Subagent_log.Summary.t * Timed_message.t list -> Json.t
     follow_up_texts}], "confirms": [{call_id, agent_id, name, summary,
     rules}], "questions": [{call_id, questions}]}]. *)
 val pending
-  :  steer:string list
+  :  confirmed_client_message_ids:string list option
+  -> steer:string list
   -> follow_up:string list
   -> agents:Subagent_inbox.Listing.t list
   -> confirms:Agent.Pending_confirm.t list

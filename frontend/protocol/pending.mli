@@ -54,6 +54,9 @@ type t =
   ; agents : Agent_queue.t list (** the subagents' queues, those not empty *)
   ; confirms : Confirm.t list
   ; questions : Ask.t list
+  ; confirmed_client_message_ids : string list [@sexp.list]
+    (** subset of the [client_message_ids] sent with [get_pending] that the
+        session has already accepted *)
   }
 [@@deriving sexp_of, equal]
 

@@ -151,11 +151,13 @@ module Reply_tag : sig
     | Sent of
         { text : string
         ; images : Image.t list
-        } (** a prompt, steer or follow-up: back to the editor if it fails *)
+        ; delivery_id : string option
+        } (** a prompt, steer or follow-up: tracked in [pending.deliveries] *)
     | Steered of
         { agent : string
         ; draft : string (** what was sent, as typed *)
-        } (** [steer_agent]: back to the editor if it fails *)
+        ; delivery_id : string option
+        } (** [steer_agent]: tracked in [pending.deliveries] *)
     | Sessions
     | Session_hits of int
     (** [search_sessions] for this search of the sidebar's; stale ones are
@@ -294,8 +296,9 @@ module Reply_tag : sig
         ; images : Image.t list
         ; attachments : Files.Attachment.t list
         ; pasted : string list
-        } (** [Sent] with attachments or pasted texts: back to the composer if
-          it fails *)
+        ; delivery_id : string option
+        } (** [Sent] with attachments or pasted texts: tracked in
+          [pending.deliveries] *)
     | Resync of
         { session : string (** its id *)
         ; from : string option
@@ -561,6 +564,13 @@ module Action : sig
         }
     | Send (** prompt, or steer while running; slash commands run *)
     | Send_follow_up (** after the run, or now when idle *)
+    | Retry_delivery of string
+    (** re-send an unconfirmed or failed delivery by its [client_message_id] *)
+    | Edit_delivery of string
+    (** move an unconfirmed or failed delivery (with attachments/images/pasted)
+        back into the composer *)
+    | Dismiss_delivery of string
+    (** remove an unconfirmed or failed delivery from the pending echoes *)
     | Abort
     | History_older
     | History_newer

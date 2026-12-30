@@ -535,7 +535,9 @@ let%expect_test "the judge's thinking: off when the model can, else its lowest" 
 ;;
 
 let%expect_test "requests: only what the user wrote, the last ten" =
-  let user ?origin text = Message.User { text; images = []; origin } in
+  let user ?origin text =
+    Message.User { text; images = []; origin; client_message_id = None }
+  in
   let messages =
     List.init 12 ~f:(fun i -> user (sprintf "request %d" i))
     @ [ user

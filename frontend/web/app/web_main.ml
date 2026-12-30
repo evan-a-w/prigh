@@ -65,8 +65,18 @@ end
 
 let refused error = String.is_prefix error ~prefix:"unauthorised"
 
+let transient_hello_error error =
+  String.equal error "backend closed"
+  || String.equal error "not connected"
+  || String.equal error "websocket not open"
+  || String.is_prefix error ~prefix:"send failed: "
+  || String.equal error "timed out"
+  || String.equal error "client disconnected"
+;;
+
 (* A session the backend no longer has (e.g. never saved before it restarted)
-   must not keep us out: we join another, and say which one we lost. *)
+   must not keep us out: we join another, and say which one we lost. Do not
+   treat transport/auth errors as a missing session. *)
 let send_hello client settings ~session ~extra =
   let hello session =
     Deferred.map
@@ -76,7 +86,11 @@ let send_hello client settings ~session ~extra =
   match%bind.Deferred hello session with
   | Error error
     when Option.is_some session
-         && not (refused error || String.is_prefix error ~prefix:"no user ") ->
+         && Client.is_connected client
+         && not
+              (refused error
+               || String.is_prefix error ~prefix:"no user "
+               || transient_hello_error error) ->
     Deferred.map (hello None) ~f:(Result.map ~f:(fun reply -> reply, session))
   | result -> Deferred.return (Result.map result ~f:(fun reply -> reply, None))
 ;;
@@ -92,6 +106,9 @@ let connect_timeout = Time_ns.Span.of_sec 10.
 
 let hello_timeout = Time_ns.Span.of_sec 30.
 
+let connection_epoch = ref 0
+let probe_in_flight = ref false
+
 (* Connects, then says hello, each within its time. *)
 let connect_and_hello ?(extra = []) client settings ~session =
   match%bind.Deferred
@@ -100,6 +117,7 @@ let connect_and_hello ?(extra = []) client settings ~session =
   | `Timeout -> Deferred.return (Error "timed out")
   | `Result (Error e) -> Deferred.return (Error (Error.to_string_hum e))
   | `Result (Ok ()) ->
+    incr connection_epoch;
     (match%map.Deferred
        Clock_ns.with_timeout
          hello_timeout
@@ -127,29 +145,68 @@ let reconnect client settings ~generation ~session ~extra =
    carry nothing: one that does not answer is dropped (and so reconnected).
    One that is slow but alive is not: while fresh messages keep arriving (or
    for one grace window when another large reply was already in flight ahead
-   of ours), it gets more time, up to a minute. *)
+   of ours), it gets more time, up to a minute. Overlapping probes are
+   coalesced, and a probe bound to an older connection never drops a newer
+   one. *)
 let probe client =
-  if not (Client.is_connected client)
+  if (not (Client.is_connected client)) || !probe_in_flight
   then Deferred.unit
   else (
+    probe_in_flight := true;
+    let epoch = !connection_epoch in
     let others = Client.waiting client in
-    let answered = Client.call client "get_state" [] in
+    let answered = Client.call client "ping" [] in
     let rec wait ~waited ~received =
-      match%bind.Deferred
-        Clock_ns.with_timeout (Time_ns.Span.of_sec 8.) answered
-      with
-      | `Result _ -> Deferred.unit
-      | `Timeout ->
-        let now_received = Client.received client in
-        if
-          waited < 7
-          && (now_received > received || (waited = 0 && others > 0))
-        then wait ~waited:(waited + 1) ~received:now_received
-        else (
-          Client.disconnect client;
-          Deferred.unit)
+      if !connection_epoch <> epoch || not (Client.is_connected client)
+      then Deferred.unit
+      else (
+        match%bind.Deferred
+          Clock_ns.with_timeout (Time_ns.Span.of_sec 8.) answered
+        with
+        | `Result _ -> Deferred.unit
+        | `Timeout ->
+          if !connection_epoch <> epoch || not (Client.is_connected client)
+          then Deferred.unit
+          else (
+            let now_received = Client.received client in
+            if
+              waited < 7
+              && (now_received > received || (waited = 0 && others > 0))
+            then wait ~waited:(waited + 1) ~received:now_received
+            else (
+              Client.disconnect client;
+              Deferred.unit)))
     in
-    wait ~waited:0 ~received:(Client.received client))
+    Monitor.protect
+      ~finally:(fun () ->
+        probe_in_flight := false;
+        Deferred.unit)
+      (fun () -> wait ~waited:0 ~received:(Client.received client)))
+;;
+
+(* A pong proves the socket works, not that the send was acknowledged.
+   Probe once after eight seconds, sharing any probe already running. Bound
+   the original RPC independently at thirty seconds, even during streaming.
+   Disconnecting resolves it through the usual "backend closed" path. *)
+let watch_delivery client answered =
+  let epoch = !connection_epoch in
+  let pending () =
+    !connection_epoch = epoch
+    && Client.is_connected client
+    && not (Deferred.is_determined answered)
+  in
+  match%bind.Deferred
+    Clock_ns.with_timeout (Time_ns.Span.of_sec 8.) answered
+  with
+  | `Result _ -> Deferred.unit
+  | `Timeout when not (pending ()) -> Deferred.unit
+  | `Timeout ->
+    don't_wait_for (probe client);
+    (match%map.Deferred
+       Clock_ns.with_timeout (Time_ns.Span.of_sec 22.) answered
+     with
+     | `Result _ -> ()
+     | `Timeout -> if pending () then Client.disconnect client)
 ;;
 
 (* The page that loads next shows the sign-in form with this. *)
@@ -527,9 +584,14 @@ let perform
       let%bind.Effect result =
         Effect.of_deferred_fun
           (fun () ->
-             Deferred.map
-               (Client.call client method_ params)
-               ~f:(Result.map_error ~f:Error.to_string_hum))
+             let answered = Client.call client method_ params in
+             (match tag with
+              | Sent { delivery_id = Some _; _ }
+              | Sent_with_files { delivery_id = Some _; _ }
+              | Steered { delivery_id = Some _; _ } ->
+                don't_wait_for (watch_delivery client answered)
+              | _ -> ());
+             Deferred.map answered ~f:(Result.map_error ~f:Error.to_string_hum))
           ()
       in
       inject (App.Action.Reply (tag, result))

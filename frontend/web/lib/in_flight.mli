@@ -1,65 +1,131 @@
 open! Core
 open! Import
 
-(** What we asked the backend for and are waiting on, so that the page shows
-    every action at once: the session being opened, its transcript loading,
-    prompts sent but not yet in the transcript, the model, thinking level or
-    mode chosen but not yet confirmed, the transcript filter being saved. *)
+(** Requests in flight whose answer has not arrived yet, plus session-scoped
+    pending/unconfirmed user message deliveries so short disconnects never
+    silently drop drafts or attachments. *)
 
 module Session : sig
   type t =
-    | Switching of string (** the path clicked *)
-    | Starting (** a new session, a clone or a fork *)
+    | Switching of string
+    | Starting
   [@@deriving sexp_of, equal]
 end
 
-module Prompt : sig
+module Delivery : sig
+  module Kind : sig
+    type t =
+      | Prompt
+      | Steer
+      | Follow_up
+      | Agent_steer of
+          { agent : string
+          ; follow_up : bool
+          }
+    [@@deriving sexp_of, equal]
+
+    val rpc_method : t -> string
+  end
+
+  module Status : sig
+    type t =
+      | Sending
+      | Confirmed
+      | Waiting_reconnect
+      | Unconfirmed of { safe_retry : bool }
+      | Failed of
+          { reason : string
+          ; safe_retry : bool
+          }
+    [@@deriving sexp_of, equal]
+  end
+
   type t =
-    { text : string
+    { id : string
+    ; session_id : string
+    ; kind : Kind.t
+    ; text : string
+    ; draft : string
     ; images : Image.t list
+    ; attachments : Files.Attachment.t list
+    ; pasted : string list
+    ; sent_with_id : bool
+    ; seen : int
+    ; status : Status.t
+    ; retried : bool
     }
   [@@deriving sexp_of, equal]
+
+  val is_active : t -> bool
+  val needs_reconcile : t -> bool
 end
 
-(** A prompt sent as the connection went: whether it reached the agent, the
-    transcript (or the queue) says once we are back. *)
-module Unsure : sig
+module Reconcile : sig
   type t =
-    { prompt : Prompt.t
-    ; seen : int (** user messages with its text on show when it went *)
+    { session_id : string
+    ; resync_done : bool
+    ; pending_done : bool
+    ; confirmed_ids : String.Set.t
+    ; steer_texts : string list
+    ; follow_up_texts : string list
+    ; agent_queues : Agent_queue.t list
     }
-  [@@deriving sexp_of]
+  [@@deriving sexp_of, equal]
 end
 
 type t =
-  { session : Session.t option (** until its state arrives *)
-  ; messages : bool (** the session's transcript, until it arrives *)
+  { session : Session.t option
+  ; messages : bool
   ; refreshing : bool
-    (** a cached transcript is on show, its newest page on the way *)
-  ; prompts : Prompt.t list
-    (** sent, oldest first, until the transcript has them *)
-  ; sending : int (** prompts, steers and follow-ups not yet answered *)
-  ; unsure : Unsure.t list
-  ; model : string option (** a model key, until the backend confirms it *)
+  ; sending : int
+  ; deliveries : Delivery.t list
+  ; next_delivery_seq : int
+  ; reconcile : Reconcile.t option
+  ; model : string option
   ; thinking : string option
-  ; mode : Session_mode.t option (** approval mode and plan mode *)
+  ; mode : Session_mode.t option
   ; filters : int
-    (** [set_transcript_filter]s not yet answered: until then, states
-        echo older filters *)
   ; resync_at_end : bool
-    (** a resync that the turn's events overtook: asked for again when the
-        turn ends *)
   }
 [@@deriving sexp_of]
 
 val none : t
 
-(** A prompt has been sent: it is shown until [prompt_shown]. *)
-val sent : t -> Prompt.t option -> t
+val for_session_switch : t -> messages:bool -> refreshing:bool -> t
+val next_id : t -> client_id:string -> now:Time_ns.t option -> t * string
+val add_delivery : t -> Delivery.t -> t
+val find_delivery : t -> string -> Delivery.t option
+val confirm_delivery : t -> string -> t
+val mark_waiting_reconnect : t -> string -> t
+val mark_failed : t -> string -> reason:string -> safe_retry:bool -> t
+val mark_retrying : t -> string -> sent_with_id:bool -> t
+val remove_delivery : t -> string -> t
+val backend_closed : t -> t
+val mark_session_gone : t -> session_id:string -> reason:string -> t
+val has_for_session : t -> session_id:string -> bool
+val all_waiting_have_ids : t -> session_id:string -> bool
 
-(** The backend answered a prompt, steer or follow-up; one that failed is no
-    longer shown. *)
-val answered : t -> failed:Prompt.t option -> t
+val start_reconcile : t -> session_id:string -> t
+val reconcile_resync_done : t -> session_id:string -> t
 
-(** The transcript has the oldest prompt shown. *)
-val prompt_shown : t -> t
+val reconcile_pending_arrived
+  :  t
+  -> session_id:string
+  -> confirmed_ids:string list
+  -> steer_texts:string list
+  -> follow_up_texts:string list
+  -> agent_queues:Agent_queue.t list
+  -> t
+
+val confirm_user_message
+  :  t
+  -> session_id:string
+  -> client_message_id:string option
+  -> text:string
+  -> has_images:bool
+  -> t
+
+val clear_confirmed : t -> session_id:string -> t
+val deliveries_for_session : t -> session_id:string -> Delivery.t list
+val ids_to_check : t -> session_id:string -> string list
+val confirm_ids : t -> session_id:string -> String.Set.t -> t

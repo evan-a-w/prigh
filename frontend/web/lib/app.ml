@@ -132,10 +132,12 @@ module Reply_tag = struct
     | Sent of
         { text : string
         ; images : Image.t list
+        ; delivery_id : string option [@sexp_drop_if Fn.const true]
         }
     | Steered of
         { agent : string
         ; draft : string
+        ; delivery_id : string option [@sexp_drop_if Fn.const true]
         }
     | Sessions
     | Session_hits of int
@@ -257,6 +259,7 @@ module Reply_tag = struct
         ; images : Image.t list
         ; attachments : Files.Attachment.t list
         ; pasted : string list
+        ; delivery_id : string option [@sexp_drop_if Fn.const true]
         }
     | Resync of
         { session : string (** its id *)
@@ -454,6 +457,9 @@ module Action = struct
         }
     | Send
     | Send_follow_up
+    | Retry_delivery of string
+    | Edit_delivery of string
+    | Dismiss_delivery of string
     | Abort
     | History_older
     | History_newer
@@ -2084,14 +2090,22 @@ let set_state_without_files (m : Model.t) (state : State.t) =
   then (
     let cached = Chat_cache.find chat_cache state.session_path in
     let m, fetch = fetch_newest { m with chat_cache } state.session_path in
+    let pending =
+      let p =
+        In_flight.for_session_switch
+          m.pending
+          ~messages:(Option.is_none cached)
+          ~refreshing:
+            (Option.is_some cached
+             && Chat_cache.loading m.chat_cache state.session_path)
+      in
+      let p = In_flight.start_reconcile p ~session_id:state.session_id in
+      if Option.is_some cached && List.is_empty fetch
+      then In_flight.reconcile_resync_done p ~session_id:state.session_id
+      else p
+    in
     ( { m with
-        pending =
-          { In_flight.none with
-            messages = Option.is_none cached
-          ; refreshing =
-              Option.is_some cached
-              && Chat_cache.loading m.chat_cache state.session_path
-          }
+        pending
       ; chat =
           (match cached with
            | Some c when state.running ->
@@ -2143,7 +2157,17 @@ let set_state_without_files (m : Model.t) (state : State.t) =
       @ [ Command.Set_url_session state.session_id ]
       @ fetch
       @ (if Option.is_some cached then [ Command.Scroll_to_bottom ] else [])
-      @ [ rpc "get_pending" [] ~tag:Pending
+      @ [ (let check_ids =
+             if Option.exists m.hello ~f:Hello_reply.client_message_id
+             then In_flight.ids_to_check m.pending ~session_id:state.session_id
+             else []
+           in
+           let params =
+             if List.is_empty check_ids
+             then []
+             else [ "client_message_ids", `Array (List.map check_ids ~f:str) ]
+           in
+           rpc "get_pending" params ~tag:Pending)
         ; rpc "list_sessions" [] ~tag:Sessions
         ; list_subagents
         ; list_jobs
@@ -3796,12 +3820,42 @@ let open_subagent_n (m : Model.t) n =
 (* [steer_agent]: [draft] (what was typed) goes back into the editor if it
    fails. *)
 let message_agent (m : Model.t) ~agent ~text ~follow_up ~draft =
-  ( { m with pending = In_flight.sent m.pending None }
+  let sid = session_id m in
+  let supports_ids = Option.exists m.hello ~f:Hello_reply.client_message_id in
+  let client_id =
+    Option.value_map m.hello ~default:"web" ~f:(fun h -> h.client_id)
+  in
+  let pending, delivery_id =
+    In_flight.next_id m.pending ~client_id ~now:m.now
+  in
+  let delivery : In_flight.Delivery.t =
+    { id = delivery_id
+    ; session_id = sid
+    ; kind = Agent_steer { agent; follow_up }
+    ; text
+    ; draft
+    ; images = []
+    ; attachments = []
+    ; pasted = []
+    ; sent_with_id = supports_ids
+    ; seen = 0
+    ; status = Sending
+    ; retried = false
+    }
+  in
+  let params =
+    [ "agent_id", str agent; "text", str text ]
+    @ (if follow_up then [ "mode", str "follow_up" ] else [])
+    @
+    if supports_ids
+    then [ "client_message_id", str delivery_id; "session", str sid ]
+    else []
+  in
+  ( { m with pending = In_flight.add_delivery pending delivery }
   , [ rpc
         "steer_agent"
-        ([ "agent_id", str agent; "text", str text ]
-         @ if follow_up then [ "mode", str "follow_up" ] else [])
-        ~tag:(Steered { agent; draft })
+        params
+        ~tag:(Steered { agent; draft; delivery_id = Some delivery_id })
     ] )
 ;;
 
@@ -6045,7 +6099,8 @@ let account_chosen (m : Model.t) id =
   match String.lsplit2 id ~on:' ', id with
   | Some ("switch", i), _ ->
     (match Option.bind (Int.of_string_opt i) ~f:(List.nth m.accounts) with
-     | Some account -> m, [ Command.Switch_account account ]
+     | Some account ->
+       { m with pending = In_flight.none }, [ Command.Switch_account account ]
      | None -> m, [])
   | _, "act" -> loading m "Act as" [ rpc "list_users" [] ~tag:(Users Picker) ]
   | _, "back" ->
@@ -7055,7 +7110,8 @@ let fresh (m : Model.t) =
   | Some s ->
     s.message_count = 0
     && List.is_empty (Chat.entries m.chat)
-    && List.is_empty m.pending.prompts
+    && List.is_empty
+         (In_flight.deliveries_for_session m.pending ~session_id:s.session_id)
   | None -> false
 ;;
 
@@ -8176,7 +8232,7 @@ let run_command_unchecked (m : Model.t) ({ name; rest } : Slash.Parsed.t) =
     , [ rpc
           "set_goal"
           [ "text", str text ]
-          ~tag:(Sent { text = "/goal " ^ text; images = [] })
+          ~tag:(Sent { text = "/goal " ^ text; images = []; delivery_id = None })
       ] )
   | "resume", rest -> resume_command m rest
   | "downsize-images", _ ->
@@ -9100,36 +9156,353 @@ let superseded (m : Model.t) (state : State.t) =
   | Some Starting | None -> false
 ;;
 
-(* The user's messages on show that start with [text] (the backend adds
-   the attached files after it). *)
-let user_messages chat text =
+let supports_client_ids (m : Model.t) =
+  Option.exists m.hello ~f:Hello_reply.client_message_id
+;;
+
+let is_local_send_error e =
+  String.equal e "not connected"
+  || String.equal e not_connected
+  || String.equal e "websocket not open"
+  || String.equal e "send failed"
+  || String.is_prefix e ~prefix:"send failed: "
+;;
+
+let chat_confirmed_ids chat =
+  List.filter_map (Chat.entries chat) ~f:(function
+    | User u -> u.client_message_id
+    | Assistant _ | Shell _ | Compaction _ -> None)
+  |> String.Set.of_list
+;;
+
+(* The user's messages on show that match [d] (fallback for older servers
+   that do not echo [client_message_id]). When [d.text] is empty (images or
+   attachments only), do not match arbitrary non-empty user messages. *)
+let user_messages_matching chat (d : In_flight.Delivery.t) =
   List.count (Chat.entries chat) ~f:(function
-    | User u -> String.is_prefix u.text ~prefix:text
+    | User u ->
+      if String.is_empty d.text
+      then String.is_empty u.text || not (List.is_empty u.images)
+      else String.is_prefix u.text ~prefix:d.text
     | Assistant _ | Shell _ | Compaction _ -> false)
 ;;
 
-(* Back after the connection went while sending: what did not reach the
-   agent comes back to the editor. *)
-let restore_unsure (m : Model.t) ~delivered =
-  let lost =
-    List.filter m.pending.unsure ~f:(fun u -> not (delivered u))
-    |> List.map ~f:(fun (u : In_flight.Unsure.t) -> u.prompt)
+let user_messages_count chat text =
+  List.count (Chat.entries chat) ~f:(function
+    | User u ->
+      if String.is_empty text
+      then String.is_empty u.text || not (List.is_empty u.images)
+      else String.is_prefix u.text ~prefix:text
+    | Assistant _ | Shell _ | Compaction _ -> false)
+;;
+
+let delivery_recipient (d : In_flight.Delivery.t) : Recipient.t =
+  match d.kind with
+  | Prompt | Steer | Follow_up -> Recipient.Main
+  | Agent_steer { agent; _ } -> Recipient.Agent agent
+;;
+
+let delivery_confirmed_in_reconcile
+      (m : Model.t)
+      (r : In_flight.Reconcile.t)
+      ~chat_ids
+      (d : In_flight.Delivery.t)
+  =
+  if d.sent_with_id
+  then Set.mem chat_ids d.id || Set.mem r.confirmed_ids d.id
+  else (
+    match d.kind with
+    | Prompt -> user_messages_matching m.chat d > d.seen
+    | Steer ->
+      List.mem r.steer_texts d.text ~equal:String.equal
+      || user_messages_matching m.chat d > d.seen
+    | Follow_up ->
+      List.mem r.follow_up_texts d.text ~equal:String.equal
+      || user_messages_matching m.chat d > d.seen
+    | Agent_steer { agent; follow_up } ->
+      List.exists r.agent_queues ~f:(fun (aq : Agent_queue.t) ->
+        String.equal aq.agent_id agent
+        && List.mem
+             (if follow_up then aq.follow_up else aq.steer)
+             d.text
+             ~equal:String.equal))
+;;
+
+let finalize_reconcile (m : Model.t) =
+  let sid = session_id m in
+  if not (In_flight.has_for_session m.pending ~session_id:sid)
+  then (
+    let reconcile =
+      match m.pending.reconcile with
+      | Some r when String.equal r.session_id sid -> None
+      | other -> other
+    in
+    { m with pending = { m.pending with reconcile } })
+  else (
+    let chat_ids = chat_confirmed_ids m.chat in
+    let pending =
+      In_flight.confirm_ids m.pending ~session_id:sid chat_ids
+    in
+    let server_supports_ids = supports_client_ids m in
+    let pending =
+      match pending.reconcile with
+      | Some r
+        when String.equal r.session_id sid
+             && ((r.resync_done && r.pending_done)
+                 || (r.pending_done
+                     && pending.resync_at_end
+                     && server_supports_ids
+                     && In_flight.all_waiting_have_ids pending ~session_id:sid))
+        ->
+        let deliveries =
+          List.filter_map pending.deliveries ~f:(fun (d : In_flight.Delivery.t) ->
+            if not (String.equal d.session_id sid)
+            then Some d
+            else (
+              let safe_retry = d.sent_with_id && server_supports_ids in
+              match d.status with
+              | Waiting_reconnect ->
+                if delivery_confirmed_in_reconcile m r ~chat_ids d
+                then None
+                else Some { d with status = Unconfirmed { safe_retry } }
+              | Confirmed ->
+                if delivery_confirmed_in_reconcile m r ~chat_ids d
+                then None
+                else Some d
+              | Sending | Unconfirmed _ | Failed _ ->
+                if d.sent_with_id
+                   && (Set.mem chat_ids d.id || Set.mem r.confirmed_ids d.id)
+                then None
+                else Some d))
+        in
+        { pending with deliveries; reconcile = None }
+      | Some _ | None -> pending
+    in
+    { m with pending })
+;;
+
+let composer_empty (m : Model.t) =
+  String.is_empty m.draft
+  && List.is_empty m.images
+  && List.is_empty m.files.attachments
+  && List.is_empty m.pasted
+;;
+
+let restore_delivery_to_editor (m : Model.t) (d : In_flight.Delivery.t) =
+  let m =
+    { (set_draft m d.draft) with
+      images = d.images
+    ; files = Files.restore m.files d.attachments
+    ; pasted = d.pasted @ m.pasted
+    }
   in
-  let m = { m with pending = { m.pending with unsure = [] } } in
-  match lost with
-  | [] -> m, []
-  | { text; images } :: _ ->
-    if String.is_empty m.draft && List.is_empty m.images
-    then
-      error
-        (set_draft { m with images } text)
-        "The connection went before your message reached the agent: it is back \
-         in the editor."
-    else
+  m
+;;
+
+let image_json (image : Image.t) =
+  `Object [ "mime_type", str image.mime_type; "data", str image.data ]
+;;
+
+let send_delivery_rpc (m : Model.t) (d : In_flight.Delivery.t) =
+  let id_params =
+    if supports_client_ids m
+    then [ "client_message_id", str d.id; "session", str d.session_id ]
+    else []
+  in
+  match d.kind with
+  | Agent_steer { agent; follow_up } ->
+    let params =
+      [ "agent_id", str agent; "text", str d.text ]
+      @ (if follow_up then [ "mode", str "follow_up" ] else [])
+      @ id_params
+    in
+    rpc
+      "steer_agent"
+      params
+      ~tag:(Steered { agent; draft = d.draft; delivery_id = Some d.id })
+  | Prompt | Steer | Follow_up ->
+    let method_ =
+      match d.kind with
+      | Prompt -> "prompt"
+      | Steer -> "steer"
+      | Follow_up -> "follow_up"
+      | Agent_steer _ -> assert false
+    in
+    let images =
+      match d.images with
+      | [] -> []
+      | images -> [ "images", `Array (List.map images ~f:image_json) ]
+    in
+    let attachments =
+      match
+        Files.prompt_attachments { m.files with attachments = d.attachments }
+      with
+      | Ok (_ :: _ as paths) ->
+        [ "attachments", `Array (List.map paths ~f:str) ]
+      | Ok [] | Error _ -> []
+    in
+    let text_params =
+      Prigh_ui.Pasted_text.params
+        ~backend_takes:(Option.exists m.hello ~f:Hello_reply.pasted_text)
+        ~text:d.text
+        d.pasted
+    in
+    let tag : Reply_tag.t =
+      if (not (List.is_empty d.attachments)) || not (List.is_empty d.pasted)
+      then
+        Sent_with_files
+          { text = d.text
+          ; images = d.images
+          ; attachments = d.attachments
+          ; pasted = d.pasted
+          ; delivery_id = Some d.id
+          }
+      else Sent { text = d.text; images = d.images; delivery_id = Some d.id }
+    in
+    rpc method_ (((text_params @ images) @ attachments) @ id_params) ~tag
+;;
+
+let handle_delivery_ok (m : Model.t) delivery_id =
+  match delivery_id with
+  | None -> m
+  | Some id ->
+    (match In_flight.find_delivery m.pending id with
+     | None -> m
+     | Some d ->
+       (match d.kind with
+        | Prompt ->
+          { m with pending = In_flight.confirm_delivery m.pending id }
+        | Steer | Follow_up | Agent_steer _ ->
+          { m with pending = In_flight.remove_delivery m.pending id }))
+;;
+
+let is_disconnect_error e =
+  String.equal e "backend closed"
+  || String.equal e "client disconnected"
+  || String.equal e "timed out"
+;;
+
+let is_transient_auth_error e =
+  String.equal e "unauthorised: send hello with the token first"
+;;
+
+let handle_delivery_error (m : Model.t) ~delivery_id ~fallback_text ~fallback_images ~agent e =
+  if is_disconnect_error e
+  then (
+    match delivery_id with
+    | Some id ->
+      { m with pending = In_flight.mark_waiting_reconnect m.pending id }, []
+    | None -> m, [])
+  else if is_transient_auth_error e
+  then (
+    match delivery_id with
+    | Some id ->
+      let pending =
+        match m.connection with
+        | Reconnecting _ -> In_flight.mark_waiting_reconnect m.pending id
+        | Connected ->
+          In_flight.mark_failed
+            m.pending
+            id
+            ~reason:"Connection still authenticating"
+            ~safe_retry:true
+      in
+      { m with pending }, []
+    | None ->
       error
         m
-        "The connection went before your message reached the agent: ↑ brings \
-         it back."
+        "Connection is still authenticating: try sending your message again.")
+  else if is_local_send_error e
+  then (
+    match delivery_id with
+    | Some id ->
+      ( { m with
+          pending =
+            In_flight.mark_failed
+              m.pending
+              id
+              ~reason:"Not connected"
+              ~safe_retry:true
+        }
+      , [] )
+    | None -> error m "Not connected: your message was not sent.")
+  else (
+    let delivery = Option.bind delivery_id ~f:(In_flight.find_delivery m.pending) in
+    let e_clean = String.chop_suffix e ~suffix:"." |> Option.value ~default:e in
+    (* Never restore a delivery from a different session or recipient into the
+       current composer: keep it marked failed on its own session instead. *)
+    let same_destination =
+      match delivery with
+      | Some d ->
+        String.equal d.session_id (session_id m)
+        && Recipient.equal (delivery_recipient d) (Model.recipient m)
+        && not (String.is_prefix e ~prefix:"session changed")
+      | None ->
+        (match agent with
+         | Some a -> Recipient.equal (Recipient.Agent a) (Model.recipient m)
+         | None -> Recipient.equal Recipient.Main (Model.recipient m))
+    in
+    if not same_destination
+    then (
+      match delivery_id with
+      | Some id ->
+        ( { m with
+            pending =
+              In_flight.mark_failed
+                m.pending
+                id
+                ~reason:e_clean
+                ~safe_retry:false
+          }
+        , [] )
+      | None -> m, [])
+    else (
+      let m =
+        match delivery_id with
+        | Some id -> { m with pending = In_flight.remove_delivery m.pending id }
+        | None -> m
+      in
+      if composer_empty m
+      then (
+        let m =
+          match delivery with
+          | Some d -> restore_delivery_to_editor m d
+          | None -> set_draft { m with images = fallback_images } fallback_text
+        in
+        let msg =
+          match agent with
+          | Some agent ->
+            sprintf
+              "Couldn't send it to %s: %s. Your message is back in the editor."
+              agent
+              e_clean
+          | None ->
+            sprintf "Couldn't send: %s. Your message is back in the editor." e
+        in
+        error m msg)
+      else (
+        let m =
+          match delivery with
+          | Some d ->
+            let pending =
+              In_flight.add_delivery
+                m.pending
+                { d with status = Failed { reason = e_clean; safe_retry = false } }
+            in
+            { m with pending }
+          | None -> m
+        in
+        let msg =
+          match agent with
+          | Some agent ->
+            sprintf
+              "Couldn't send it to %s: %s. ↑ brings your message back."
+              agent
+              e_clean
+          | None ->
+            sprintf "Couldn't send: %s. ↑ brings your message back." e
+        in
+        error m msg)))
 ;;
 
 (* Back in touch with the backend. Nothing on show is rebuilt: the session's
@@ -9148,7 +9521,18 @@ module Rejoin = struct
   let connected (m : Model.t) json =
     let m = { m with connection = Connected } in
     match Hello_reply.of_json json with
-    | Ok hello -> { m with hello = Some hello }
+    | Ok hello ->
+      let identity_changed =
+        match m.hello with
+        | None -> false
+        | Some prev ->
+          (not ([%equal: string option] prev.user hello.user))
+          || not ([%equal: string option] prev.namespace hello.namespace)
+      in
+      { m with
+        hello = Some hello
+      ; pending = if identity_changed then In_flight.none else m.pending
+      }
     | Error _ -> m
   ;;
 
@@ -9164,11 +9548,24 @@ module Rejoin = struct
     match m.state with
     | None -> m, start_commands m
     | Some state ->
-      ( m
+      let pending =
+        In_flight.start_reconcile m.pending ~session_id:state.session_id
+      in
+      let check_ids =
+        if supports_client_ids m
+        then In_flight.ids_to_check pending ~session_id:state.session_id
+        else []
+      in
+      let pending_params =
+        if List.is_empty check_ids
+        then []
+        else [ "client_message_ids", `Array (List.map check_ids ~f:str) ]
+      in
+      ( { m with pending }
       , startup
         @ fetch_prefs m
         @ [ resync_rpc m state
-          ; rpc "get_pending" [] ~tag:Resync_pending
+          ; rpc "get_pending" pending_params ~tag:Resync_pending
           ; rpc "list_sessions" [] ~tag:Sessions
           ; list_subagents
           ; list_jobs
@@ -9187,11 +9584,48 @@ module Rejoin = struct
       ; forges = { m.forges with signing_out = String.Set.empty }
       }
     in
-    let m, restored = restore_unsure m ~delivered:(fun _ -> false) in
+    let waiting =
+      In_flight.deliveries_for_session m.pending ~session_id:session
+      |> List.filter ~f:(fun (d : In_flight.Delivery.t) ->
+        match d.status with
+        | Confirmed -> false
+        | Sending | Waiting_reconnect | Unconfirmed _ | Failed _ -> true)
+    in
+    let restorable =
+      if composer_empty m
+      then
+        List.find waiting ~f:(fun d ->
+          Recipient.equal (delivery_recipient d) (Model.recipient m))
+      else None
+    in
+    let pending =
+      let without_restored =
+        match restorable with
+        | Some d -> In_flight.remove_delivery m.pending d.id
+        | None -> m.pending
+      in
+      In_flight.mark_session_gone
+        without_restored
+        ~session_id:session
+        ~reason:"Session is no longer available"
+    in
+    let m = { m with pending } in
+    let m, restored =
+      match restorable, waiting with
+      | Some d, _ ->
+        error
+          (restore_delivery_to_editor m d)
+          "The session is no longer available: your unsent message is back in \
+           the editor."
+      | None, _ :: _ ->
+        error
+          m
+          "The session is no longer available: your unsent message could not \
+           be delivered."
+      | None, [] -> m, []
+    in
     if List.is_empty (Chat.entries m.chat)
-    then
-      ( { m with state = None; pending = In_flight.none }
-      , restored @ start_commands m )
+    then { m with state = None }, restored @ start_commands m
     else
       (* Nothing of it is live any more: what it waited for, queued, ran. *)
       ( { m with
@@ -9212,7 +9646,6 @@ module Rejoin = struct
         ; agent_jobs = []
         ; agent_poll = None
         ; outputs_loading = String.Set.empty
-        ; pending = In_flight.none
         }
       , restored
         @ [ rpc "list_models" [] ~tag:Models
@@ -9789,16 +10222,34 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
        let m, more = remember_review (refresh_review_pick m) in
        m, cmds @ more
      | _ -> m, cmds)
-  | Sent_with_files { text; images; attachments; pasted }, result ->
-    let m, cmds = reply_to m (Sent { text; images }) result in
+  | Sent_with_files { text; images; attachments; pasted; delivery_id }, result ->
     (match result with
-     | Ok _ -> m, cmds
-     | Error _ ->
-       ( { m with
-           files = Files.restore m.files attachments
-         ; pasted = pasted @ m.pasted
-         }
-       , cmds ))
+     | Ok _ -> handle_delivery_ok m delivery_id, []
+     | Error e ->
+       (match delivery_id with
+        | Some _ ->
+          handle_delivery_error
+            m
+            ~delivery_id
+            ~fallback_text:text
+            ~fallback_images:images
+            ~agent:None
+            e
+        | None ->
+          let m, cmds =
+            handle_delivery_error
+              m
+              ~delivery_id:None
+              ~fallback_text:text
+              ~fallback_images:images
+              ~agent:None
+              e
+          in
+          ( { m with
+              files = Files.restore m.files attachments
+            ; pasted = pasted @ m.pasted
+            }
+          , cmds )))
   | Reconnect _, Error e
     when Option.is_some (acting_as m) && String.is_prefix e ~prefix:"no user "
     -> m, [ Command.Auth_failed (e ^ ": sign in again as yourself.") ]
@@ -9838,8 +10289,10 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
     (match m.state with
      | Some state when not (Chat.running m.chat) -> m, [ resync_rpc m state ]
      | Some _ | None ->
-       { m with pending = { m.pending with resync_at_end = true } }, [])
-  | Resync _, Ok json ->
+       finalize_reconcile
+         { m with pending = { m.pending with resync_at_end = true } }
+       , [])
+  | Resync { session; _ }, Ok json ->
     decode m json Message_page.of_json ~f:(fun page ->
       let chat =
         Chat.reconcile
@@ -9848,15 +10301,19 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
       in
       (* The session was still loading when the connection went. *)
       let loading = m.pending.messages in
-      let m, outline =
-        fetch_outline
+      let m =
+        finalize_reconcile
           { m with
             chat
           ; paging = Paging.of_page page
-          ; pending = { m.pending with messages = false }
+          ; pending =
+              In_flight.reconcile_resync_done
+                { m.pending with messages = false }
+                ~session_id:session
           ; jump = Jump.empty
           }
       in
+      let m, outline = fetch_outline m in
       ( m
       , (if loading then [ Command.Scroll_to_bottom ] else [])
         @ List.map (Chat.subagents_to_load chat) ~f:subagent_rpc
@@ -9876,6 +10333,19 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
       error m (sprintf "Couldn't send your answer: %s. It is asked again." e)
     in
     m, cmds @ [ rpc "get_pending" [] ~tag:Pending ]
+  | Resync_pending, Error "backend closed" -> m, []
+  | Resync_pending, Error _ ->
+    let sid = session_id m in
+    let pending =
+      In_flight.reconcile_pending_arrived
+        m.pending
+        ~session_id:sid
+        ~confirmed_ids:[]
+        ~steer_texts:[]
+        ~follow_up_texts:[]
+        ~agent_queues:[]
+    in
+    finalize_reconcile { m with pending }, []
   | Resync_pending, Ok json ->
     decode m json Pending.of_json ~f:(fun pending ->
       (* The backend's word on each confirmation (e.g. the rules to always
@@ -9895,20 +10365,26 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
           m.confirm_reason
         | _ -> None
       in
-      let m, restored =
-        restore_unsure m ~delivered:(fun u ->
-          user_messages m.chat u.prompt.text > u.seen
-          || List.mem
-               (pending.steer_texts @ pending.follow_up_texts)
-               u.prompt.text
-               ~equal:String.equal)
+      let sid = session_id m in
+      let in_flight =
+        In_flight.confirm_ids
+          m.pending
+          ~session_id:sid
+          (String.Set.of_list pending.confirmed_client_message_ids)
+        |> In_flight.reconcile_pending_arrived
+             ~session_id:sid
+             ~confirmed_ids:pending.confirmed_client_message_ids
+             ~steer_texts:pending.steer_texts
+             ~follow_up_texts:pending.follow_up_texts
+             ~agent_queues:pending.agents
       in
-      let m, cmds =
-        add_waiting
+      let m =
+        finalize_reconcile
           { m with
             confirms
           ; questions
           ; confirm_reason
+          ; pending = in_flight
           ; queue =
               Queued.update
                 Queued.empty
@@ -9916,10 +10392,8 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
                 ~follow_up:pending.follow_up_texts
           ; agent_queues = pending.agents
           }
-          ~confirms:pending.confirms
-          ~questions:pending.questions
       in
-      m, restored @ cmds)
+      add_waiting m ~confirms:pending.confirms ~questions:pending.questions)
   | Subagent id, Error e when Map.mem m.agents.fetches id ->
     transcript_failed m id e, []
   (* Subagents from before the backend restarted are gone: the report stays. *)
@@ -10212,26 +10686,15 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
              diff.root
              (Prigh_ui.Diff_files.against diff))
       else open_dialog m (Diff diff))
-  | Steered { agent; draft }, Error e ->
-    let m = { m with pending = In_flight.answered m.pending ~failed:None } in
-    let e = String.chop_suffix e ~suffix:"." |> Option.value ~default:e in
-    if String.is_empty m.draft && List.is_empty m.images
-    then
-      error
-        (set_draft m draft)
-        (sprintf
-           "Couldn't send it to %s: %s. Your message is back in the editor."
-           agent
-           e)
-    else
-      error
-        m
-        (sprintf
-           "Couldn't send it to %s: %s. ↑ brings your message back."
-           agent
-           e)
-  | Steered _, Ok _ ->
-    { m with pending = In_flight.answered m.pending ~failed:None }, []
+  | Steered { agent; draft; delivery_id }, Error e ->
+    handle_delivery_error
+      m
+      ~delivery_id
+      ~fallback_text:draft
+      ~fallback_images:[]
+      ~agent:(Some agent)
+      e
+  | Steered { delivery_id; _ }, Ok _ -> handle_delivery_ok m delivery_id, []
   | (Ui_sent { session; _ } | Ui_image { session; _ }), _
     when not (String.equal session (session_id m)) -> m, []
   | Ui_sent _, Ok _ -> m, []
@@ -10240,33 +10703,14 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
       { m with ui = Ui_state.unsend m.ui ~call_id ~component }
       (sprintf "Not sent: %s. Send it again" e)
   | Ui_image { path; _ }, result -> ui_image_reply m ~path result
-  | Sent { text; images }, Error "backend closed" ->
-    let prompt = { In_flight.Prompt.text; images } in
-    let pending = In_flight.answered m.pending ~failed:(Some prompt) in
-    ( { m with
-        pending =
-          { pending with
-            unsure =
-              pending.unsure @ [ { prompt; seen = user_messages m.chat text } ]
-          }
-      }
-    , [] )
-  | Sent { text; images }, Error e ->
-    let m =
-      { m with
-        pending =
-          In_flight.answered
-            m.pending
-            ~failed:(Some { In_flight.Prompt.text; images })
-      }
-    in
-    (* Back in the editor, unless something else is being written there. *)
-    if String.is_empty m.draft && List.is_empty m.images
-    then
-      error
-        (set_draft { m with images } text)
-        (sprintf "Couldn't send: %s. Your message is back in the editor." e)
-    else error m (sprintf "Couldn't send: %s. ↑ brings your message back." e)
+  | Sent { text; images; delivery_id }, Error e ->
+    handle_delivery_error
+      m
+      ~delivery_id
+      ~fallback_text:text
+      ~fallback_images:images
+      ~agent:None
+      e
   (* The backend may be on a session clicked before: its state says. *)
   | Reload_state, Error e ->
     let message =
@@ -10564,8 +11008,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
   (* A backend without content search: the titles still are. *)
   | Session_hits _, Error _ -> m, []
   | _, Error e -> error m (String.capitalize e)
-  | Sent _, Ok _ ->
-    { m with pending = In_flight.answered m.pending ~failed:None }, []
+  | Sent { delivery_id; _ }, Ok _ -> handle_delivery_ok m delivery_id, []
   | Model_set, Ok _ -> { m with pending = { m.pending with model = None } }, []
   | Thinking_set, Ok _ ->
     { m with pending = { m.pending with thinking = None } }, []
@@ -10603,6 +11046,18 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
   | Page { path; before = None }, Ok json ->
     decode m json Message_page.of_json ~f:(fun page ->
       let m, cmds = newest_page m path page in
+      let m =
+        if is_current m path
+        then
+          finalize_reconcile
+            { m with
+              pending =
+                In_flight.reconcile_resync_done
+                  m.pending
+                  ~session_id:(session_id m)
+            }
+        else m
+      in
       let m, outline = if is_current m path then fetch_outline m else m, [] in
       let m, reveal = reveal_trimmed m path in
       let m, hidden = if is_current m path then reveal_hidden m else m, [] in
@@ -10635,17 +11090,32 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
      | Error e -> error m (Error.to_string_hum e))
   | Pending, Ok json ->
     decode m json Pending.of_json ~f:(fun pending ->
-      add_waiting
-        { m with
-          queue =
-            Queued.update
-              Queued.empty
-              ~steer:pending.steer_texts
-              ~follow_up:pending.follow_up_texts
-        ; agent_queues = pending.agents
-        }
-        ~confirms:pending.confirms
-        ~questions:pending.questions)
+      let sid = session_id m in
+      let in_flight =
+        In_flight.confirm_ids
+          m.pending
+          ~session_id:sid
+          (String.Set.of_list pending.confirmed_client_message_ids)
+        |> In_flight.reconcile_pending_arrived
+             ~session_id:sid
+             ~confirmed_ids:pending.confirmed_client_message_ids
+             ~steer_texts:pending.steer_texts
+             ~follow_up_texts:pending.follow_up_texts
+             ~agent_queues:pending.agents
+      in
+      let m =
+        finalize_reconcile
+          { m with
+            pending = in_flight
+          ; queue =
+              Queued.update
+                Queued.empty
+                ~steer:pending.steer_texts
+                ~follow_up:pending.follow_up_texts
+          ; agent_queues = pending.agents
+          }
+      in
+      add_waiting m ~confirms:pending.confirms ~questions:pending.questions)
   | Mode_set notice, Ok json ->
     decode m json State.of_json ~f:(fun state ->
       let m, cmds = set_state m state in
@@ -11338,10 +11808,17 @@ let main_event (m : Model.t) (event : Event.t) =
 ;;
 
 let event (m : Model.t) (e : Event.t) =
+  let sid = session_id m in
   let pending =
     match e with
-    | Message_start (User _) -> In_flight.prompt_shown m.pending
-    | Agent_end _ -> { m.pending with prompts = [] }
+    | Message_start (User u) ->
+      In_flight.confirm_user_message
+        m.pending
+        ~session_id:sid
+        ~client_message_id:u.client_message_id
+        ~text:u.text
+        ~has_images:(not (List.is_empty u.images))
+    | Agent_end _ -> In_flight.clear_confirmed m.pending ~session_id:sid
     | _ -> m.pending
   in
   let chat = Chat.apply m.chat e in
@@ -11398,10 +11875,6 @@ let event (m : Model.t) (e : Event.t) =
     @ cmds
     @ review
     @ if Agents.starts_or_ends e then [ list_subagents ] else [] )
-;;
-
-let image_json (image : Image.t) =
-  `Object [ "mime_type", str image.mime_type; "data", str image.data ]
 ;;
 
 (* [!cmd] runs a command and adds it and its output to the context, [!!cmd]
@@ -11625,53 +12098,49 @@ let send_draft (m : Model.t) ~follow_up =
       && not pasted
     then m, []
     else (
-      let method_ =
+      let kind : In_flight.Delivery.Kind.t =
         if follow_up
-        then "follow_up"
+        then Follow_up
         else if Model.running m
-        then "steer"
-        else "prompt"
-      in
-      let images =
-        match m.images with
-        | [] -> []
-        | images -> [ "images", `Array (List.map images ~f:image_json) ]
+        then Steer
+        else Prompt
       in
       let m, save =
         if String.is_empty text
         then { m with completion = None }, []
         else sent m
       in
-      let prompt = String.equal method_ "prompt" in
+      let prompt =
+        match kind with
+        | Prompt -> true
+        | Steer | Follow_up | Agent_steer _ -> false
+      in
       let agents = if prompt then Agents.prompt_sent m.agents else m.agents in
-      let pending =
-        In_flight.sent
-          m.pending
-          (Option.some_if prompt { In_flight.Prompt.text; images = m.images })
+      let sid = session_id m in
+      let client_id =
+        Option.value_map m.hello ~default:"web" ~f:(fun h -> h.client_id)
       in
-      let attachments =
-        match Files.prompt_attachments m.files with
-        | Ok (_ :: _ as paths) ->
-          [ "attachments", `Array (List.map paths ~f:str) ]
-        | Ok [] | Error _ -> []
+      let pending, delivery_id =
+        In_flight.next_id m.pending ~client_id ~now:m.now
       in
-      let tag : Reply_tag.t =
-        if attached || pasted
-        then
-          Sent_with_files
-            { text
-            ; images = m.images
-            ; attachments = m.files.attachments
-            ; pasted = m.pasted
-            }
-        else Sent { text; images = m.images }
+      let sent_with_id = supports_client_ids m in
+      let delivery : In_flight.Delivery.t =
+        { id = delivery_id
+        ; session_id = sid
+        ; kind
+        ; text
+        ; draft = text
+        ; images = m.images
+        ; attachments = m.files.attachments
+        ; pasted = m.pasted
+        ; sent_with_id
+        ; seen = (if sent_with_id then 0 else user_messages_count m.chat text)
+        ; status = Sending
+        ; retried = false
+        }
       in
-      let text_params =
-        Prigh_ui.Pasted_text.params
-          ~backend_takes:(Option.exists m.hello ~f:Hello_reply.pasted_text)
-          ~text
-          m.pasted
-      in
+      let pending = In_flight.add_delivery pending delivery in
+      let rpc_cmd = send_delivery_rpc m delivery in
       ( { m with
           images = []
         ; pasted = []
@@ -11680,10 +12149,7 @@ let send_draft (m : Model.t) ~follow_up =
         ; pending
         ; files = Files.sent m.files
         }
-      , save
-        @ [ Command.Scroll_to_bottom
-          ; rpc method_ ((text_params @ images) @ attachments) ~tag
-          ] ))
+      , save @ [ Command.Scroll_to_bottom; rpc_cmd ] ))
 ;;
 
 (* The editor's chip goes with a prompt: its place in the text, the code as
@@ -12931,6 +13397,7 @@ let update_connected (m : Model.t) (action : Action.t) =
          ; generation
          ; drops
          ; chat = Chat.missed_output m.chat
+         ; pending = In_flight.backend_closed m.pending
          }
        in
        if Drops.gave_up drops
@@ -13013,6 +13480,63 @@ let update_connected (m : Model.t) (action : Action.t) =
     edit m ~cursor text
   | Send -> sent_to_bottom (send m ~follow_up:false)
   | Send_follow_up -> sent_to_bottom (send m ~follow_up:true)
+  | Retry_delivery id ->
+    (match In_flight.find_delivery m.pending id with
+     | None -> m, []
+     | Some d ->
+       if not (String.equal d.session_id (session_id m))
+       then m, []
+       else if Option.is_some m.session_gone
+       then
+         error
+           m
+           "This session is no longer available: edit or dismiss the message \
+            instead."
+       else if not (Connection.equal m.connection Connected)
+       then
+         toast
+           m
+           ~error:true
+           "Not connected to the backend: your message stays here until it is \
+            back"
+       else (
+         let pending =
+           In_flight.mark_retrying
+             m.pending
+             id
+             ~sent_with_id:(supports_client_ids m)
+         in
+         let d =
+           Option.value (In_flight.find_delivery pending id) ~default:d
+         in
+         { m with pending }, [ send_delivery_rpc m d ]))
+  | Edit_delivery id ->
+    (match In_flight.find_delivery m.pending id with
+     | None -> m, []
+     | Some d ->
+       if not (String.equal d.session_id (session_id m))
+       then m, []
+       else if not (Recipient.equal (delivery_recipient d) (Model.recipient m))
+       then
+         toast
+           m
+           ~error:true
+           "Switch back to that message's recipient before editing it."
+       else if not (composer_empty m)
+       then
+         toast
+           m
+           ~error:true
+           "Clear or send your current draft before editing this message."
+       else (
+         let m =
+           restore_delivery_to_editor
+             { m with pending = In_flight.remove_delivery m.pending id }
+             d
+         in
+         m, [ focus_editor ]))
+  | Dismiss_delivery id ->
+    { m with pending = In_flight.remove_delivery m.pending id }, []
   | Abort -> m, [ rpc "abort" [] ~tag:Restored ]
   | History_older ->
     (match History.older m.history ~draft:m.draft with
@@ -13655,7 +14179,7 @@ let update_connected (m : Model.t) (action : Action.t) =
   | Update_ready -> { m with update_ready = true }, []
   | Apply_update -> { m with update_ready = false }, [ Command.Apply_update ]
   | Dismiss_update -> { m with update_ready = false }, []
-  | Sign_out -> m, [ Command.Sign_out ]
+  | Sign_out -> { m with pending = In_flight.none }, [ Command.Sign_out ]
   | Set_accounts { accounts; current } ->
     { m with accounts; account = current }, []
   | Open_accounts -> open_dialog m (account_menu m)
