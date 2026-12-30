@@ -41,6 +41,7 @@ let%expect_test "one action slot while drafting, sending and waiting" =
     button "Stop" -- Stop (Esc)
     button "Steer" -- Steer (Enter)
     button "Steer" -- Steer (Enter)
+    Send
     button "Sending" -- Sending…
     button "Stop" -- Stop (Esc)
     |}]
@@ -80,7 +81,11 @@ let%expect_test
   H.names h ~selector:".queued-interrupt";
   H.event h (queue_update ~steer:[ "two" ] ~follow_up:[ "last" ]);
   H.names h ~selector:".queued-interrupt";
-  [%expect {| button "Interrupt" |}]
+  [%expect
+    {|
+    button "Interrupt"
+    (Edit_queued Main ((kind Steer) (index 0) (text one)))
+    |}]
 ;;
 
 let%expect_test
@@ -145,6 +150,7 @@ let%expect_test
             title="also check the docs"
             class="min-w-0 queued-text text-muted-foreground truncate"> also check the docs </span>
       <div class="flex items-center queued-actions shrink-0">
+        <Vdom.Node.none-widget> </Vdom.Node.none-widget>
         <button type="button"
                 title="Edit: take it back into the editor"
                 class="flex hover:bg-accent hover:text-foreground items-center justify-center narrow:size-11 queued-edit rounded-full shrink-0 size-7 text-muted-foreground"
@@ -308,6 +314,31 @@ let%expect_test "steers arrive silently, follow-ups are acknowledged" =
     (Expire_toast (id 0) (after_ms 2740))
     Follow-up delivered: after that
     |}]
+;;
+
+let%expect_test "interrupt acknowledges a follow-up once before identical text" =
+  let h = H.create () in
+  let follow_up =
+    {|{"event":"message_start","message":{"role":"user","text":"after that"}}|}
+  in
+  H.quiet h (fun () ->
+    H.event h running;
+    H.event h (queue_update ~steer:[ "first" ] ~follow_up:[ "after that" ]);
+    H.event h {|{"event":"agent_end","messages":[]}|};
+    H.event h {|{"event":"agent_start"}|};
+    H.event
+      h
+      {|{"event":"message_start","message":{"role":"user","text":"first"}}|};
+    H.event h follow_up);
+  H.event h (queue_update ~steer:[] ~follow_up:[]);
+  H.text h ~selector:".toast:last-child";
+  [%expect
+    {|
+    (Expire_toast (id 0) (after_ms 2740))
+    Follow-up delivered: after that
+    |}];
+  H.event h follow_up;
+  [%expect {| |}]
 ;;
 
 let%expect_test "stopping the run: what was queued is not called delivered" =

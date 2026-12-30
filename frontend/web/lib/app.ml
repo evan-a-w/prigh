@@ -10249,6 +10249,15 @@ let sessions_listed (m : Model.t) sessions =
   }
 ;;
 
+let queue_of_pending (pending : Pending.t) =
+  fst
+    (Queued.update
+       Queued.empty
+       ~steer:pending.steer_texts
+       ~follow_up:pending.follow_up_texts
+       ~interrupt_id:pending.interrupt_id)
+;;
+
 let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
   match tag, result with
   | Agent_jobs seq, result ->
@@ -10436,8 +10445,8 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
       error m (sprintf "Couldn't send your answer: %s. It is asked again." e)
     in
     m, cmds @ [ rpc "get_pending" [] ~tag:Pending ]
-  | Resync_pending, Error "backend closed" -> m, []
-  | Resync_pending, Error _ ->
+  | (Pending | Resync_pending), Error "backend closed" -> m, []
+  | (Pending | Resync_pending), Error e ->
     let sid = session_id m in
     let pending =
       In_flight.reconcile_pending_arrived
@@ -10448,7 +10457,10 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
         ~follow_up_texts:[]
         ~agent_queues:[]
     in
-    finalize_reconcile { m with pending }, []
+    let m = finalize_reconcile { m with pending } in
+    (match tag with
+     | Pending -> error m (String.capitalize e)
+     | _ -> m, [])
   | Resync_pending, Ok json ->
     decode m json Pending.of_json ~f:(fun pending ->
       (* The backend's word on each confirmation (e.g. the rules to always
@@ -10488,12 +10500,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
           ; questions
           ; confirm_reason
           ; pending = in_flight
-          ; queue =
-              Queued.update
-                Queued.empty
-                ~steer:pending.steer_texts
-                ~follow_up:pending.follow_up_texts
-                ~interrupt_id:pending.interrupt_id
+          ; queue = queue_of_pending pending
           ; agent_queues = pending.agents
           }
       in
@@ -11237,12 +11244,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
         finalize_reconcile
           { m with
             pending = in_flight
-          ; queue =
-              Queued.update
-                Queued.empty
-                ~steer:pending.steer_texts
-                ~follow_up:pending.follow_up_texts
-                ~interrupt_id:pending.interrupt_id
+          ; queue = queue_of_pending pending
           ; agent_queues = pending.agents
           }
       in
@@ -11795,6 +11797,21 @@ let user_steer (u : Message.User.t) =
       | _ -> false))
 ;;
 
+let acknowledge_deliveries m delivered =
+  List.fold delivered ~init:(m, []) ~f:(fun (m, cmds) (q : Queued.Message.t) ->
+    match q.kind with
+    | Steer -> m, cmds
+    | Follow_up ->
+      let m, more =
+        toast
+          m
+          (sprintf
+             "Follow-up delivered: %s"
+             (clamp (Queued.Message.one_line q)))
+      in
+      m, cmds @ more)
+;;
+
 let main_event (m : Model.t) (event : Event.t) =
   match event with
   | State state when superseded m state -> m, []
@@ -11803,7 +11820,10 @@ let main_event (m : Model.t) (event : Event.t) =
   | Masked { masked; tokens_saved } ->
     toast m (Event.masked_notice ~masked ~tokens_saved)
   | Queue_update { steer; follow_up; interrupt_id } ->
-    { m with queue = Queued.update m.queue ~steer ~follow_up ~interrupt_id }, []
+    let queue, delivered =
+      Queued.update m.queue ~steer ~follow_up ~interrupt_id
+    in
+    acknowledge_deliveries { m with queue } delivered
   | Agent_queues agent_queues -> { m with agent_queues }, []
   | Subagent { agent_id; event = Message_start (User user); _ } ->
     (match user_steer user with
@@ -11822,13 +11842,10 @@ let main_event (m : Model.t) (event : Event.t) =
      | Some _ | None -> m, [])
   | Agent_end _ -> { m with queue = Queued.forget_delivering m.queue }, []
   | Message_start (User user) ->
-    (match Queued.delivered m.queue ~text:(Injected_note.typed user) with
-     | queue, Some { kind = Steer; _ } -> { m with queue }, []
-     | queue, Some q ->
-       toast
-         { m with queue }
-         (sprintf "Follow-up delivered: %s" (clamp (Queued.Message.one_line q)))
-     | _, None -> m, [])
+    let queue, delivered =
+      Queued.delivered m.queue ~text:(Injected_note.typed user)
+    in
+    acknowledge_deliveries { m with queue } (Option.to_list delivered)
   | Tool_confirm c -> add_waiting m ~confirms:[ c ] ~questions:[]
   | Tool_confirm_done { call_id; agent_id } ->
     if

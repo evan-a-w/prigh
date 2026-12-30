@@ -257,11 +257,7 @@ let%expect_test
     |}];
   H.names h ~selector:".composer .send";
   H.names h ~selector:".composer button.stop";
-  [%expect
-    {|
-    button "Sending" -- Sending…
-    button "Stop" -- Stop the subagent
-    |}];
+  [%expect {| button "Sending" -- Sending… |}];
   H.quiet h (fun () ->
     events
       h

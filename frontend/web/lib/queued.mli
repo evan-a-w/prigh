@@ -17,13 +17,13 @@ val items : t -> Message.t list
 val count : t -> int
 
 (** The backend's queues. What left them (and was not [remove]d here) is on
-    its way to the agent. *)
+    its way to the agent. Also returns those already seen in the transcript. *)
 val update
   :  t
   -> steer:string list
   -> follow_up:string list
   -> interrupt_id:string option
-  -> t
+  -> t * Message.t list
 
 (** Only the backend can authorise an interrupt for the current head. *)
 val interrupt_id : t -> string option

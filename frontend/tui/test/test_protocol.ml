@@ -179,7 +179,11 @@ let%expect_test "state event and messages" =
       (masked       3)
       (tokens_saved 5934)))
     (Event (Notice n))
-    (Event (Queue_update (steer (a b)) (follow_up (c)) (interrupt_id (head))))
+    (Event (
+      Queue_update
+      (steer (a b))
+      (follow_up    (c))
+      (interrupt_id (head))))
     |}]
 ;;
 
