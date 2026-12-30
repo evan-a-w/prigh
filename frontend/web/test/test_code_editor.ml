@@ -306,6 +306,7 @@ let%expect_test "Ctrl+L asks about the selection: a chip, then the prompt" =
   [%expect
     {|
     Send
+    Pasted snippet
     [src/a.ml:2–3] why 2?
     Sending…
     |}];
@@ -495,6 +496,7 @@ let%expect_test
        (pasted ( "src/a.ml, lines 2\226\128\1473:\
                 \nlet y = 2\
                 \nlet z = 3")))))
+    Pasted snippet
     [src/a.ml:2–3] rename y to why
     Sending…
     |}];

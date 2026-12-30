@@ -205,12 +205,11 @@ let mark_session_gone t ~session_id ~reason =
         | Sending | Waiting_reconnect | Unconfirmed _ | Failed _ ->
           Some { d with status = Failed { reason; safe_retry = false } }))
   in
-  let reconcile =
-    match t.reconcile with
-    | Some r when String.equal r.session_id session_id -> None
-    | other -> other
-  in
-  { (with_deliveries t deliveries) with reconcile }
+  { none with
+    deliveries
+  ; sending = count_sending deliveries
+  ; next_delivery_seq = t.next_delivery_seq
+  }
 ;;
 
 let has_for_session t ~session_id =
