@@ -154,6 +154,7 @@ let%expect_test "a model or thinking level chosen shows until confirmed" =
   [%expect
     {|
     (backend)
+    ·
     (Sonnet 5)
     |}];
   H.elements h ~selector:".chip-button.awaiting";
@@ -169,6 +170,7 @@ let%expect_test "a model or thinking level chosen shows until confirmed" =
     (Rpc (method_ set_thinking) (params ((thinking max))) (tag Thinking_set))
     button "Model: Claude Sonnet 5, Max" -- Claude Sonnet 5, reasoning Max: models, reasoning and access (Ctrl+L)
     (backend)
+    ·
     (Sonnet 5)
     No such level (Dismiss)
     |}]

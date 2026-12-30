@@ -19,6 +19,7 @@ let%expect_test
   [%expect
     {|
     (backend)
+    ·
     (Opus 5.5)
     <button type="button"
             title="Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)"
@@ -59,6 +60,7 @@ let%expect_test
     Close_dialog
     (Focus editor)
     (backend)
+    ·
     (Opus 5.5)
     |}];
   H.reply h "set_thinking" "{}";
@@ -74,11 +76,13 @@ let%expect_test
   [%expect
     {|
     (backend)
+    ·
     (Opus 5.5)
     Cycle_thinking
     (Expire_toast (id 0) (after_ms 2500))
     (Rpc (method_ set_thinking) (params ((thinking xhigh))) (tag Thinking_set))
     (backend)
+    ·
     (Opus 5.5)
     |}]
 ;;
@@ -107,6 +111,7 @@ let%expect_test
   [%expect
     {|
     (backend)
+    ·
     (DeepSeek Chat)
     |}];
   H.quiet h (fun () -> H.click h ~selector:".model-chip");
@@ -388,6 +393,7 @@ let%expect_test "with one host the chip still names it, and says how to add one"
   [%expect
     {|
     (container)
+    ·
     (Opus 5.5)
     (Open_chip Host)
     (Focus popover-filter)
