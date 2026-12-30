@@ -814,7 +814,6 @@ let run_once
             ~model
             ~thinking:p.thinking
             ~approval:(ext_state.external_.approval_mode ())
-            ~plan:(ext_state.external_.plan_mode ())
             ~developer_instructions:ext_state.developer_instructions
             ~resume:ext_state.thread_id
             ~handoff_from:ext_state.handoff_from
@@ -1758,7 +1757,6 @@ let for_sessions ~current ~questions ~models ~sessions_dir ~worktrees_dir =
            (Session.set_approval
               child
               ~mode:(Approval_mode.to_string state.approval_mode)
-              ~plan:state.plan_mode
               ~chat:false);
          Option.iter p.fork ~f:(fun fork ->
            List.iter

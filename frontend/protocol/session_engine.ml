@@ -63,7 +63,6 @@ module Capabilities = struct
     ; context_edit : bool
     ; compact : Compact.t
     ; steer : Steer.t
-    ; plan_mode : bool
     ; btw : bool
     ; subagents : Subagents.t
     ; model_fallback : bool
@@ -79,7 +78,6 @@ module Capabilities = struct
     ; context_edit = true
     ; compact = Native
     ; steer = In_run
-    ; plan_mode = true
     ; btw = true
     ; subagents = Full
     ; model_fallback = true
@@ -128,7 +126,6 @@ module Capabilities = struct
         ~default:h.steer
         ~unknown:Steer.Between_turns
     in
-    let%bind plan_mode = bool "plan_mode" ~default:h.plan_mode in
     let%bind btw = bool "btw" ~default:h.btw in
     let%bind subagents =
       enum_field
@@ -147,7 +144,6 @@ module Capabilities = struct
     ; context_edit
     ; compact
     ; steer
-    ; plan_mode
     ; btw
     ; subagents
     ; model_fallback
@@ -288,7 +284,6 @@ module Feature = struct
     | Downsize_images
     | Btw
     | Steer_subagent
-    | Plan_mode
   [@@deriving sexp_of, equal, enumerate]
 end
 
@@ -301,7 +296,6 @@ let supports t (feature : Feature.t) =
   | Compact -> Compact.equal c.compact Native
   | Btw -> c.btw
   | Steer_subagent -> Subagents.equal c.subagents Full
-  | Plan_mode -> c.plan_mode
 ;;
 
 (* The backend's wording ([Capabilities.refusal]), so an action refused here
@@ -361,15 +355,9 @@ let refusal t (feature : Feature.t) =
       "%s sessions show their subagents but can't steer them: steer the \
        session itself instead"
       who
-  | Plan_mode ->
-    sprintf
-      "%s sessions have no plan mode: ask for a plan in your message instead"
-      who
 ;;
 
-let method_feature ~method_ ~(params : (string * Json.t) list)
-  : Feature.t option
-  =
+let method_feature ~method_ : Feature.t option =
   match method_ with
   | "fork" | "clone" -> Some Fork
   | "rewind" -> Some Rewind
@@ -380,10 +368,6 @@ let method_feature ~method_ ~(params : (string * Json.t) list)
   | "btw" -> Some Btw
   | "steer_agent" | "dequeue_agent" | "remove_agent_queued" ->
     Some Steer_subagent
-  | "set_mode" ->
-    (match List.Assoc.find params "plan_mode" ~equal:String.equal with
-     | Some `True -> Some Plan_mode
-     | _ -> None)
   | _ -> None
 ;;
 
@@ -394,10 +378,10 @@ let runs_agent = function
   | _ -> false
 ;;
 
-let refuse t ~method_ ~params =
+let refuse t ~method_ =
   match t.unavailable with
   | Some why when runs_agent method_ -> Some why
   | _ ->
-    Option.bind (method_feature ~method_ ~params) ~f:(fun feature ->
+    Option.bind (method_feature ~method_) ~f:(fun feature ->
       if supports t feature then None else Some (refusal t feature))
 ;;

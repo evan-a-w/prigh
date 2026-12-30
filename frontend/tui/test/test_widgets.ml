@@ -663,7 +663,7 @@ let%expect_test "keymap: every binding resolves to its intent and is documented"
     Ctrl+P                  cycle to the next scoped model (Shift+Ctrl+P is unavailable; Alt+P goes back)
     Alt+P                   cycle to the previous scoped model
     Ctrl+T                  cycle the thinking level
-    Alt+M                   cycle the mode: ask → auto-edit → smart → auto → plan (read-only)
+    Alt+M                   cycle the mode: ask → auto-edit → smart → auto
     Ctrl+N                  picker: toggle the named-only / logged-in-only filter; /worktree: open in a new session
     Alt+A                   /sessions: archive or unarchive the highlighted session
     Alt+T                   /sessions: pin the highlighted session to the top, or unpin it
@@ -693,14 +693,11 @@ let%expect_test "keymap: every binding resolves to its intent and is documented"
     /verbosity [quiet|normal|verbose]                          set the transcript verbosity
     /filter [all|KIND...|-KIND|+KIND]                          show only some kinds of the transcript (user, assistant, thinking, tools, subagents, notes); the model's context is unchanged
     /confirm [on|off|mode]                                     the mode new sessions (and this one) start in: on (ask), off (auto), ask, auto-edit, smart or auto
-    /mode [mode]                                               pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto (what asks first), plan (read-only planning)
-    /plan [on|off]                                             toggle plan mode: the model investigates and plans, changing no files, until you turn it off
-    /todos                                                     show the model's plan (its update_plan steps)
+    /mode [mode]                                               pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto (what asks first)
     /permissions [forget N|all]                                show the mode, the allow/ask/deny rules and the calls smart mode remembered; forget N or all: judge them again (and ask again on the hosts they let the agent work on)
     /notify [off|bell|desktop]                                 how to tell you that a turn ended or something waits for you while the terminal is not focused
     /auth                                                      show which providers and git hosts are configured
     /budget [dollars|off]                                      show or set the session's cost budget: no turn starts once it is spent
-    /goal [text|off|resume]                                    set a goal the agent keeps working toward until it is met; show, clear or resume it
     /remind [stop|every|rm|off ...]                            stop [N] TEXT: remind the agent when it ends its turn (at most N times in a row, default 3); every N TEXT: every N turns; rm NAME, off: remove one or all; none: list the session's (Ctrl+D removes one)
     /memory [on|off]                                           the notes the model saved when you asked it to remember something (Ctrl+D forgets one); on or off gives the model the memory tool or takes it away
     /instructions [add TEXT|on|off]                            your custom instructions, in the context of every session (Enter shows one, Ctrl+D removes it): add TEXT adds one; on or off lets the model add, edit and remove them or not; prigh-web's Settings edits them

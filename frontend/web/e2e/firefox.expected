@@ -380,38 +380,6 @@ ask_user
 answered
 SQLite it is.
 <TIME>
-=== firefox: plan mode (/plan) ===
-Context 0% full, $<COST>: details
-mode: Plan mode
-<HOSTNAME>
-V4.1 Flash
-=== firefox: plan mode: the composer's placeholder ===
-Plan mode: /plan off or Alt+M to implement
-=== firefox: the plan, in plan mode ===
-◇
-Plan mode on: the model was told to plan, not change files
-plan it
-<TIME>
-here is the plan
-update_plan
-Write the schema
-0/2 done
-Write the schema
-Test it
-<TIME>
-=== firefox: plan mode off ===
-Context 0% full, $<COST>: details
-mode: Auto: never asks
-Plan: Write the schema
-<HOSTNAME>
-V4.1 Flash
-=== firefox: implementing ===
-◇
-Plan mode off: the model was told it can change files
-go ahead
-<TIME>
-Implementing.
-<TIME>
 === firefox: permissions ===
 Permissions
 Mode: auto (tools run without asking)

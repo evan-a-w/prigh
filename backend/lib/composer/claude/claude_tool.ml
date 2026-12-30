@@ -1,6 +1,7 @@
 open! Core
 open! Import
 
+let unsupported = [ "TodoWrite"; "EnterPlanMode"; "ExitPlanMode" ]
 let str json key = Option.bind (Json.member key json) ~f:Json.string
 
 let kind name : Adapter_event.Tool_kind.t =
@@ -10,7 +11,6 @@ let kind name : Adapter_event.Tool_kind.t =
   | "Read" | "NotebookRead" -> Read
   | "Grep" | "Glob" -> Search
   | "WebSearch" | "WebFetch" -> Web_search
-  | "TodoWrite" -> Todo
   | "Task" | "Agent" -> Subagent
   | _ ->
     (match String.chop_prefix name ~prefix:"mcp__" with
@@ -56,7 +56,6 @@ let title ~name ~input =
        | None -> with_ "url")
     | Subagent -> with_ "description"
     | Mcp { server; tool } -> Some (server ^ ": " ^ tool)
-    | Todo -> Some "Update todos"
     | Other _ -> None
   in
   Option.value title ~default:name
@@ -158,24 +157,4 @@ let changes ~name ~input ~result : Adapter_event.Change.t list =
      | "NotebookEdit", Some path ->
        [ { path; kind = Update { move_to = None }; diff = "" } ]
      | _ -> [])
-;;
-
-let plan_of_todos input =
-  let steps =
-    Option.value
-      (Option.bind (Json.member "todos" input) ~f:Json.list)
-      ~default:[]
-    |> List.filter_map ~f:(fun todo ->
-      let%map.Option step = str todo "content" in
-      let status : Plan.Status.t =
-        match str todo "status" with
-        | Some "in_progress" -> In_progress
-        | Some "completed" -> Completed
-        | _ -> Pending
-      in
-      { Plan.Step.step; status })
-  in
-  match steps with
-  | [] -> None
-  | steps -> Some { Plan.explanation = None; steps }
 ;;

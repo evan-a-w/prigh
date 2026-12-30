@@ -4,7 +4,7 @@ open Tool_test_helpers
 module Reply = Faux_provider.Reply
 
 (* The agent-level parts of the loop features: compaction during a run, the
-   session budget, [/goal] and resuming after a usage limit. *)
+   session budget and resuming after a usage limit. *)
 
 let iso_re = Re.compile (Re.Perl.re {|\d{4}-\d{2}-\d{2}T[\d:.]+Z|})
 
@@ -44,12 +44,9 @@ let print_request (r : Provider.Request.t) =
     print_endline "summarise: transcript"
   | _ ->
     printf
-      "request: %d messages, last user %S%s\n"
+      "request: %d messages, last user %S\n"
       (List.length r.messages)
       (String.prefix (List.hd_exn (String.split_lines (last_user r))) 60)
-      (if List.exists r.tools ~f:(fun t -> String.equal t.name Goal.tool_name)
-       then " (+goal_complete)"
-       else "")
 ;;
 
 let with_agent
@@ -118,7 +115,6 @@ let show_state agent =
       { running = (s.running : bool)
       ; cost_usd = (Float.round_decimal s.cost_usd ~decimal_digits:4 : float)
       ; budget_usd = (s.budget_usd : float option)
-      ; goal = (s.goal : Goal.t option)
       ; resume_scheduled = (Option.is_some s.resume_at : bool)
       }]
 ;;
@@ -254,7 +250,7 @@ let%expect_test "the budget stops a run between turns and refuses prompts" =
     assistant:
     tool filler: xxxxxxxxxx
     notice: the session's budget of $0.50 is spent ($0.60 so far): /budget 2 raises it, /budget off removes it
-    ((running false) (cost_usd 0.6001) (budget_usd (0.5)) (goal ())
+    ((running false) (cost_usd 0.6001) (budget_usd (0.5))
      (resume_scheduled false))
     (Error
      "the session's budget of $0.50 is spent ($0.60 so far): /budget 2 raises it, /budget off removes it")
@@ -262,14 +258,14 @@ let%expect_test "the budget stops a run between turns and refuses prompts" =
      "the session's budget of $0.50 is spent ($0.60 so far): /budget 2 raises it, /budget off removes it")
     (Error
      "a budget must be a positive number of dollars, e.g. /budget 5 (or /budget off)")
-    ((running false) (cost_usd 0.6001) (budget_usd (0.5)) (goal ())
+    ((running false) (cost_usd 0.6001) (budget_usd (0.5))
      (resume_scheduled false))
     request: 6 messages, last user "more"
     assistant:
     tool filler: xxxxxxxxxx
     request: 8 messages, last user "more"
     assistant: done
-    ((running false) (cost_usd 0.9001) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0.9001) (budget_usd ())
      (resume_scheduled false))
     |}]
 ;;
@@ -282,7 +278,7 @@ let%expect_test
   show_state agent;
   [%expect
     {|
-    ((running false) (cost_usd 0) (budget_usd (3)) (goal ())
+    ((running false) (cost_usd 0) (budget_usd (3))
      (resume_scheduled false))
     |}];
   with_agent ~config:[ "max_budget_usd", `Number "3" ] ~max_budget_usd:1.5 []
@@ -292,9 +288,9 @@ let%expect_test
   show_state agent;
   [%expect
     {|
-    ((running false) (cost_usd 0) (budget_usd (1.5)) (goal ())
+    ((running false) (cost_usd 0) (budget_usd (1.5))
      (resume_scheduled false))
-    ((running false) (cost_usd 0) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0) (budget_usd ())
      (resume_scheduled false))
     |}]
 ;;
@@ -389,206 +385,6 @@ let%expect_test
     (Error
      "the session's budget of $0.50 is spent ($0.60 so far): /budget 2 raises it, /budget off removes it")
     |}]
-;;
-
-(* ---- goal -------------------------------------------------------------- *)
-
-let complete summary =
-  Reply.tool_call
-    ~id:"g1"
-    ~name:Goal.tool_name
-    ~arguments:(sprintf {|{"summary":%S}|} summary)
-    ()
-;;
-
-let%expect_test "a goal keeps the agent working until it marks it complete" =
-  with_agent
-    [ text "step one"
-    ; text "step two"
-    ; complete "all tests pass"
-    ; text "finished"
-    ]
-  @@ fun _t agent make ->
-  Or_error.ok_exn (Agent.set_goal agent "all tests pass");
-  Agent.wait_idle agent;
-  show_state agent;
-  (* Recorded in the session. *)
-  show_state (make ~session:(Agent.session agent) ());
-  [%expect
-    {|
-    request: 1 messages, last user "[prigh goal] Work on this goal until it is fully achieved:" (+goal_complete)
-    assistant: step one
-    request: 3 messages, last user "[prigh goal: continuation 1 of 20] Continue working toward t" (+goal_complete)
-    assistant: step two
-    request: 5 messages, last user "[prigh goal: continuation 2 of 20] Continue working toward t" (+goal_complete)
-    assistant:
-    notice: goal complete: all tests pass
-    tool goal_complete: goal marked complete
-    request: 7 messages, last user "[prigh goal: continuation 2 of 20] Continue working toward t" (+goal_complete)
-    assistant: finished
-    ((running false) (cost_usd 0.0001) (budget_usd ())
-     (goal
-      (((text "all tests pass") (status (Done (summary "all tests pass")))
-        (continuations 2))))
-     (resume_scheduled false))
-    ((running false) (cost_usd 0.0001) (budget_usd ())
-     (goal
-      (((text "all tests pass") (status (Done (summary "all tests pass")))
-        (continuations 2))))
-     (resume_scheduled false))
-    |}]
-;;
-
-let%expect_test
-    "a goal stops after its automatic continuations; /goal resume continues"
-  =
-  with_agent
-    ~config:[ "goal_max_continuations", `Number "2" ]
-    [ text "a"; text "b"; text "c"; complete "done"; text "ok" ]
-  @@ fun _t agent _make ->
-  Or_error.ok_exn (Agent.set_goal agent "ship it");
-  Agent.wait_idle agent;
-  show_state agent;
-  print_s [%sexp (Agent.resume_goal agent : unit Or_error.t)];
-  Agent.wait_idle agent;
-  show_state agent;
-  print_s [%sexp (Agent.resume_goal agent : unit Or_error.t)];
-  [%expect
-    {|
-    request: 1 messages, last user "[prigh goal] Work on this goal until it is fully achieved:" (+goal_complete)
-    assistant: a
-    request: 3 messages, last user "[prigh goal: continuation 1 of 2] Continue working toward th" (+goal_complete)
-    assistant: b
-    request: 5 messages, last user "[prigh goal: continuation 2 of 2] Continue working toward th" (+goal_complete)
-    assistant: c
-    notice: goal stopped: it used all 2 automatic continuations; /goal resume continues it
-    ((running false) (cost_usd 0.0001) (budget_usd ())
-     (goal
-      (((text "ship it")
-        (status (Stopped (reason "it used all 2 automatic continuations")))
-        (continuations 2))))
-     (resume_scheduled false))
-    request: 7 messages, last user "[prigh goal] Work on this goal until it is fully achieved:" (+goal_complete)
-    (Ok ())
-    assistant:
-    notice: goal complete: done
-    tool goal_complete: goal marked complete
-    request: 9 messages, last user "[prigh goal] Work on this goal until it is fully achieved:" (+goal_complete)
-    assistant: ok
-    ((running false) (cost_usd 0.0002) (budget_usd ())
-     (goal (((text "ship it") (status (Done (summary done))) (continuations 0))))
-     (resume_scheduled false))
-    request: 11 messages, last user "[prigh goal] Work on this goal until it is fully achieved:" (+goal_complete)
-    assistant:  ERROR faux provider: no scripted reply
-    notice: goal stopped: the run failed: faux provider: no scripted reply; /goal resume continues it
-    (Ok ())
-    |}]
-;;
-
-let%expect_test "a failed run, an abort or the budget stop a goal" =
-  with_agent [ Reply.error "HTTP 400: bad request" ]
-  @@ fun _t agent _make ->
-  Or_error.ok_exn (Agent.set_goal agent "x");
-  Agent.wait_idle agent;
-  show_state agent;
-  [%expect
-    {|
-    request: 1 messages, last user "[prigh goal] Work on this goal until it is fully achieved:" (+goal_complete)
-    assistant:  ERROR HTTP 400: bad request
-    notice: goal stopped: the run failed: HTTP 400: bad request; /goal resume continues it
-    ((running false) (cost_usd 0) (budget_usd ())
-     (goal
-      (((text x)
-        (status (Stopped (reason "the run failed: HTTP 400: bad request")))
-        (continuations 0))))
-     (resume_scheduled false))
-    |}];
-  let bash, started = blocking_bash () in
-  with_agent
-    ~tools:[ bash ]
-    [ Reply.tool_call ~id:"c1" ~name:"bash" ~arguments:"{}" () ]
-  @@ fun _t agent _make ->
-  Or_error.ok_exn (Agent.set_goal agent "y");
-  Eio.Promise.await started;
-  ignore (Agent.abort agent : string list);
-  Agent.wait_idle agent;
-  show_state agent;
-  [%expect
-    {|
-    request: 1 messages, last user "[prigh goal] Work on this goal until it is fully achieved:" (+goal_complete)
-    assistant:
-    tool bash: [cancelled]
-    notice: goal stopped: the run was aborted; /goal resume continues it
-    ((running false) (cost_usd 0) (budget_usd ())
-     (goal
-      (((text y) (status (Stopped (reason "the run was aborted")))
-        (continuations 0))))
-     (resume_scheduled false))
-    |}];
-  with_agent [ text ~output:500_000 "expensive" ]
-  @@ fun _t agent _make ->
-  Or_error.ok_exn (Agent.set_budget agent (Some 0.5));
-  Or_error.ok_exn (Agent.set_goal agent "z");
-  Agent.wait_idle agent;
-  show_state agent;
-  print_s [%sexp (Agent.set_goal agent "again" : unit Or_error.t)];
-  [%expect
-    {|
-    request: 1 messages, last user "[prigh goal] Work on this goal until it is fully achieved:" (+goal_complete)
-    assistant: expensive
-    notice: the session's budget of $0.50 is spent ($0.60 so far): /budget 2 raises it, /budget off removes it
-    notice: goal stopped: the session's budget is spent; /goal resume continues it
-    ((running false) (cost_usd 0.6) (budget_usd (0.5))
-     (goal
-      (((text z) (status (Stopped (reason "the session's budget is spent")))
-        (continuations 0))))
-     (resume_scheduled false))
-    (Error
-     "the session's budget of $0.50 is spent ($0.60 so far): /budget 2 raises it, /budget off removes it")
-    |}]
-;;
-
-let%expect_test "/goal off; queued messages come before a continuation" =
-  with_agent [ text "first"; text "for the follow-up"; text "continued" ]
-  @@ fun _t agent _make ->
-  print_s [%sexp (Agent.set_goal agent "  " : unit Or_error.t)];
-  print_s [%sexp (Agent.clear_goal agent : unit Or_error.t)];
-  Or_error.ok_exn (Agent.set_goal agent "g");
-  Or_error.ok_exn (Agent.follow_up agent "a question");
-  Agent.wait_idle agent;
-  (* The script ran out: the second continuation's request failed. *)
-  Or_error.ok_exn (Agent.clear_goal agent);
-  show_state agent;
-  [%expect
-    {|
-    (Error
-     "say what done means, e.g. /goal all tests pass (/goal off clears it)")
-    (Error "there is no goal; /goal TEXT sets one")
-    request: 1 messages, last user "[prigh goal] Work on this goal until it is fully achieved:" (+goal_complete)
-    assistant: first
-    request: 3 messages, last user "[Client: the user is on another client, which cannot display" (+goal_complete)
-    assistant: for the follow-up
-    request: 5 messages, last user "[prigh goal: continuation 1 of 20] Continue working toward t" (+goal_complete)
-    assistant: continued
-    request: 7 messages, last user "[prigh goal: continuation 2 of 20] Continue working toward t" (+goal_complete)
-    assistant:  ERROR faux provider: no scripted reply
-    notice: goal stopped: the run failed: faux provider: no scripted reply; /goal resume continues it
-    ((running false) (cost_usd 0.0001) (budget_usd ()) (goal ())
-     (resume_scheduled false))
-    |}]
-;;
-
-let%expect_test "subagents never get goal_complete" =
-  let tools =
-    Or_error.ok_exn
-      (Tools.for_context
-         ~parent:
-           [ filler; Tool_goal.create ~complete:(fun ~summary:_ -> Ok ()) ]
-         ~depth:1
-         ())
-  in
-  print_s [%sexp (List.map tools ~f:Tool.name : string list)];
-  [%expect {| (filler) |}]
 ;;
 
 (* ---- resuming after a usage limit -------------------------------------- *)
@@ -711,12 +507,12 @@ let%expect_test "a run stopped by a usage limit resumes when it resets" =
     request: 3 messages, last user "[Client: the user is on another client, which cannot display"
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached) (resets at <time>)
     notice: deepseek/deepseek-flash: the usage limit is reached; the run resumes when it resets at <time> (in 1h 01m): /resume now retries at once, /resume cancel stays stopped
-    ((running false) (cost_usd 0) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0) (budget_usd ())
      (resume_scheduled true))
     true
     request: 5 messages, last user "[prigh: the usage limit has reset. Carry on with the interru"
     assistant: carried on
-    ((running false) (cost_usd 0.0001) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0.0001) (budget_usd ())
      (resume_scheduled false))
     |}]
 ;;
@@ -760,7 +556,7 @@ let%expect_test
     resume in 120s
     request: 5 messages, last user "[prigh: the usage limit has reset. Carry on with the interru"
     assistant: carried on
-    ((running false) (cost_usd 0) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0) (budget_usd ())
      (resume_scheduled false))
     |}]
 ;;
@@ -807,11 +603,11 @@ let%expect_test
     notice: deepseek/deepseek-flash: the usage limit is reached; the run resumes when it resets at <time> (in 10m): /resume now retries at once, /resume cancel stays stopped
     ((true))
     (true)
-    ((running false) (cost_usd 0) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0) (budget_usd ())
      (resume_scheduled true))
     request: 3 messages, last user "[prigh: the usage limit has reset. Carry on with the interru"
     assistant: carried on
-    ((running false) (cost_usd 0) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0) (budget_usd ())
      (resume_scheduled false))
     ((true) ())
     |}];
@@ -825,7 +621,7 @@ let%expect_test
       (Session.resume_at (Or_error.ok_exn (Session.load path)) : float option)];
   [%expect
     {|
-    ((running false) (cost_usd 0) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0) (budget_usd ())
      (resume_scheduled false))
     ()
     |}]
@@ -852,7 +648,7 @@ let%expect_test "a resume whose session was deleted meanwhile does not run" =
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached) (resets at <time>)
     notice: deepseek/deepseek-flash: the usage limit is reached; the run resumes when it resets at <time> (in 10m): /resume now retries at once, /resume cancel stays stopped
     notice: the usage limit has reset, but this session was deleted, so its run does not resume
-    ((running false) (cost_usd 0) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0) (budget_usd ())
      (resume_scheduled false))
     false
     |}]
@@ -893,7 +689,7 @@ let%expect_test
     request: 1 messages, last user "[Client: the user is on another client, which cannot display"
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached) (resets at <time>)
     notice: deepseek/deepseek-flash: the usage limit is reached; the run resumes when it resets at <time> (in 10m): /resume now retries at once, /resume cancel stays stopped
-    ((running false) (cost_usd 0) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0) (budget_usd ())
      (resume_scheduled false))
     (Error
      "no run is waiting for a usage limit to reset (one is scheduled when a run stops at a limit whose reset time the provider gives)")
@@ -901,14 +697,14 @@ let%expect_test
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached) (resets at <time>)
     notice: deepseek/deepseek-flash: the usage limit is reached; the run resumes when it resets at <time> (in 10m): /resume now retries at once, /resume cancel stays stopped
     notice: the automatic resume is cancelled
-    ((running false) (cost_usd 0) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0) (budget_usd ())
      (resume_scheduled false))
     request: 5 messages, last user "three"
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached) (resets at <time>)
     notice: deepseek/deepseek-flash: the usage limit is reached; the run resumes when it resets at <time> (in 10m): /resume now retries at once, /resume cancel stays stopped
     request: 7 messages, last user "[prigh: the usage limit has reset. Carry on with the interru"
     assistant: now
-    ((running false) (cost_usd 0) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0) (budget_usd ())
      (resume_scheduled false))
     |}]
 ;;
@@ -949,20 +745,19 @@ let%expect_test
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached) (resets at <time>)
     notice: deepseek/deepseek-flash: the usage limit is reached; the run resumes when it resets at <time> (in 10m): /resume now retries at once, /resume cancel stays stopped
     notice: automatic resume after a usage limit is off (/resume on): the run stays stopped; send a message to carry on
-    ((running false) (cost_usd 0) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0) (budget_usd ())
      (resume_scheduled false))
-    ((running false) (cost_usd 0) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0) (budget_usd ())
      (resume_scheduled false))
     ()
-    ((running false) (cost_usd 0) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0) (budget_usd ())
      (resume_scheduled false))
     ()
     |}]
 ;;
 
 let%expect_test
-    "no resume without a reset time, or with resume_on_limit_reset off; a goal \
-     waits for the resume"
+    "no resume without a reset time, or with resume_on_limit_reset off"
   =
   with_agent [ Reply.usage_limit () ]
   @@ fun _t agent _make ->
@@ -974,7 +769,7 @@ let%expect_test
     request: 1 messages, last user "[Client: the user is on another client, which cannot display"
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached)
     notice: deepseek/deepseek-flash: the usage limit is reached and the provider did not say when it resets, so the run will not resume by itself; send a message to try again, or /model picks another model
-    ((running false) (cost_usd 0) (budget_usd ()) (goal ())
+    ((running false) (cost_usd 0) (budget_usd ())
      (resume_scheduled false))
     |}];
   let resets_at = Core_unix.gettimeofday () +. 600. in
@@ -989,43 +784,7 @@ let%expect_test
     {|
     request: 1 messages, last user "[Client: the user is on another client, which cannot display"
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached) (resets at <time>)
-    ((running false) (cost_usd 0) (budget_usd ()) (goal ())
-     (resume_scheduled false))
-    |}];
-  let sleep_until, fire = manual_clock () in
-  with_agent
-    ~sleep_until
-    [ Reply.usage_limit ~resets_at ()
-    ; text "resumed"
-    ; complete "did it"
-    ; text "ok"
-    ]
-  @@ fun t agent _make ->
-  Or_error.ok_exn (Agent.set_goal agent "g");
-  Agent.wait_idle agent;
-  show_state agent;
-  fire ();
-  Eio.Time.sleep (Eio.Stdenv.clock t.env) 0.05;
-  Agent.wait_idle agent;
-  show_state agent;
-  [%expect
-    {|
-    request: 1 messages, last user "[prigh goal] Work on this goal until it is fully achieved:" (+goal_complete)
-    assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached) (resets at <time>)
-    notice: deepseek/deepseek-flash: the usage limit is reached; the run resumes when it resets at <time> (in 10m): /resume now retries at once, /resume cancel stays stopped
     ((running false) (cost_usd 0) (budget_usd ())
-     (goal (((text g) (status Active) (continuations 0))))
-     (resume_scheduled true))
-    request: 3 messages, last user "[prigh: the usage limit has reset. Carry on with the interru" (+goal_complete)
-    assistant: resumed
-    request: 5 messages, last user "[prigh goal: continuation 1 of 20] Continue working toward t" (+goal_complete)
-    assistant:
-    notice: goal complete: did it
-    tool goal_complete: goal marked complete
-    request: 7 messages, last user "[prigh goal: continuation 1 of 20] Continue working toward t" (+goal_complete)
-    assistant: ok
-    ((running false) (cost_usd 0.0001) (budget_usd ())
-     (goal (((text g) (status (Done (summary "did it"))) (continuations 1))))
      (resume_scheduled false))
     |}]
 ;;

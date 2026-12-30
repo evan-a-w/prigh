@@ -19,9 +19,8 @@ module Target = struct
   let source = function
     | Pr ->
       "from the branch's commits, its diff and the repository's PR guidance"
-    | Commit_message ->
-      "from the staged changes, the session's goal and recent commits"
-    | Worktree_branch -> "from the task typed here (or the session's goal)"
+    | Commit_message -> "from the staged changes and recent commits"
+    | Worktree_branch -> "from the task typed here"
     | Session_title -> "from the conversation"
   ;;
 end

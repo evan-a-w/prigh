@@ -11,7 +11,6 @@ module Argument : sig
     | Filter (** [/filter]: [all] and the kinds *)
     | Confirm
     | Mode
-    | Plan
     | Notify (** [off], [bell] or [desktop] *)
     | Login
     | Logout
@@ -24,7 +23,6 @@ module Argument : sig
     | Skill (** [/skill:NAME]: the name is part of the command *)
     | Mcp
     | Budget (** [off], or dollars *)
-    | Goal (** [off], [resume], or the goal *)
     | Resume (** [now] or [cancel] *)
     | Trim (** [after], [undo], [show] or [hide] *)
     | Delete (** [undo], or several sessions, completed word by word *)

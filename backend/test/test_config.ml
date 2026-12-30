@@ -15,7 +15,7 @@ let%expect_test "a missing file yields the default" =
       (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())
       (default_thinking ()) (fallback_models ()) (default_cwd ())
       (default_host ()) (worktrees_dir ~/.prigh/worktrees) (max_budget_usd ())
-      (goal_max_continuations 20) (resume_on_limit_reset true)
+      (resume_on_limit_reset true)
       (ask_user_timeout_seconds 300) (archive_after_days 7) (notify Bell)
       (snippets ()) (auto_background_seconds 30) (generate_model ())
       (mask_observations true) (computer_screenshots 3)
@@ -41,7 +41,6 @@ let%expect_test "save then load round trips" =
     ; default_host = None
     ; worktrees_dir = "~/work/trees"
     ; max_budget_usd = None
-    ; goal_max_continuations = 20
     ; resume_on_limit_reset = true
     ; ask_user_timeout_seconds = 600.
     ; archive_after_days = 7.
@@ -85,7 +84,6 @@ let%expect_test "save then load round trips" =
       "default_host": null,
       "worktrees_dir": "~/work/trees",
       "max_budget_usd": null,
-      "goal_max_continuations": 20,
       "resume_on_limit_reset": true,
       "ask_user_timeout_seconds": 600,
       "archive_after_days": 7,
@@ -119,7 +117,7 @@ let%expect_test "save then load round trips" =
       (default_model (anthropic/claude-fable-5)) (default_thinking ((On (High))))
       (fallback_models ()) (default_cwd ()) (default_host ())
       (worktrees_dir ~/work/trees) (max_budget_usd ())
-      (goal_max_continuations 20) (resume_on_limit_reset true)
+      (resume_on_limit_reset true)
       (ask_user_timeout_seconds 600) (archive_after_days 7) (notify Bell)
       (snippets
        (((name review) (text  "Review the diff for bugs.\
@@ -150,7 +148,7 @@ let%expect_test "unknown fields are ignored" =
       (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())
       (default_thinking ()) (fallback_models ()) (default_cwd ())
       (default_host ()) (worktrees_dir ~/.prigh/worktrees) (max_budget_usd ())
-      (goal_max_continuations 20) (resume_on_limit_reset true)
+      (resume_on_limit_reset true)
       (ask_user_timeout_seconds 300) (archive_after_days 7) (notify Bell)
       (snippets ()) (auto_background_seconds 30) (generate_model ())
       (mask_observations true) (computer_screenshots 3)
@@ -228,7 +226,7 @@ let%expect_test
     {|
     config.confirm_tools must be a boolean (in $DIR/.prigh/config.json); prigh ignores the file's settings until it is fixed
     unknown setting "providrs" in $DIR/.prigh/config.json is ignored; did you mean "providers"?
-    unknown setting "colour" in $DIR/.prigh/config.json is ignored (known: providers, forges, adapters, confirm_tools, scoped_models, approval_mode, permissions, default_model, default_thinking, fallback_models, default_cwd, default_host, worktrees_dir, max_budget_usd, goal_max_continuations, resume_on_limit_reset, ask_user_timeout_seconds, archive_after_days, notify, snippets, auto_background_seconds, generate_model, mask_observations, computer_screenshots, computer_screenshots_max, computer_native, computer_stop_on_input, computer_stop_keybind, computer_monitor, compact_at_tokens, compaction_model, naming_model, approval_model, memory_note_max_bytes, memory_max_notes, trace)
+    unknown setting "colour" in $DIR/.prigh/config.json is ignored (known: providers, forges, adapters, confirm_tools, scoped_models, approval_mode, permissions, default_model, default_thinking, fallback_models, default_cwd, default_host, worktrees_dir, max_budget_usd, resume_on_limit_reset, ask_user_timeout_seconds, archive_after_days, notify, snippets, auto_background_seconds, generate_model, mask_observations, computer_screenshots, computer_screenshots_max, computer_native, computer_stop_on_input, computer_stop_keybind, computer_monitor, compact_at_tokens, compaction_model, naming_model, approval_model, memory_note_max_bytes, memory_max_notes, trace)
     |}];
   show {|{"archive_after_days": "a week"}|};
   show {|{"archive_after_days": -1}|};
@@ -263,7 +261,7 @@ let%expect_test "null defaults are unset" =
       (permissions ((allow ()) (ask ()) (deny ()))) (default_model ())
       (default_thinking ()) (fallback_models ()) (default_cwd ())
       (default_host ()) (worktrees_dir ~/.prigh/worktrees) (max_budget_usd ())
-      (goal_max_continuations 20) (resume_on_limit_reset true)
+      (resume_on_limit_reset true)
       (ask_user_timeout_seconds 300) (archive_after_days 7) (notify Bell)
       (snippets ()) (auto_background_seconds 30) (generate_model ())
       (mask_observations true) (computer_screenshots 3)
@@ -278,7 +276,7 @@ let%expect_test "null defaults are unset" =
       (default_model (deepseek/deepseek-flash)) (default_thinking ((On ())))
       (fallback_models ()) (default_cwd ()) (default_host ())
       (worktrees_dir ~/.prigh/worktrees) (max_budget_usd ())
-      (goal_max_continuations 20) (resume_on_limit_reset true)
+      (resume_on_limit_reset true)
       (ask_user_timeout_seconds 300) (archive_after_days 7) (notify Bell)
       (snippets ()) (auto_background_seconds 30) (generate_model ())
       (mask_observations true) (computer_screenshots 3)
@@ -336,7 +334,7 @@ let%expect_test "a leftover reminders setting says where reminders went" =
     Off
     (reminders notify scoped_models approval_mode default_model default_thinking
      fallback_models default_cwd default_host worktrees_dir max_budget_usd
-     goal_max_continuations resume_on_limit_reset ask_user_timeout_seconds
+     resume_on_limit_reset ask_user_timeout_seconds
      archive_after_days snippets auto_background_seconds generate_model
      mask_observations computer_screenshots computer_screenshots_max
      computer_native computer_stop_on_input computer_stop_keybind
@@ -367,7 +365,7 @@ let%expect_test
     Off
     (notify scoped_models approval_mode default_model default_thinking
      fallback_models default_cwd default_host worktrees_dir max_budget_usd
-     goal_max_continuations resume_on_limit_reset ask_user_timeout_seconds
+     resume_on_limit_reset ask_user_timeout_seconds
      archive_after_days snippets auto_background_seconds generate_model
      mask_observations computer_screenshots computer_screenshots_max
      computer_native computer_stop_on_input computer_stop_keybind
@@ -691,7 +689,8 @@ let%expect_test "old Chat defaults migrate to Ask and disappear on save" =
          (In_channel.read_all (Config.path ~home:t.dir))
          ~substring:"chat_"
        : bool)];
-  [%expect {|
+  [%expect
+    {|
     ask
     false
     |}]

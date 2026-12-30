@@ -118,7 +118,7 @@ let keywords = function
   | Thinking -> "reasoning effort level"
   | Verbosity -> "transcript detail quiet normal verbose session"
   | Host -> "tool host where tools run machine directory"
-  | Mode -> "approvals ask auto-edit smart auto plan confirm"
+  | Mode -> "approvals ask auto-edit smart auto confirm"
   | Context -> "tokens usage cost session statistics"
   | Default_model -> "default new sessions"
   | Default_thinking -> "default new sessions reasoning"

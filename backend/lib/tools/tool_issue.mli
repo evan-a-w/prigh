@@ -8,7 +8,7 @@ open! Import
 
 val name : string
 
-(** Whether [action] changes anything (approvals, plan mode). *)
+(** Whether [action] changes anything (approvals). *)
 val changes : string -> bool
 
 val create : forges:Forges.t -> unit -> Tool.t

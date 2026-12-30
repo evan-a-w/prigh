@@ -42,7 +42,7 @@ type t =
   ; unsure : Unsure.t list
   ; model : string option (** a model key, until the backend confirms it *)
   ; thinking : string option
-  ; mode : Session_mode.t option (** approval mode and plan mode *)
+  ; mode : Session_mode.t option (** approval mode *)
   ; filters : int
     (** [set_transcript_filter]s not yet answered: until then, states
         echo older filters *)

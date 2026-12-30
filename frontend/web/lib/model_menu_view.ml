@@ -18,14 +18,11 @@ let provider_name (m : App.Model.t) id =
 ;;
 
 let access_label (mode : Session_mode.t) =
-  if mode.plan
-  then "Plan"
-  else (
-    match mode.approval with
-    | Ask -> "Ask first"
-    | Auto_edit -> "Auto-edit"
-    | Smart -> "Smart"
-    | Auto -> "Full access")
+  match mode with
+  | Ask -> "Ask first"
+  | Auto_edit -> "Auto-edit"
+  | Smart -> "Smart"
+  | Auto -> "Full access"
 ;;
 
 let rail (m : App.Model.t) ~offered ~inject =
@@ -378,10 +375,7 @@ let access (m : App.Model.t) ~inject =
           ~attrs:
             [ classes
                 [ "model-access-button" ]
-                [ ( "never-asks"
-                  , (not current.plan)
-                    && Approval_mode.equal current.approval Auto )
-                ]
+                [ "never-asks", Approval_mode.equal current Auto ]
             ; Attr.type_ "button"
             ; Attr.title
                 (sprintf

@@ -27,7 +27,6 @@ let create
       ~harness_model
       ~external_models
       ~approval_mode
-      ~plan_mode
       ~add_spend
       ~notice
       ~spawn
@@ -53,7 +52,6 @@ let create
         ~model
         ~thinking
         ~approval
-        ~plan
         ~developer_instructions
         ~resume
         ~handoff_from
@@ -207,7 +205,6 @@ let create
           ; prompts
           ; thinking
           ; approval
-          ; plan
           ; model
           ; kind
           }
@@ -359,7 +356,6 @@ let create
   ; harness_model
   ; external_models
   ; approval_mode
-  ; plan_mode
   ; add_spend
   ; run
   }

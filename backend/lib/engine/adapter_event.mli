@@ -20,7 +20,6 @@ module Tool_kind : sig
         { server : string
         ; tool : string
         }
-    | Todo (** the harness's own plan/todo tool *)
     | Subagent (** a child agent; its own calls name this one as [parent] *)
     | Other of string
   [@@deriving sexp_of, equal]
@@ -77,8 +76,7 @@ module Approval_reply : sig
   [@@deriving sexp_of, equal]
 
   (** The answer to a call prigh's approvals refused ([Some]) or let run
-      ([None]: [Allow]): a refusal of prigh's own (a rule, plan
-      mode) is a denial with its text as the reason. *)
+      ([None]: [Allow]): a refusal by a rule is a denial with its text as the reason. *)
   val of_refusal : Tool_refusal.t option -> t
 end
 
@@ -162,7 +160,6 @@ type t =
       }
   | Request_withdrawn of { request_id : string }
   (** the harness no longer needs the answer (resolved elsewhere, turn over) *)
-  | Plan of Plan.t
   | Turn_diff of { unified : string }
   | Usage of Usage_report.t
   | Compacted of

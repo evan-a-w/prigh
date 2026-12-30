@@ -284,7 +284,6 @@ let with_harness_and_engines
         | Codex -> Some codex_models
         | _ -> None)
       ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
-      ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
       ~add_spend:(Agent.add_spend agent)
       ~notice:(Agent.notice agent)
       ~spawn:(fun ~sw ~host ~host_name ~adapter (launch : Adapter.Launch.t) ->
@@ -585,7 +584,6 @@ let%expect_test "Claude can choose the harness via MCP in Auto mode" =
       ~harness_model:(fun () -> Agent.harness_model agent)
       ~external_models:(fun ~host:_ _ -> None)
       ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
-      ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
       ~add_spend:(Agent.add_spend agent)
       ~notice:(Agent.notice agent)
       ~spawn:(fun ~sw:_ ~host:_ ~host_name:_ ~adapter:_ _ ->
@@ -780,7 +778,6 @@ let with_acp_subagents
       ~harness_model:(fun () -> Agent.harness_model agent)
       ~external_models:(fun ~host:_ _ -> None)
       ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
-      ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
       ~add_spend:(Agent.add_spend agent)
       ~notice:(Agent.notice agent)
       ~autonomous_quiet
@@ -1135,7 +1132,6 @@ let%expect_test "fork from an agent on an external engine copies its session" =
     ; harness_model = (fun () -> Model.default)
     ; external_models = (fun ~host:_ _ -> None)
     ; approval_mode = (fun () -> Approval_mode.Auto)
-    ; plan_mode = (fun () -> false)
     ; add_spend = (fun ~usage:_ ~cost_usd:_ -> ())
     ; run =
         (fun ~adapter:_
@@ -1145,7 +1141,6 @@ let%expect_test "fork from an agent on an external engine copies its session" =
           ~model:_
           ~thinking:_
           ~approval:_
-          ~plan:_
           ~developer_instructions:_
           ~resume:_
           ~handoff_from
@@ -1334,7 +1329,6 @@ let%expect_test
       ~harness_model:(fun () -> External_model.pending ~adapter:"backend:codex")
       ~external_models:(fun ~host:_ _ -> None)
       ~approval_mode:(fun () -> Approval_mode.Auto)
-      ~plan_mode:(fun () -> false)
       ~add_spend:(fun ~usage:_ ~cost_usd:_ -> ())
       ~notice:ignore
       ~process_cwd:(fun adapter ~cwd ->

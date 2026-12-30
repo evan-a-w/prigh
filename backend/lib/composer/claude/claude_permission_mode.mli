@@ -6,13 +6,12 @@ open! Import
 type t =
   | Default (** ask before anything not allowed by a rule *)
   | Accept_edits (** file edits run without asking *)
-  | Plan (** read-only; the model proposes a plan with [ExitPlanMode] *)
   | Bypass_permissions (** nothing asks *)
   | Dont_ask (** deny whatever is not allowed by a rule, never ask *)
   | Auto (** Claude Code's classifier decides *)
 [@@deriving sexp_of, equal, enumerate]
 
-(** ["default"], ["acceptEdits"], ["plan"], ["bypassPermissions"],
+(** ["default"], ["acceptEdits"], ["bypassPermissions"],
     ["dontAsk"], ["auto"]. *)
 val to_string : t -> string
 

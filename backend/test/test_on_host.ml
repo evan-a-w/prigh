@@ -414,31 +414,6 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "plan mode treats on_host as the call it runs" =
-  with_agent
-    [ on_host
-        {|{"host":"laptop","tool":"write","args":{"path":"x","content":"x"}}|}
-    ; on_host
-        ~id:"c2"
-        {|{"host":"laptop","tool":"bash","args":{"command":"echo hi"}}|}
-    ; on_host ~id:"c3" {|{"host":"laptop","tool":"read","args":{"path":"x"}}|}
-    ; Reply.text "ok"
-    ]
-  @@ fun _t agent ->
-  Agent.set_mode agent ~plan:true;
-  run agent;
-  [%expect
-    {|
-    on_host -> ERROR [plan mode] Plan mode is on: you are planning, not implementing, so files, worktrees and pull requests cannot be changed. Only the user turns plan mode off; do not try to get around this or ask them to. Keep investigating with read-only tools, then present the plan in your reply and wait.
-    confirm on_host: on laptop: bash echo hi []
-    host-laptop runs bash in $DIR/laptop
-      output: "hi\n"
-    on_host -> hi
-    host-laptop runs read in $DIR/laptop
-    on_host -> ERROR file not found: $DIR/laptop/x
-    |}]
-;;
-
 let%expect_test "subagents use on_host too" =
   with_agent
     ~sub_replies:

@@ -471,23 +471,6 @@ let cwd_changed_note ~cwd =
     discretion
 ;;
 
-let plan_mode_note ~on =
-  if on
-  then
-    "[Plan mode is on: you are planning, not implementing. Investigate with \
-     read-only tools (bash only for read-only commands; the user confirms each \
-     one) and ask the user about anything unclear with ask_user. Keep the \
-     steps in update_plan. When the plan is ready, present it as your reply \
-     (concise: the steps and the files they touch), then stop and wait. Do not \
-     implement any of it: do not change files, worktrees or pull requests \
-     (they are refused) and do not run commands that change anything. Only the \
-     user turns plan mode off, when they want the plan implemented: do not try \
-     to leave plan mode or ask them to.]"
-  else
-    "[Plan mode is off: you can change files and run commands again, as the \
-     user's approval mode allows.]"
-;;
-
 let legacy_chat_ended_note ~host ~cwd =
   sprintf
     "[Chat mode is off: you work on a machine again. %s Your tools are back. \

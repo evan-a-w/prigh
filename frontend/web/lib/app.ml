@@ -4279,8 +4279,7 @@ let set_mode (m : Model.t) (mode : Session_mode.t) =
   current_state m ~f:(fun s ->
     let m =
       { m with
-        state =
-          Some { s with approval_mode = mode.approval; plan_mode = mode.plan }
+        state = Some { s with approval_mode = mode }
       ; pending = { m.pending with mode = Some mode }
       }
     in
@@ -4302,7 +4301,7 @@ let modes_picker (state : State.t) =
   Picker.create
     ~title:"When tools ask first (Alt+M cycles)"
     (List.map Web_mode.choices ~f:(fun mode ->
-       let name = Web_mode.label (Approval mode.approval) in
+       let name = Web_mode.label (Approval mode) in
        Picker.Item.create
          ~id:(Session_mode.label mode)
          ~detail:(Session_mode.describe mode)
@@ -4632,8 +4631,8 @@ let annotated (m : Model.t) (image : Image.t) =
 
 let mode_by_name (m : Model.t) name =
   let name = Web_mode.argument name in
-  current_state m ~f:(fun s ->
-    match Session_mode.of_name ~current:(Session_mode.of_state s) name with
+  current_state m ~f:(fun _ ->
+    match Session_mode.of_name name with
     | Some mode -> set_mode m mode
     | None ->
       error
@@ -4642,39 +4641,6 @@ let mode_by_name (m : Model.t) name =
            "Unknown mode “%s”: use %s (/mode picks one)."
            name
            "smart or auto (full access)"))
-;;
-
-let plan_mode (m : Model.t) arg =
-  current_state m ~f:(fun s ->
-    let mode = Session_mode.of_state s in
-    match arg with
-    | "" ->
-      let on = not s.plan_mode in
-      set_mode m { mode with plan = on }
-    | "on" -> set_mode m { mode with plan = true }
-    | "off" -> set_mode m { mode with plan = false }
-    | other ->
-      error
-        m
-        (sprintf
-           "Unknown argument “%s”: use /plan on, /plan off, or /plan to toggle."
-           other))
-;;
-
-let show_plan (m : Model.t) =
-  match Option.bind m.state ~f:(fun s -> s.plan) with
-  | None ->
-    toast
-      m
-      "No plan: the model has not made one (it makes one with update_plan)."
-  | Some plan ->
-    open_dialog
-      m
-      (Text
-         { title =
-             sprintf "Plan %d/%d" (Plan.completed plan) (List.length plan.steps)
-         ; text = String.concat ~sep:"\n" (Plan_view.lines plan)
-         })
 ;;
 
 let show_permissions (m : Model.t) =
@@ -8240,8 +8206,6 @@ let run_command_unchecked (m : Model.t) ({ name; rest } : Slash.Parsed.t) =
   | "confirm", "" -> open_picker m (confirm_picker m)
   | "mode", "" -> mode_picker m
   | "mode", name -> mode_by_name m name
-  | "plan", arg -> plan_mode m arg
-  | "todos", _ -> show_plan m
   | "permissions", _ -> show_permissions m
   | "confirm", ("on" | "true") -> set_confirm m true
   | "confirm", ("off" | "false") -> set_confirm m false
@@ -8275,19 +8239,6 @@ let run_command_unchecked (m : Model.t) ({ name; rest } : Slash.Parsed.t) =
                         has cost that"
                        usd))
          ] ))
-  | "goal", "" ->
-    current_state m ~f:(fun s ->
-      toast m (String.capitalize (Prigh_ui.Loop_status.describe_goal s)))
-  | "goal", "off" -> m, [ rpc "clear_goal" [] ~tag:(Notice "Goal cleared") ]
-  | "goal", "resume" -> m, [ rpc "resume_goal" [] ~tag:(Notice "Goal resumed") ]
-  | "goal", text ->
-    (* Refused (the budget is spent), it goes back into the editor. *)
-    ( m
-    , [ rpc
-          "set_goal"
-          [ "text", str text ]
-          ~tag:(Sent { text = "/goal " ^ text; images = [] })
-      ] )
   | "resume", rest -> resume_command m rest
   | "downsize-images", _ ->
     ( m
@@ -8642,7 +8593,6 @@ let command_feature ({ name; rest } : Slash.Parsed.t)
   | "compact", _ -> Some Compact
   | "downsize-images", _ -> Some Downsize_images
   | "btw", q when not (String.is_empty q) -> Some Btw
-  | "plan", ("" | "on") -> Some Plan_mode
   | _ -> None
 ;;
 
@@ -14022,8 +13972,7 @@ let block_engine_refused ~before (m : Model.t) cmds =
   | Some (s : State.t) ->
     let reasons =
       List.filter_map cmds ~f:(function
-        | Command.Rpc { method_; params; _ } ->
-          Session_engine.refuse s.engine ~method_ ~params
+        | Command.Rpc { method_; _ } -> Session_engine.refuse s.engine ~method_
         | _ -> None)
     in
     (match reasons with

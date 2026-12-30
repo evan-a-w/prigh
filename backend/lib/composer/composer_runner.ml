@@ -346,7 +346,6 @@ let settings t (input : Engine_intf.Turn.Input.t) : Adapter.Settings.t =
   { model = input.model
   ; thinking = input.thinking
   ; approval = input.approval
-  ; plan = input.plan
   ; extra_dirs = t.extra_dirs ()
   }
 ;;
@@ -667,7 +666,6 @@ let live_now
          ; model = input.model
          ; thinking = input.thinking
          ; approval = input.approval
-         ; plan = input.plan
          ; resume
          ; fork = fork && Option.is_some resume
          ; at
@@ -958,37 +956,8 @@ let kind_name : Adapter_event.Tool_kind.t -> string = function
   | Search -> "search"
   | Web_search -> "web_search"
   | Mcp { server; tool } -> Mcp_tools.tool_name ~server ~tool
-  | Todo -> "todo"
   | Subagent -> "subagent"
   | Other name -> name
-;;
-
-(* The harness's plan, put to the user: plan mode's refusals would deny
-   leaving it otherwise. *)
-let approve_plan (s : Engine_intf.Services.t) ~display_name ~request_id ~summary
-  : Tool_refusal.t option
-  =
-  let yes = "Start working" in
-  match
-    s.ask_user
-      ~call_id:request_id
-      ~timeout_seconds:None
-      [ { question = sprintf "%s's plan:\n\n%s" display_name summary
-        ; header = Some "Plan"
-        ; choices =
-            [ { label = yes; description = None }
-            ; { label = "Keep planning"; description = None }
-            ]
-        ; multiple = false
-        }
-      ]
-  with
-  | Answered [ [ answer ] ] when String.equal answer yes -> None
-  | Answered [ [ "Keep planning" ] ] -> Some (Denied None)
-  | Answered answers ->
-    Some (Denied (Some (String.concat ~sep:"\n" (List.concat answers))))
-  | Declined -> Some (Denied None)
-  | Cancelled | Timed_out _ | Unavailable _ -> Some Cancelled
 ;;
 
 let checkpoints_made = ref 0
@@ -1107,7 +1076,6 @@ let is_work : Adapter_event.t -> bool = function
   | Tool_end _
   | Approval_request _
   | User_question _
-  | Plan _
   | Turn_diff _
   | Compacted _ -> true
   | Thread_started _
@@ -1433,105 +1401,91 @@ and run_turn'
                    if Option.is_none !first_turn then first_turn := Some id;
                    last_turn := Some id);
                  stop := Some st
-               | Approval_request
-                   { request_id; tool_id; kind; summary; input; _ } ->
+               | Approval_request { request_id; tool_id; kind; input; _ } ->
                  handle_request ~sw request_id (fun c ->
                    let refusal =
-                     match kind with
-                     | Other "ExitPlanMode" ->
-                       approve_plan
-                         s
-                         ~display_name:A.display_name
-                         ~request_id
-                         ~summary
-                     | _ ->
-                       (* What is judged is what the harness asks to run: the
+                     (* What is judged is what the harness asks to run: the
                       request's own input, not the call it announced
                       (a hook or the harness may have changed it). The
                       announced call only says what it is called and which
                       subagent runs it. *)
-                       let native_name, parent =
-                         match
-                           Option.bind tool_id ~f:(fun tool_id ->
-                             Composer_recorder.call_started recorder ~tool_id)
-                         with
-                         | Some ((announced : Canonical_tool.t), parent) ->
-                           announced.native_name, parent
-                         | None -> kind_name kind, None
-                       in
-                       let canonical =
-                         (if A.all_tools
-                          then Canonical_tool.of_start_all
-                          else Canonical_tool.of_start)
-                           ~kind
-                           ~native_name
-                           ~input
-                       in
-                       (* Where the harness runs it (Codex says), for the
+                     let native_name, parent =
+                       match
+                         Option.bind tool_id ~f:(fun tool_id ->
+                           Composer_recorder.call_started recorder ~tool_id)
+                       with
+                       | Some ((announced : Canonical_tool.t), parent) ->
+                         announced.native_name, parent
+                       | None -> kind_name kind, None
+                     in
+                     let canonical =
+                       (if A.all_tools
+                        then Canonical_tool.of_start_all
+                        else Canonical_tool.of_start)
+                         ~kind
+                         ~native_name
+                         ~input
+                     in
+                     (* Where the harness runs it (Codex says), for the
                       rules: else the session's. *)
-                       let cwd =
-                         match Json.member "cwd" input with
-                         | Some (`String cwd) when Filename.is_absolute cwd ->
-                           Some cwd
-                         | _ -> None
-                       in
-                       let tool =
-                         Option.first_some
-                           (List.find s.tools ~f:(fun t ->
-                              String.equal (Tool.name t) canonical.name))
-                           (Tools.find canonical.name)
-                         |> Option.value_or_thunk ~default:(fun () ->
-                           stand_in canonical.name)
-                       in
-                       let is_injected =
-                         match kind with
-                         | Mcp { server; tool = mcp_tool } ->
-                           Option.is_some
-                             ((if A.all_tools
-                               then Injected_tools.canonical_of_mcp_all
-                               else Injected_tools.canonical_of_mcp)
-                                ~server
-                                ~tool:mcp_tool)
-                         | _ -> false
-                       in
-                       (* A tool still listed that the session no longer
+                     let cwd =
+                       match Json.member "cwd" input with
+                       | Some (`String cwd) when Filename.is_absolute cwd ->
+                         Some cwd
+                       | _ -> None
+                     in
+                     let tool =
+                       Option.first_some
+                         (List.find s.tools ~f:(fun t ->
+                            String.equal (Tool.name t) canonical.name))
+                         (Tools.find canonical.name)
+                       |> Option.value_or_thunk ~default:(fun () ->
+                         stand_in canonical.name)
+                     in
+                     let is_injected =
+                       match kind with
+                       | Mcp { server; tool = mcp_tool } ->
+                         Option.is_some
+                           ((if A.all_tools
+                             then Injected_tools.canonical_of_mcp_all
+                             else Injected_tools.canonical_of_mcp)
+                              ~server
+                              ~tool:mcp_tool)
+                       | _ -> false
+                     in
+                     (* A tool still listed that the session no longer
                          offers is refused when called: nothing to ask. *)
-                       (match
-                          if is_injected
-                          then
-                            Option.bind t.injected ~f:(fun injected ->
-                              Injected_tools.unavailable
-                                injected
-                                (Tool.name tool))
-                          else None
-                        with
-                        | Some _ as refused -> refused
-                        | None ->
-                          let ctx =
-                            context
-                              t
-                              s
-                              ~cancel:c
-                              ?cwd
-                              ~call_id:
-                                (Option.value tool_id ~default:request_id)
-                              ?agent_id:parent
-                              ()
-                          in
-                          let refusal =
-                            s.approve ctx tool canonical.arguments
-                          in
-                          if
-                            Option.is_none refusal
-                            && is_injected
-                            && not (Cancellation.is_cancelled c)
-                          then
-                            Injected_calls.add
-                              t.preapproved
-                              ~tool:(Tool.name tool)
-                              ~args:canonical.arguments
-                              ();
-                          refusal)
+                     match
+                       if is_injected
+                       then
+                         Option.bind t.injected ~f:(fun injected ->
+                           Injected_tools.unavailable injected (Tool.name tool))
+                       else None
+                     with
+                     | Some _ as refused -> refused
+                     | None ->
+                       let ctx =
+                         context
+                           t
+                           s
+                           ~cancel:c
+                           ?cwd
+                           ~call_id:(Option.value tool_id ~default:request_id)
+                           ?agent_id:parent
+                           ()
+                       in
+                       let refusal = s.approve ctx tool canonical.arguments in
+                       if
+                         Option.is_none refusal
+                         && is_injected
+                         && not (Cancellation.is_cancelled c)
+                       then
+                         Injected_calls.add
+                           t.preapproved
+                           ~tool:(Tool.name tool)
+                           ~args:canonical.arguments
+                           ();
+                       refusal
                    in
                    if not (Cancellation.is_cancelled c)
                    then (

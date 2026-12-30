@@ -115,7 +115,7 @@ let arg (call : P.Tool_call.t) =
       Some
         (Option.value_map (str "host") ~default:"list hosts" ~f:(fun host ->
            "on " ^ host))
-    | "ask_user" | "update_plan" | "render_ui" -> None
+    | "ask_user" | "render_ui" -> None
     | "job_kill" | "subagent_cancel" -> ids ()
     | _ ->
       (match
@@ -133,11 +133,6 @@ let arg (call : P.Tool_call.t) =
 
 let parsed_arguments (call : P.Tool_call.t) =
   Result.ok (P.Json.parse call.arguments)
-;;
-
-let plan_of_call call =
-  Option.bind (parsed_arguments call) ~f:(fun json ->
-    Option.join (Result.ok (P.Plan.of_arguments json)))
 ;;
 
 let questions_of_call call =
@@ -584,24 +579,6 @@ let render_step
                  ~depth:2
                  [ { text = "open in prigh-web to view"; style = dim } ]
              ] ))
-    | "update_plan", _ ->
-      (match plan_of_call call with
-       | None -> generic result
-       | Some plan ->
-         ( [ chip
-               (sprintf
-                  "%d/%d done"
-                  (P.Plan.completed plan)
-                  (List.length plan.steps))
-           ]
-         , (match result with
-            | Some ({ is_error = true; _ } as r) -> error r.text
-            | Some _ | None ->
-              if quiet
-              then []
-              else
-                List.map (Plan_view.lines plan) ~f:(fun line ->
-                  Log_line.indent ~depth:2 (Content.Line.of_string line))) ))
     | "ask_user", _ ->
       (match result with
        | Some { is_error = false; text; _ } ->

@@ -134,7 +134,6 @@ module Sent = struct
   type t =
     { mutable mode : string
     ; mutable config : Json.t
-    ; mutable plan : Json.t
     ; mutable usage : Json.t
     ; mutable title : Json.t
     ; mutable prigh_state : Json.t
@@ -411,18 +410,10 @@ let modes =
   ; ( "smart"
     , "Smart"
     , "a model runs what is safe and routine, and asks you about the rest" )
-  ; ( "plan"
-    , "Plan"
-    , "investigate and plan, changing no files, until you switch to another \
-       mode" )
   ]
 ;;
 
-let mode_id state =
-  if is_true "plan_mode" state
-  then "plan"
-  else string_field "approval_mode" state
-;;
+let mode_id state = string_field "approval_mode" state
 
 let mode_state state =
   `Object
@@ -532,27 +523,7 @@ let config_options t state =
 ;;
 
 (* ---------------------------------------------------------------------- *)
-(* Derived updates: plan, mode, options, usage, title, _prigh/state        *)
-
-let plan_entries state =
-  match field "plan" state, field "goal" state with
-  | (`Object _ as plan), _ ->
-    List.map (list_field "steps" plan) ~f:(fun step ->
-      `Object
-        [ "content", str (string_field "step" step)
-        ; "priority", str "medium"
-        ; "status", str (string_field "status" step)
-        ])
-  | _, (`Object _ as goal)
-    when String.equal (string_field "status" goal) "active" ->
-    [ `Object
-        [ "content", str ("Goal: " ^ string_field "text" goal)
-        ; "priority", str "high"
-        ; "status", str "in_progress"
-        ]
-    ]
-  | _ -> []
-;;
+(* Derived updates: mode, options, usage, title, _prigh/state        *)
 
 let usage state =
   `Object
@@ -586,7 +557,6 @@ let prigh_state (s : Session.t) =
     ; "cost_usd", field "cost_usd" st
     ; "budget_usd", field "budget_usd" st
     ; "approval_mode", field "approval_mode" st
-    ; "plan_mode", field "plan_mode" st
     ; "queued", `Object [ "steer", int steer; "follow_up", int follow_up ]
     ; ( "subagents"
       , `Array
@@ -597,12 +567,6 @@ let prigh_state (s : Session.t) =
                ; "running", field "running" a
                ])) )
     ; "jobs", count "jobs"
-    ; ( "goal"
-      , match field "goal" st with
-        | `Object _ as goal
-          when String.equal (string_field "status" goal) "active" ->
-          field "text" goal
-        | _ -> `Null )
     ; "reminders", count "reminders"
     ; "active_host", Option.value_map host_name ~default:(str active) ~f:str
     ]
@@ -635,11 +599,6 @@ let send_derived t (s : Session.t) =
       t
       s
       [ "sessionUpdate", str "config_option_update"; "configOptions", config ]);
-  let plan = `Array (plan_entries state) in
-  if not (Json.exactly_equal plan s.sent.plan)
-  then (
-    s.sent.plan <- plan;
-    update t s [ "sessionUpdate", str "plan"; "entries", plan ]);
   let usage = usage state in
   if not (Json.exactly_equal usage s.sent.usage)
   then (
@@ -1119,8 +1078,7 @@ let handle_event t (s : Session.t) json =
       if s.own_prompt && not (is_injected message)
       then s.own_prompt <- false
       else
-        (* From another frontend, or prigh's (a reminder, a goal's
-           continuation). *)
+        (* From another frontend or a reminder. *)
         Option.iter
           (user_text message)
           ~f:(message_chunk t s ~kind:"user_message_chunk")
@@ -1343,7 +1301,6 @@ let attach t ?id ~cwd () =
         ; sent =
             { mode = mode_id state
             ; config = config_options t state
-            ; plan = `Array (plan_entries state)
             ; usage = usage state
             ; title = field "session_name" state
             ; prigh_state = `Null
@@ -1701,9 +1658,8 @@ let mode_ids = List.map modes ~f:(fun (id, _, _) -> id)
 
 let set_mode_params mode =
   match mode with
-  | "plan" -> Ok [ "plan_mode", `True ]
   | mode when List.mem mode_ids mode ~equal:String.equal ->
-    Ok [ "approval_mode", str mode; "plan_mode", `False ]
+    Ok [ "approval_mode", str mode ]
   | mode ->
     Error
       (Error.invalid_params

@@ -484,20 +484,12 @@ let%expect_test "the context ring: idle, running, and what applies" =
     (sprintf
        {|{"event":"state","state":%s}|}
        (H.state_json
-          ~fields:
-            [ "running", `True
-            ; "context_tokens", `Number "180000"
-            ; ( "goal"
-              , Jsonaf.of_string
-                  {|{"text":"all tests pass","status":"active","continuations":2,"max_continuations":20}|}
-              )
-            ]
+          ~fields:[ "running", `True; "context_tokens", `Number "180000" ]
           ()));
   H.event
     h
     {|{"event":"queue_update","steer":0,"follow_up":1,"steer_texts":[],"follow_up_texts":["and the docs"]}|};
-  (* The context nearly full: the ring is hot and turns; the goal is a
-     note. *)
+  (* When the context is nearly full, the ring is hot and turns. *)
   status ();
   H.text h ~selector:".status-notes";
   [%expect
@@ -506,7 +498,6 @@ let%expect_test "the context ring: idle, running, and what applies" =
     <div class="context-ring-anchor flex relative shrink-0">
     <button class="-my-1 [&.hot]:text-destructive [&.warm]:text-(--accent-orange) context-ring cursor-pointer flex focus-visible:ring-2 focus-visible:ring-ring h-9 hot hover:bg-accent in-[.open]:bg-accent narrow:-mx-0.5 narrow:-my-1.5 narrow:h-11 outline-none place-items-center relative rounded-full text-primary">
     Working
-    (Goal 2/20)
     |}];
   (* The ring opens its card, Esc closes it; Details opens the session's. *)
   H.click h ~selector:".context-ring";

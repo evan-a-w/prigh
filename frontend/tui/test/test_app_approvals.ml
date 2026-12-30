@@ -13,19 +13,7 @@ let command (h : H.t) text =
   if Option.is_some h.model.autocomplete then H.enter h
 ;;
 
-let with_mode ?(plan_mode = false) ?plan approval_mode =
-  { (state ()) with approval_mode; plan_mode; plan }
-;;
-
-let plan : P.Plan.t =
-  { explanation = None
-  ; steps =
-      [ { step = "read the code"; status = Completed }
-      ; { step = "change it"; status = In_progress }
-      ; { step = "test"; status = Pending }
-      ]
-  }
-;;
+let with_mode approval_mode = { (state ()) with approval_mode }
 
 let confirm
       ?(rules = [])
@@ -39,7 +27,7 @@ let confirm
   { call_id; agent_id; name; summary; rules; kind }
 ;;
 
-let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
+let%expect_test "/mode picks or sets the mode" =
   let h = Test_app.connected ~height:16 () in
   H.event h (State (with_mode Auto_edit));
   command h "/mode";
@@ -50,29 +38,24 @@ let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
 
     ▌ earlier question
       earlier answer
-    Mode (Alt+M cycles)  (5)
+    Mode (Alt+M cycles)  (4)
     / ▏
        ask        bash, job_input, edits and MCP tools ask first
     ▸* auto-edit  file edits run; bash, job_input and MCP tools…
        smart      edits in the project run; the approval model …
        auto       tools run without asking
-       plan       read-only planning, until you leave it (/plan…
     ────────────────────────────────────────────────────────────
     >
     DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
     |}];
-  H.keys h "plan";
+  H.keys h "auto";
   H.enter h;
   [%expect
     {|
     (Rpc
       (method_ set_mode)
-      (params (
-        (approval_mode auto-edit)
-        (plan_mode     true)))
-      (tag (
-        Mode_set
-        "mode: plan \226\128\148 read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first")))
+      (params ((approval_mode auto)))
+      (tag (Mode_set "mode: auto \226\128\148 tools run without asking")))
     |}];
   H.show h;
   [%expect
@@ -83,40 +66,20 @@ let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
       earlier answer
     ────────────────────────────────────────────────────────────
     > ▏
-    DeepSeek V4.1 Flash  think:off  mode:plan  ctx:0.1%/1.0M
+    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}];
-  command h "/plan";
-  command h "/plan on";
   command h "/mode ask";
   command h "/mode careful";
-  command h "/plan maybe";
   H.show h;
   [%expect
     {|
     (Rpc
       (method_ set_mode)
-      (params (
-        (approval_mode auto-edit)
-        (plan_mode     false)))
-      (tag (
-        Mode_set
-        "mode: auto-edit \226\128\148 file edits run; bash, job_input and MCP tools ask first")))
-    (Rpc
-      (method_ set_mode)
-      (params (
-        (approval_mode auto-edit)
-        (plan_mode     true)))
-      (tag (
-        Mode_set
-        "mode: plan \226\128\148 read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first")))
-    (Rpc
-      (method_ set_mode)
-      (params (
-        (approval_mode ask)
-        (plan_mode     false)))
+      (params ((approval_mode ask)))
       (tag (
         Mode_set
         "mode: ask \226\128\148 bash, job_input, edits and MCP tools ask first")))
+
 
 
 
@@ -127,8 +90,7 @@ let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
     ▌ earlier question
       earlier answer
     ┌─ Error ──────────────────────────────────────────────────┐
-    │ unknown argument "maybe"; use on or off (or nothing to   │
-    │ toggle)                                                  │
+    │ unknown mode "careful"; use ask, auto-edit, smart, auto  │
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
@@ -136,10 +98,8 @@ let%expect_test "/mode picks or sets the mode; /plan toggles plan mode" =
     |}]
 ;;
 
-let%expect_test "the plan in the status line, /todos and /permissions" =
+let%expect_test "/permissions shows the mode, rules and remembered calls" =
   let h = Test_app.connected ~width:90 ~height:20 () in
-  command h "/todos";
-  H.event h (State (with_mode ~plan Ask));
   H.event
     h
     (Config_changed
@@ -153,13 +113,12 @@ let%expect_test "the plan in the status line, /todos and /permissions" =
   H.event
     h
     (State
-       { (with_mode ~plan Ask) with
+       { (with_mode Ask) with
          session_rules = [ "edit" ]
        ; allowed_calls =
            [ {|bash {"command":"make"} on laptop in /work (by deepseek/deepseek-flash)|}
            ]
        });
-  command h "/todos";
   command h "/permissions";
   H.show h;
   [%expect
@@ -259,32 +218,6 @@ let%expect_test "/permissions forget N or all: smart mode judges them again" =
       (tag (
         Notice_on_success
         "forgot the remembered call: smart mode judges it again, and other hosts ask until you name them")))
-    |}]
-;;
-
-let%expect_test "the status line counts steps running in parallel" =
-  let h = Test_app.connected ~width:90 ~height:8 () in
-  let plan : P.Plan.t =
-    { explanation = None
-    ; steps =
-        [ { step = "backend"; status = In_progress }
-        ; { step = "tui"; status = In_progress }
-        ; { step = "docs"; status = In_progress }
-        ; { step = "pr"; status = Pending }
-        ]
-    }
-  in
-  H.event h (State (with_mode ~plan Ask));
-  H.show h;
-  [%expect
-    {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ──────────────────────────────────────────────────────────────────────────────────────────
-    > ▏
-    DeepSeek V4.1 Flash  think:off  mode:ask  ctx:0.1%/1.0M  plan 0/4: backend (+2 running)
     |}]
 ;;
 
@@ -730,11 +663,8 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "the plan and questions in the transcript" =
+let%expect_test "questions in the transcript" =
   let h = Test_app.connected ~width:70 ~height:30 () in
-  let plan_args =
-    {|{"explanation":"first pass","plan":[{"step":"read the code","status":"completed"},{"step":"change it","status":"in_progress"},{"step":"test","status":"pending"}]}|}
-  in
   let run name ?(is_error = false) arguments id result =
     let call = tool_call ~name ~arguments id in
     H.event h (Tool_start call);
@@ -743,11 +673,6 @@ let%expect_test "the plan and questions in the transcript" =
         h
         (Tool_end { call; result = tool_result ~name ~is_error ~id text }))
   in
-  run
-    "update_plan"
-    plan_args
-    "t1"
-    (Some "Plan updated (1 of 3 steps completed)");
   run
     "ask_user"
     {|{"questions":[{"question":"Which database?"}]}|}
@@ -761,11 +686,6 @@ let%expect_test "the plan and questions in the transcript" =
 
     ▌ earlier question
       earlier answer
-    ✓ update_plan  1/3 done
-        first pass
-        ✓ read the code
-        ▸ change it
-        ○ test
     ✓ ask_user
         Q: Which database?
         A: Postgres

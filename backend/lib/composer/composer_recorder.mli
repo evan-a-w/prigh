@@ -9,12 +9,11 @@ open! Import
     subagents' nested events) and the messages it adds. So the session log
     of a composer run reads like a harness run's: tool calls are recorded as
     the prigh tools they amount to ({!Canonical_tool}), and the existing
-    renderers, approval rules, search, outline and plan tracking apply.
+    renderers, approval rules, search and outline apply.
 
     An assistant message holds what the harness says up to the tool calls
     it makes next: it ends (and its calls start) at the first event after
-    its calls that is not another call. Plans ([Plan]) are recorded as
-    [update_plan] calls. Usage is attached to the next assistant message
+    its calls that is not another call. Usage is attached to the next assistant message
     that ends; reported cost is summed ({!cost_usd}) for the runner to
     record as spend. Approvals and questions are the runner's; it tells the
     recorder which calls its approvals refused ({!note_refusal}) so a

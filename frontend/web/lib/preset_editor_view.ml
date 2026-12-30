@@ -168,8 +168,7 @@ let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
           (Option.value_map
              (Option.bind p.access ~f:Approval_mode.of_string)
              ~default:"Keep current"
-             ~f:(fun approval ->
-               access_label { Session_mode.approval; plan = false }))
+             ~f:access_label)
       ; fork p
       ]
   in
@@ -193,11 +192,7 @@ let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
         ~on:(Option.equal String.equal p.access access)
         (change { p with access })
         [ Node.text
-            (Option.value_map
-               approval
-               ~default:"Keep current"
-               ~f:(fun approval ->
-                 access_label { Session_mode.approval; plan = false }))
+            (Option.value_map approval ~default:"Keep current" ~f:access_label)
         ]
     in
     let percent = Option.value p.compaction ~default:80 in

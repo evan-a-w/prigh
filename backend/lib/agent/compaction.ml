@@ -117,7 +117,7 @@ let is_user_message (m : Message.t) =
 ;;
 
 (* What the user wrote, not what the harness wrote in their place (a
-   summary, reminder, goal, report of background work...). *)
+   summary, reminder, report of background work...). *)
 let is_users_own (m : Message.t) =
   match m with
   | User u ->

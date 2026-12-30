@@ -91,9 +91,7 @@ let%expect_test "each change, step by step" =
   step "reply" (fun s -> append s (assistant ~input:1500 "three"));
   step "settings" (fun s ->
     ignore (Session.set_system_prompt s ~text:"sys" : Session.Entry.t);
-    ignore
-      (Session.set_approval s ~mode:"auto" ~plan:true ~chat:false
-       : Session.Entry.t);
+    ignore (Session.set_approval s ~mode:"auto" ~chat:false : Session.Entry.t);
     ignore (Session.set_name s ~name:"named" : Session.Entry.t);
     ignore
       (Session.add_spend s ~purpose:"approval" ~usage:Usage.zero ~cost_usd:0.5
@@ -340,12 +338,8 @@ let%expect_test "cached = uncached after random changes" =
            match Random.State.int rand 10 with
            | 0 -> Session.set_system_prompt s ~text:(fresh ())
            | 1 ->
-             Session.set_approval
-               s
-               ~mode:(pick [ "auto"; "smart" ])
-               ~plan:(Random.State.bool rand)
-               ~chat:false
-           | 2 -> Session.set_goal s (Some (Goal.create (fresh ())))
+             Session.set_approval s ~mode:(pick [ "auto"; "smart" ]) ~chat:false
+           | 2 -> Session.set_reminders s []
            | 3 -> Session.set_budget s ~usd:(Some 1.5)
            | 4 -> Session.set_model s ~model:(fresh ()) ~thinking:Off
            | 5 -> Session.add_allow_rule s ~rule:(fresh ())

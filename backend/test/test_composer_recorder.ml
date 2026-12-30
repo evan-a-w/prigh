@@ -308,13 +308,8 @@ let%expect_test "canonical tools" =
   show Search "grep_search" {|{"Query":"foo","SearchPath":"/w"}|};
   show Search "find_by_name" {|{"Pattern":"*.ml","SearchDirectory":"/w"}|};
   show (Mcp { server = "prigh"; tool = "ask user" }) "mcp" {|{"q":1}|};
-  show
-    Todo
-    "TodoWrite"
-    {|{"todos":[{"content":"a","status":"completed"},{"content":"b","status":"in_progress"}]}|};
   show Subagent "Task" {|{"description":"look","prompt":"Find it"}|};
   show File_change "Write" {|{"file_path":"x.txt","content":"hi\n"}|};
-  show (Other "exitPlanMode") "ExitPlanMode" {|{"plan":"do"}|};
   [%expect
     {|
     Bash             -> bash {"command":"ls -la"}
@@ -332,64 +327,8 @@ let%expect_test "canonical tools" =
     grep_search      -> grep {"pattern":"foo","path":"/w"}
     find_by_name     -> find {"pattern":"*.ml","path":"/w"}
     mcp              -> mcp__prigh__ask_user {"q":1}
-    TodoWrite        -> update_plan {"plan":[{"step":"a","status":"completed"},{"step":"b","status":"in_progress"}]}
     Task             -> subagent {"task":"Find it","name":"look"}
     Write            -> write {"path":"x.txt","content":"hi\n"}
-    ExitPlanMode     -> ExitPlanMode {"plan":"do"}
-    |}]
-;;
-
-let%expect_test "a plan is an update_plan call" =
-  run
-    ~deltas:false
-    [ Plan
-        { explanation = None
-        ; steps =
-            [ { step = "read"; status = Completed }
-            ; { step = "write"; status = In_progress }
-            ]
-        }
-    ; Text_delta { item = "m1"; text = "Working." }
-    ; done_
-    ];
-  [%expect
-    {|
-    agent_start
-    message_start user "do it"
-    message_end
-    turn_start
-    agent_waiting Codex
-    message_start assistant
-    message_end assistant ""
-    tool_start update_plan {"plan":[{"step":"read","status":"completed"},{"step":"write","status":"in_progress"}]}
-    tool_end "Plan updated (1 of 2 steps completed)"
-    message_start tool_result plan-1
-    message_end
-    turn_end stop=Tool_use tool_results=1
-    turn_start
-    agent_waiting Codex
-    message_start assistant
-    message_end assistant "Working."
-    turn_end stop=End_turn tool_results=0
-    agent_end (4 new messages)
-    --- messages
-    (User ((text "do it")))
-    (Assistant
-     ((content
-       ((Tool_call
-         ((id plan-1) (name update_plan)
-          (arguments
-           "{\"plan\":[{\"step\":\"read\",\"status\":\"completed\"},{\"step\":\"write\",\"status\":\"in_progress\"}]}")))))
-      (stop_reason Tool_use) (usage ((input 0) (output 0) (cache_read 0)))
-      (model codex/default)))
-    (Tool_result
-     ((tool_call_id plan-1) (tool_name update_plan)
-      (text "Plan updated (1 of 2 steps completed)") (is_error false)))
-    (Assistant
-     ((content ((Text Working.))) (stop_reason End_turn)
-      (usage ((input 0) (output 0) (cache_read 0))) (model codex/default)))
-    ((stop (Done)) (thread ()) (cost_usd 0) (context ((tokens ()) (window ())))
-     (last_input ()) (compacted false))
     |}]
 ;;
 
@@ -810,7 +749,7 @@ let%expect_test "refusals: the model's text and the harness's answer" =
     ; Some Tool_refusal.Cancelled
     ; Some (Denied None)
     ; Some (Denied (Some "not that"))
-    ; Some (Refused "plan mode: no edits")
+    ; Some (Refused "rule: no edits")
     ]
     ~f:(fun refusal ->
       printf
@@ -826,7 +765,7 @@ let%expect_test "refusals: the model's text and the harness's answer" =
     [cancelled] -> Cancel
     [denied by user] -> (Deny())
     [denied by user] Their reason: not that -> (Deny("not that"))
-    plan mode: no edits -> (Deny("plan mode: no edits"))
+    rule: no edits -> (Deny("rule: no edits"))
     |}]
 ;;
 

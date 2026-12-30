@@ -368,7 +368,7 @@ let argument_items
     Some
       (List.map Default_mode.arguments ~f:(fun (name, detail) ->
          Picker.Item.create ~id:name ~detail name))
-  | Plan | Memory -> Some (confirm_items ())
+  | Memory -> Some (confirm_items ())
   | Mode -> Some (mode_items ())
   | Notify -> Some (notify_items ())
   | Login ->
@@ -423,14 +423,6 @@ let argument_items
           ~id:"off"
           ~detail:"no budget: turns start whatever the session has cost"
           "off"
-      ]
-  | Goal ->
-    Some
-      [ Picker.Item.create ~id:"off" ~detail:"clear the goal" "off"
-      ; Picker.Item.create
-          ~id:"resume"
-          ~detail:"make a stopped goal active again"
-          "resume"
       ]
   | Resume ->
     Some
@@ -714,7 +706,7 @@ let compute_argument
                   match kind with
                   | Snippet when String.exists prefix ~f:Char.is_whitespace ->
                     []
-                  | Goal | Budget ->
+                  | Budget ->
                     (* Free text: only an exact start of a keyword offers
                        it, so Enter sends what was typed. *)
                     List.filter items ~f:(fun (i : Picker.Item.t) ->

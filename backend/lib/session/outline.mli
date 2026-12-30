@@ -7,8 +7,7 @@ open! Import
 
 module Kind : sig
   type t =
-    | User
-    (** the user's prompt, or a command of theirs ([/goal], [/review], [/init]) *)
+    | User (** the user's prompt, or a command of theirs ([/review], [/init]) *)
     | Compaction (** the summary standing for older messages *)
     | Error (** a reply that ended with the model's error *)
   [@@deriving sexp_of]

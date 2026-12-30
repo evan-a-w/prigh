@@ -79,7 +79,6 @@ let observe_only =
   ; compact = Auto_only
   ; btw = false
   ; subagents = Observe
-  ; plan_mode = false
   }
 ;;
 
@@ -123,7 +122,7 @@ let%expect_test "a session's engine refuses what it lacks, saying what to do" =
     steer_agent: Composer sessions show their subagents but can't steer them: steer the session itself instead
     dequeue_agent: Composer sessions show their subagents but can't steer them: steer the session itself instead
     remove_agent_queued: Composer sessions show their subagents but can't steer them: steer the session itself instead
-    set_mode: Composer sessions have no plan mode: ask for a plan in your message instead
+    set_mode: Plan mode was removed. Update your client and choose an access level.
     set_mode: ok
     set_mode: ok
     clone: ok
