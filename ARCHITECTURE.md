@@ -708,7 +708,19 @@ so the frontends own their copy of the protocol types.
 Switching sessions resets everything that belongs to the old one: in
 prigh-web, a state with a new session id goes through one reset path in
 `App`. On reconnect it keeps everything on show and reconciles
-(`Chat.reconcile`).
+(`Chat.reconcile`). Pending sends (`In_flight.Delivery`: `prompt`, `steer`,
+`follow_up`, `steer_agent`) stay scoped by session id and recipient across
+short disconnects: when the backend advertises `client_message_id` in
+`hello`, `Agent` deduplicates by id in O(1) (hydrated from persisted user
+messages in `Session.entries`), `Rpc_server` rejects mismatched `session`
+targets, and `get_pending` reports `confirmed_client_message_ids` so
+prigh-web clears received sends without duplicating and offers safe same-id
+retry, edit or dismiss for unconfirmed/failed ones. Delivery cards are held
+in tab memory (not persisted across full page reloads or sign-out; persisted
+user messages survive backend restarts, while unpersisted queued
+steers/follow-ups do not). `Websocket.keepalive` uses a bounded ping grace
+without treating local writes as peer liveness, and `web_main` pairs
+deduplicated `ping` probes with an in-flight send watchdog.
 
 ## Desktop app (`desktop/`)
 

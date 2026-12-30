@@ -1412,3 +1412,31 @@ let%expect_test "transient auth and wrong-session errors preserve delivery witho
          (safe_retry false))))))
     |}]
 ;;
+
+let%expect_test "websocket-not-open during repeat reconnect suppresses error toast and keeps delivery waiting" =
+  let h = session_with_ids ~id:"s1" ~path:"/tmp/s1.jsonl" () in
+  Harness.quiet h (fun () ->
+    Harness.type_ h "survive racing drop";
+    Harness.act h Send;
+    Harness.act h Backend_closed;
+    Harness.fail h "prompt" "backend closed";
+    Harness.act
+      h
+      (Reply (Reconnect 1, Ok (Jsonaf.of_string hello_with_client_ids)));
+    Harness.reply h "get_state" (state_with ~id:"s1" ~path:"/tmp/s1.jsonl" ());
+    (* Second drop races with reconnect resync RPCs: transport returns
+       "websocket not open" instead of "backend closed". *)
+    Harness.fail h "get_pending" "websocket not open";
+    Harness.fail h "get_messages_page" "websocket not open";
+    Harness.fail h "list_sessions" "websocket not open");
+  let error_toasts =
+    List.filter_map (Harness.model h).toasts ~f:(fun t ->
+      if t.error then Some t.text else None)
+  in
+  print_s [%message "" (error_toasts : string list)];
+  show_deliveries h;
+  [%expect {|
+    (error_toasts ())
+    (deliveries ((s1 Prompt "survive racing drop" Waiting_reconnect false)))
+    |}]
+;;

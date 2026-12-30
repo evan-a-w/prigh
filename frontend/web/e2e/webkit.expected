@@ -100,10 +100,7 @@ printf 'one\ntwo\nthree\n'
 three lines
 <TIME>
 === webkit: the session's card after a run ===
-cwd
-/
 count some lines
-Done
 V4.1 Flash
 <HOSTNAME>
 === webkit: a budget in the ring's card ===
@@ -324,9 +321,9 @@ Off
 Low
 High · default
 Max
-model's menu: above the composer, shifted inside the box, inside the window; focus in it: true
+model's menu: over the composer, shifted inside the composer, inside the window; focus in it: true
 the chip: V4.1 Flash; closed: true; focus: editor
-model's menu: above the composer, shifted inside the box, inside the window; focus in it: true
+model's menu: over the composer, shifted inside the composer, inside the window; focus in it: true
 === webkit: the model chip's menu, filtered ===
 DeepSeek FlashDeepSeek
 High
@@ -337,7 +334,7 @@ Alt+1
 <CWD>/sub
 The only host: run prigh tool-host -connect SERVER on a machine, or a prigh TUI connected to this backend, to add one.
 Enter chooses, ← → the next setting, Esc closes
-host's menu: above the composer, at the chip's left edge, inside the window; focus in it: true
+host's menu: above the composer, shifted inside the box, inside the window; focus in it: true
 === webkit: mode ask ===
 Context 0% full, $<COST>: details
 mode: Asks: edits & commands
@@ -1074,6 +1071,29 @@ draft: half-written thought!
 sign-in page: false
 === webkit: reconnect: errors ===
 none
+=== webkit: reconnect_delivery: drop before receipt then safe retry ===
+status: Not confirmed
+buttons: Retry, Edit, Dismiss
+status visible: true, primary contrast: true
+echoes remaining: 0
+same client_message_id on retry: true
+confirmed user bubbles: 1
+=== webkit: reconnect_delivery: drop after receipt before ack ===
+echoes remaining: 0
+confirmed user bubbles: 1
+=== webkit: reconnect_delivery: repeat reconnect then edit ===
+restored draft: Draft through repeat drops
+echoes after edit: 0
+=== webkit: reconnect_delivery: session switch isolation ===
+echoes leaked into session B: 0
+back in session A: Only for session A
+session A echoes after retry: 0
+=== webkit: reconnect_delivery: phone 390x844 ===
+buttons=3 minH>=44:true onScreen:true overflow<=0:true
+phone edit restored: Phone 390x844 message
+=== webkit: reconnect_delivery: phone 320x640 ===
+buttons=3 minH>=44:true onScreen:true overflow<=0:true
+phone dismiss left: 0
 === webkit: paging: opened ===
 steps 26 to 40 (15)
 earlier: Show earlier messages 100 more
