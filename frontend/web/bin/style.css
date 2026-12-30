@@ -542,8 +542,6 @@ kbd {
 }
 .chip-button:focus-visible { outline-offset: 0; }
 .chip-button .icon { width: 13px; height: 13px; color: currentColor; flex-shrink: 0; }
-.chip-button .chevron { width: 11px; height: 11px; opacity: 0.6; transition: opacity 0.12s, transform 0.15s; }
-.chip-button:is(:hover, :focus-visible) .chevron { opacity: 1; }
 .model-chip { color: var(--muted-foreground); }
 .composer-controls .model-chip { color: var(--foreground); font-weight: 500; }
 .composer-controls .host-chip { color: var(--muted-foreground); }
@@ -1119,7 +1117,6 @@ kbd {
 .composer-controls.menu-open { z-index: var(--z-menu-anchor); }
 .chip-anchor.open > .chip-button,
 .composer:focus-within .chip-anchor.open > .chip-button { background: var(--muted); color: var(--foreground); }
-.chip-anchor.open > .chip-button .chevron { opacity: 1; transform: rotate(180deg); }
 .chip-popover {
   position: absolute;
   left: var(--popover-shift, 0px);
@@ -1180,7 +1177,6 @@ kbd {
 .popover-empty { padding: 14px 12px; color: var(--muted-foreground); font-size: 12.5px; }
 @media (prefers-reduced-motion: reduce) {
   .chip-popover { animation: none; }
-  .chip-anchor.open > .chip-button .chevron { transition: none; }
 }
 /* A phone: the menus stay on what opened them, as wide as the screen
    allows (place_popover shifts them in); the header's span the header. */
