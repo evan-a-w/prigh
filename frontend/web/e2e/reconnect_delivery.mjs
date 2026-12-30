@@ -78,6 +78,14 @@ const startServer = () =>
   });
 
 const { server, url } = await startServer();
+const stopServer = () =>
+  new Promise(resolve => {
+    server.removeAllListeners("exit");
+    if (server.exitCode !== null || server.signalCode !== null) return resolve();
+    const timer = setTimeout(() => { server.kill("SIGKILL"); }, 5000);
+    server.on("exit", () => { clearTimeout(timer); resolve(); });
+    server.kill();
+  });
 
 const browser = await engine.launch({
   headless: true,
@@ -173,6 +181,14 @@ const watchErrors = page => {
   page.on("pageerror", e => errors.push(`page: ${e.message}`));
 };
 
+const signIn = async (page, target = url) => {
+  await page.goto(target);
+  await page.waitForSelector("form input[type=password]");
+  await page.locator("form input[type=password]").fill(token);
+  await page.locator("form button[type=submit]").click();
+  await page.locator(".composer textarea").waitFor();
+};
+
 try {
   // ---- Desktop flow
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -181,9 +197,8 @@ try {
   watchErrors(page);
   await page.addInitScript(wsInterceptorScript);
 
-  await page.goto(`${url}/?token=${encodeURIComponent(token)}`);
+  await signIn(page);
   const composer = page.locator(".composer textarea");
-  await composer.waitFor();
   const idle = () => page.waitForFunction(() => !document.querySelector(".streaming, .btn.stop"));
 
   // Warm up session A with a normal turn.
@@ -191,6 +206,7 @@ try {
   await composer.press("Enter");
   await page.waitForFunction(() => document.body.innerText.includes("Reply 1: initial greeting."));
   await idle();
+  const sessionAUrl = page.url();
 
   // 1. Drop BEFORE receipt -> Not confirmed -> Retry with SAME client_message_id.
   section("drop before receipt then safe retry");
@@ -203,8 +219,19 @@ try {
   await page.locator(".entries.echoes .delivery-unconfirmed").waitFor();
   const status1 = await page.locator(".entries.echoes .delivery-status").innerText();
   const buttons1 = await page.locator(".entries.echoes .delivery-action").allInnerTexts();
+  const styles1 = await page.evaluate(() => {
+    const status = document.querySelector(".entries.echoes .delivery-status");
+    const primary = document.querySelector(".entries.echoes .delivery-action.primary");
+    const ss = status ? getComputedStyle(status) : null;
+    const ps = primary ? getComputedStyle(primary) : null;
+    return {
+      statusVisible: !!ss && parseFloat(ss.opacity) >= 0.99,
+      primaryContrast: !!ps && ps.color !== ps.backgroundColor,
+    };
+  });
   console.log(`status: ${status1}`);
   console.log(`buttons: ${buttons1.join(", ")}`);
+  console.log(`status visible: ${styles1.statusVisible}, primary contrast: ${styles1.primaryContrast}`);
   await screenshot(page, "desktop-unconfirmed");
 
   await page.locator(".entries.echoes .delivery-action", { hasText: "Retry" }).click();
@@ -259,6 +286,11 @@ try {
   await composer.press("Enter");
   await page.locator(".entries.echoes .delivery-unconfirmed").waitFor();
   await page.locator(".entries.echoes .delivery-action", { hasText: "Edit" }).click();
+  await page.waitForFunction(
+    () =>
+      document.querySelector(".composer textarea")?.value === "Draft through repeat drops" &&
+      document.querySelectorAll(".entries.echoes .msg.user.sending").length === 0,
+  );
   const restoredDraft = await composer.inputValue();
   const echoesAfterEdit = await page.locator(".entries.echoes .msg.user.sending").count();
   console.log(`restored draft: ${restoredDraft}`);
@@ -326,9 +358,9 @@ try {
     }
     watchErrors(pPage);
     await pPage.addInitScript(wsInterceptorScript);
-    await pPage.goto(`${url}/?token=${encodeURIComponent(token)}`);
+    await signIn(pPage, sessionAUrl);
+    await pPage.waitForFunction(() => document.body.innerText.includes("Reply 1: initial greeting."));
     const pComposer = pPage.locator(".composer textarea");
-    await pComposer.waitFor();
     await pPage.evaluate(() => {
       window.__e2eDrop = "before_send";
     });
@@ -349,6 +381,22 @@ try {
       `buttons=${layout.count} minH>=44:${layout.minH >= 44} onScreen:${layout.allOnScreen} overflow<=0:${layout.overflow <= 0}`,
     );
     await screenshot(pPage, `phone-${w}x${h}-unconfirmed`);
+    if (w === 390) {
+      await pPage.locator(".entries.echoes .delivery-action", { hasText: "Edit" }).tap();
+      await pPage.waitForFunction(
+        expected => document.querySelector(".composer textarea")?.value === expected,
+        `Phone ${w}x${h} message`,
+      );
+      const draft = await pComposer.inputValue();
+      console.log(`phone edit restored: ${draft}`);
+    } else {
+      await pPage.locator(".entries.echoes .delivery-action", { hasText: "Dismiss" }).tap();
+      await pPage.waitForFunction(
+        () => document.querySelectorAll(".entries.echoes .msg.user.sending").length === 0,
+      );
+      const left = await pPage.locator(".entries.echoes .msg.user.sending").count();
+      console.log(`phone dismiss left: ${left}`);
+    }
     await pCtx.close();
   }
 
@@ -356,6 +404,8 @@ try {
     throw new Error(`browser errors:\n${errors.join("\n")}`);
   }
 } finally {
-  await browser.close();
-  await end(server);
+  await end(
+    () => stopServer(),
+    () => browser.close(),
+  );
 }

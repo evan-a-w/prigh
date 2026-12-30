@@ -9515,6 +9515,19 @@ let is_disconnect_error e =
   || String.equal e "timed out"
 ;;
 
+let is_transport_drop_error e =
+  is_disconnect_error e
+  || String.equal e "websocket not open"
+  || String.equal e "send failed"
+  || String.is_prefix e ~prefix:"send failed: "
+;;
+
+let is_background_drop_error e =
+  is_transport_drop_error e
+  || String.equal e "not connected"
+  || String.equal e not_connected
+;;
+
 let is_transient_auth_error e =
   String.equal e "unauthorised: send hello with the token first"
 ;;
@@ -9830,7 +9843,7 @@ let forge_reply (m : Model.t) (tag : Forge_reply.t) result =
   | Status, Ok json, _ ->
     decode m json Forge_account.list_of_json ~f:(fun accounts ->
       with_forges m ~f:(fun f -> { f with accounts = Loaded accounts }), [])
-  | Status, Error "backend closed", _ -> m, []
+  | Status, Error e, _ when is_background_drop_error e -> m, []
   | Status, Error e, _ ->
     ( with_forges m ~f:(fun f ->
         match f.accounts with
@@ -10409,7 +10422,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
   | Session_gone { session; _ }, Ok json -> Rejoin.gone m json ~session
   | Resync { session; _ }, _ when not (String.equal session (session_id m)) ->
     m, []
-  | Resync _, Error "backend closed" -> m, []
+  | Resync _, Error e when is_background_drop_error e -> m, []
   (* An older page arrived meanwhile. Replacing the chat from the old
      cursor (or falling back to newest on error) would discard that page. *)
   | Resync { from; _ }, _
@@ -10461,12 +10474,12 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
          path
      | None -> m, [])
   (* It is still waiting: shown again, from what the backend waits for. *)
-  | Answer, Error e when not (String.equal e "backend closed") ->
+  | Answer, Error e when not (is_transport_drop_error e) ->
     let m, cmds =
       error m (sprintf "Couldn't send your answer: %s. It is asked again." e)
     in
     m, cmds @ [ rpc "get_pending" [] ~tag:Pending ]
-  | Resync_pending, Error "backend closed" -> m, []
+  | Resync_pending, Error e when is_background_drop_error e -> m, []
   | Resync_pending, Error _ ->
     let sid = session_id m in
     let pending =
@@ -10544,7 +10557,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
   | Btw id, Error e -> update_btw m id ~f:(fun b -> Btw.fail b e), []
   (* Lost with the connection: listed again once back. *)
   | Worktrees { purpose = Sidebar _; _ }, Error e
-    when String.equal e "backend closed" || String.equal e not_connected ->
+    when is_background_drop_error e ->
     { m with worktrees = Worktrees.stale m.worktrees }, []
   (* Not a repository, say: the sidebar shows nothing. *)
   | Worktrees { purpose = Sidebar seq; _ }, Error _ ->
@@ -10863,10 +10876,10 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
     m, cmds @ [ rpc "get_state" [] ~tag:State ]
   (* Lost with the connection: the reconnect's [Resync] brings the messages
      (and older pages are asked for again on scrolling up). *)
-  | Page { path; before = None }, Error "backend closed" ->
+  | Page { path; before = None }, Error e when is_background_drop_error e ->
     { m with chat_cache = Chat_cache.set_loading m.chat_cache path false }, []
-  | Page { path; before = Some _ }, Error "backend closed"
-    when is_current m path ->
+  | Page { path; before = Some _ }, Error e
+    when is_current m path && is_background_drop_error e ->
     no_jump { m with paging = { m.paging with loading = false } }, []
   | Page { path; before = None }, Error e ->
     let m =
@@ -11149,7 +11162,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
   | Range_restored entry, result -> restored m entry result
   | Hidden_messages { path; entry }, result ->
     hidden_messages m ~path ~entry result
-  | _, Error "backend closed" -> m, []
+  | _, Error e when is_transport_drop_error e -> m, []
   (* A backend without content search: the titles still are. *)
   | Session_hits _, Error _ -> m, []
   | _, Error e -> error m (String.capitalize e)

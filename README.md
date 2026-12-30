@@ -160,8 +160,20 @@ Beyond the TUI it has:
 - a message menu (right-click) to copy, delete or trim the context, with
   undo; temporary sessions (Ctrl+Shift+O); a settings page whose
   preferences are kept per user on the backend;
-- reconnection in place (draft, panels and dialogs kept) and fast loading
-  of long sessions.
+- reconnection in place (draft, panels and dialogs kept), resilient message
+  delivery across short drops, and fast loading of long sessions. Prompts,
+  steers, follow-ups and subagent steers (with attachments, images and
+  pasted snippets) show a pending state until confirmed; after a disconnect
+  prigh-web reconciles them by `client_message_id` so messages the backend
+  already received confirm without duplicating, while unconfirmed or failed
+  sends offer **Retry** (same id, deduplicated by the backend), **Edit**
+  (restores to the composer) or **Dismiss**. Against older backends without
+  `client_message_id`, unconfirmed sends stay labelled as uncertain before
+  retrying. Pending delivery cards live in the open tab (cleared on page
+  reload, tab close, user switch or sign-out, while already-received
+  messages stay in the session log; persisted `client_message_id`s survive
+  backend restarts, though in-memory queued steers/follow-ups not yet
+  written to the session log do not).
 
 **Automations.** In a saved session, open **Automations** from
 Quick look or **⋯ → Activity** on a phone. Review a message to send
