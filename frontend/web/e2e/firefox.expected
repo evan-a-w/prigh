@@ -20,6 +20,7 @@ What are we building?
 === firefox: signed in: the session's card ===
 New session
 <HOSTNAME>
+·
 V4.1 Flash
 === firefox: a dialog keeps the focus ===
 Tab: dialog: Close (Esc)
@@ -100,11 +101,9 @@ printf 'one\ntwo\nthree\n'
 three lines
 <TIME>
 === firefox: the session's card after a run ===
-cwd
-/
 count some lines
-Done
 <HOSTNAME>
+·
 V4.1 Flash
 === firefox: a budget in the ring's card ===
 This session
@@ -302,6 +301,7 @@ anything new?
 anything new?
 === firefox: the model and host controls ===
 <HOSTNAME>
+·
 V4.1 Flash
 === firefox: the host picker ===
 Where tools run
