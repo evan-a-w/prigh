@@ -555,6 +555,8 @@ val remove_queued
     last [Queue_update] said). *)
 val queued_texts : t -> string list * string list
 
+val has_queued : t -> bool
+
 (** The current run's oldest queued steer, also sent with queue updates. *)
 val interrupt_id : t -> string option
 

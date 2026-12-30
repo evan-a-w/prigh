@@ -203,6 +203,7 @@ module Run = struct
     ; finished : unit Promise.t
     ; mutable interrupt : (int * string) option
     ; mutable draining : bool
+    ; mutable preparing_batch : bool
     }
 end
 
@@ -959,6 +960,7 @@ let state t =
 ;;
 
 let state_changed t = broadcast t (State_changed (state t))
+let has_queued t = not (Steer_queue.is_empty t.queue)
 
 let queued_texts t =
   let texts kind =
@@ -973,6 +975,7 @@ let interrupt_id t =
     when (not
             (t.shutting_down
              || run.draining
+             || run.preparing_batch
              || Cancellation.is_cancelled run.cancel))
          && Option.is_none t.dependency
          && Option.is_none t.unavailable ->
@@ -4014,7 +4017,9 @@ let run_failed t ~(run : Run.t) ~resolve exn =
     ignore (Computer_consent.revoke t.computer_consent : bool);
     ignore (Promise.try_resolve resolve () : bool);
     if managed t && not t.shutting_down
-    then complete_work t (Failed (Exn.to_string exn));
+    then
+      Guarded.run ~what:"reporting a failed run" (fun () ->
+        complete_work t (Failed (Exn.to_string exn)));
     broadcast t (Notice ("run failed: " ^ Exn.to_string exn));
     state_changed t)
 ;;
@@ -4326,6 +4331,7 @@ let stopped t =
 let rec start_run
           ?(kind = Engine_intf.Turn.Kind.Prompt)
           ?(tried = String.Set.empty)
+          ?(batch = [])
           ?(then_ = fun ~cancel:_ -> [])
           t
           prompts
@@ -4335,9 +4341,9 @@ let rec start_run
     && (not (stopped t))
     && Option.is_none t.unavailable
     && Option.is_none t.busy
-  then run_now ~kind ~tried ~then_ t prompts
+  then run_now ~kind ~tried ~batch ~then_ t prompts
 
-and run_now ~kind ~tried ~then_ t prompts =
+and run_now ~kind ~tried ~batch ~then_ t prompts =
   let root = Option.is_none t.dependency in
   if root then refresh_location t;
   cancel_resume_timer t;
@@ -4352,20 +4358,16 @@ and run_now ~kind ~tried ~then_ t prompts =
     | Some d -> Cancellation.child d.caller.cancel
   in
   let finished, resolve = Promise.create () in
-  let run = { Run.cancel; finished; interrupt = None; draining = false } in
+  let run =
+    { Run.cancel
+    ; finished
+    ; interrupt = None
+    ; draining = false
+    ; preparing_batch = not (List.is_empty batch)
+    }
+  in
   t.run <- Some run;
   let session = t.session in
-  if managed t
-  then
-    Session.set_work
-      session
-      { (Session.work session) with status = Working; reason = "" };
-  let prompts =
-    match kind with
-    | Autonomous | Compact _ -> prompts
-    | Prompt -> deliveries t @ mail t @ prompts
-  in
-  state_changed t;
   Fiber.fork ~sw:t.sw (fun () ->
     Exn.protect
       ~f:(fun () ->
@@ -4373,6 +4375,17 @@ and run_now ~kind ~tried ~then_ t prompts =
           ~what:"a run"
           ~on_error:(run_failed t ~run ~resolve)
           (fun () ->
+             if managed t
+             then
+               Session.set_work
+                 session
+                 { (Session.work session) with status = Working; reason = "" };
+             let prompts =
+               match kind with
+               | Autonomous | Compact _ -> prompts
+               | Prompt -> deliveries t @ mail t @ prompts
+             in
+             state_changed t;
              (* Children inherit the caller's subagent span and track. *)
              let with_trace f = if root then Trace.run t.tracer f else f () in
              with_trace
@@ -4392,11 +4405,17 @@ and run_now ~kind ~tried ~then_ t prompts =
              @@ fun () ->
              (* [then_] may wait for the host (attachments): the run is already
                 marked as started, so no other can start meanwhile. *)
-             let prompts = prompts @ then_ ~cancel in
-             let prompts =
+             let before = prompts @ then_ ~cancel in
+             (* Keep the original payloads queued through attachment loading,
+                compaction and any failed write. Stop can still restore them. *)
+             let batch =
+               List.map batch ~f:(fun (serial, queued) ->
+                 serial, user_message ~cancel t queued)
+             in
+             let after =
                match kind with
-               | Autonomous | Compact _ -> prompts
-               | Prompt -> prompts @ due_reminders t
+               | Autonomous | Compact _ -> []
+               | Prompt -> due_reminders t
              in
              let finish ~idle =
                if Option.is_none (Promise.peek finished)
@@ -4422,7 +4441,12 @@ and run_now ~kind ~tried ~then_ t prompts =
                  refresh_mcp_for_run t ~cancel);
              let halted = ref None in
              broadcast t (Loop Agent_start);
-             let recorded m = List.mem prompts m ~equal:phys_equal in
+             let recorded m =
+               List.mem before m ~equal:phys_equal
+               || List.exists batch ~f:(fun (_, message) ->
+                 phys_equal message m)
+               || List.mem after m ~equal:phys_equal
+             in
              let services : Engine_intf.Services.t =
                { env = t.env
                ; cwd = t.cwd
@@ -4437,7 +4461,9 @@ and run_now ~kind ~tried ~then_ t prompts =
                ; steer =
                    (fun () ->
                      match kind with
-                     | _ when Cancellation.is_cancelled cancel -> []
+                     | _
+                       when run.preparing_batch
+                            || Cancellation.is_cancelled cancel -> []
                      | Compact _ -> []
                      | Prompt | Autonomous ->
                        let l = Steer_queue.take_steers t.queue in
@@ -4608,12 +4634,46 @@ and run_now ~kind ~tried ~then_ t prompts =
                 system prompt is built: that asks the tool host, which may take
                 long to answer or never do. *)
              let context = Session.messages session in
-             List.iter prompts ~f:(fun m ->
-               ignore (Session.append_message session m : Session.Entry.t);
+             let persist m () =
+               ignore (Session.append_message session m : Session.Entry.t)
+             in
+             let announce m =
                broadcast t (Loop (Message_start m));
-               broadcast t (Loop (Message_end m)));
+               broadcast t (Loop (Message_end m))
+             in
+             let append m =
+               persist m ();
+               announce m
+             in
+             List.iter before ~f:append;
+             let committed =
+               match batch with
+               | [] -> []
+               | _ ->
+                 Exn.protect
+                   ~finally:(fun () -> queue_update t)
+                   ~f:(fun () ->
+                     let committed =
+                       List.filter_map batch ~f:(fun (serial, m) ->
+                         if
+                           Steer_queue.commit
+                             t.queue
+                             serial
+                             ~persist:(persist m)
+                         then (
+                           announce m;
+                           Some m)
+                         else None)
+                     in
+                     run.preparing_batch <- false;
+                     committed)
+             in
+             List.iter after ~f:append;
+             let prompts = before @ committed @ after in
              let added =
-               if Cancellation.is_cancelled cancel
+               if
+                 Cancellation.is_cancelled cancel
+                 || ((not (List.is_empty batch)) && List.is_empty prompts)
                then []
                else (
                  match
@@ -4793,11 +4853,9 @@ and run_now ~kind ~tried ~then_ t prompts =
                  if (not current) || Option.is_some t.unavailable
                  then None
                  else (
-                   match Steer_queue.take_chronological t.queue with
+                   match Steer_queue.chronological t.queue with
                    | [] -> None
-                   | queued ->
-                     queue_update t;
-                     Some (`Queued queued))
+                   | batch -> Some (`Batch batch))
                else (
                  match handover with
                  | Some prompts -> Some (`Handover prompts)
@@ -4810,7 +4868,7 @@ and run_now ~kind ~tried ~then_ t prompts =
                      match Steer_queue.take_follow_up t.queue with
                      | Some queued ->
                        queue_update t;
-                       Some (`Queued [ queued ])
+                       Some (`Queued queued)
                      | None ->
                        if
                          (not cancelled)
@@ -4855,10 +4913,10 @@ and run_now ~kind ~tried ~then_ t prompts =
              then prewarm t;
              Option.iter next ~f:(function
                | `Handover prompts -> start_run ~tried t prompts
+               | `Batch batch -> start_run ~batch t []
                | `Queued queued ->
-                 (* Resolve attachments under the successor's cancellation token. *)
                  start_run t [] ~then_:(fun ~cancel ->
-                   List.map queued ~f:(user_message ~cancel t))
+                   [ user_message ~cancel t queued ])
                | `Prompts prompts -> start_run t prompts
                | `Autonomous -> start_run ~kind:Autonomous t []);
              if root then auto_describe t))

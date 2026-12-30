@@ -54,11 +54,31 @@ let take_steers t = List.map (drain t.steer) ~f:snd
 let take_follow_up t = Option.map (Queue.dequeue t.follow_up) ~f:snd
 let take_all t = List.map (drain t.steer @ drain t.follow_up) ~f:snd
 
-let take_chronological t =
+let chronological t =
   List.sort
-    (drain t.steer @ drain t.follow_up)
+    (Queue.to_list t.steer @ Queue.to_list t.follow_up)
     ~compare:(fun (i, _) (j, _) -> Int.compare i j)
-  |> List.map ~f:snd
+;;
+
+let commit t serial ~persist =
+  let matches (i, _) = i = serial in
+  let head q = Option.exists (Queue.peek q) ~f:matches in
+  let pop q =
+    persist ();
+    ignore (Queue.dequeue_exn q);
+    true
+  in
+  if head t.steer
+  then pop t.steer
+  else if head t.follow_up
+  then pop t.follow_up
+  else if Queue.exists t.follow_up ~f:matches
+  then (
+    (* [steers_first] may have put newer steers before older follow-ups. *)
+    persist ();
+    Queue.filter_inplace t.follow_up ~f:(fun item -> not (matches item));
+    true)
+  else false
 ;;
 
 let steers_first t =

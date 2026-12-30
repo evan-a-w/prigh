@@ -799,6 +799,132 @@ let%expect_test "confirm_tools: summaries are path/command by tool" =
     |}]
 ;;
 
+let failed_batch ~after =
+  with_agent [ Reply.text "original" ]
+  @@ fun t agent _ ->
+  write t "notes.txt" "notes";
+  let path = Session.path (Agent.session agent) in
+  let backup = path ^ ".bak" in
+  let starts = ref 0 in
+  let block_write () =
+    Core_unix.rename ~src:path ~dst:backup;
+    Core_unix.mkdir_p path
+  in
+  Agent.subscribe agent ~f:(function
+    | Loop Agent_start ->
+      incr starts;
+      if !starts = 2 && after = 0 then block_write ()
+    | Loop (Message_end (User { client_message_id = Some "first"; _ }))
+      when after = 1 -> block_write ()
+    | _ -> ());
+  Or_error.ok_exn (Agent.prompt agent "start");
+  Or_error.ok_exn (Agent.follow_up ~client_message_id:"first" agent "one");
+  let image = { Image.mime_type = "image/png"; data = "YWJj" } in
+  let send () =
+    Or_error.ok_exn
+      (Agent.steer
+         ~client_message_id:"second"
+         ~attachments:[ "notes.txt" ]
+         ~pasted:[ "paste" ]
+         ~images:[ image ]
+         agent
+         "two")
+  in
+  send ();
+  Or_error.ok_exn (Agent.follow_up ~client_message_id:"third" agent "three");
+  Or_error.ok_exn
+    (Agent.interrupt
+       agent
+       ~session_id:(Session.id (Agent.session agent))
+       ~interrupt_id:(Option.value_exn (Agent.interrupt_id agent)));
+  Agent.wait_idle agent;
+  Core_unix.rmdir path;
+  Core_unix.rename ~src:backup ~dst:path;
+  let persisted =
+    Session.load path
+    |> Or_error.ok_exn
+    |> Session.messages
+    |> List.filter_map ~f:(function
+      | Message.User u -> u.client_message_id
+      | _ -> None)
+  in
+  let ids = [ "first"; "second"; "third" ] in
+  List.iter ids ~f:(fun id -> assert (Agent.has_client_message_id agent id));
+  send ();
+  Or_error.ok_exn (Agent.follow_up ~client_message_id:"first" agent "one");
+  let steer, follow_up = Agent.queued_texts agent in
+  let restored = Agent.abort_queued agent in
+  let second = List.hd_exn restored in
+  assert (List.equal Image.equal second.images [ image ]);
+  assert (List.equal String.equal second.attachments [ "notes.txt" ]);
+  assert (List.equal String.equal second.pasted [ "paste" ]);
+  let recovered =
+    List.map restored ~f:(fun q -> Option.value_exn q.client_message_id)
+  in
+  assert (
+    List.equal
+      String.equal
+      ids
+      (List.sort (persisted @ recovered) ~compare:String.compare));
+  persisted, steer, follow_up
+;;
+
+let%expect_test
+    "interrupt retains just the unwritten payloads if an append fails"
+  =
+  let before = failed_batch ~after:0 in
+  let partial = failed_batch ~after:1 in
+  (* The run failure includes the sandbox path and session id. *)
+  let errors = [%expect.output] in
+  assert (String.is_substring errors ~substring:"failed");
+  List.iter [ before; partial ] ~f:(fun (persisted, steer, follow_up) ->
+    print_s
+      [%message
+        (persisted : string list)
+          (steer : string list)
+          (follow_up : string list)]);
+  [%expect
+    {|
+    ((persisted ()) (steer (two)) (follow_up (one three)))
+    ((persisted (first)) (steer (two)) (follow_up (three)))
+    |}]
+;;
+
+let%expect_test
+    "stop during batch preparation withdraws the uncommitted messages"
+  =
+  with_agent [ Reply.text "original" ]
+  @@ fun _ agent _ ->
+  let starts = ref 0 in
+  let restored = ref [] in
+  Agent.subscribe agent ~f:(function
+    | Loop Agent_start ->
+      incr starts;
+      if !starts = 2
+      then (
+        assert (Option.is_none (Agent.interrupt_id agent));
+        restored := Agent.abort agent)
+    | _ -> ());
+  Or_error.ok_exn (Agent.prompt agent "start");
+  Or_error.ok_exn (Agent.steer agent "one");
+  Or_error.ok_exn (Agent.follow_up agent "two");
+  Or_error.ok_exn
+    (Agent.interrupt
+       agent
+       ~session_id:(Session.id (Agent.session agent))
+       ~interrupt_id:(Option.value_exn (Agent.interrupt_id agent)));
+  Agent.wait_idle agent;
+  let users =
+    List.count (Agent.messages agent) ~f:(function
+      | User _ -> true
+      | _ -> false)
+  in
+  print_s
+    [%sexp
+      (!restored : string list), (users : int), (Agent.has_queued agent : bool)];
+  [%expect {| ((one two) 1 false) |}]
+;;
+
 let%expect_test
     "stop during interrupt restores the queue and prevents a restart"
   =

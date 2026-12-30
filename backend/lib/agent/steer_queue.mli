@@ -30,8 +30,12 @@ val items : 'a t -> Kind.t -> 'a list
 (** Sequence number of the current head, unique over the queue's lifetime. *)
 val oldest_steer : 'a t -> int option
 
-(** Takes all pending messages in original enqueue order across both queues. *)
-val take_chronological : 'a t -> 'a list
+(** Snapshot of both queues by enqueue sequence number. *)
+val chronological : 'a t -> (int * 'a) list
+
+(** Persist a snapshot entry if still queued, removing it only on success.
+    [persist] must not yield. Returns false if the entry was withdrawn. *)
+val commit : 'a t -> int -> persist:(unit -> unit) -> bool
 
 (** Takes every steer, oldest first. *)
 val take_steers : 'a t -> 'a list
