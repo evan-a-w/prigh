@@ -222,7 +222,7 @@ A session runs on an engine (`engine/`): the **harness** (prigh's own
 **composer**, which drives an external coding agent (Codex, Claude Code,
 ACP agents, prigh itself) on the session's tool host or on the backend
 (`backend:*`) through an adapter. In the protocol and UI (`Engine_mode`),
-these map to three execution modes: **Native** (built-in harness),
+these map to three execution modes: **API** (built-in harness),
 **Bridge** (`backend:*` external agents running on the prigh server,
 bridging tools to the active tool host over MCP), and **Host** (external
 agents running directly on the active tool host).
@@ -318,8 +318,8 @@ overlay in one pooled process, names them in
 minimal agent cannot call), and appends prigh's system prompt (its
 `External_backend` role: no tool list) via
 `_meta.antigravity.systemPrompt.append`. They share their adapter's login
-and are listed by `list_models` with Native and Host models (`set_model`
-switches); with several modes, model pickers say `@ native` / `@ bridge` /
+and are listed by `list_models` with API and Host models (`set_model`
+switches); with several modes, model pickers say `@ API` / `@ bridge` /
 `@ host`. `Oauth_antigravity` (`auth/`) holds Google's client (found in
 agy's binary by hash, never shipped); `Subscription_usage` reads Code
 Assist's `loadCodeAssist` and `retrieveUserQuotaSummary`.

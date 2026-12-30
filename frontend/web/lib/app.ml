@@ -2360,7 +2360,8 @@ let models_picker
       in
       let provider_name = provider_display_name m model.provider in
       let mode_str =
-        Engine_mode.to_string (Engine_mode.of_provider model.provider)
+        let mode = Engine_mode.of_provider model.provider in
+        Engine_mode.label mode ^ " " ^ Engine_mode.to_string mode
       in
       let search =
         if multi_mode
@@ -7208,7 +7209,9 @@ let engine_command (m : Model.t) ~switch arg =
   | "" when switch -> open_picker m (engine_picker m ~switch)
   | "" -> starting m, [ rpc "new_session" [] ~tag:Reload_state ]
   | _ when (not switch) && not (Deployed_engines.has_choice deployed) ->
-    error m "This backend runs only the harness: /new starts a session on it."
+    error
+      m
+      "This backend runs only the API engine: /new starts a session on it."
   | arg -> engine_chosen m ~switch arg
 ;;
 

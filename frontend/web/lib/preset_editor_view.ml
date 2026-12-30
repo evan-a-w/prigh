@@ -94,7 +94,9 @@ let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
       button
         ~on:(Option.equal Engine_mode.equal t.mode o)
         (edit { t with mode = o })
-        [ Node.text (Option.value_map o ~default:"All" ~f:Engine_mode.label) ]
+        [ Node.text
+            (Option.value_map o ~default:"All engines" ~f:Engine_mode.label)
+        ]
     in
     div
       ~cls:"pe-catalogue"
@@ -102,14 +104,25 @@ let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
           edit { t with query })
       ; div
           ~cls:"pe-options"
-          (mode None
-           :: List.map
-                (Engine_mode.deployed_modes (App.deployed m))
-                ~f:(fun x -> mode (Some x)))
+          (mode None :: List.map Engine_mode.all ~f:(fun x -> mode (Some x)))
       ; div
           ~cls:"pe-list"
           (if List.is_empty choices
-           then [ note "No matches. Try a shorter name or select All." ]
+           then
+             [ note
+                 (if not (String.is_empty (String.strip t.query))
+                  then "No matches. Try a shorter search or choose All engines."
+                  else (
+                    match t.mode with
+                    | None ->
+                      "No models available. Check your provider logins and \
+                       engines in Settings."
+                    | Some mode ->
+                      sprintf
+                        "No %s models available. Choose All engines or check \
+                         Settings."
+                        (Engine_mode.label mode)))
+             ]
            else
              List.map choices ~f:(fun l ->
                button

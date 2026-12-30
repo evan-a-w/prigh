@@ -5106,7 +5106,7 @@ left: the chat
 engine chip: 0
 === webkit: engines (desktop): the engine picker ===
 Codex OpenAI's Codex CLI on the session's tool host
-prigh harness prigh's own agent, calling the model directly
+API Prigh calls the model API directly
 Claude Code Anthropic's Claude Code CLI on the session's tool host
 === webkit: engines (desktop): chosen ===
 engine chip: 0
@@ -5129,7 +5129,9 @@ Codex 0.166.0 · <BIN>/codex Logged in · ChatGPT
 Claude Code Not on the tool host's PATH Not installed Claude Code is not installed on server-laptop, please install it Copy
 copy: Copy what to do: Claude Code is not installed on server-laptop, please install it
 === webkit: engines (desktop): model catalogue ===
-Native: true
+All engines: true
+API: true
+Bridge: true
 Host: true
 === webkit: engines (desktop): errors ===
 none
@@ -5137,7 +5139,7 @@ none
 engine chip: 0
 === webkit: engines (phone): the engine picker ===
 Codex OpenAI's Codex CLI on the session's tool host
-prigh harness prigh's own agent, calling the model directly
+API Prigh calls the model API directly
 Claude Code Anthropic's Claude Code CLI on the session's tool host
 phone: ok
 === webkit: engines (phone): chosen ===
@@ -5165,7 +5167,9 @@ Claude Code Not on the tool host's PATH Not installed Claude Code is not install
 copy: Copy what to do: Claude Code is not installed on server-laptop, please install it
 phone: ok
 === webkit: engines (phone): model catalogue ===
-Native: true
+All engines: true
+API: true
+Bridge: true
 Host: true
 === webkit: engines (phone): errors ===
 none
@@ -5173,7 +5177,7 @@ none
 engine chip: 0
 === webkit: engines (small): the engine picker ===
 Codex OpenAI's Codex CLI on the session's tool host
-prigh harness prigh's own agent, calling the model directly
+API Prigh calls the model API directly
 Claude Code Anthropic's Claude Code CLI on the session's tool host
 phone: ok
 === webkit: engines (small): chosen ===
@@ -5201,7 +5205,9 @@ Claude Code Not on the tool host's PATH Not installed Claude Code is not install
 copy: Copy what to do: Claude Code is not installed on server-laptop, please install it
 phone: ok
 === webkit: engines (small): model catalogue ===
-Native: true
+All engines: true
+API: true
+Bridge: true
 Host: true
 === webkit: engines (small): errors ===
 none

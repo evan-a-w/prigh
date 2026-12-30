@@ -96,7 +96,7 @@ let maker (l : Llm.t) =
 
 let engine (l : Llm.t) =
   match Engine_mode.of_provider l.provider with
-  | Native -> "Prigh harness"
+  | Native -> Engine_mode.label Native
   | mode ->
     Session_engine.harness_label l.provider ^ " " ^ Engine_mode.label mode
 ;;

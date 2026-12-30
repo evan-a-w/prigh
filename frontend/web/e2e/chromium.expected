@@ -5279,7 +5279,7 @@ left: the chat
 engine chip: 0
 === chromium: engines (desktop): the engine picker ===
 Codex OpenAI's Codex CLI on the session's tool host
-prigh harness prigh's own agent, calling the model directly
+API Prigh calls the model API directly
 Claude Code Anthropic's Claude Code CLI on the session's tool host
 === chromium: engines (desktop): chosen ===
 engine chip: 0
@@ -5302,7 +5302,9 @@ Codex 0.166.0 · <BIN>/codex Logged in · ChatGPT
 Claude Code Not on the tool host's PATH Not installed Claude Code is not installed on server-laptop, please install it Copy
 copy: Copy what to do: Claude Code is not installed on server-laptop, please install it
 === chromium: engines (desktop): model catalogue ===
-Native: true
+All engines: true
+API: true
+Bridge: true
 Host: true
 === chromium: engines (desktop): errors ===
 none
@@ -5310,7 +5312,7 @@ none
 engine chip: 0
 === chromium: engines (phone): the engine picker ===
 Codex OpenAI's Codex CLI on the session's tool host
-prigh harness prigh's own agent, calling the model directly
+API Prigh calls the model API directly
 Claude Code Anthropic's Claude Code CLI on the session's tool host
 phone: ok
 === chromium: engines (phone): chosen ===
@@ -5338,7 +5340,9 @@ Claude Code Not on the tool host's PATH Not installed Claude Code is not install
 copy: Copy what to do: Claude Code is not installed on server-laptop, please install it
 phone: ok
 === chromium: engines (phone): model catalogue ===
-Native: true
+All engines: true
+API: true
+Bridge: true
 Host: true
 === chromium: engines (phone): errors ===
 none
@@ -5346,7 +5350,7 @@ none
 engine chip: 0
 === chromium: engines (small): the engine picker ===
 Codex OpenAI's Codex CLI on the session's tool host
-prigh harness prigh's own agent, calling the model directly
+API Prigh calls the model API directly
 Claude Code Anthropic's Claude Code CLI on the session's tool host
 phone: ok
 === chromium: engines (small): chosen ===
@@ -5374,7 +5378,9 @@ Claude Code Not on the tool host's PATH Not installed Claude Code is not install
 copy: Copy what to do: Claude Code is not installed on server-laptop, please install it
 phone: ok
 === chromium: engines (small): model catalogue ===
-Native: true
+All engines: true
+API: true
+Bridge: true
 Host: true
 === chromium: engines (small): errors ===
 none

@@ -314,7 +314,7 @@ NAME=TOKEN,...` sign in as NAME but never as a superuser, for tool hosts.
 
 Sessions run in one of three execution modes:
 
-- **Native**: prigh's built-in **harness**, calling the model's API directly
+- **API** uses prigh's built-in **harness** to call the model directly
   (the default).
 - **Bridge**: an external agent running on the prigh server (`bridge:<adapter>`,
   e.g. `bridge:codex`, `bridge:claude`, `bridge:antigravity`; `backend:` also
@@ -347,17 +347,18 @@ prigh serve -engines harness,composer -adapters codex,claude,antigravity,bridge:
 new sessions). Users, settings and sign-ins are the same on either engine,
 so one backend can run both or you can run one of each. Picking a model
 switches modes automatically. The TUI's `/model` tags models with
-`@ native`, `@ bridge` or `@ host`. New sessions use the configured
-default model. `/new codex` (or `/new native`, `/new bridge`, `/new host`,
+`@ API`, `@ bridge` or `@ host`. New sessions use the configured
+default model. `/new codex` (or `/new api`, `/new bridge`, `/new host`,
 or another deployed adapter) starts a session on an engine, and `/engine`
-switches a session to another agent (or back to `native`), which gets the
+switches a session to another agent (or back to `api`), which gets the
 conversation so far quoted in a handoff ahead of your next message, as does
 an agent taking over on another tool host. The model chip and status line
 say which agent runs it (`Codex · gpt-5.2-codex`; a cost Codex does not
 report shows as `subscription`). Codex and Claude Code sessions rewind files
 too (in a git repository) and fork their thread. What an agent cannot do is
 refused with what to do instead, its controls hidden. A session made on an
-engine the backend does not run can still be read there.
+engine the backend does not run can still be read there. `/engine api` and
+`/new api` also accept the old `native` spelling.
 
 The agent CLIs ask prigh before they act, so your approval mode, rules and
 Smart mode apply to their commands and edits (Codex runs commands it knows
@@ -386,7 +387,7 @@ of the context window or the configured token cap, whichever comes first.
 | Antigravity Bridge | Gemini Helium, Gemini 4 Neon | [High](https://antigravity.google/docs/models/) |
 | Antigravity Bridge | Gemini 4 Hydrogen | [Medium](https://antigravity.google/blog/gemini-4-hydrogen-in-google-antigravity/) |
 | Antigravity Bridge | Gemini 4 Carbon, Gemini 4 Argon | Provider controlled |
-| Native harness | DeepSeek V4 Pro, Flash | [High](https://api-docs.deepseek.com/guides/thinking_mode) |
+| API | DeepSeek V4 Pro, Flash | [High](https://api-docs.deepseek.com/guides/thinking_mode) |
 
 Built-ins follow the provider default at selection time. Prigh applies
 a known, supported level explicitly so a remembered CLI choice cannot

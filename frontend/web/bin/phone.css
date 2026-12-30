@@ -404,6 +404,7 @@
 .app.narrow .pe-button, .app.narrow .preset-editor input { min-height: 44px; padding: 6px 9px; }
 .app.narrow .preset-editor input[type=text] { font-size: 16px; }
 .app.narrow .pe-options { gap: 4px; }
+.app.narrow .pe-catalogue .pe-options > button { flex: 1 0 auto; padding-inline: 6px; font-size: 13px; }
 .app.narrow .model-effort { max-width: 70px; overflow-wrap: anywhere; }
 .app.narrow .reasoning-row.on .reasoning-check { display: inline-flex; }
 @media (max-height: 500px) {

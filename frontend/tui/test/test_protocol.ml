@@ -3071,7 +3071,7 @@ let%expect_test "Engine_mode, Session_engine labels, and Deployed_engines" =
       }];
   [%expect
     {|
-    native (Native): prigh's built-in harness, calling the model directly | roundtrip=true
+    native (API): Prigh calls the model API directly | roundtrip=true
     bridge (Bridge): external agent running on the prigh server, bridging tools to the host over MCP | roundtrip=true
     host (Host): external agent running directly on the active tool host | roundtrip=true
     adapter=- -> mode=native
@@ -3080,7 +3080,7 @@ let%expect_test "Engine_mode, Session_engine labels, and Deployed_engines" =
     adapter=acp:antigravity -> mode=host
     adapter=codex -> mode=host
     adapter=claude -> mode=host
-    anthropic -> Claude Sonnet 4.6 @ native
+    anthropic -> Claude Sonnet 4.6 @ API
     backend:acp:antigravity -> Sol 6.2 @ bridge
     acp:antigravity -> Sol 6.2 @ host
     codex -> GPT-6.2-Sol @ host

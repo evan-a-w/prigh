@@ -29,7 +29,7 @@ module Choice : sig
       [acp:NAME]), else the engine ([harness]). *)
   val key : t -> string
 
-  (** "Codex", "Claude Code", "prigh harness". *)
+  (** "Codex", "Claude Code", "API". *)
   val label : t -> string
 
   (** One line on what runs the session. *)

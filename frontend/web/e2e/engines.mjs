@@ -287,7 +287,7 @@ try {
   await tap(editor.locator(".pe-add"));
   const catalogue = editor.locator(".pe-catalogue");
   section("model catalogue");
-  for (const mode of ["Native", "Host"]) {
+  for (const mode of ["All engines", "API", "Bridge", "Host"]) {
     const option = catalogue.getByRole("button", { name: mode, exact: true });
     await tap(option);
     await catalogue.locator(".pe-options .on", { hasText: mode }).waitFor();
