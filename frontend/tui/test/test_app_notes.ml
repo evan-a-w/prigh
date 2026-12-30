@@ -115,7 +115,7 @@ let%expect_test
     ▌ @Makefile  attached
       done
 
-    ◷ Goal: continuing (3/20)
+    • Goal: continuing (3/20)
       still going
 
     ※ Reminder: keep-going (1/5)
@@ -147,7 +147,7 @@ let%expect_test
     ▌ @Makefile  attached
       done
 
-    ◷ Goal: continuing (3/20)
+    • Goal: continuing (3/20)
       [prigh goal: continuation 3 of 20] Continue working toward the goal:
 
       <goal>
@@ -221,7 +221,7 @@ let%expect_test
     Fork at  (3)
     / ▏
        fix the build                    #1
-       ◷ Goal: continuing (3/20)        #2
+       • Goal: continuing (3/20)        #2
     ▸* ⚑ Review of uncommitted changes  #3
     ────────────────────────────────────────────────────────────────────────
     >
@@ -291,7 +291,9 @@ let plan_history =
        ])
 ;;
 
-let%expect_test "plan mode notes: before a prompt, alone, before a goal" =
+let%expect_test
+    "legacy notes use the generic glyph: before a prompt, alone, before a goal"
+  =
   let h = Test_app.connected ~width:72 ~height:20 () in
   H.reply ~quiet:true h Initial_messages plan_history;
   H.show h;
@@ -302,15 +304,15 @@ let%expect_test "plan mode notes: before a prompt, alone, before a goal" =
     ▌ earlier question
       earlier answer
 
-    ◇ Plan mode on: the model was told to plan, not change files
+    • Plan mode on: the model was told to plan, not change files
     ▌ look around
       looked
 
-    ◇ Plan mode off: the model was told it can change files
+    • Plan mode off: the model was told it can change files
       editing
 
-    ◇ Plan mode on: the model was told to plan, not change files
-    ◎ Goal: ship it
+    • Plan mode on: the model was told to plan, not change files
+    • Goal: ship it
       planning the goal
     ────────────────────────────────────────────────────────────────────────
     > ▏
@@ -336,20 +338,20 @@ let%expect_test "plan mode notes: before a prompt, alone, before a goal" =
     ▌ earlier question
       earlier answer
 
-    ◇ Plan mode on: the model was told to plan, not change files
+    • Plan mode on: the model was told to plan, not change files
     ▌ look around
       looked
 
-    ◇ Plan mode off: the model was told it can change files
+    • Plan mode off: the model was told it can change files
       editing
 
-    ◇ Plan mode on: the model was told to plan, not change files
-    ◎ Goal: ship it
+    • Plan mode on: the model was told to plan, not change files
+    • Goal: ship it
       planning the goal
     Fork at  (2)
     / ▏
        look around                           #1
-    ▸* ◇ Plan mode off: the model was told it can change files  #2
+    ▸* • Plan mode off: the model was told it can change files  #2
     ────────────────────────────────────────────────────────────────────────
     >
     DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
@@ -420,7 +422,7 @@ let%expect_test "every kind of note: groups read as one block" =
     ⇄ Tools now run on laptop
     ⌂ Working directory is now /work/sub
     ± Tools changed: web_search removed
-    ◇ Plan mode off
+    • Plan mode off
     ↪ Hand-over from deepseek-flash
       taking over
 
@@ -428,8 +430,8 @@ let%expect_test "every kind of note: groups read as one block" =
     ↻ Resumed after the usage limit
       resumed
 
-    ◇ Plan mode on
-    ◷ Goal: continuing (2/20)
+    • Plan mode on
+    • Goal: continuing (2/20)
     ▌ go on
       going
     ────────────────────────────────────────────────────────────────────────
@@ -732,7 +734,7 @@ let%expect_test
        ; agent_id = "a1"
        ; event = Agent_end [ assistant "sub done" ]
        });
-  (* The model's questions and its plan wait for the user too. *)
+  (* The model's questions wait for the user too. *)
   H.event
     h
     (Ask_user

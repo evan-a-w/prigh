@@ -782,7 +782,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 88
+      ↕ 1–8 of 85
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -799,7 +799,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 88
+      ↕ 1–8 of 85
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -816,7 +816,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 88
+      ↕ 1–8 of 85
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -855,7 +855,6 @@ let%expect_test
       auto-edit
       smart
       auto
-      plan
     ────────────────────────────────────────────────────────────
     > /mode ▏
     DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
@@ -3061,7 +3060,7 @@ let%expect_test "/auth, /help, /state, /clear, unknown method errors" =
     │    pick the models Ctrl+P cycles through                 │
     │ /change_default                                          │
     │    save the current model and thinking level as the      │
-    └───────── 1–11 of 421 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
+    └───────── 1–11 of 412 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
     ────────────────────────────────────────────────────────────
     > ▏
     DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
@@ -7119,9 +7118,7 @@ let%expect_test "Alt+M cycles the mode; the status line shows it at once" =
     {|
     (Rpc
       (method_ set_mode)
-      (params (
-        (approval_mode auto-edit)
-        (plan_mode     false)))
+      (params ((approval_mode auto-edit)))
       (tag (
         Mode_set
         "mode: auto-edit \226\128\148 file edits run; bash, job_input and MCP tools ask first")))
@@ -7132,30 +7129,17 @@ let%expect_test "Alt+M cycles the mode; the status line shows it at once" =
     (state_json ());
   H.key h (Key.alt (Char "m"));
   H.key h (Key.alt (Char "m"));
-  H.key h (Key.alt (Char "m"));
   [%expect
     {|
     (Rpc
       (method_ set_mode)
-      (params (
-        (approval_mode auto)
-        (plan_mode     true)))
-      (tag (
-        Mode_set
-        "mode: plan \226\128\148 read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first")))
-    (Rpc
-      (method_ set_mode)
-      (params (
-        (approval_mode ask)
-        (plan_mode     false)))
+      (params ((approval_mode ask)))
       (tag (
         Mode_set
         "mode: ask \226\128\148 bash, job_input, edits and MCP tools ask first")))
     (Rpc
       (method_ set_mode)
-      (params (
-        (approval_mode auto-edit)
-        (plan_mode     false)))
+      (params ((approval_mode auto-edit)))
       (tag (
         Mode_set
         "mode: auto-edit \226\128\148 file edits run; bash, job_input and MCP tools ask first")))
@@ -8509,7 +8493,7 @@ let%expect_test
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 88
+      ↕ 1–8 of 85
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -8526,7 +8510,7 @@ let%expect_test
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 88
+      ↕ 1–8 of 85
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -8811,7 +8795,7 @@ let%expect_test
                                 │   /fallback [off|model...]      show or set the models that take over, in order, when a model's usa…
                                 │   /default-dir [off|path]       show or set the directory new sessions start in (on the default hos…
                                 │   /default-host [off|name]      show or set the tool host prigh-web's new sessions start on (a term…
-     Alt+L hides · ⇧Tab focuses │   ↕ 1–8 of 88
+     Alt+L hides · ⇧Tab focuses │   ↕ 1–8 of 85
     ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > /▏
     /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  Tab/Enter accept · Alt+S as typed

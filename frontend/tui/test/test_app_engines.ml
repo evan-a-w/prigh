@@ -6,7 +6,7 @@ module H = Test_app.H
 module P = Prigh_protocol
 
 let codex_engine =
-  {|,"engine":"composer","adapter":"codex","capabilities":{"fork":"by_handoff","rewind":"unsupported","context_edit":false,"compact":"auto_only","steer":"between_turns","plan_mode":false,"btw":false,"subagents":"observe"}|}
+  {|,"engine":"composer","adapter":"codex","capabilities":{"fork":"by_handoff","rewind":"unsupported","context_edit":false,"compact":"auto_only","steer":"between_turns","btw":false,"subagents":"observe"}|}
 ;;
 
 let deployed : P.Deployed_engines.t =
@@ -203,7 +203,7 @@ let%expect_test "/engine picks among the adapters" =
 let%expect_test "what the engine cannot do is refused, in the backend's words" =
   let h = connected ~extra:codex_engine () in
   List.iter
-    [ "/rewind"; "/fork"; "/compact"; "/trim"; "/btw why?"; "/plan on" ]
+    [ "/rewind"; "/fork"; "/compact"; "/trim"; "/btw why?" ]
     ~f:(fun c ->
       command h c;
       print_endline
@@ -217,7 +217,6 @@ let%expect_test "what the engine cannot do is refused, in the backend's words" =
     Codex compacts its context by itself when it fills: /compact isn't available
     Codex sessions can't trim or delete messages, the agent keeps its own context: start a new session (/new) for a fresh one
     Codex sessions have no side questions (/btw): ask in the session instead
-    Codex sessions have no plan mode: ask for a plan in your message instead
     |}]
 ;;
 

@@ -21,14 +21,12 @@ let popup (m : App.Model.t) ~inject =
       | Argument Adapter -> "Switch this session to"
       | Argument Confirm -> "Mode, also for new sessions"
       | Argument Mode -> "Modes"
-      | Argument Plan -> "Plan mode"
       | Argument Session -> "Sessions"
       | Argument Host -> "Hosts"
       | Argument User -> "Users"
       | Argument Skill -> "Skills"
       | Argument Snippet | Snippet -> "Snippets"
       | Argument Budget -> "Budget"
-      | Argument Goal -> "Goal"
       | Argument Remind -> "Reminders"
       | Argument Compaction -> "Compaction"
       | Argument Generate_model -> "Drafting model"
@@ -404,10 +402,6 @@ let connected (m : App.Model.t) =
 ;;
 
 (* One line at any width (CSS cuts it with an ellipsis, never wraps it). *)
-let planning (m : App.Model.t) =
-  Option.value_map m.state ~default:false ~f:(fun (s : State.t) -> s.plan_mode)
-;;
-
 let placeholder (m : App.Model.t) =
   (* A phone, or the chat beside a side panel. *)
   let cramped = m.narrow || m.files.open_ in
@@ -433,10 +427,6 @@ let placeholder (m : App.Model.t) =
     | None when App.Model.running m && cramped -> text "Steer the agent…"
     | None when App.Model.running m ->
       text "Steer (Enter) or queue a follow-up (Alt+Enter)…"
-    | None when planning m && cramped ->
-      text "Plan mode: /plan off to implement"
-    | None when planning m ->
-      text (sprintf "Plan mode: %s to implement" Session_mode.leave)
     | None -> text "Ask prigh…")
 ;;
 

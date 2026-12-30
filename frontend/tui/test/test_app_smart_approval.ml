@@ -27,9 +27,7 @@ let%expect_test "Alt+M: auto-edit → smart → auto; the status line shows smar
     {|
     (Rpc
       (method_ set_mode)
-      (params (
-        (approval_mode smart)
-        (plan_mode     false)))
+      (params ((approval_mode smart)))
       (tag (
         Mode_set
         "mode: smart \226\128\148 edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)")))
@@ -49,9 +47,7 @@ let%expect_test "Alt+M: auto-edit → smart → auto; the status line shows smar
     DeepSeek V4.1 Flash  think:off  mode:smart  ctx:0.1%/1.0M
     (Rpc
       (method_ set_mode)
-      (params (
-        (approval_mode auto)
-        (plan_mode     false)))
+      (params ((approval_mode auto)))
       (tag (Mode_set "mode: auto \226\128\148 tools run without asking")))
     |}]
 ;;

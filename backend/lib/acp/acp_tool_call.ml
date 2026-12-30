@@ -8,7 +8,6 @@ let kind = function
   | "grep" | "find" -> "search"
   | "edit" | "write" | "apply_patch" -> "edit"
   | "web_fetch" | "web_search" -> "fetch"
-  | "update_plan" -> "think"
   | _ -> "other"
 ;;
 
@@ -106,7 +105,6 @@ let rec title ~name ~args ~cwd =
       "Answer another session:"
       (Option.map (string_arg args "answer") ~f:(first_line ~max:70))
   | "ask_user" -> "Question for you"
-  | "update_plan" -> "Update the plan"
   | "memory" ->
     let colon verb = function
       | Some x -> verb ^ ": " ^ x

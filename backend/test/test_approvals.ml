@@ -125,16 +125,8 @@ let with_agent
     | State_changed s ->
       let now =
         sprintf
-          "mode=%s%s plan=%s rules=[%s]"
+          "mode=%s rules=[%s]"
           (Approval_mode.to_string s.approval_mode)
-          (if s.plan_mode then "+plan" else "")
-          (match s.plan with
-           | None -> "none"
-           | Some p ->
-             String.concat
-               ~sep:","
-               (List.map p.steps ~f:(fun s ->
-                  sprintf "%s:%s" s.step (Plan.Status.to_string s.status))))
           (String.concat ~sep:" " s.session_rules)
       in
       if not (String.equal now !mode)
@@ -213,18 +205,18 @@ let%expect_test
           ~rules:(s.session_rules : string list)]);
   [%expect
     {|
-    mode=auto-edit plan=none rules=[]
+    mode=auto-edit rules=[]
     write {"path":"a.txt","content":"x\n"} -> wrote 1 line to $DIR/a.txt
     confirm c2 bash: echo one && true [bash(echo:*) bash(true:*)]
       -> Always
-    mode=auto-edit plan=none rules=[bash(echo:*) bash(true:*)]
+    mode=auto-edit rules=[bash(echo:*) bash(true:*)]
     bash {"command":"echo one && true"} -> one
     bash {"command":"true; echo two"} -> two
     confirm c4 bash: printf three [bash(printf:*)]
       -> Always
-    mode=auto-edit plan=none rules=[bash(echo:*) bash(true:*) bash(printf:*)]
+    mode=auto-edit rules=[bash(echo:*) bash(true:*) bash(printf:*)]
     bash {"command":"printf three"} -> three
-    ((((approval auto-edit) (plan false) (chat false)))
+    ((((approval auto-edit) (chat false)))
      ("bash(echo:*)" "bash(true:*)" "bash(printf:*)"))
     (reloaded (mode auto-edit)
      (rules ("bash(echo:*)" "bash(true:*)" "bash(printf:*)")))
@@ -258,7 +250,7 @@ let%expect_test "ask: the worktree tool asks to create and remove, not to list" 
   Agent.wait_idle agent;
   [%expect
     {|
-    mode=ask plan=none rules=[]
+    mode=ask rules=[]
     worktree {"action":"list","cwd":"repo"} -> worktrees of $DIR/repo (new ones go in $DIR/trees/repo):
     - $DIR/repo  main  clean  [main checkout]
     confirm c2 worktree: create feat/a [worktree]
@@ -287,7 +279,7 @@ let%expect_test "ask: denying with a reason tells the model why" =
   Agent.wait_idle agent;
   [%expect
     {|
-    mode=ask plan=none rules=[]
+    mode=ask rules=[]
     confirm c1 bash: dune test [bash(dune test:*)]
       -> (Deny("use make test instead"))
     bash {"command":"dune test"} -> ERROR [denied by user] Their reason: use make test instead
@@ -329,12 +321,12 @@ let%expect_test
        : string list)];
   [%expect
     {|
-    mode=auto plan=none rules=[]
+    mode=auto rules=[]
     bash {"command":"cd /tmp && rm -rf x"} -> ERROR [denied by the rule bash(rm:*) in permissions.deny; do not try to get around it: ask the user]
     confirm c2 write: k.secret []
       -> Allow
     write {"path":"k.secret","content":"s"} -> wrote 1 line to $DIR/k.secret
-    mode=ask plan=none rules=[]
+    mode=ask rules=[]
     ("edit(notes/**)" "bash(echo hi)")
     |}]
 ;;
@@ -364,7 +356,7 @@ let%expect_test "a subagent's calls are checked too, under its agent id" =
   Agent.wait_idle agent;
   [%expect
     {|
-    mode=ask plan=none rules=[]
+    mode=ask rules=[]
     subagent {"task":"clean up"} -> started agent a1 (clean up); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
     confirm a1/s1 bash: rm -rf build [bash(rm:*)]
       -> (Deny())
@@ -415,7 +407,7 @@ let%expect_test
   Agent.wait_idle agent;
   [%expect
     {|
-    mode=auto plan=none rules=[]
+    mode=auto rules=[]
     subagent {"task":"write","cwd":"/"} -> started agent a1 (write); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
       [a1] write -> ERROR [denied by the rule edit(secrets/**) in permissions.deny; do not try to get around it: ask the user]
     subagent {"task":"pwd","cwd":"secrets"} -> started agent a2 (pwd); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
@@ -473,216 +465,6 @@ let%expect_test "switching to auto lets a pending confirmation through" =
     |}]
 ;;
 
-let plan_args =
-  {|{"explanation":"first pass","plan":[{"step":"read the code","status":"completed"},{"step":"change it","status":"in_progress"},{"step":"test","status":"pending"}]}|}
-;;
-
-let%expect_test
-    "plan mode: changes refused, bash asks, the plan is the reply; only the \
-     user leaves plan mode"
-  =
-  with_agent
-    [ Reply.tool_call
-        ~id:"c1"
-        ~name:"edit"
-        ~arguments:
-          {|{"path":"a.txt","edits":[{"old_text":"a","new_text":"b"}]}|}
-        ()
-    ; Reply.tool_call ~id:"c2" ~name:"bash" ~arguments:{|{"command":"ls"}|} ()
-    ; Reply.tool_call
-        ~id:"c3"
-        ~name:"worktree"
-        ~arguments:{|{"action":"create","branch":"feat/x"}|}
-        ()
-    ; Reply.tool_call
-        ~id:"c4"
-        ~name:"subagent"
-        ~arguments:{|{"task":"implement it","worktree":"auto"}|}
-        ()
-    ; Reply.tool_call
-        ~id:"c5"
-        ~name:"worktree"
-        ~arguments:{|{"action":"list"}|}
-        ()
-    ; Reply.tool_call ~id:"c6" ~name:"update_plan" ~arguments:plan_args ()
-    ; Reply.text "1. change a.txt\n2. test"
-    ; Reply.tool_call
-        ~id:"c7"
-        ~name:"write"
-        ~arguments:{|{"path":"a.txt","content":"b\n"}|}
-        ()
-    ; Reply.text "done"
-    ]
-  @@ fun _t agent requests ->
-  Agent.set_mode agent ~plan:true;
-  Or_error.ok_exn (Agent.prompt agent "add a feature");
-  Agent.wait_idle agent;
-  requests ();
-  print_s [%sexp ((Agent.state agent).plan_mode : bool)];
-  Agent.set_mode agent ~plan:false;
-  Or_error.ok_exn (Agent.prompt agent "implement it");
-  Agent.wait_idle agent;
-  requests ();
-  [%expect
-    {|
-    mode=auto+plan plan=none rules=[]
-    edit {"path":"a.txt","edits":[{"old_text":"a","new_text":"b"}]} -> ERROR [plan mode] Plan mode is on: you are planning, not implementing, so files, worktrees and pull requests cannot be changed. Only the user turns plan mode off; do not try to get around this or ask them to. Keep investigating with read-only tools, then present the plan in your reply and wait.
-    confirm c2 bash: ls [bash(ls:*)]
-      -> Allow
-    bash {"command":"ls"} -> sessions
-    worktree {"action":"create","branch":"feat/x"} -> ERROR [plan mode] Plan mode is on: you are planning, not implementing, so files, worktrees and pull requests cannot be changed. Only the user turns plan mode off; do not try to get around this or ask them to. Keep investigating with read-only tools, then present the plan in your reply and wait.
-    subagent {"task":"implement it","worktree":"auto"} -> ERROR [plan mode] Plan mode is on: you are planning, not implementing, so files, worktrees and pull requests cannot be changed. Only the user turns plan mode off; do not try to get around this or ask them to. Keep investigating with read-only tools, then present the plan in your reply and wait.
-    worktree {"action":"list"} -> ERROR not a git repository: $DIR (git init starts one, or /cd into one)
-    mode=auto+plan plan=read the code:completed,change it:in_progress,test:pending rules=[]
-    update_plan {"explanation":"first pass","plan":[{"step":"read the code", -> Plan updated (1 of 3 steps completed)
-    user message sent:
-    [Plan mode is on: you are planning, not implementing. Investigate with read-only tools (bash only for read-only commands; the user confirms each one) and ask the user about anything unclear with ask_user. Keep the steps in update_plan. When the plan is ready, present it as your reply (concise: the steps and the files they touch), then stop and wait. Do not implement any of it: do not change files, worktrees or pull requests (they are refused) and do not run commands that change anything. Only the user turns plan mode off, when they want the plan implemented: do not try to leave plan mode or ask them to.]
-    [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
-
-    add a feature
-    true
-    mode=auto plan=read the code:completed,change it:in_progress,test:pending rules=[]
-    write {"path":"a.txt","content":"b\n"} -> wrote 1 line to $DIR/a.txt
-    user message sent:
-    [Plan mode is off: you can change files and run commands again, as the user's approval mode allows.]
-
-    implement it
-    |}]
-;;
-
-let%expect_test "plan mode: the model has no tool to leave it" =
-  with_sandbox
-  @@ fun t ->
-  Eio.Switch.run
-  @@ fun sw ->
-  let provider =
-    Faux_provider.create
-      ~on_request:(fun r ->
-        print_s
-          [%sexp
-            (List.map r.tools ~f:(fun (s : Tool_spec.t) -> s.name)
-             : string list)])
-      [ Reply.text "the plan" ]
-  in
-  let agent =
-    Agent.create
-      ~env:t.env
-      ~sw
-      ~provider
-      ~tools:(Tools.all @ Tools.interaction)
-      ~sessions_dir:(Filename.concat t.dir "sessions")
-      ~home:t.dir
-      ~cwd:t.dir
-      ()
-  in
-  Agent.set_mode agent ~plan:true;
-  Or_error.ok_exn (Agent.prompt agent "plan it");
-  Agent.wait_idle agent;
-  [%expect
-    {| (bash read write edit ls grep find web_fetch update_plan ask_user render_ui) |}]
-;;
-
-let%expect_test "plan mode switched on during a run is told between turns" =
-  with_sandbox
-  @@ fun t ->
-  Eio.Switch.run
-  @@ fun sw ->
-  let users = ref [] in
-  let provider =
-    Faux_provider.create
-      ~on_request:(fun r ->
-        users
-        := List.filter_map r.messages ~f:(function
-             | Message.User u -> Some u.text
-             | _ -> None))
-      [ Reply.tool_call
-          ~id:"c1"
-          ~name:"bash"
-          ~arguments:{|{"command":"true"}|}
-          ()
-      ; Reply.tool_call
-          ~id:"c2"
-          ~name:"write"
-          ~arguments:{|{"path":"a","content":"x"}|}
-          ()
-      ; Reply.text "ok"
-      ]
-  in
-  let agent =
-    Agent.create
-      ~env:t.env
-      ~sw
-      ~provider
-      ~tools:(Tools.all @ Tools.interaction)
-      ~sessions_dir:(Filename.concat t.dir "sessions")
-      ~home:t.dir
-      ~cwd:t.dir
-      ()
-  in
-  Agent.subscribe agent ~f:(function
-    | Loop (Tool_end { call; result }) ->
-      printf "%s -> %s\n" call.name (String.prefix result.text 40);
-      if String.equal call.name "bash" then Agent.set_mode agent ~plan:true
-    | _ -> ());
-  Or_error.ok_exn (Agent.prompt agent "go");
-  Agent.wait_idle agent;
-  List.iter !users ~f:(fun u -> print_endline ("user: " ^ String.prefix u 40));
-  [%expect
-    {|
-    bash ->
-    write -> [plan mode] Plan mode is on: you are pla
-    user: [Client: the user is on another client,
-    user: [Plan mode is on: you are planning, not
-    |}]
-;;
-
-let%expect_test "update_plan: the plan is session state, checked and restored" =
-  with_agent
-    [ Reply.tool_call ~id:"c1" ~name:"update_plan" ~arguments:plan_args ()
-    ; Reply.tool_call
-        ~id:"c2"
-        ~name:"update_plan"
-        ~arguments:
-          {|{"plan":[{"step":"a","status":"in_progress"},{"step":"b","status":"in_progress"}]}|}
-        ()
-    ; Reply.tool_call
-        ~id:"c3"
-        ~name:"update_plan"
-        ~arguments:{|{"plan":[{"step":"a","status":"done"}]}|}
-        ()
-    ; Reply.text "planned"
-    ; Reply.tool_call ~id:"c4" ~name:"update_plan" ~arguments:{|{"plan":[]}|} ()
-    ; Reply.text "cleared"
-    ]
-  @@ fun t agent _requests ->
-  Or_error.ok_exn (Agent.prompt agent "go");
-  Agent.wait_idle agent;
-  let path = Session.path (Agent.session agent) in
-  print_s
-    [%sexp
-      (Plan.latest (Session.messages (Or_error.ok_exn (Session.load path)))
-       : Plan.t option)];
-  let head = Option.value_exn (Session.head (Agent.session agent)) in
-  Or_error.ok_exn (Agent.prompt agent "clear it");
-  Agent.wait_idle agent;
-  Or_error.ok_exn (Agent.rewind agent ~to_:head);
-  ignore t;
-  [%expect
-    {|
-    mode=auto plan=none rules=[]
-    mode=auto plan=read the code:completed,change it:in_progress,test:pending rules=[]
-    update_plan {"explanation":"first pass","plan":[{"step":"read the code", -> Plan updated (1 of 3 steps completed)
-    mode=auto plan=a:in_progress,b:in_progress rules=[]
-    update_plan {"plan":[{"step":"a","status":"in_progress"},{"step":"b","st -> Plan updated (0 of 2 steps completed)
-    update_plan {"plan":[{"step":"a","status":"done"}]} -> ERROR plan[0].status is "done"; use pending, in_progress or completed
-    (((explanation ())
-      (steps (((step a) (status In_progress)) ((step b) (status In_progress))))))
-    mode=auto plan=none rules=[]
-    update_plan {"plan":[]} -> Plan cleared
-    mode=auto plan=a:in_progress,b:in_progress rules=[]
-    |}]
-;;
-
 let questions =
   {|{"questions":[{"question":"Which database?","header":"Storage","options":[{"label":"Postgres","description":"what prod uses"},{"label":"SQLite"}]},{"question":"Which features?","options":[{"label":"auth"},{"label":"billing"}],"multiple":true},{"question":"Anything else?"}]}|}
 ;;
@@ -699,7 +481,7 @@ let%expect_test "ask_user: answered, first answer wins" =
   Agent.wait_idle agent;
   [%expect
     {|
-    mode=auto plan=none rules=[]
+    mode=auto rules=[]
     ask_user q1:
     ((question "Which database?") (header (Storage))
      (choices
@@ -759,7 +541,7 @@ let%expect_test "ask_user: wrong answers are refused, declining is an answer" =
   Agent.wait_idle agent;
   [%expect
     {|
-    mode=auto plan=none rules=[]
+    mode=auto rules=[]
     ask_user q1:
     ((question Pick) (header ())
      (choices (((label a) (description ())) ((label b) (description ()))))
@@ -831,16 +613,12 @@ let%expect_test "ask_user: aborting withdraws the question" =
 ;;
 
 let%expect_test "subagents do not get the interaction tools" =
-  (* Nor [goal_complete] or the job controls ([job_input] among them); the
+  (* Nor the job controls ([job_input] among them); the
      web tools they keep. *)
   print_s
     [%sexp
       (Tools.for_context
-         ~parent:
-           (Tools.all
-            @ Tools.interaction
-            @ Tool_jobs.tools
-            @ [ Tool_goal.create ~complete:(fun ~summary:_ -> Ok ()) ])
+         ~parent:(Tools.all @ Tools.interaction @ Tool_jobs.tools)
          ~depth:1
          ()
        |> Or_error.ok_exn
@@ -917,7 +695,6 @@ let%expect_test
       "default_host": null,
       "worktrees_dir": "~/.prigh/worktrees",
       "max_budget_usd": null,
-      "goal_max_continuations": 20,
       "resume_on_limit_reset": true,
       "ask_user_timeout_seconds": 300,
       "archive_after_days": 7,
@@ -973,7 +750,7 @@ let%expect_test
   Agent.wait_idle agent;
   [%expect
     {|
-    mode=ask plan=none rules=[]
+    mode=ask rules=[]
     confirm c1 bash: cat [bash(cat:*)]
       -> Allow
     bash {"command":"cat","background":true,"stdin":true} -> started job j1: cat; its output is being recorded; you will be notified when it exits. Use job_output to peek, job_kill to stop it.
@@ -983,60 +760,6 @@ let%expect_test
     hi
     job_status {} -> j1  exited 0, delivered  Ns  cat  (last: 3 B, hi)
     web_fetch {"url":"not a url"} -> ERROR "not a url" is not a URL: it must start with http:// or https://, e.g. https://not a url
-    |}]
-;;
-
-let%expect_test
-    "goal in plan mode: no continuations while planning; leaving plan mode \
-     carries on"
-  =
-  with_agent
-    [ Reply.text "here is my plan"
-    ; Reply.tool_call
-        ~id:"c1"
-        ~name:"goal_complete"
-        ~arguments:{|{"summary":"implemented"}|}
-        ()
-    ; Reply.text "done"
-    ]
-  @@ fun _t agent requests ->
-  Agent.set_mode agent ~plan:true;
-  Or_error.ok_exn (Agent.set_goal agent "ship it");
-  Agent.wait_idle agent;
-  requests ();
-  let goal () = print_s [%sexp ((Agent.state agent).goal : Goal.t option)] in
-  goal ();
-  Agent.set_mode agent ~plan:false;
-  Agent.wait_idle agent;
-  requests ();
-  goal ();
-  [%expect
-    {|
-    mode=auto+plan plan=none rules=[]
-    user message sent:
-    [Plan mode is on: you are planning, not implementing. Investigate with read-only tools (bash only for read-only commands; the user confirms each one) and ask the user about anything unclear with ask_user. Keep the steps in update_plan. When the plan is ready, present it as your reply (concise: the steps and the files they touch), then stop and wait. Do not implement any of it: do not change files, worktrees or pull requests (they are refused) and do not run commands that change anything. Only the user turns plan mode off, when they want the plan implemented: do not try to leave plan mode or ask them to.]
-
-    [prigh goal] Work on this goal until it is fully achieved:
-
-    <goal>
-    ship it
-    </goal>
-
-    You keep working across turns: when you end a turn while the goal is active, you are asked to continue. Once current evidence (files, command output, tests) proves every part of it is done, call goal_complete with a short summary of what was achieved.
-    (((text "ship it") (status Active) (continuations 0)))
-    mode=auto plan=none rules=[]
-    goal_complete {"summary":"implemented"} -> goal marked complete
-    user message sent:
-    [Plan mode is off: you can change files and run commands again, as the user's approval mode allows.]
-
-    [prigh goal: continuation 1 of 20] Continue working toward the goal:
-
-    <goal>
-    ship it
-    </goal>
-
-    Check the current state rather than relying on memory, then take the next concrete step toward the full goal; do not narrow it to what is easy. If every requirement is met and verified, call goal_complete with a short summary instead. If you are blocked on something only the user can resolve, say so plainly and end your turn.
-    (((text "ship it") (status (Done (summary implemented))) (continuations 1)))
     |}]
 ;;
 
@@ -1067,7 +790,7 @@ let%expect_test "rules match a write's own arguments, not the hidden scope" =
   Agent.wait_idle agent;
   [%expect
     {|
-    mode=ask plan=none rules=[]
+    mode=ask rules=[]
     write {"path":"a.txt","content":"one\n"} -> wrote 1 line to $DIR/a.txt
     read {"path":"a.txt"} -> one
     write {"path":"a.txt","content":"two\n"} -> overwrote 1 line to $DIR/a.txt

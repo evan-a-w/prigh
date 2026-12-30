@@ -268,51 +268,38 @@ let%expect_test "decisions" =
     ; "subagent", {|{"task": "fix", "worktree": "auto"}|}, false
     ]
   in
-  List.iter
-    [ Approval_mode.Ask, false
-    ; Auto_edit, false
-    ; Auto, false
-    ; Auto, true
-    ; Smart, false
-    ; Smart, true
-    ]
-    ~f:(fun (mode, plan) ->
+  List.iter [ Approval_mode.Ask; Auto_edit; Auto; Smart ] ~f:(fun mode ->
+    printf "%s:\n" (Approval_mode.to_string mode);
+    List.iter calls ~f:(fun (tool, args, destructive) ->
+      let decision =
+        Approval.decide
+          ~mode
+          ~rules
+          ~session:[]
+          ~cwd:"/work"
+          ~home:"/home/u"
+          ~destructive
+          (call tool args)
+      in
       printf
-        "%s%s:\n"
-        (Approval_mode.to_string mode)
-        (if plan then " + plan" else "");
-      List.iter calls ~f:(fun (tool, args, destructive) ->
-        let decision =
-          Approval.decide
-            ~mode
-            ~plan
-            ~rules
-            ~session:[]
-            ~cwd:"/work"
-            ~home:"/home/u"
-            ~destructive
-            ~changes_work:(Plan_mode.changes_work ~tool (Jsonaf.of_string args))
-            (call tool args)
-        in
-        printf
-          "  %-12s %-42s %s\n"
-          tool
-          args
-          (match decision with
-           | Allow -> "allow"
-           | Ask { rules } ->
-             sprintf
-               "ask [%s]"
-               (String.concat
-                  ~sep:" "
-                  (List.map rules ~f:Approval_rule.to_string))
-           | Judge { rules } ->
-             sprintf
-               "judge [%s]"
-               (String.concat
-                  ~sep:" "
-                  (List.map rules ~f:Approval_rule.to_string))
-           | Deny text -> "deny " ^ String.prefix text 40)));
+        "  %-12s %-42s %s\n"
+        tool
+        args
+        (match decision with
+         | Allow -> "allow"
+         | Ask { rules } ->
+           sprintf
+             "ask [%s]"
+             (String.concat
+                ~sep:" "
+                (List.map rules ~f:Approval_rule.to_string))
+         | Judge { rules } ->
+           sprintf
+             "judge [%s]"
+             (String.concat
+                ~sep:" "
+                (List.map rules ~f:Approval_rule.to_string))
+         | Deny text -> "deny " ^ String.prefix text 40)));
   [%expect
     {|
     ask:
@@ -363,22 +350,6 @@ let%expect_test "decisions" =
       pull_request {"action": "create"}                       allow
       subagent     {"task": "look"}                           allow
       subagent     {"task": "fix", "worktree": "auto"}        allow
-    auto + plan:
-      bash         {"command": "git status"}                  allow
-      bash         {"command": "make"}                        ask [bash(make:*)]
-      bash         {"command": "make && rm -rf build"}        deny [denied by the rule bash(rm:*) in permis
-      edit         {"path": "a.ml"}                           deny [plan mode] Plan mode is on: you are pla
-      edit         {"path": "/etc/hosts"}                     deny [plan mode] Plan mode is on: you are pla
-      edit         {"path": ".git/config"}                    deny [plan mode] Plan mode is on: you are pla
-      read         {"path": "a.ml"}                           allow
-      read         {"path": "secrets/key"}                    ask []
-      mcp__x__y    {}                                         ask [mcp__x__y]
-      worktree     {"action": "list"}                         allow
-      worktree     {"action": "create"}                       deny [plan mode] Plan mode is on: you are pla
-      pull_request {"action": "view"}                         allow
-      pull_request {"action": "create"}                       deny [plan mode] Plan mode is on: you are pla
-      subagent     {"task": "look"}                           allow
-      subagent     {"task": "fix", "worktree": "auto"}        deny [plan mode] Plan mode is on: you are pla
     smart:
       bash         {"command": "git status"}                  allow
       bash         {"command": "make"}                        judge [bash(make:*)]
@@ -395,22 +366,6 @@ let%expect_test "decisions" =
       pull_request {"action": "create"}                       judge [pull_request]
       subagent     {"task": "look"}                           allow
       subagent     {"task": "fix", "worktree": "auto"}        allow
-    smart + plan:
-      bash         {"command": "git status"}                  allow
-      bash         {"command": "make"}                        judge [bash(make:*)]
-      bash         {"command": "make && rm -rf build"}        deny [denied by the rule bash(rm:*) in permis
-      edit         {"path": "a.ml"}                           deny [plan mode] Plan mode is on: you are pla
-      edit         {"path": "/etc/hosts"}                     deny [plan mode] Plan mode is on: you are pla
-      edit         {"path": ".git/config"}                    deny [plan mode] Plan mode is on: you are pla
-      read         {"path": "a.ml"}                           allow
-      read         {"path": "secrets/key"}                    ask []
-      mcp__x__y    {}                                         judge [mcp__x__y]
-      worktree     {"action": "list"}                         allow
-      worktree     {"action": "create"}                       deny [plan mode] Plan mode is on: you are pla
-      pull_request {"action": "view"}                         allow
-      pull_request {"action": "create"}                       deny [plan mode] Plan mode is on: you are pla
-      subagent     {"task": "look"}                           allow
-      subagent     {"task": "fix", "worktree": "auto"}        deny [plan mode] Plan mode is on: you are pla
     |}]
 ;;
 
@@ -426,27 +381,24 @@ let%expect_test "which built-in tools ask in each mode" =
     @ Tools.interaction
   in
   List.iter
-    [ "ask", Approval_mode.Ask, false
-    ; "auto-edit", Auto_edit, false
-    ; "auto", Auto, false
-    ; "smart", Smart, false
-    ; "plan", Ask, true
+    [ "ask", Approval_mode.Ask
+    ; "auto-edit", Auto_edit
+    ; "auto", Auto
+    ; "smart", Smart
     ]
-    ~f:(fun (label, mode, plan) ->
+    ~f:(fun (label, mode) ->
       let held =
         List.filter_map tools ~f:(fun tool ->
           let name = Tool.name tool in
           match
             Approval.decide
               ~mode
-              ~plan
               ~rules:Approval.Rules.empty
               ~session:[]
               ~cwd:"/w"
               ~home:"/h"
               ~destructive:
                 (Tool_spec.Destructive.call tool.spec.destructive (`Object []))
-              ~changes_work:(Plan_mode.changes_work ~tool:name (`Object []))
               (Approval_rule.Call.create ~cwd:"/w" ~tool:name (`Object []))
           with
           | Allow -> None
@@ -461,7 +413,6 @@ let%expect_test "which built-in tools ask in each mode" =
     auto-edit  bash, job_input
     auto
     smart      bash (judged), write (judged), edit (judged), apply_patch (judged), job_input (judged)
-    plan       bash, write (denied), edit (denied), apply_patch (denied), job_input
     |}]
 ;;
 
@@ -477,14 +428,12 @@ let%expect_test "smart: edits in recorded session worktrees are in-project" =
       let decision =
         Approval.decide
           ~mode:Smart
-          ~plan:false
           ~worktrees
           ~rules:Approval.Rules.empty
           ~session:[]
           ~cwd:"/home/u/dev/app"
           ~home:"/home/u"
           ~destructive:true
-          ~changes_work:true
           (Approval_rule.Call.create ~cwd:"/home/u/dev/app" ~tool:"edit" args)
       in
       printf

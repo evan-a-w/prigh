@@ -16,7 +16,6 @@ let settings ?(approval = Approval_mode.Auto) ?model () =
   ; model
   ; thinking = On None
   ; approval
-  ; plan = false
   ; efforts = None
   ; sandbox = true
   ; writable_roots = []
@@ -734,7 +733,9 @@ let%expect_test "a second turn after the first" =
     |}]
 ;;
 
-let%expect_test "update_plan" =
+let%expect_test
+    "ignores obsolete list updates while replaying the rest of the turn"
+  =
   replay "todo_list";
   [%expect
     {|
@@ -757,12 +758,6 @@ let%expect_test "update_plan" =
     (response
      (response (Turn_accepted (turn_id 01a0d691-5c9c-7873-a191-5a599fd58099))))
     (Turn_started (turn_id 01a0d691-5c9c-7873-a191-5a599fd58099))
-    (Plan
-     ((explanation ())
-      (steps
-       (((step "Inspect package.json") (status In_progress))
-        ((step "Inspect tsconfig.json") (status Pending))
-        ((step "Report completion") (status Pending))))))
     (Tool_start (id exec-251a740a-c3ff-48c5-9be0-feffdbad806c) (kind Command)
      (native_name commandExecution)
      (title "/bin/bash -lc 'cat package.json && cat tsconfig.json'")
@@ -833,12 +828,6 @@ let%expect_test "update_plan" =
     (Usage
      ((usage ((input 22888) (output 92) (cache_read 1792))) (scope Request)
       (cost_usd ()) (context_tokens (22980)) (context_window (258400))))
-    (Plan
-     ((explanation ())
-      (steps
-       (((step "Inspect package.json") (status Completed))
-        ((step "Inspect tsconfig.json") (status Completed))
-        ((step "Report completion") (status Completed))))))
     (Usage
      ((usage ((input 23356) (output 61) (cache_read 22272))) (scope Request)
       (cost_usd ()) (context_tokens (23417)) (context_window (258400))))
@@ -1409,22 +1398,19 @@ let%expect_test "what a thread and a turn are started with" =
         (Or_error.ok_exn
            (C.start_turn
               codec
-              { (settings ~approval ()) with
-                thinking
-              ; plan = Poly.equal approval Ask
-              }
+              { (settings ~approval ()) with thinking }
               [ Text "look"
               ; Image { mime_type = "image/png"; data = "iVBO" }
               ; Local_image "/tmp/a.png"
               ])));
   [%expect
     {|
-    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","model":"gpt-5.5","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"read-only","developerInstructions":"Be brief.","config":{"tools.update_plan.enabled":true,"mcp_servers.prigh":{"command":"prigh","args":["mcp"],"tool_timeout_sec":86400},"features.x":true},"dynamicTools":[{"type":"function","name":"ask_user","description":"Ask the user","inputSchema":{"type":"object"}}]}}
+    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","model":"gpt-5.5","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"read-only","developerInstructions":"Be brief.","config":{"mcp_servers.prigh":{"command":"prigh","args":["mcp"],"tool_timeout_sec":86400},"features.x":true},"dynamicTools":[{"type":"function","name":"ask_user","description":"Ask the user","inputSchema":{"type":"object"}}]}}
     (Error "Codex has no thread yet")
     (Thread_started (thread_id th-1) (model (gpt-5.5)))
     (response
      (response (Thread (kind Thread_start) (thread_id th-1) (model (gpt-5.5)))))
-    -> {"id":2,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"look"},{"type":"image","url":"data:image/png;base64,iVBO"},{"type":"localImage","path":"/tmp/a.png"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"readOnly"},"effort":"none","summary":"auto","collaborationMode":{"mode":"plan","settings":{"model":"gpt-5.5","reasoning_effort":"none","developer_instructions":null}}}}
+    -> {"id":2,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"look"},{"type":"image","url":"data:image/png;base64,iVBO"},{"type":"localImage","path":"/tmp/a.png"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"readOnly"},"effort":"none","summary":"auto"}}
     -> {"id":2,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"look"},{"type":"image","url":"data:image/png;base64,iVBO"},{"type":"localImage","path":"/tmp/a.png"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"workspaceWrite"},"effort":"low","summary":"auto"}}
     -> {"id":2,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"look"},{"type":"image","url":"data:image/png;base64,iVBO"},{"type":"localImage","path":"/tmp/a.png"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"workspaceWrite"},"summary":"auto"}}
     -> {"id":2,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"look"},{"type":"image","url":"data:image/png;base64,iVBO"},{"type":"localImage","path":"/tmp/a.png"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"dangerFullAccess"},"effort":"xhigh","summary":"auto"}}
@@ -1447,11 +1433,11 @@ let%expect_test "writable_roots apply to workspaceWrite sandbox only" =
     print_line (Or_error.ok_exn (C.start_turn codec s [ Text "go" ])));
   [%expect
     {|
-    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"read-only","config":{"tools.update_plan.enabled":true}}}
+    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"read-only"}}
     -> {"id":1,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"go"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"readOnly"},"summary":"auto"}}
-    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"workspace-write","config":{"tools.update_plan.enabled":true,"sandbox_workspace_write.writable_roots":["/home/u/.prigh/worktrees","/home/u/.prigh/worktrees/app/feat"]}}}
+    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"workspace-write","config":{"sandbox_workspace_write.writable_roots":["/home/u/.prigh/worktrees","/home/u/.prigh/worktrees/app/feat"]}}}
     -> {"id":1,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"go"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"workspaceWrite","writableRoots":["/home/u/.prigh/worktrees","/home/u/.prigh/worktrees/app/feat"]},"summary":"auto"}}
-    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"danger-full-access","config":{"tools.update_plan.enabled":true}}}
+    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"danger-full-access"}}
     -> {"id":1,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"go"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"dangerFullAccess"},"summary":"auto"}}
     |}]
 ;;
@@ -1468,7 +1454,8 @@ let%expect_test "spawn reports its child thread on completion" =
     ; {|{"method":"item/completed","params":{"threadId":"child","item":{"id":"m","type":"agentMessage","text":"Found it"}}}|}
     ; {|{"method":"turn/completed","params":{"threadId":"child","turn":{"id":"t","status":"completed"}}}|}
     ];
-  [%expect {|
+  [%expect
+    {|
     (Turn_started (turn_id tu-1))
     (Tool_start (id s) (kind Subagent) (native_name collabAgentToolCall)
      (title Survey) (input (Object ((prompt (String Survey))))) (parent ()))
@@ -1992,7 +1979,7 @@ let%expect_test "a fork becomes the codec's thread; compaction" =
   print_s [%sexp (C.thread_id codec : string option)];
   [%expect
     {|
-    -> {"id":2,"method":"thread/fork","params":{"threadId":"th-1","lastTurnId":"tu-1","excludeTurns":true,"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"danger-full-access","config":{"tools.update_plan.enabled":true}}}
+    -> {"id":2,"method":"thread/fork","params":{"threadId":"th-1","lastTurnId":"tu-1","excludeTurns":true,"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"danger-full-access"}}
     (Thread_started (thread_id th-2) (model (gpt-5.5)))
     (response
      (response (Thread (kind Thread_fork) (thread_id th-2) (model (gpt-5.5)))))
@@ -2074,64 +2061,6 @@ let%expect_test "thread/name/updated emits Session_title for main thread only" =
       blank:
       other thread:
       |}]
-;;
-
-let%expect_test
-    "collaborationMode preserves developerInstructions across plan mode"
-  =
-  let codec = C.create () in
-  let thread_line =
-    C.start_thread
-      codec
-      (settings ~approval:Ask ~model:"gpt-5.5" ())
-      { Codex_codec.Thread_options.empty with
-        developer_instructions = Some "Use prigh MCP tools only."
-      ; config =
-          [ "tools.update_plan.enabled", `False
-          ; "features.shell_tool", `False
-          ; "features.multi_agent", `False
-          ]
-      }
-  in
-  print_line thread_line;
-  ignore
-    (C.handle_line
-       codec
-       {|{"id":0,"result":{"thread":{"id":"th-1"},"model":"gpt-5.5"}}|}
-     : C.Output.t list);
-  let run_turn ~plan id =
-    let line =
-      Or_error.ok_exn
-        (C.start_turn codec { (settings ()) with plan } [ Text "go" ])
-    in
-    let collab =
-      Json.of_string line
-      |> Json.member "params"
-      |> Option.bind ~f:(Json.member "collaborationMode")
-    in
-    printf
-      "turn %s plan=%b -> %s\n"
-      id
-      plan
-      (Option.value_map collab ~default:"<omitted>" ~f:Json.to_string);
-    ignore
-      (C.handle_line codec (turn_event "turn/started" id) : C.Output.t list);
-    ignore
-      (C.handle_line codec (turn_event "turn/completed" ~status:"completed" id)
-       : C.Output.t list)
-  in
-  run_turn ~plan:false "tu-1";
-  run_turn ~plan:true "tu-2";
-  run_turn ~plan:false "tu-3";
-  run_turn ~plan:false "tu-4";
-  [%expect
-    {|
-    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","model":"gpt-5.5","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"read-only","developerInstructions":"Use prigh MCP tools only.","config":{"tools.update_plan.enabled":false,"features.shell_tool":false,"features.multi_agent":false}}}
-    turn tu-1 plan=false -> <omitted>
-    turn tu-2 plan=true -> {"mode":"plan","settings":{"model":"gpt-5.5","reasoning_effort":null,"developer_instructions":null}}
-    turn tu-3 plan=false -> {"mode":"default","settings":{"model":"gpt-5.5","reasoning_effort":null,"developer_instructions":"Use prigh MCP tools only."}}
-    turn tu-4 plan=false -> <omitted>
-    |}]
 ;;
 
 let%expect_test

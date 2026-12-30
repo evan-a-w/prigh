@@ -3620,12 +3620,7 @@ let set_mode m (mode : Session_mode.t) =
   match m.state with
   | None -> notice m "not connected", []
   | Some s ->
-    let m =
-      { m with
-        state =
-          Some { s with approval_mode = mode.approval; plan_mode = mode.plan }
-      }
-    in
+    let m = { m with state = Some { s with approval_mode = mode } } in
     ( m
     , [ rpc
           "set_mode"
@@ -3639,22 +3634,10 @@ let set_mode m (mode : Session_mode.t) =
       ] )
 ;;
 
-let set_plan m (s : P.State.t) ~on =
-  let mode = Session_mode.of_state s in
-  set_mode
-    m
-    (if on then { mode with plan = true } else { mode with plan = false })
-;;
-
 let cycle_mode m =
   match m.state with
   | None -> notice m "not connected", []
-  | Some s ->
-    set_mode
-      m
-      (Session_mode.cycle
-         ~plan:(P.Session_engine.supports s.engine Plan_mode)
-         (Session_mode.of_state s))
+  | Some s -> set_mode m (Session_mode.cycle (Session_mode.of_state s))
 ;;
 
 let mode_picker m =
@@ -3663,17 +3646,12 @@ let mode_picker m =
   | Some s ->
     let current = Session_mode.of_state s in
     let items =
-      List.map
-        (Session_mode.choices
-           ~plan:(P.Session_engine.supports s.engine Plan_mode)
-           ~current
-           ())
-        ~f:(fun mode ->
-          Picker.Item.create
-            ~id:(Session_mode.label mode)
-            ~detail:(Session_mode.describe mode)
-            ~marked:(Session_mode.equal mode current)
-            (Session_mode.label mode))
+      List.map Session_mode.choices ~f:(fun mode ->
+        Picker.Item.create
+          ~id:(Session_mode.label mode)
+          ~detail:(Session_mode.describe mode)
+          ~marked:(Session_mode.equal mode current)
+          (Session_mode.label mode))
     in
     open_picker m Modes (Picker.create ~title:"Mode (Alt+M cycles)" items), []
 ;;
@@ -3681,8 +3659,8 @@ let mode_picker m =
 let mode_by_name m name =
   match m.state with
   | None -> notice m "not connected", []
-  | Some s ->
-    (match Session_mode.of_name ~current:(Session_mode.of_state s) name with
+  | Some _ ->
+    (match Session_mode.of_name name with
      | Some mode -> set_mode m mode
      | None ->
        ( error
@@ -3692,25 +3670,6 @@ let mode_by_name m name =
               name
               (String.concat ~sep:", " Session_mode.names))
        , [] ))
-;;
-
-let show_plan m =
-  match Option.bind m.state ~f:(fun s -> s.plan) with
-  | None ->
-    notice m "no plan: the model has not made one (it uses update_plan)", []
-  | Some plan ->
-    ( output
-        m
-        ~title:"Plan"
-        (Content.lines
-           (String.concat
-              ~sep:"\n"
-              (sprintf
-                 "plan %d/%d"
-                 (P.Plan.completed plan)
-                 (List.length plan.steps)
-               :: Plan_view.lines plan)))
-    , [] )
 ;;
 
 let show_permissions m =
@@ -5091,22 +5050,6 @@ let run_command_unchecked m (cmd : Commands.Parsed.t) =
      | None -> notice m "not connected", [])
   | "mode", [] -> mode_picker m
   | "mode", name :: _ -> mode_by_name m name
-  | "plan", [] ->
-    (match m.state with
-     | None -> notice m "not connected", []
-     | Some s -> set_plan m s ~on:(not s.plan_mode))
-  | "plan", (("on" | "off") as on) :: _ ->
-    (match m.state with
-     | None -> notice m "not connected", []
-     | Some s -> set_plan m s ~on:(String.equal on "on"))
-  | "plan", other :: _ ->
-    ( error
-        m
-        (sprintf
-           "unknown argument %S; use on or off (or nothing to toggle)"
-           other)
-    , [] )
-  | "todos", _ -> show_plan m
   | "permissions", [] -> show_permissions m
   | "permissions", "forget" :: args -> forget_allowed_call m args
   | "permissions", other :: _ ->
@@ -5175,24 +5118,6 @@ let run_command_unchecked m (cmd : Commands.Parsed.t) =
                    | None -> "budget removed"
                    | Some usd -> sprintf "budget set to $%.2f" usd))
          ] ))
-  | "goal", [] -> with_state m ~f:Loop_status.describe_goal
-  | "goal", [ "off" ] ->
-    m, [ rpc "clear_goal" ~tag:(Notice_on_success "goal cleared") ]
-  | "goal", [ "resume" ] ->
-    m, [ rpc "resume_goal" ~tag:(Notice_on_success "goal resumed") ]
-  | "goal", _ ->
-    ( m
-    , [ rpc
-          "set_goal"
-          ~params:[ "text", str cmd.rest ]
-          ~tag:
-            (Retry_in_editor
-               { command = "/goal " ^ cmd.rest
-               ; hint = ""
-               ; then_ =
-                   Notice_on_success "goal set: the agent works until it is met"
-               })
-      ] )
   | "resume", _ -> resume_command m cmd
   | "downsize-images", [] ->
     ( m
@@ -5484,7 +5409,6 @@ let command_feature (cmd : Commands.Parsed.t)
   | "compact", _ -> Some Compact
   | "downsize-images", _ -> Some Downsize_images
   | "btw", _ :: _ -> Some Btw
-  | "plan", ([] | "on" :: _) -> Some Plan_mode
   | _ -> None
 ;;
 
@@ -8845,8 +8769,8 @@ let block_engine_refused m cmds =
   | Some (s : P.State.t) ->
     List.fold cmds ~init:(m, []) ~f:(fun (m, kept) cmd ->
       match cmd with
-      | Command.Rpc { method_; params; _ } ->
-        (match P.Session_engine.refuse s.engine ~method_ ~params with
+      | Command.Rpc { method_; _ } ->
+        (match P.Session_engine.refuse s.engine ~method_ with
          | Some why -> error m why, kept
          | None -> m, cmd :: kept)
       | _ -> m, cmd :: kept)

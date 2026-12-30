@@ -97,13 +97,6 @@ let in_project ~dir path =
          String.equal part ".git" || String.equal part ".."))
 ;;
 
-let plan_mode_refusal =
-  "[plan mode] Plan mode is on: you are planning, not implementing, so files, \
-   worktrees and pull requests cannot be changed. Only the user turns plan \
-   mode off; do not try to get around this or ask them to. Keep investigating \
-   with read-only tools, then present the plan in your reply and wait."
-;;
-
 let is_word_char c = Char.is_alphanum c || Char.equal c '_' || Char.equal c '-'
 
 let names_host text ~names =
@@ -121,7 +114,6 @@ let names_host text ~names =
 
 let decide
       ~(mode : Approval_mode.t)
-      ~plan
       ?(host_permitted = true)
       ?(worktrees = [])
       ~(rules : Rules.t)
@@ -129,7 +121,6 @@ let decide
       ~cwd
       ~home
       ~destructive
-      ~changes_work
       (call : Approval_rule.Call.t)
   =
   let find rules f = List.find rules ~f:(fun r -> f r ~cwd ~home call) in
@@ -142,9 +133,7 @@ let decide
           it: ask the user]"
          (Approval_rule.to_string rule))
   | None ->
-    if plan && changes_work
-    then Deny plan_mode_refusal
-    else if Option.is_some (find rules.ask Approval_rule.touches)
+    if Option.is_some (find rules.ask Approval_rule.touches)
     then (* an allow rule could not cover it: ask rules come first *)
       Decision.Ask { rules = [] }
     else if not host_permitted
@@ -156,11 +145,6 @@ let decide
     then Allow
     else if not destructive
     then Allow
-    else if plan
-    then (
-      match mode with
-      | Smart -> Judge { rules = Approval_rule.suggest call }
-      | Ask | Auto_edit | Auto -> ask ())
     else (
       match mode with
       | Ask -> ask ()

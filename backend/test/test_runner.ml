@@ -99,7 +99,7 @@ let%expect_test "an agent's runs go to its runner" =
     ((engine Composer)
      (capabilities
       ((fork By_handoff) (rewind Unsupported) (context_edit true)
-       (compact Auto_only) (steer In_run) (plan_mode true) (btw true)
+       (compact Auto_only) (steer In_run) (btw true)
        (subagents Observe) (model_fallback true) (images true) (ask_user true))))
     |}];
   Or_error.ok_exn (Agent.prompt agent "first");
@@ -132,7 +132,7 @@ let%expect_test "without a runner, the agent is the harness" =
     ((engine Harness)
      (capabilities
       ((fork Native) (rewind Native) (context_edit true) (compact Native)
-       (steer In_run) (plan_mode true) (btw true) (subagents Full)
+       (steer In_run) (btw true) (subagents Full)
        (model_fallback true) (images true) (ask_user true))))
     |}]
 ;;
@@ -228,19 +228,19 @@ let%expect_test
   [%expect
     {|
     state: running=true messages=0
-    tools: reply_to_comment goal_complete
+    tools: reply_to_comment
       reply_to_comment -> the user has made no review comments in this session, so there is nothing to reply to: answer in your message instead
     state: running=false messages=1
     state: running=false messages=1
     notice: tools now run on desk in /
     state: running=false messages=1
     state: running=true messages=1
-    tools: computer reply_to_comment goal_complete
+    tools: computer reply_to_comment
       reply_to_comment -> the user has made no review comments in this session, so there is nothing to reply to: answer in your message instead
     state: running=false messages=2
     state: running=false messages=2
     state: running=true messages=2
-    tools: reply_to_comment goal_complete
+    tools: reply_to_comment
       reply_to_comment -> the user has made no review comments in this session, so there is nothing to reply to: answer in your message instead
       computer: not offered
     state: running=false messages=3

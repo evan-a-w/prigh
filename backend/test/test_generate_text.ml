@@ -56,9 +56,7 @@ let with_server ?delay replies f =
         (Option.map delay ~f:(fun f () -> Option.iter !h ~f:(f t)))
       replies
   in
-  let agent, server =
-    Test_rpc.make_server t ~sw ~provider ~tools:(Plan.tool :: Tools.all)
-  in
+  let agent, server = Test_rpc.make_server t ~sw ~provider ~tools:Tools.all in
   h := Some server;
   f t agent server requests
 ;;
@@ -82,17 +80,9 @@ let repo t =
      git commit -qam 'backend: grow a'"
 ;;
 
-let%expect_test "commit_message: the staged diff, recent commits, the goal" =
+let%expect_test "commit_message: the staged diff, recent commits and guidance" =
   with_server
-    [ Reply.tool_call
-        ~id:"p1"
-        ~name:"update_plan"
-        ~arguments:
-          {|{"plan": [{"step": "Grow a", "status": "in_progress"}, {"step": "Test it", "status": "pending"}]}|}
-        ()
-    ; Reply.text "On it."
-    ; streamed [ "web: "; "grow a "; "again\n" ]
-    ]
+    [ Reply.text "On it."; streamed [ "web: "; "grow a "; "again\n" ] ]
   @@ fun t agent h requests ->
   call t h ~params:{|{"kind": "commit_message"}|} "generate_text";
   [%expect
@@ -104,12 +94,7 @@ let%expect_test "commit_message: the staged diff, recent commits, the goal" =
   write t "a.txt" "one\ntwo\nthree\n";
   sh t "git add a.txt";
   write t "AGENTS.md" "# Rules\n## Commits\nPrefix the area.\n## Other\nx\n";
-  ignore
-    (Agent.set_config
-       agent
-       { (Agent.config agent) with goal_max_continuations = 0 }
-     : unit Or_error.t);
-  ignore (Agent.set_goal agent "Make a longer" : unit Or_error.t);
+  Or_error.ok_exn (Agent.prompt agent "Make a longer");
   Agent.wait_idle agent;
   Queue.clear requests;
   Queue.clear h.sent;
@@ -143,15 +128,6 @@ let%expect_test "commit_message: the staged diff, recent commits, the goal" =
     ## Commits
     Prefix the area.
     </commit_guidance>
-
-    <session_goal>
-    Make a longer
-    </session_goal>
-
-    <session_plan>
-    - [in_progress] Grow a
-    - [pending] Test it
-    </session_plan>
 
     <staged_diff>
     diff --git a/a.txt b/a.txt

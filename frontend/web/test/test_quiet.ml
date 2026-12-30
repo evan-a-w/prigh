@@ -287,7 +287,6 @@ let%expect_test "every tool the backend has reads in plain words" =
     ; "custom_instructions"
     ; "edit"
     ; "find"
-    ; "goal_complete"
     ; "grep"
     ; "issue"
     ; "job_input"
@@ -309,7 +308,6 @@ let%expect_test "every tool the backend has reads in plain words" =
     ; "subagent_continue"
     ; "subagent_message"
     ; "subagent_status"
-    ; "update_plan"
     ; "web_fetch"
     ; "web_search"
     ; "worktree"
@@ -344,7 +342,6 @@ let%expect_test "every tool the backend has reads in plain words" =
     custom_instructions  Updating your instructions   | Updated your instructions | Updated your instructions 3 times
     edit                 Editing a file               | Edited a file | Edited 3 files
     find                 Searching the code           | Searched the code | Searched the code 3 times
-    goal_complete        Completing the goal          | Completed the goal | Completed the goal 3 times
     grep                 Searching the code           | Searched the code | Searched the code 3 times
     issue                Working on an issue          | Worked on an issue | Worked on issues 3 times
     job_input            Sending input to a job       | Sent input to a job | Sent input to jobs 3 times
@@ -366,7 +363,6 @@ let%expect_test "every tool the backend has reads in plain words" =
     subagent_continue    Continuing a subagent        | Continued a subagent | Continued 3 subagents
     subagent_message     Messaging a subagent         | Messaged a subagent | Messaged subagents 3 times
     subagent_status      Checking on subagents        | Checked on subagents | Checked on subagents 3 times
-    update_plan          Updating the plan            | Updated the plan | Updated the plan 3 times
     web_fetch            Fetching a page              | Fetched a page | Fetched 3 pages
     web_search           Searching the web            | Searched the web | Searched the web 3 times
     worktree             Managing worktrees           | Managed worktrees | Managed worktrees 3 times

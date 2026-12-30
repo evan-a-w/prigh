@@ -36,6 +36,5 @@ val fill : float -> Css_gen.t
 (** A short thin bar filled to [percent], coloured by its level. *)
 val meter : float -> Node.t
 
-(** What applies, only while it does: the goal, reminders, a resume after a
-    usage limit, a Nix collection, transfers and the model's plan; each opens its command. *)
+(** Active reminders, scheduled resumes, Nix collections and transfers. *)
 val notes : App.Model.t -> inject:(App.Action.t -> unit Effect.t) -> Node.t

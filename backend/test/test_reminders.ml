@@ -244,7 +244,7 @@ let%expect_test "a user message sent while it works starts the count over" =
     |}]
 ;;
 
-let%expect_test "not after an error, an abort, in plan mode or past the budget" =
+let%expect_test "not after an error, an abort or past the budget" =
   with_agent ~reminders:[ keep_going ] [ Reply.error "HTTP 400: bad request" ]
   @@ fun _t agent _ ->
   Or_error.ok_exn (Agent.prompt agent "fail");
@@ -271,17 +271,6 @@ let%expect_test "not after an error, an abort, in plan mode or past the budget" 
       user "[Client: the user is on another client, which cannot display components: do not call rende"
     assistant:
     tool bash: [cancelled]
-    |}];
-  with_agent ~reminders:[ keep_going ] [ text "the plan" ]
-  @@ fun _t agent _ ->
-  Agent.set_mode agent ~plan:true;
-  Or_error.ok_exn (Agent.prompt agent "plan it");
-  Agent.wait_idle agent;
-  [%expect
-    {|
-    request: 1 messages
-      user "[Plan mode is on: you are planning, not implementing. Investigate with read-only tools (ba"
-    assistant: the plan
     |}];
   with_agent ~reminders:[ keep_going ] [ text ~output:500_000 "expensive" ]
   @@ fun _t agent _ ->
@@ -331,34 +320,6 @@ let%expect_test "it waits for a running background job, then reminds" =
     request: 9 messages
       user "[prigh reminder: r1, as you ended your turn (2 of 2)] Don't stop until done." <reminder: Reminder r1: Don't stop until done. (2/2)>
     assistant: truly done
-    notice: reminder r1 fired 2 times in a row; it fires again after your next message
-    |}]
-;;
-
-let%expect_test "a goal's continuation comes first; the reminder after it stops"
-  =
-  with_agent
-    ~config:[ "goal_max_continuations", `Number "1" ]
-    ~reminders:[ keep_going ]
-    [ text "a"; text "b"; text "c"; text "d" ]
-  @@ fun _t agent _ ->
-  Or_error.ok_exn (Agent.set_goal agent "ship it");
-  Agent.wait_idle agent;
-  [%expect
-    {|
-    request: 1 messages
-      user "[prigh goal] Work on this goal until it is fully achieved:" <goal: Goal: ship it>
-    assistant: a
-    request: 3 messages
-      user "[prigh goal: continuation 1 of 1] Continue working toward the goal:" <goal_continuation: Goal: continuing (1/1)>
-    assistant: b
-    notice: goal stopped: it used all 1 automatic continuations; /goal resume continues it
-    request: 5 messages
-      user "[prigh reminder: r1, as you ended your turn (1 of 2)] Don't stop until done." <reminder: Reminder r1: Don't stop until done. (1/2)>
-    assistant: c
-    request: 7 messages
-      user "[prigh reminder: r1, as you ended your turn (2 of 2)] Don't stop until done." <reminder: Reminder r1: Don't stop until done. (2/2)>
-    assistant: d
     notice: reminder r1 fired 2 times in a row; it fires again after your next message
     |}]
 ;;

@@ -340,8 +340,6 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     /code-font [recursive|system] the font of code, commands and output
     /confirm [on|off|mode] set the mode for this and new sessions: smart or auto (full access)
     /mode [mode] pick or set the mode: smart or auto (full access)
-    /plan [on|off] toggle plan mode: the model investigates and plans, changing no files, until you turn it off
-    /todos show the model's plan (its update_plan steps)
     /permissions show the mode, the allow/ask/deny rules (config and this session) and the calls smart mode remembered, to forget (smart mode judges them again; the hosts they permitted ask again)
     /notify [on|off] tell you when a turn ends or something waits for you while the tab is hidden
     /usage how much of your Claude and ChatGPT subscriptions' usage limits you have used, in Settings
@@ -370,6 +368,8 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     /delete [undo|session...] delete a message from the transcript and the model's context (a reply with its tool calls' results): pick it, newest first; undo brings the latest deletion back; with sessions, deletes them after a confirmation
     /delete-archived delete every archived session, after a confirmation
     /auto-archive [DAYS|off] show how long a session goes without activity before it is archived; DAYS|off: archive after DAYS days (off: never, only by hand), in Settings
+    /clone copy this session into a new one
+    /fork start a new session from an earlier message
     |}];
   H.type_ h "/mod";
   H.key h "Tab";

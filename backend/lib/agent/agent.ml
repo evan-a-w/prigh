@@ -107,16 +107,12 @@ module State = struct
     ; subagents : Background_tasks.Summary.t list
     ; jobs : Background_tasks.Summary.t list
     ; budget_usd : float option
-    ; goal : Goal.t option
-    ; goal_max_continuations : int
     ; reminders : Reminder.t list
     ; reminder_stops : int
     ; resume_at : float option
     ; approval_mode : Approval_mode.t
-    ; plan_mode : bool
     ; no_host : string option
     ; computer_control : string option
-    ; plan : Plan.t option
     ; session_rules : string list
     ; allowed_calls : string list
     ; home : Session.Home.t option
@@ -309,9 +305,7 @@ type t =
   ; pending_questions :
       (Pending_question.t * User_question.Reply.t Promise.u) String.Table.t
   ; mutable approval_mode : Approval_mode.t
-  ; mutable plan_mode : bool
   ; mutable session_rules : Approval_rule.t list
-  ; mutable plan : Plan.t option
   ; mutable shell_seq : int
   ; mutable hosts : Host.t list
     (** every connected client able to run tools, set by the server *)
@@ -355,7 +349,6 @@ type t =
     (** MCP problems already reported, so each is told once *)
   ; max_budget_usd : float option
     (** the budget of sessions that set none, overriding the config's *)
-  ; mutable goal : Goal.t option
   ; mutable review : Review_state.t (** as [Session.review] reads it *)
   ; mutable reminders : Reminder.t list
   ; reminder_tracker : Reminder.Tracker.t
@@ -397,29 +390,23 @@ let path_messages session =
     | _ -> None)
 ;;
 
-(* The approval mode, plan mode, the session's rules and its plan, as the
-   session recorded them; a session without an approval entry starts in the
-   config's mode. *)
+(* A session without a recorded approval mode starts in the config's mode. *)
 let restore_approvals t =
   (match Session.approval t.session with
-   | Some { approval; plan; chat } ->
+   | Some { approval; chat } ->
      t.approval_mode
      <- (if chat
          then Ask
          else
            Result.ok (Approval_mode.of_string approval)
-           |> Option.value ~default:t.config.approval_mode);
-     t.plan_mode <- plan
-   | None ->
-     t.approval_mode <- t.config.approval_mode;
-     t.plan_mode <- false);
+           |> Option.value ~default:t.config.approval_mode)
+   | None -> t.approval_mode <- t.config.approval_mode);
   Hashtbl.clear t.allowed_calls;
   List.iter (Session.allowed_calls t.session) ~f:(fun (a : Allowed_call.t) ->
     Hashtbl.set t.allowed_calls ~key:a.call ~data:a);
   t.session_rules
   <- List.filter_map (Session.allow_rules t.session) ~f:(fun rule ->
-       Result.ok (Approval_rule.of_string rule));
-  t.plan <- Plan.latest (path_messages t.session)
+       Result.ok (Approval_rule.of_string rule))
 ;;
 
 (* The setting kept when [model] becomes the session's: the closest one it
@@ -462,7 +449,6 @@ let aux_model t =
 ;;
 
 let restore_settings t =
-  t.goal <- Session.goal t.session;
   t.review <- Session.review t.session;
   t.reminders <- Session.reminders t.session;
   (match Session.model t.session with
@@ -941,20 +927,16 @@ let state t =
   ; subagents = Background_tasks.summaries t.background ~kind:Subagent
   ; jobs = Background_tasks.summaries t.background ~kind:Job
   ; budget_usd = budget t
-  ; goal = t.goal
-  ; goal_max_continuations = t.config.goal_max_continuations
   ; reminders = t.reminders
   ; reminder_stops = Reminder.Tracker.stops t.reminder_tracker
   ; resume_at = Option.map t.resume ~f:(fun r -> r.at)
   ; approval_mode = t.approval_mode
-  ; plan_mode = t.plan_mode
   ; no_host = no_host t
   ; computer_control =
       Option.map (Computer_consent.granted t.computer_consent) ~f:(fun id ->
         match List.find (hosts t) ~f:(fun h -> String.equal h.id id) with
         | Some host -> host.name
         | None -> t.active_host_name)
-  ; plan = t.plan
   ; session_rules = List.map t.session_rules ~f:Approval_rule.to_string
   ; allowed_calls =
       Hashtbl.data t.allowed_calls
@@ -1006,14 +988,13 @@ let queue_update t =
 
 let signal_steer t = Eio.Condition.broadcast t.steer_signal
 
-(* ---- approvals, plan mode and questions --------------------------------- *)
+(* ---- approvals and questions --------------------------------- *)
 
 let record_approval t =
   ignore
     (Session.set_approval
        t.session
        ~mode:(Approval_mode.to_string t.approval_mode)
-       ~plan:t.plan_mode
        ~chat:false
      : Session.Entry.t)
 ;;
@@ -1034,7 +1015,6 @@ let environment t =
   ; tools =
       List.map (Tools.for_model t.model (own_tools t)) ~f:Tool.name
       |> List.dedup_and_sort ~compare:String.compare
-  ; plan_mode = t.plan_mode
   ; chat_mode = false
   ; client = Some (Option.value t.client ~default:Other)
   ; user_info = Option.bind t.user_info ~f:User_info.text
@@ -1063,13 +1043,9 @@ let restore_told t =
 
 (* Before a change, so that a session that has not recorded what the model
    was told yet (a new or an old one) still tells it after being loaded
-   again. Before the system prompt is built only plan mode can need telling:
-   the prompt describes the rest. *)
+   again. *)
 let environment_changed t =
-  if
-    Option.is_some (Session.system_prompt t.session)
-    || not (Bool.equal t.plan_mode t.told.plan_mode)
-  then record_told t
+  if Option.is_some (Session.system_prompt t.session) then record_told t
 ;;
 
 let tell t told =
@@ -1077,25 +1053,16 @@ let tell t told =
   record_told t
 ;;
 
-let switch_mode ?approval ?plan t =
-  let approval = Option.value approval ~default:t.approval_mode in
-  let plan = Option.value plan ~default:t.plan_mode in
-  if
-    not
-      (Approval_mode.equal approval t.approval_mode
-       && Bool.equal plan t.plan_mode)
+let set_mode ~approval t =
+  if not (Approval_mode.equal approval t.approval_mode)
   then (
     t.approval_mode <- approval;
-    t.plan_mode <- plan;
-    environment_changed t;
     record_approval t;
     recheck_confirms t;
     signal_steer t;
     state_changed t)
 ;;
 
-(* The notes for the model when plan mode changed since it was last
-   told. *)
 let mode_notes t =
   let now = environment t in
   match
@@ -1290,22 +1257,6 @@ let pending_questions t =
     String.compare a.call_id b.call_id)
 ;;
 
-let track_plan t (event : Agent_event.t) =
-  match event with
-  | Tool_end { call; result }
-    when String.equal call.name Plan.tool_name && not result.is_error ->
-    (match
-       Or_error.bind
-         (Content.Tool_call.parse_arguments call)
-         ~f:Plan.of_arguments
-     with
-     | Ok plan ->
-       t.plan <- plan;
-       state_changed t
-     | Error _ -> ())
-  | _ -> ()
-;;
-
 let config t = t.config
 
 let cancel_resume_timer t =
@@ -1473,8 +1424,7 @@ let set_config ?(session_mode = true) t (config : Config.t) =
   in
   adopt_config t config;
   (* [/confirm MODE] changes the default and the session at once. *)
-  if session_mode && mode_changed
-  then switch_mode t ~approval:config.approval_mode
+  if session_mode && mode_changed then set_mode t ~approval:config.approval_mode
 ;;
 
 let save_as_default t =
@@ -2186,14 +2136,6 @@ let forget_allowed_calls t which =
        Or_error.errorf "no remembered call is %S: /permissions lists them" line)
 ;;
 
-let plan_text (p : Plan.t) =
-  String.concat
-    ~sep:"\n"
-    (Option.to_list p.explanation
-     @ List.map p.steps ~f:(fun s ->
-       sprintf "- [%s] %s" (Plan.Status.to_string s.status) s.step))
-;;
-
 (* What [approve] weighs about a call. *)
 module Check = struct
   type t =
@@ -2282,7 +2224,6 @@ let check t (context : Tool.Context.t) tool args : Check.t =
   let decide () =
     Approval.decide
       ~mode:t.approval_mode
-      ~plan:t.plan_mode
       ~host_permitted:(Option.is_none (held ()))
       ~worktrees
       ~rules
@@ -2290,7 +2231,6 @@ let check t (context : Tool.Context.t) tool args : Check.t =
       ~cwd
       ~home
       ~destructive:(Tool_spec.Destructive.call tool.spec.destructive args)
-      ~changes_work:(Plan_mode.changes_work ~tool:name args)
       call
   in
   let shown_name, summary =
@@ -2346,9 +2286,6 @@ let check t (context : Tool.Context.t) tool args : Check.t =
          ; worktrees
          ; requests = Approval_judge.requests (Session.messages t.session)
          ; task
-         ; goal = Option.map t.goal ~f:(fun g -> g.text)
-         ; plan = Option.map t.plan ~f:plan_text
-         ; plan_mode = t.plan_mode
          })
   ; call =
       lazy
@@ -2414,7 +2351,6 @@ let approve_on_host t : Tool.approver =
     | Some (Error _) -> assert false (* no timeout *)
     | Some (Ok (Deny reason)) -> Some (Tool_refusal.Denied reason)
     | Some (Ok (Allow | Always)) ->
-      (* Plan mode may have started while the user was deciding. *)
       (match decide () with
        | Deny text -> Some (Tool_refusal.Refused text)
        | Allow | Ask _ | Judge _ ->
@@ -2509,7 +2445,7 @@ let approve_on_host t : Tool.approver =
   if String.equal (Tool.name tool) Tool_computer.name
   then (
     (* The consent stands for the approval mode's question too: a deny rule
-       or plan mode still refuses. A call on a host without it (an external
+       still refuses. A call on a host without it (an external
        harness keeps it served, [Injected_tools]) refuses before anyone is
        asked. *)
     match
@@ -3136,21 +3072,13 @@ let system_prompt ?(cancel = Cancellation.never) t =
     if not (Cancellation.is_cancelled cancel)
     then (
       ignore (Session.set_system_prompt t.session ~text : Session.Entry.t);
-      tell t { now with plan_mode = t.told.plan_mode; client = t.told.client });
+      tell t { now with client = t.told.client });
     text
 ;;
 
 let full_system_prompt t = system_prompt t
 
-(* ---- goal ------------------------------------------------------------- *)
-
-let set_goal_state t goal =
-  t.goal <- goal;
-  ignore (Session.set_goal t.session goal : Session.Entry.t)
-;;
-
-(* Goal messages are not user messages, but carry the mode notes too. *)
-let goal_message t ~source text =
+let injected_message t ~source text =
   let notes = mode_notes t in
   Message.user
     ~origin:{ Injected.empty with notes; source = Some source }
@@ -3158,7 +3086,7 @@ let goal_message t ~source text =
 ;;
 
 let reminder_message t (reminder : Reminder.t) ~repeat =
-  goal_message
+  injected_message
     t
     ~source:
       (Reminder
@@ -3176,27 +3104,6 @@ let due_reminders t =
   List.map
     (Reminder.Tracker.due t.reminder_tracker t.reminders)
     ~f:(reminder_message t ~repeat:None)
-;;
-
-let stop_goal t ~reason =
-  match t.goal with
-  | Some goal when Goal.is_active goal ->
-    set_goal_state t (Some { goal with status = Stopped { reason } });
-    broadcast
-      t
-      (Notice (sprintf "goal stopped: %s; /goal resume continues it" reason))
-  | Some _ | None -> ()
-;;
-
-let complete_goal t ~summary =
-  match t.goal with
-  | Some goal when Goal.is_active goal ->
-    set_goal_state t (Some { goal with status = Done { summary } });
-    broadcast t (Notice ("goal complete: " ^ summary));
-    state_changed t;
-    Ok ()
-  | Some _ | None ->
-    Or_error.error_string "no goal is active, so there is nothing to complete"
 ;;
 
 (* ---- review --------------------------------------------------------- *)
@@ -3304,14 +3211,6 @@ let reply_tools t =
   if List.is_empty t.review.comments then [] else [ reply_tool t ]
 ;;
 
-(* Offered only while a goal is active, and never to subagents. *)
-let goal_tools t =
-  match t.goal with
-  | Some goal when Goal.is_active goal ->
-    [ Tool_goal.create ~complete:(complete_goal t) ]
-  | Some _ | None -> []
-;;
-
 (* Summaries written by an external harness's model, on its own harness. *)
 let complete_summary t : Compaction.Summariser.Complete.t option =
   Option.map
@@ -3360,7 +3259,7 @@ let loop_config ?cancel t =
   { Agent_loop.Config.model = t.model
   ; thinking = t.thinking
   ; system = Some (system_prompt ?cancel t)
-  ; tools = permitted_tools t (tools t @ goal_tools t @ reply_tools t)
+  ; tools = permitted_tools t (tools t @ reply_tools t)
   ; max_turns = None
   ; max_tokens = None
   ; retries = Agent_loop.Config.default_retries
@@ -3590,13 +3489,13 @@ let with_pasted text pasted =
 ;;
 
 (* Without a system prompt yet, it is to be built from the current
-   environment: only plan mode, which it does not describe, is told. *)
+   environment. The client still needs to be announced. *)
 let take_notes t =
   let now = environment t in
   let told =
     if Option.is_some (Session.system_prompt t.session)
     then t.told
-    else { now with plan_mode = t.told.plan_mode; client = t.told.client }
+    else { now with client = t.told.client }
   in
   let notes = Told_environment.notes ~told now ~host_name:t.active_host_name in
   if not (List.is_empty notes) then tell t now;
@@ -4299,8 +4198,7 @@ let name_subagent t ~task ~siblings ~cancel =
    when its session opens: a change costs a new process and its prompt
    cache). The tools it was served stay served ([Injected_tools]), refused
    when they no longer apply; these are offered throughout, refusing when
-   called out of place, so that they never add one: [goal_complete] when no
-   goal is active and [reply_to_comment] without comments. [computer] is offered while
+   called out of place, e.g. [reply_to_comment] without comments. [computer] is offered while
    the active host runs it, and refused on a host without it. *)
 let external_tools t =
   Tools.for_model
@@ -4310,7 +4208,7 @@ let external_tools t =
         then [ Tool_computer.tool ]
         else [])
      @ mcp_tools t)
-  @ [ reply_tool t; Tool_goal.create ~complete:(complete_goal t) ]
+  @ [ reply_tool t ]
 ;;
 
 let run_tools t =
@@ -4324,7 +4222,6 @@ let turn_input t ~context ~prompts ~kind : Engine_intf.Turn.Input.t =
   ; prompts
   ; thinking = t.thinking
   ; approval = t.approval_mode
-  ; plan = t.plan_mode
   ; model = External_model.native_id t.model
   ; kind
   }
@@ -4411,7 +4308,7 @@ let rec prewarm_with ~mcp_listed t =
 let prewarm t = prewarm_with ~mcp_listed:false t
 
 (* No run starts on a session this backend cannot run (its engine is not
-   deployed here): neither the user's nor mail, resumes, goals or
+   deployed here): neither the user's nor mail, resumes or
    background reports, which would otherwise run the harness in its place. *)
 let stopped t =
   Option.exists t.dependency ~f:(fun d ->
@@ -4540,8 +4437,6 @@ and run_now ~kind ~tried ~then_ t prompts =
                        let l = Steer_queue.take_steers t.queue in
                        if not (List.is_empty l) then queue_update t;
                        let queued = List.map l ~f:(user_message ~cancel t) in
-                       (* A plan mode switched during the run is told
-                          between turns. *)
                        let note =
                          if List.is_empty queued
                          then (
@@ -4577,7 +4472,6 @@ and run_now ~kind ~tried ~then_ t prompts =
                ; emit =
                    (fun event ->
                      account t event;
-                     track_plan t event;
                      match event with
                      | Agent_start -> ()
                      | (Message_start m | Message_end m) when recorded m -> ()
@@ -4880,47 +4774,6 @@ and run_now ~kind ~tried ~then_ t prompts =
                         : Message.t list))
                else false
              in
-             (* The goal carries on after a run that ended normally; anything else
-       stops it, except a hand-over or a resume, which carry on the run. *)
-             let goal_continues =
-               match t.goal with
-               | Some goal when current && Goal.is_active goal ->
-                 let max = t.config.goal_max_continuations in
-                 if cancelled
-                 then (
-                   stop_goal t ~reason:"the run was aborted";
-                   false)
-                 else if Option.is_some handover || resuming
-                 then false
-                 else if t.plan_mode
-                 then
-                   (* The model cannot work towards the goal in plan mode: it
-                carries on once the user turns plan mode off. *)
-                   false
-                 else (
-                   match budget_exhausted t, last_stop added with
-                   | Some _, _ ->
-                     stop_goal t ~reason:"the session's budget is spent";
-                     false
-                   | None, Some (Error e) ->
-                     stop_goal t ~reason:("the run failed: " ^ e);
-                     false
-                   | None, Some Aborted ->
-                     stop_goal t ~reason:"the run was aborted";
-                     false
-                   | None, (Some (End_turn | Tool_use | Length) | None) ->
-                     if goal.continuations >= max
-                     then (
-                       stop_goal
-                         t
-                         ~reason:
-                           (sprintf
-                              "it used all %d automatic continuations"
-                              max);
-                       false)
-                     else true)
-               | Some _ | None -> false
-             in
              (* After an abort, finished tasks wait for the next prompt (or the next
        one to finish) rather than restarting the run at once. *)
              let cancelled = cancelled || Cancellation.is_cancelled cancel in
@@ -4958,38 +4811,11 @@ and run_now ~kind ~tried ~then_ t prompts =
                          && (Background_tasks.has_undelivered t.background
                              || has_mail t)
                        then Some (`Prompts [])
-                       else if goal_continues
-                       then (
-                         match t.goal with
-                         | Some goal ->
-                           let goal =
-                             { goal with
-                               continuations = goal.continuations + 1
-                             }
-                           in
-                           set_goal_state t (Some goal);
-                           Some
-                             (`Prompts
-                                 [ goal_message
-                                     t
-                                     ~source:
-                                       (Goal_continuation
-                                          { continuation = goal.continuations
-                                          ; max =
-                                              t.config.goal_max_continuations
-                                          })
-                                     (Goal.continuation_message
-                                        goal
-                                        ~max_continuations:
-                                          t.config.goal_max_continuations)
-                                 ])
-                         | None -> None)
                        else if
                          current
                          && (not cancelled)
                          && Option.is_none handover
                          && (not resuming)
-                         && (not t.plan_mode)
                          && Option.is_none (budget_exhausted t)
                          && (not (Background_tasks.has_running t.background))
                          &&
@@ -5002,7 +4828,7 @@ and run_now ~kind ~tried ~then_ t prompts =
                          | prompts -> Some (`Prompts prompts))
                        else None))
              in
-             (* A hand-over, a queued message, a goal's continuation or a reminder
+             (* A hand-over, a queued message, or a reminder
        carries on: the run's next state says [running] again, with no idle
        moment in between (in which the server would evict a session without
        clients). *)
@@ -5515,9 +5341,7 @@ let create_internal
     ; unattended = (fun () -> None)
     ; pending_questions = String.Table.create ()
     ; approval_mode = config.approval_mode
-    ; plan_mode = false
     ; session_rules = []
-    ; plan = None
     ; shell_seq = 0
     ; hosts = []
     ; gone_computer = None
@@ -5536,7 +5360,6 @@ let create_internal
         { host = ""
         ; cwd
         ; tools = []
-        ; plan_mode = false
         ; chat_mode = false
         ; client = None
         ; user_info = None
@@ -5558,7 +5381,6 @@ let create_internal
     ; mcp_auth
     ; mcp_noticed = String.Set.empty
     ; max_budget_usd
-    ; goal = None
     ; review = Review_state.empty
     ; reminders = []
     ; reminder_tracker = Reminder.Tracker.create ()
@@ -6481,7 +6303,7 @@ let review_since t ~root ?path ?index () =
   |> Or_error.all
 ;;
 
-(* ---- budget, goal and resume ----------------------------------------- *)
+(* ---- budget and resume ----------------------------------------- *)
 
 let set_budget t usd =
   match usd with
@@ -6493,61 +6315,6 @@ let set_budget t usd =
     ignore (Session.set_budget t.session ~usd : Session.Entry.t);
     state_changed t;
     Ok ()
-;;
-
-let goal_prompt t goal =
-  if is_running t
-  then ()
-  else
-    start_run
-      t
-      [ goal_message
-          t
-          ~source:(Goal_start { goal = goal.Goal.text })
-          (Goal.start_message goal)
-      ]
-;;
-
-let set_goal t text =
-  let text = String.strip text in
-  if String.is_empty text
-  then
-    Or_error.error_string
-      "say what done means, e.g. /goal all tests pass (/goal off clears it)"
-  else (
-    match Option.first_some t.unavailable (budget_exhausted t) with
-    | Some reason -> Or_error.error_string reason
-    | None ->
-      let goal = Goal.create text in
-      set_goal_state t (Some goal);
-      state_changed t;
-      goal_prompt t goal;
-      Ok ())
-;;
-
-let clear_goal t =
-  match t.goal with
-  | None -> Or_error.error_string "there is no goal; /goal TEXT sets one"
-  | Some _ ->
-    set_goal_state t None;
-    state_changed t;
-    Ok ()
-;;
-
-let resume_goal t =
-  match t.goal with
-  | None -> Or_error.error_string "there is no goal; /goal TEXT sets one"
-  | Some goal when Goal.is_active goal ->
-    Or_error.error_string "the goal is already active"
-  | Some goal ->
-    (match Option.first_some t.unavailable (budget_exhausted t) with
-     | Some reason -> Or_error.error_string reason
-     | None ->
-       let goal = { goal with status = Active; continuations = 0 } in
-       set_goal_state t (Some goal);
-       state_changed t;
-       goal_prompt t goal;
-       Ok ())
 ;;
 
 (* ---- reminders --------------------------------------------------------- *)
@@ -6595,37 +6362,6 @@ let clear_reminders t =
   | _ :: _ ->
     set_reminders t [];
     Ok ()
-;;
-
-(* Leaving plan mode while idle carries on an active goal, which waited for
-   the user to leave it. *)
-let set_mode ?approval ?plan t =
-  let was_planning = t.plan_mode in
-  switch_mode ?approval ?plan t;
-  match t.goal with
-  | Some goal
-    when was_planning
-         && (not t.plan_mode)
-         && Goal.is_active goal
-         && (not (is_running t))
-         && Option.is_none (budget_exhausted t)
-         && goal.continuations < t.config.goal_max_continuations ->
-    let goal = { goal with continuations = goal.continuations + 1 } in
-    set_goal_state t (Some goal);
-    start_run
-      t
-      [ goal_message
-          t
-          ~source:
-            (Goal_continuation
-               { continuation = goal.continuations
-               ; max = t.config.goal_max_continuations
-               })
-          (Goal.continuation_message
-             goal
-             ~max_continuations:t.config.goal_max_continuations)
-      ]
-  | Some _ | None -> ()
 ;;
 
 let no_resume =
@@ -6848,7 +6584,6 @@ let rewind t ~to_ =
   with_exclusive t ~error:"cannot rewind while a run is in progress" (fun () ->
     let%bind.Or_error () = Runner.rewind (runner t) t.session ~to_ in
     Or_error.map (Session.rewind t.session ~to_) ~f:(fun () ->
-      t.plan <- Plan.latest (path_messages t.session);
       restore_told t;
       state_changed t))
 ;;

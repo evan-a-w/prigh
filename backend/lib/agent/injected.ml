@@ -21,7 +21,7 @@ module Note = struct
           { before : string
           ; after : string
           }
-      | Plan_mode of { on : bool }
+      | Legacy
       | Chat_mode of { on : bool }
       | Steer of
           { from_user : bool
@@ -41,11 +41,16 @@ module Note = struct
           }
     [@@deriving sexp, jsonaf, equal]
 
+    let t_of_jsonaf = function
+      | `Array (`String "Plan_mode" :: _) -> Legacy
+      | json -> t_of_jsonaf json
+    ;;
+
     let wire = function
       | Host _ -> "host"
       | Cwd _ -> "cwd"
       | Tools _ | Editor _ -> "tools"
-      | Plan_mode _ -> "plan_mode"
+      | Legacy -> "legacy"
       | Chat_mode _ -> "chat_mode"
       | Steer _ -> "steer"
       | Client _ -> "client"
@@ -76,10 +81,7 @@ module Note = struct
           (List.filter_opt [ names "added" added; names "removed" removed ])
     | Editor { before; after } ->
       sprintf "File edits now use %s instead of %s" after before
-    | Plan_mode { on = true } ->
-      "Plan mode on: the model was told to plan, not change files"
-    | Plan_mode { on = false } ->
-      "Plan mode off: the model was told it can change files"
+    | Legacy -> "Historical note"
     | Chat_mode { on = true } ->
       "Chat mode on: the model was told it has no machine, only chat tools"
     | Chat_mode { on = false } ->
@@ -142,9 +144,9 @@ module Note = struct
         with
         | Some name -> Some (Host { name })
         | None when String.is_prefix line ~prefix:"[Plan mode is on: " ->
-          Some (Plan_mode { on = true })
+          Some Legacy
         | None when String.is_prefix line ~prefix:"[Plan mode is off: " ->
-          Some (Plan_mode { on = false })
+          Some Legacy
         | None when String.is_prefix line ~prefix:"[Chat mode is on: " ->
           Some (Chat_mode { on = true })
         | None when String.is_prefix line ~prefix:"[Chat mode is off: " ->
@@ -247,11 +249,7 @@ module Source = struct
         ; to_ : string
         ; error : string
         }
-    | Goal_start of { goal : string }
-    | Goal_continuation of
-        { continuation : int
-        ; max : int
-        }
+    | Legacy
     | Reminder of
         { name : string
         ; repeat : int option [@sexp.option] [@jsonaf.option]
@@ -276,11 +274,15 @@ module Source = struct
         }
   [@@deriving sexp, jsonaf, equal]
 
+  let t_of_jsonaf = function
+    | `Array (`String ("Goal_start" | "Goal_continuation") :: _) -> Legacy
+    | json -> t_of_jsonaf json
+  ;;
+
   let kind = function
     | Delivery _ -> "delivery"
     | Handover _ -> "handover"
-    | Goal_start _ -> "goal"
-    | Goal_continuation _ -> "goal_continuation"
+    | Legacy -> "legacy"
     | Reminder _ -> "reminder"
     | Resume -> "resume"
     | Shell _ -> "shell"
@@ -297,9 +299,7 @@ module Source = struct
       String.capitalize (String.concat ~sep:", " reports)
     | Handover { from; to_; error = _ } ->
       sprintf "Handed over from %s to %s" from to_
-    | Goal_start { goal } -> "Goal: " ^ first_line goal
-    | Goal_continuation { continuation; max } ->
-      sprintf "Goal: continuing (%d/%d)" continuation max
+    | Legacy -> "Historical message"
     | Reminder { name; repeat = Some repeat; max = Some max } ->
       sprintf "Reminder %s (%d/%d)" (first_line name) repeat max
     | Reminder { name; repeat = _; max = _ } -> "Reminder " ^ first_line name
@@ -374,36 +374,12 @@ module Source = struct
     Handover { from; to_; error }
   ;;
 
-  let goal text =
-    let open Option.Let_syntax in
-    match String.chop_prefix text ~prefix:"[prigh goal] " with
-    | Some rest ->
-      let%bind _, rest = String.lsplit2 rest ~on:'\n' in
-      let%bind rest =
-        String.substr_index rest ~pattern:"<goal>\n"
-        >>| fun i -> String.drop_prefix rest (i + String.length "<goal>\n")
-      in
-      let%map i = String.substr_index rest ~pattern:"\n</goal>" in
-      Goal_start { goal = String.prefix rest i }
-    | None ->
-      let%bind rest =
-        String.chop_prefix text ~prefix:"[prigh goal: continuation "
-      in
-      let%bind numbers, _ = String.lsplit2 rest ~on:']' in
-      (match String.split numbers ~on:' ' with
-       | [ n; "of"; m ] ->
-         let%bind continuation = Int.of_string_opt n in
-         let%map max = Int.of_string_opt m in
-         Goal_continuation { continuation; max }
-       | _ -> None)
-  ;;
-
   let infer text =
     if String.is_prefix text ~prefix:"Summary of the conversation so far:\n"
     then Some Summary
     else if String.is_prefix text ~prefix:"[prigh: the usage limit has reset."
     then Some Resume
-    else List.find_map [ delivery; handover; goal ] ~f:(fun parse -> parse text)
+    else List.find_map [ delivery; handover ] ~f:(fun parse -> parse text)
   ;;
 end
 

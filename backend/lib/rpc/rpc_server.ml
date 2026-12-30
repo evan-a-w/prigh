@@ -60,9 +60,6 @@ let methods =
   ; "review"
   ; "init"
   ; "set_budget"
-  ; "set_goal"
-  ; "clear_goal"
-  ; "resume_goal"
   ; "add_reminder"
   ; "remove_reminder"
   ; "clear_reminders"
@@ -2902,7 +2899,6 @@ let subagent_engines t agent =
       | Some [] | None ->
         Option.map (catalog_on t agent ~host adapter) ~f:(fun c -> c.models))
     ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
-    ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
     ~add_spend:(Agent.add_spend agent)
     ~notice:(Agent.notice agent)
     ~spawn:(fun ~sw ~host ~host_name ~adapter launch ->
@@ -4298,7 +4294,12 @@ let bool_param params name ~default =
 (* Older clients must not unknowingly start a tool-enabled session. *)
 let check_session_mode params =
   let%bind.Or_error chat = bool_param params "chat_mode" ~default:false in
-  if chat
+  let%bind.Or_error plan = bool_param params "plan_mode" ~default:false in
+  if plan
+  then
+    Or_error.error_string
+      "Plan mode was removed. Update your client and choose an access level."
+  else if chat
   then
     Or_error.error_string
       "Chat mode was removed. Update your client and choose an access level."
@@ -7398,11 +7399,6 @@ let dispatch
           Or_error.error_string "param \"usd\" must be a finite number")
      | Some _ ->
        Or_error.error_string "param \"usd\" must be a number of dollars or null")
-  | "set_goal" ->
-    Or_error.bind (string_param params "text") ~f:(fun text ->
-      unit_result (Agent.set_goal agent text))
-  | "clear_goal" -> unit_result (Agent.clear_goal agent)
-  | "resume_goal" -> unit_result (Agent.resume_goal agent)
   | "add_reminder" ->
     let open Or_error.Let_syntax in
     let%bind text = string_param params "text" in
@@ -7538,16 +7534,8 @@ let dispatch
       | None -> Ok None
       | Some s -> Or_error.map (Approval_mode.of_string s) ~f:Option.some
     in
-    let flag name =
-      match param params name with
-      | None | Some `Null -> Ok None
-      | Some `True -> Ok (Some true)
-      | Some `False -> Ok (Some false)
-      | Some _ -> Or_error.errorf "param %S must be a boolean" name
-    in
     let%bind () = check_session_mode params in
-    let%bind plan = flag "plan_mode" in
-    Agent.set_mode ?approval ?plan agent;
+    Option.iter approval ~f:(fun approval -> Agent.set_mode ~approval agent);
     ok (state_json (Agent.state agent))
   | "forget_allowed_call" ->
     let open Or_error.Let_syntax in

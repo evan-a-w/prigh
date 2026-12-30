@@ -13,8 +13,8 @@ open! Import
       handoff is what carries the conversation over then. Some agents never
       answer [session/load]: once the replay has gone quiet for
       [load_quiet] (2s), the session counts as loaded.
-    - Plan mode is the agent's [plan] mode, when it has one; the model, its
-      [model] config option, when it offers the session's. *)
+    - The adapter sets the model through the session's [model] option
+      when the agent offers one. *)
 
 val create
   :  ?load_quiet:Time_float.Span.t
@@ -31,13 +31,10 @@ val create
 
 (** What an ACP agent can do, from what it advertises: no rewind or context
     edits; compaction through its compact command ([compact_command]: it
-    lists [/compact] or [/compress]), else by prigh's summary; plan mode when
-    it has a [plan] mode (or when [backend_hosted], enforced by prigh);
+    lists [/compact] or [/compress]), else by prigh's summary;
     images when it takes them. *)
 val capabilities_of
   :  ?quirks:Acp_agent.Quirks.t (** steering mid-turn, for an agent that can *)
   -> ?compact_command:bool
-  -> ?backend_hosted:bool
   -> Acp_client_codec.Agent_capabilities.t option
-  -> Acp_client_codec.Session_config.t
   -> Capabilities.t

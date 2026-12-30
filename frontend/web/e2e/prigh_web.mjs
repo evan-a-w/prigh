@@ -59,8 +59,8 @@ const script2 = [
   { text: "Noted." },
   { text: "Noted." },
 ];
-// After another restart: a bash call that asks first, a question, a plan made
-// in plan mode, a run to queue messages in, then a session to archive.
+// After another restart, ask before running bash, answer a question,
+// queue messages during a run, then archive a session.
 const script3 = [
   { text: "building", tool_calls: [{ id: "b1", name: "bash", arguments: { command: "echo built-ok" } }] },
   { text: "Built." },
@@ -73,15 +73,6 @@ const script3 = [
     }],
   },
   { text: "SQLite it is." },
-  {
-    text: "here is the plan",
-    tool_calls: [
-      { id: "p1", name: "update_plan",
-        arguments: { plan: [{ step: "Write the schema", status: "pending" }, { step: "Test it", status: "pending" }] } },
-    ],
-  },
-  { text: "1. Write the **schema**\n2. Test it" },
-  { text: "Implementing." },
   // Long enough to queue messages while it runs.
   { text: "waiting", tool_calls: [{ id: "w2", name: "bash", arguments: {
     command: `timeout 300 sh -c 'until [ -f ${join(dir, "queue-go")} ]; do sleep 0.1; done'` } }] },
@@ -991,8 +982,7 @@ try {
   }
   // 11. Approvals. In mode ask a bash call asks first: "always" allows its
   //     rule for the rest of the session. The model's question is answered
-  //     with clicks; in plan mode it plans until the user turns plan mode
-  //     off.
+  //     with clicks.
   await stopServer();
   await bodyHas("reconnecting");
   await startServer(`127.0.0.1:${port}`, join(dir, "script3.json"));
@@ -1085,24 +1075,6 @@ try {
   await page.waitForFunction(() => document.activeElement?.closest(".composer"));
   await send("/mode auto");
   await page.locator(".toast", { hasText: "Mode: auto" }).waitFor();
-  await send("/plan on");
-  await page.locator(".toast", { hasText: "Mode: plan" }).waitFor();
-  await page.locator(".context-card .mode-line .status-detail-value", { hasText: "Plan mode" }).waitFor({ state: "attached" });
-  await page.waitForFunction(() => !document.querySelector(".composer .awaiting"));
-  await showStatus("plan mode (/plan)");
-  section("plan mode: the composer's placeholder");
-  console.log(await page.locator("#editor").getAttribute("placeholder"));
-  await send("plan it");
-  await bodyHas("Test it");
-  await idle();
-  await showTurn("the plan, in plan mode");
-  await send("/plan off");
-  await page.waitForFunction(() => !document.querySelector("#editor")?.placeholder.toLowerCase().includes("plan"));
-  await send("go ahead");
-  await bodyHas("Implementing.");
-  await idle();
-  await showStatus("plan mode off");
-  await showTurn("implementing");
   await send("/permissions");
   await page.locator(".modal").waitFor();
   await show("permissions", ".modal");

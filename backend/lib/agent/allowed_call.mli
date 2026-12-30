@@ -5,8 +5,7 @@ open! Import
     model ({!Approval_judge}) allowed it, or the user did after the model
     held it. The session records it ([allowed_call] entries), and the exact
     same call (tool, arguments, host and directory) runs again without being
-    judged for the rest of the session, while in [smart] mode; rules and
-    plan mode still come first ({!Approval.decide}).
+    judged for the rest of the session, while in [smart] mode. Rules still come first ({!Approval.decide}).
 
     A call on another host ([on_host]) the user lets run is recorded too, in
     any mode: it permits that host for the rest of the session. *)

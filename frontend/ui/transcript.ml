@@ -98,9 +98,8 @@ let user_item (user : P.Message.User.t) : Item.t =
      | None -> User user)
 ;;
 
-(* A message of the harness's shows its notes (plan mode turned on with a
-   goal's message) before its own line; one of notes only (sent between
-   turns) is just them. A user's message shows them itself. *)
+(* Harness notes appear before the message, or alone between turns.
+   A user's message shows its own notes. *)
 let user_items (user : P.Message.User.t) : Item.t list =
   let origin = Option.value user.origin ~default:P.Origin.empty in
   let notes =
