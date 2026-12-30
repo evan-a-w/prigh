@@ -16,6 +16,7 @@ type t =
   | Mcp
   | Git_hosting
   | Nix_store (** superusers only *)
+  | Admin (** superusers only *)
   | Account
 [@@deriving sexp_of, equal, enumerate]
 

@@ -243,6 +243,8 @@ module Method : sig
         prigh; without [confirm] only finds it, for the user to consent *)
     (** moves the attached session to [adapter] (or ["harness"]), with a
         handoff; replies with its {!State} *)
+    | Backup_status
+    | Set_backup_schedule of { enabled : bool; time : string }
     | Nix_store_status (** superusers: {!Nix_store_status} *)
     | Nix_store_gc of { delete_generations : Nix_generations.t option }
     (** superusers: {!Nix_gc_progress} events, then a {!Nix_gc_report}; can

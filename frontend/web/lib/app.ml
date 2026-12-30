@@ -286,6 +286,7 @@ module Reply_tag = struct
     | Prefs
     | Generated of string
     | Git of Git_bar.Reply.t
+    | Backups_loaded of { saved : bool }
     | Nix_status of { open_settings : bool }
     | Nix_collected
     | Memory_loaded
@@ -528,6 +529,10 @@ module Action = struct
     | Open_snippets of int option
     | Open_help
     | Open_settings
+    | Backup_save of
+        { enabled : bool
+        ; time : string
+        }
     | Usage_refresh
     | Adapters_refresh
     | Copy_text of
@@ -877,6 +882,7 @@ module Model = struct
     ; leave_ok : bool
     ; landing : bool
     ; forges : Forges.t
+    ; backups : (Backup_status.t, string) Result.t option
     ; nix_gc : Nix_gc.t
     ; usage : Usage_page.t
     ; adapters : Adapters_page.t
@@ -996,6 +1002,7 @@ module Model = struct
         ; leave_ok
         ; landing
         ; forges
+        ; backups
         ; nix_gc
         ; usage
         ; adapters
@@ -1109,6 +1116,7 @@ module Model = struct
     && phys_equal leave_ok b.leave_ok
     && phys_equal landing b.landing
     && phys_equal forges b.forges
+    && phys_equal backups b.backups
     && phys_equal nix_gc b.nix_gc
     && phys_equal usage b.usage
     && phys_equal adapters b.adapters
@@ -1512,6 +1520,7 @@ let init =
   ; leave_ok = false
   ; landing = false
   ; forges = Forges.empty
+  ; backups = None
   ; nix_gc = Nix_gc.empty
   ; usage = Usage_page.empty
   ; adapters = Adapters_page.empty
@@ -2614,8 +2623,16 @@ let fetch_section (m : Model.t) : Settings_section.t -> _ = function
   | Usage | Models -> fetch_logins_usage m
   | Engines when composer_engine m -> fetch_adapters m
   | Engines -> m, []
-  | Appearance | Sessions | New_sessions | Git_hosting | Nix_store | Account ->
-    m, []
+  | Admin when superuser m ->
+    ( { m with backups = None }
+    , [ call Backup_status ~tag:(Backups_loaded { saved = false }) ] )
+  | Admin
+  | Appearance
+  | Sessions
+  | New_sessions
+  | Git_hosting
+  | Nix_store
+  | Account -> m, []
 ;;
 
 (* Superusers see the Nix store there, as it is now; everyone their memory. *)
@@ -5996,6 +6013,7 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
     ; ui = Ui_state.empty
     ; agents = Agents.empty
     ; forges = Forges.empty
+    ; backups = None
     ; nix_gc = { Nix_gc.empty with collecting = m.nix_gc.collecting }
     ; usage = Usage_page.empty
     ; adapters = Adapters_page.empty
@@ -10340,6 +10358,18 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
        then { m with jump = { m.jump with fetching = None } }
        else m)
     , [] )
+  | Backups_loaded { saved }, result ->
+    if not (superuser m)
+    then m, []
+    else (
+      let result =
+        Result.bind result ~f:(fun json ->
+          Result.map_error (Backup_status.of_json json) ~f:Error.to_string_hum)
+      in
+      let m = { m with backups = Some result } in
+      if saved && Result.is_ok result
+      then toast m "Backup schedule saved"
+      else m, [])
   | Nix_status _, result ->
     let result =
       Result.bind result ~f:(fun json ->
@@ -12206,6 +12236,7 @@ let setting_opener (m : Model.t) (setting : Control_setting.t) =
   | Engines
   | Usage
   | Nix_store
+  | Admin
   | Account ->
     (match Control_setting.page setting with
      | Some (section, _) -> open_settings ~section m
@@ -12802,7 +12833,8 @@ let sent_to_bottom ((m : Model.t), cmds) =
 let update_connected (m : Model.t) (action : Action.t) =
   match action with
   | Start -> m, start_commands m
-  | Hello hello -> { m with hello = Some hello; nix_gc = Nix_gc.empty }, []
+  | Hello hello ->
+    { m with hello = Some hello; backups = None; nix_gc = Nix_gc.empty }, []
   | Saved_login -> { m with saved_login = true }, []
   (* What another session does is not this one's. *)
   | Event e
@@ -13133,6 +13165,15 @@ let update_connected (m : Model.t) (action : Action.t) =
   | Open_snippets cursor -> open_snippets m ~cursor
   | Open_help -> open_dialog m Help
   | Open_settings -> open_settings m
+  | Backup_save { enabled; time } ->
+    if superuser m
+    then
+      ( { m with backups = None }
+      , [ call
+            (Set_backup_schedule { enabled; time })
+            ~tag:(Backups_loaded { saved = true })
+        ] )
+    else m, []
   | Usage_refresh -> fetch_logins_usage m
   | Adapters_refresh -> fetch_adapters ~refresh:true m
   | Copy_text { text; copied } -> m, [ Command.Copy { text; copied } ]
