@@ -82,6 +82,7 @@ module Entry = struct
           ; cost_usd : float
           ; purpose : string option [@jsonaf.option] [@sexp.option]
           }
+      | Session_work of Session_tree.t
       | Resume_at of { at : float option }
       | Told_environment of Told_environment.t
       | Review of Review_state.Change.t
@@ -311,6 +312,7 @@ module Totals = struct
       (** each reply's model and usage, newest first *)
     ; mutable name : string option
     ; mutable description : string option
+    ; mutable work : Session_tree.t
     ; mutable resume_at : float option
     }
 
@@ -320,6 +322,7 @@ module Totals = struct
     ; replies = []
     ; name = None
     ; description = None
+    ; work = Session_tree.idle
     ; resume_at = None
     }
   ;;
@@ -336,6 +339,7 @@ module Totals = struct
     | Message (Assistant a) -> t.replies <- (a.model, a.usage) :: t.replies
     | Name { name } -> t.name <- Some name
     | Description { text; native = _ } -> t.description <- Some text
+    | Session_work work -> t.work <- work
     | Resume_at { at } -> t.resume_at <- at
     | _ -> ()
   ;;
@@ -443,6 +447,7 @@ let worth_saving (line : Line.t) =
           | Archived _
           | Pinned _
           | Spend _
+          | Session_work _
           | Resume_at _
           | Told_environment _
           | Repo _
@@ -891,6 +896,7 @@ let step ~find position (s : Path_state.t) (e : Entry.t) : Path_state.t =
     | Archived _
     | Pinned _
     | Spend _
+    | Session_work _
     | Resume_at _
     | Told_environment _
     | Repo _
@@ -963,6 +969,7 @@ let step ~find position (s : Path_state.t) (e : Entry.t) : Path_state.t =
   | Archived _
   | Pinned _
   | Spend _
+  | Session_work _
   | Resume_at _
   | Repo _
   | Agent_worktree _
@@ -1111,6 +1118,7 @@ let add_entry t (entry : Entry.t) =
   | Forget_allowed_call _
   | Archived _
   | Spend _
+  | Session_work _
   | Resume_at _
   | Told_environment _
   | Review _
@@ -1465,6 +1473,17 @@ let spend_for t ~purpose =
 ;;
 
 let replies t = List.rev t.totals.replies
+let work t = t.totals.work
+
+let set_work t work =
+  if not (Session_tree.equal t.totals.work work)
+  then ignore (append t (Session_work work) : Entry.t)
+;;
+
+let node t =
+  Session_tree.node ~id:t.id ~parent:t.parent ~name:t.totals.name (work t)
+;;
+
 let resume_at t = t.totals.resume_at
 
 let set_resume_at t at =
@@ -1657,6 +1676,7 @@ let context_cwds t =
       | Archived _
       | Pinned _
       | Spend _
+      | Session_work _
       | Resume_at _
       | Told_environment _
       | Repo _
@@ -2103,6 +2123,7 @@ let fork ?at t ~dir =
             | Archived _
             | Pinned _
             | Spend _
+            | Session_work _
             | Resume_at _
             | Agent_worktree _
             | Transcript_filter _ -> None
@@ -2200,6 +2221,7 @@ module Summary = struct
     ; archived : bool option
     ; pinned : bool
     ; last_activity : float
+    ; work : Session_tree.t [@sexp.default Session_tree.idle]
     ; resume_at : float option
     ; bytes : int
     ; repo : Git_location.t option option
@@ -2319,6 +2341,7 @@ let archived_and_activity t ~mtime =
         | Forget_allowed_call _
         | Pinned { pinned = true }
         | Spend _
+        | Session_work _
         | Resume_at _
         | Told_environment _
         | Repo _
@@ -2398,6 +2421,7 @@ let summarise t ~path ~mtime =
   ; archived
   ; pinned = t.pinned
   ; last_activity
+  ; work = work t
   ; resume_at = resume_at t
   ; bytes = 0
   ; repo = repo t
@@ -2777,6 +2801,7 @@ let to_markdown t =
     | Archived _
     | Pinned _
     | Spend _
+    | Session_work _
     | Resume_at _
     | Told_environment _
     | Repo _

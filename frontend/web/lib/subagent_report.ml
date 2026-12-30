@@ -26,7 +26,11 @@ let of_string text =
 
 let started text =
   let open Option.Let_syntax in
-  let%bind rest = String.chop_prefix text ~prefix:"started agent " in
+  let%bind rest =
+    Option.first_some
+      (String.chop_prefix text ~prefix:"Started session ")
+      (String.chop_prefix text ~prefix:"started agent ")
+  in
   let%map id, _ = String.lsplit2 rest ~on:' ' in
   id
 ;;

@@ -494,7 +494,8 @@ let agents_key (m : App.Model.t) t : App.Action.t option =
   | ("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9") when alt ->
     let n = Int.of_string t.key in
     Option.some_if
-      (n <= List.length (Agents.children m.agents m.subagent_chat))
+      (n <= List.length (App.child_sessions m)
+       || n <= List.length (Agents.children m.agents m.subagent_chat))
       (App.Action.Open_subagent_n n)
   | _ -> None
 ;;

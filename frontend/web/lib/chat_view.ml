@@ -80,9 +80,17 @@ let skill_card (skill : Skill_message.t) =
 (* A note of the harness's in the transcript's margin: a glyph and a line,
    unfolding to exactly what the model saw. *)
 let note ?at times ~(kind : Origin.Kind.t) ~title text =
+  let expanded, text =
+    match kind, String.lsplit2 text ~on:'\n' with
+    | Delivery, Some (header, body)
+      when String.is_prefix header ~prefix:"[session " ->
+      Attr.create "open" "", body
+    | _ -> Attr.empty, text
+  in
   Node.details
     ~attrs:
       [ Attr.class_ "note"
+      ; expanded
       ; Attr.create
           "data-kind"
           (match kind with

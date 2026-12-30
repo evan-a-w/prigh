@@ -443,20 +443,24 @@ The composer (`composer/`), from the bottom up:
 
 ### Subagents and background work
 
-- `Tool_subagent` (`tools/`): `subagent {task, tools?, model?, thinking?,
-  cwd?, max_turns?, context?, name?, fork?, worktree?, host?, engine?}`
-  defaults to the caller's engine and host. Harness children use `Agent.run_child`,
-  `run_now` and `Harness_runner` with the caller's authority and an aggregate
-  turn limit across job wakes. `Composer_subagent` still manages external CLI
-  lifetimes; even with open adapter work, a job report wakes the child.
-  At depth 0 it runs in the background and returns an id (`a<n>`); deeper
-  calls block and return the report. `fork` starts from the caller's
-  conversation (`Subagent_fork`, `Conversation`, or `Handoff`); `worktree`
-  gives it a git worktree; `host` and `engine` (held for explicit user
-  approval if not asked for) run it on another host or deployed engine.
-- `subagent_status`, `subagent_cancel`, `subagent_message`,
-  `subagent_continue` act on running or finished subagents;
-  `Subagent_inbox` delivers messages to a running one.
+- `Tool_subagent.for_sessions` is the delegation tool set for both the
+  server and headless runs. `subagent` creates a normal session with its
+  own id, host, cwd, model, thinking level, engine and optional worktree.
+  `fork` copies conversation context. The server registers the session
+  through the same agent factory as a session opened by a user. Delegation
+  has no separate depth or turn budget.
+- `Session_work` records status, reason, delegation and any explicit tool
+  selection in the session log. Only delegated sessions treat their
+  parent as an orchestration link. The sidebar excludes them. The
+  `session_tree` state field contains self, parent and direct children.
+  `Rpc_server` rebuilds those links from summaries on startup and resumes
+  working and partially blocked sessions when their host is ready.
+- `session_status` reports progress. Child reports and `subagent_message`
+  use the namespace's `Session_questions` mailbox. Messages wake idle
+  sessions and join busy sessions at the next step. Pending mail is
+  in memory until consumed. `subagent_models` enumerates model and thinking
+  options for the active host from the backend's model registry and
+  adapter catalogues.
 - Shell jobs: `bash` with `background: true` at depth 0 starts a job
   (`j<n>`) running the same call through the executor, so it runs on the
   active host; `Tool_jobs` has `job_status`, `job_output`, `job_input`,
@@ -468,19 +472,10 @@ The composer (`composer/`), from the bottom up:
   tree (SIGTERM, then SIGKILL) without waiting on output a daemon holds,
   and `Host_watchdog` gives up on a tool host silent past a command's
   timeout.
-- `Background_tasks` holds both kinds per agent (in the agent's switch, so
-  `abort` leaves them running) and delivers each finished task's report
-  exactly once: an idle agent starts a run with it, a running loop takes
-  it at the next turn boundary.
-- `Background_tasks.child` links live scopes. Each child has a `Session.t`
-  with its parent's id under the parent's data directory (`children/aN/`).
-  Children stay out of the sidebar and top-level session index. Temporary
-  trees stay in memory. Continuations reuse the child session.
-- `Subagent_log` records status and messages in the root session's data
-  directory. Composer emits nested message events for child tool calls,
-  results and replies. After restart the log restores the parent-facing
-  list and transcripts. Live processes and parked continuations end at
-  shutdown.
+- `Background_tasks` delivers job reports at the next turn boundary or
+  wakes an idle agent. An abort leaves jobs running.
+- Legacy nested-agent transcripts remain readable via `Subagent_log`.
+  New child transcripts use normal session storage and paging.
 
 ## Models and providers
 

@@ -347,6 +347,8 @@ val create
 
 val subscribe : t -> f:(Event.t -> unit) -> unit
 val state : t -> State.t
+val report_status : t -> Session_tree.Status.t -> string -> unit
+val resume_work : t -> unit
 
 (** The engine doing the session's runs, and what it supports. *)
 val engine : t -> Engine_id.t

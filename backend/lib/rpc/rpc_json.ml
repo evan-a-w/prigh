@@ -715,6 +715,10 @@ let entry (e : Session.Entry.t) =
       [ "kind", str "pinned"; ("pinned", if pinned then `True else `False) ]
     | Spend { usage = u; cost_usd; purpose = _ } ->
       [ "kind", str "spend"; "usage", usage u; "cost_usd", float cost_usd ]
+    | Session_work w ->
+      [ "kind", str "session_work"
+      ; "status", str (Session_tree.Status.label w.status)
+      ]
     | Resume_at { at } ->
       [ "kind", str "resume_at"
       ; "at", Option.value_map at ~default:`Null ~f:ms

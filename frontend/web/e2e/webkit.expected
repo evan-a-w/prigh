@@ -103,6 +103,7 @@ three lines
 cwd
 /
 count some lines
+Done
 <HOSTNAME>
 V4.1 Flash
 === webkit: a budget in the ring's card ===
@@ -211,29 +212,10 @@ still there?
 <TIME>
 back again
 <TIME>
-=== webkit: its line opens its chat ===
-on show: a1
-Survey the project
-<TIME>
-asking a helper
-subagent
-Count the files
-The survey: 3 files.
-<TIME>
-breadcrumb: cwd / count some lines / Survey the project
-composer: Message Survey the project…
-=== webkit: Alt+1: its own subagent's chat ===
-on show: a1/n1
-Count the files
-<TIME>
-There are 3 files.
-<TIME>
-breadcrumb: cwd / count some lines / Survey the project / Count the files
-composer: Message the parent agent
-Esc: back to a1
-Esc: back to the session's chat: true
-Alt+1 from the session: a1
-the breadcrumb's session: back to its chat: true
+=== webkit: child sessions ===
+child has its own address: true
+grandchild has its own address: true
+back to the root
 === webkit: a shell in the terminal panel ===
 <HOSTNAME>
 <CWD>
@@ -302,6 +284,12 @@ Cancel
 Create folder and switch
 created on the host: true
 === webkit: an environment note above the prompt ===
+delivery closed: ↩
+Session <ID>
+<TIME>
+delivery closed: ↩
+Session <ID>
+<TIME>
 cwd closed: ⌂
 Working directory is now <CWD>/sub
 === webkit: the prompt shows only what was typed ===
@@ -338,9 +326,9 @@ Low
 High
 Default
 Max
-model's menu: over the composer, shifted inside the composer, inside the window; focus in it: true
+model's menu: above the composer, shifted inside the box, inside the window; focus in it: true
 the chip: V4.1 Flash; closed: true; focus: editor
-model's menu: over the composer, shifted inside the composer, inside the window; focus in it: true
+model's menu: above the composer, shifted inside the box, inside the window; focus in it: true
 === webkit: the model chip's menu, filtered ===
 DeepSeek V4.1 FlashDeepSeek
 Alt+1
@@ -350,7 +338,7 @@ Alt+1
 <CWD>/sub
 The only host: run prigh tool-host -connect SERVER on a machine, or a prigh TUI connected to this backend, to add one.
 Enter chooses, ← → the next setting, Esc closes
-host's menu: over the composer, shifted inside the composer, inside the window; focus in it: true
+host's menu: above the composer, at the chip's left edge, inside the window; focus in it: true
 === webkit: mode ask ===
 Context 0% full, $<COST>: details
 mode: Asks: edits & commands
@@ -515,13 +503,13 @@ count some lines
 <SIZE>
 Cancel
 Delete 2
-session files before: 3
+session files before: 5
 === webkit: deleted ===
 Deleted 2 sessions (<SIZE>)
 cwd
 <AGE>
 one more
-session files after: 1
+session files after: 3
 === webkit: /cd: the directory popup ===
 Directories
 ↑↓ Tab Enter Esc Ctrl+Enter as typed
@@ -1586,22 +1574,17 @@ the card: no worktrees
 none
 === webkit: session card: the worktrees unfolded ===
 feat/ui 1 changed (here)
-=== webkit: session card: a subagent's chat ===
-Count the modules
-<time>
-There are 42 modules.
-<time>
-breadcrumb: prigh / Count the modules with a subagent / Count the modules
-composer: 1, focus in the editor: true
-its task as a filled prompt: true
-the composer where it is in the session's chat: true
-=== webkit: session card: Esc: back to the session ===
-the session's transcript: true, focus in the editor: true
+=== webkit: session card: child session ===
+composer: 1
+visible task: true
+returned to parent
 === webkit: session card: a phone, 390x844 ===
 card beside the chat: 0
 Activity
-Subagents
-1 finished
+This session
+Working
+↳ Count the modules
+Done
 Jobs
 1
 echo again; sleep 600
@@ -1613,13 +1596,15 @@ running
 Automations
 Worktrees
 1
-inside the screen: true; rows 44px or more: true (8)
+inside the screen: true; rows 44px or more: true (7)
 Esc closes it
 === webkit: session card: a phone, 320x640 ===
 card beside the chat: 0
 Activity
-Subagents
-1 finished
+This session
+Working
+↳ Count the modules
+Done
 Jobs
 1
 echo again; sleep 600
@@ -1631,7 +1616,7 @@ running
 Automations
 Worktrees
 1
-inside the screen: true; rows 44px or more: true (8)
+inside the screen: true; rows 44px or more: true (7)
 Esc closes it
 === webkit: session card: errors ===
 none
@@ -2739,13 +2724,9 @@ prigh desktop: signing in in the window
 prigh desktop: stdin closed: the window is gone
 === webkit: desktop_signin: errors ===
 none
-=== webkit: steer: its line opens its chat: the composer writes to it ===
-a1's chat (cwd / survey the project / Survey the project); Steer Survey the project (Enter) or queue a follow-up (Alt+Enter)…
-stop button: 1
-=== webkit: steer: Esc ===
-the session's chat (cwd / survey the project); Steer (Enter) or queue a follow-up (Alt+Enter)…
-still running: true
-Alt+1: a1's chat (cwd / survey the project / Survey the project); Steer Survey the project (Enter) or queue a follow-up (Alt+Enter)…
+=== webkit: steer: open child ===
+running: 1
+same session: true
 === webkit: steer: queued for it ===
 Steer
 use the tests
@@ -2757,49 +2738,14 @@ Edit
 Remove from the queue
 === webkit: steer: edited ===
 in the editor: then summarise
-=== webkit: steer: delivered, it finished ===
-a1's chat (cwd / survey the project / Survey the project); Message Survey the project…
-=== webkit: steer: its transcript ===
-Survey the project
-<TIME>
-Looking around.
-bash
-timeout 300 sh -c 'until [ -f sub-go ]; do sleep 0.1; done'; echo sub-go
-use the tests
-<TIME>
-Using the tests, as asked.
-<TIME>
-then summarise
-<TIME>
-Summary: 3 files, all tested.
-<TIME>
-=== webkit: steer: its report on its way ===
-Couldn't send it to a1: a1 has finished and its report is on its way to the main agent: tell the main agent instead, or have it start a new subagent. Your message is back in the editor.
-in the editor: check the docs too
-=== webkit: steer: the main agent got the report ===
-in the editor: check the docs too
-=== webkit: steer: carried on ===
-in the editor: ""
-=== webkit: steer: its transcript ===
-Survey the project
-<TIME>
-Looking around.
-bash
-timeout 300 sh -c 'until [ -f sub-go ]; do sleep 0.1; done'; echo sub-go
-use the tests
-<TIME>
-Using the tests, as asked.
-<TIME>
-then summarise
-<TIME>
-Summary: 3 files, all tested.
-<TIME>
-check the docs too
-<TIME>
-Carrying on: the docs are fine too.
-<TIME>
-=== webkit: steer: the session's chat ===
-the main agent's replies after the report: 1; running: 0
+=== webkit: steer: delivered ===
+use the tests true
+Using the tests, as asked. true
+then summarise true
+Summary: 3 files, all tested. true
+=== webkit: steer: reports ===
+all tested true
+the docs are fine too true
 === webkit: steer: errors ===
 none
 === webkit: subagent_paged: reloaded ===

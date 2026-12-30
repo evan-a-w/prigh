@@ -41,8 +41,18 @@ module Open = struct
     }
 end
 
+module Service = struct
+  type t =
+    { spawn : Session.t -> text:string -> unit Or_error.t
+    ; models : session:string -> string Or_error.t
+    ; family : string -> Session_tree.Node.t list
+    ; cancel : string -> unit Or_error.t
+    }
+end
+
 module Mail = struct
   type t =
+    | Update of Party.t * string
     | Question of Open.t
     | Answer of
         { question : Question.t
@@ -52,7 +62,8 @@ module Mail = struct
 end
 
 type t =
-  { mutable seq : int
+  { mutable service : Service.t option
+  ; mutable seq : int
   ; mutable open_ : Open.t list (** oldest first *)
   ; mail : Mail.t Queue.t String.Table.t (** by the receiving session's id *)
   ; mutable wake : (session:string -> unit Or_error.t) option
@@ -62,9 +73,16 @@ let max_open = 4
 let answer_cut = 6000
 
 let create () =
-  { seq = 0; open_ = []; mail = String.Table.create (); wake = None }
+  { service = None
+  ; seq = 0
+  ; open_ = []
+  ; mail = String.Table.create ()
+  ; wake = None
+  }
 ;;
 
+let serve t service = t.service <- Some service
+let service t = t.service
 let set_wake t wake = t.wake <- Some wake
 
 let wake t ~session =
@@ -86,7 +104,24 @@ let post t ~session mail =
 
 let unpost t ~session mail =
   Option.iter (Hashtbl.find t.mail session) ~f:(fun queue ->
-    Queue.filter_inplace queue ~f:(fun m -> not (phys_equal m mail)))
+    Queue.filter_inplace queue ~f:(fun m -> not (phys_equal m mail));
+    if Queue.is_empty queue then Hashtbl.remove t.mail session)
+;;
+
+let send t ~(from : Party.t) ~session ~text =
+  if String.equal from.id session || String.is_empty (String.strip text)
+  then Or_error.error_string "Send a non-empty message to a different session."
+  else (
+    let mail = Mail.Update (from, text) in
+    post t ~session mail;
+    match wake t ~session with
+    | Ok () -> Ok ()
+    | Error _ as error ->
+      unpost t ~session mail;
+      error
+    | exception exn ->
+      unpost t ~session mail;
+      raise exn)
 ;;
 
 let asked t ~session =
@@ -178,6 +213,14 @@ let has_mail t ~session =
 ;;
 
 let message : Mail.t -> Message.t = function
+  | Update (sender, text) ->
+    let source = "session " ^ sender.id in
+    Message.user
+      ~origin:
+        { Injected.empty with
+          source = Some (Delivery { reports = [ source ] })
+        }
+      (sprintf "[%s]\n%s" source text)
   | Question { question = { id; asker; question; target = _ }; seen = _ } ->
     Message.user
       ~origin:
@@ -223,7 +266,7 @@ let take_mail t ~session =
     List.map (Queue.to_list queue) ~f:(fun mail ->
       (match mail with
        | Question opened -> opened.seen <- true
-       | Answer _ -> ());
+       | Answer _ | Update _ -> ());
       message mail)
 ;;
 

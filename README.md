@@ -13,8 +13,11 @@ What you get:
   running when frontends disconnect; several frontends can share one.
 - **Tools run where you are.** A session's tools run on a *tool host*: the
   backend's machine, a connected laptop or a `prigh tool-host` anywhere.
-- **Subagents and background jobs.** Subagents can get their own git
-  worktree; long commands become background jobs, so the agent never stalls.
+- **Subagents and background jobs.** Each subagent is a session with its
+  own model, reasoning level and optional git worktree. Use Activity or
+  `/agents` to open it, change settings or return to its parent. Child
+  sessions stay out of the sidebar. Working and partially blocked sessions
+  resume on restart. Blocked and done sessions wait for a message.
 - **Git workflow.** Worktrees, `/diff`, a review page with line comments,
   `/commit`, `/push`, and pull requests, issues and CI on GitHub and
   Forgejo/Gitea through your sign-in (no `gh` needed).
@@ -150,8 +153,8 @@ Beyond the TUI it has:
 - panels: a terminal on the tool host (Ctrl+\`), a file browser with
   transfers (Ctrl+Shift+F), a code editor (Alt+E), the review page with
   line comments, commit, push and pull requests (Alt+R), and subagents
-  and jobs (Alt+1…9); a subagent's chat shows its own host, model,
-  folder, branch and context, and the composer writes to it. Select a job
+  and jobs. Alt+1…9 opens a child session with its own host, model,
+  folder, branch, context and composer. Select a job
   in Quick look or a tool call to inspect its command,
   elapsed time, exit status and live tail of combined stdout and stderr;
 - a message menu (right-click) to copy, delete or trim the context, with
@@ -557,6 +560,20 @@ Enter sends a prompt, or steers the run if one is going (after its current
 tool calls). Alt+Enter queues a follow-up for when the turn ends. Esc
 aborts the turn. Subagents and jobs keep running.
 
+### Delegating to sessions
+
+Open Activity to see each child’s status and reason. Open a child to
+change its model or thinking level, steer its current turn or queue a
+follow-up. Its parent is listed in the same panel. In the terminal,
+`/agents` opens the related session picker.
+
+The model can call `subagent_models` before delegating to get the available
+engine, model and thinking combinations. `session_status` lists the parent
+and children and lets the model explain unfinished work. Child replies
+wake the parent, and `subagent_message` works in either direction. The
+session log preserves delivered messages. Messages still waiting in the
+mailbox when the backend stops are held only in memory.
+
 ### Keys
 
 These are the essentials. `/help` (or `/hotkeys`) lists every binding in
@@ -574,7 +591,7 @@ each frontend.
 | Ctrl+F | search the transcript | the browser's find (the page holds the whole transcript) |
 | Ctrl+↑ / Ctrl+↓ | previous / next of your messages | same |
 | Ctrl+G | edit the prompt in `$EDITOR` | |
-| Shift+Tab, Alt+1…9 | focus a subagent | Alt+1…9: subagents panel |
+| Alt+1…9 | use `/agents` to choose a related session | open a child session |
 | Ctrl+X | copy the last reply | same |
 | Ctrl+C / Ctrl+D | clear or abort; twice to quit / quit | |
 | Ctrl+K | kill to end of line | control centre |
