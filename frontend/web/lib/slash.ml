@@ -266,6 +266,8 @@ let every =
       ~args:"[session]"
       "unpin"
       "unpin a session (this one without an argument)"
+  ; c "hide" "hide this child session from the session list"
+  ; c "unhide" "show this child session in the session list"
   ; c
       ~argument:Delete
       ~args:"[undo|session...]"

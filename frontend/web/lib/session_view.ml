@@ -181,23 +181,10 @@ let lineage (m : App.Model.t) =
   Option.value_map m.subagent_chat ~default:[] ~f:(Agents.lineage m.agents)
 ;;
 
-(* Where the session is and what it is: its project, then its name; in a
-   subagent's chat, then the subagents from the top-level one down, each
-   before the last a way back to its chat. *)
+(* The ownership path leads to real sessions. Older embedded subagent
+   chats still extend it with their own in-session navigation. *)
 let breadcrumb (m : App.Model.t) ~inject (state : State.t) =
   let module B = Loon.Breadcrumb in
-  let project =
-    match
-      List.find m.sessions ~f:(fun s -> String.equal s.id state.session_id)
-    with
-    | Some s ->
-      Some
-        (Session_project.name
-           ?host_home:(Tilde.active_host_home state)
-           s
-           ~cwd:state.cwd)
-    | None -> None
-  in
   let separator =
     B.separator
       ~class_:"text-muted-foreground/60"
@@ -250,16 +237,38 @@ let breadcrumb (m : App.Model.t) ~inject (state : State.t) =
           ]
       ])
   in
+  let ancestors =
+    List.concat_map state.session_ancestors ~f:(fun a ->
+      let title =
+        match List.find m.sessions ~f:(fun s -> String.equal s.id a.id) with
+        | Some s -> Session_list.title s
+        | None -> a.name
+      in
+      [ B.item
+          ~class_:"session-owner"
+          [ B.link
+              ~class_:"truncate"
+              ~href:(Session_link.href a.id)
+              ~attrs:
+                [ Attr.title title
+                ; Attr.create Session_link_view.id_attribute a.id
+                ]
+              [ Node.text title ]
+          ]
+      ; separator
+      ])
+  in
   B.root
-    ~class_:"session-crumbs min-w-0"
+    ~class_:"loon session-crumbs min-w-0"
     [ B.list
         ~class_:"flex-nowrap text-sm"
-        ((match project with
-          | Some project ->
-            [ B.item ~class_:"chrome-project shrink-0" [ Node.text project ]
-            ; separator
-            ]
-          | None -> [])
+        ((if List.is_empty ancestors
+          then []
+          else
+            [ B.item
+                ~class_:"session-owners min-w-0"
+                [ B.list ~class_:"flex-nowrap min-w-0" ancestors ]
+            ])
          @ [ B.item
                ~class_:
                  (if List.is_empty lineage
@@ -288,6 +297,8 @@ let chrome (m : App.Model.t) ~inject =
           ~attrs:[ Attr.class_ "chrome-title chrome-subagent" ]
           [ Node.text (Agents.Agent.title a) ]
       | Some _, None when temporary -> Temporary_view.pill m ~inject
+      | Some state, None when not (List.is_empty state.session_ancestors) ->
+        breadcrumb m ~inject state
       | Some state, None ->
         Node.h1
           ~attrs:[ Attr.class_ "chrome-title" ]

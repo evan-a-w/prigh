@@ -33,17 +33,18 @@ setTimeout(() => { console.error("session_links.mjs: timed out"); process.exit(2
 const taskbar = "6cad9f6e0123abcd";
 const links = "3b5c0d1e2f3a4b5c";
 let at = Math.floor(Date.now() / 1000) - 7200;
-const write = (id, name, user, answer) => {
+const write = (id, name, user, answer, owner) => {
   let seq = 0;
   let parent = null;
   const created = new Date(at * 1000).toISOString().replace("T", " ").replace(/\.(\d+)Z$/, ".$1000Z");
-  const lines = [JSON.stringify(["Header", { id, cwd, created_at: created }])];
+  const lines = [JSON.stringify(["Header", { id, cwd, created_at: created, parent: owner }])];
   const entry = payload => {
     const eid = `${id.slice(0, 8)}${String(seq++).padStart(8, "0")}`;
     lines.push(JSON.stringify(["Entry", { id: eid, parent, at: (at += 7), payload }]));
     parent = eid;
   };
   entry(["Name", { name }]);
+  if (owner) entry(["Session_work", { status: ["Done"], reason: "", delegated: true }]);
   entry(["Message", ["User", { text: user }]]);
   entry(["Message", ["Assistant", {
     content: [["Text", answer]],
@@ -52,7 +53,12 @@ const write = (id, name, user, answer) => {
   writeFileSync(join(sessions, `20261001-10000${seq}000_${id}.jsonl`), lines.join("\n") + "\n");
 };
 write(taskbar, "Fix the taskbar entry", "The taskbar entry is blank.", "Fixed: the entry has its title now.");
-write(links, "Session links", "Hello.", "Hello! What can I do?");
+const daily = "0d34c5332cf28f0c";
+const nested = "ea9bbdaf1285c532";
+write(nested, "Verify", "Check the archive.", "Verified.", daily);
+write(daily, "Daily Prigh backups", "Run backups.", "Backed up.", links);
+write(links, "Session links", "Hello.",
+  `[Daily Prigh backups](?session=${daily}) and [Verify archive](?session=${nested}).`);
 // What the model answers each prompt (one per page: the desktop, then each
 // phone).
 const reply = `It was [Fix the taskbar entry](?session=${taskbar}), session 6cad9f6e; not [this one](?session=0badc0de).`;
@@ -183,6 +189,32 @@ try {
   console.log((await toast.innerText()).replace(/\s+/g, " "));
   console.log(await where());
   await screenshot("desktop toast");
+
+  // Real Markdown links to a hidden child and grandchild. Neither is in
+  // the sidebar. Back and Forward must update the transcript in place.
+  const inSession = (id, text) => page.waitForFunction(([id, text]) =>
+    new URLSearchParams(location.search).get("session") === id &&
+    document.querySelector("#chat")?.innerText.includes(text), [id, text]);
+  const chatLink = id => page.locator(`#chat a[data-session-link="${id}"]`).first();
+  await chatLink(daily).click();
+  await inSession(daily, "Run backups.");
+  await page.goBack();
+  await inSession(links, "Daily Prigh backups");
+  await page.goForward();
+  await inSession(daily, "Run backups.");
+  if (!await page.evaluate(() => window.sessionLinksMarker))
+    throw new Error("Session history reloaded the document");
+  await page.goBack();
+  await chatLink(nested).click();
+  await inSession(nested, "Check the archive.");
+  await page.reload();
+  await inSession(nested, "Check the archive.");
+  await page.locator(`.session-crumbs a[data-session-link="${daily}"]`).click();
+  await inSession(daily, "Run backups.");
+  await page.goto(new URL(`?session=${nested}`, page.url()).href);
+  await inSession(nested, "Check the archive.");
+  if (await page.locator(`.sidebar [data-session="${nested}"], .sidebar [data-session="${daily}"]`).count())
+    throw new Error("Following a link exposed hidden sessions in the sidebar");
   await page.context().close();
 
   for (const [w, h] of [[390, 844], [320, 640]]) {

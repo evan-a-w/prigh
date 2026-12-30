@@ -111,6 +111,24 @@ let update delta content =
        delta)
 ;;
 
+let%expect_test "reported status takes precedence over generic activity" =
+  List.iter
+    [ "Working"; "Partially blocked"; "Blocked"; "Done" ]
+    ~f:(fun status ->
+      let session = H.session_json ~running:true "s1" in
+      let session =
+        sprintf {|{"work_status":%S,%s|} status (String.drop_prefix session 1)
+      in
+      let h = H.create ~verbose:false ~sessions:(list [ session ]) () in
+      H.text h ~selector:".session.selected .session-status");
+  [%expect
+    {|
+    Working
+    Partially blocked
+    Blocked
+    |}]
+;;
+
 let%expect_test "the current session: thinking, working" =
   let h =
     H.create

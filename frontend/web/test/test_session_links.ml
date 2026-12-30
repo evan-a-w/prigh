@@ -203,13 +203,48 @@ let%expect_test "following a link: in place, in a new window, or a toast" =
   [%expect {| (Open_window 6cad9f6e0123abcd) |}];
   (* Deleted, or another user's; a typo of one; ambiguous *)
   List.iter [ "0badc0de"; "6cad9f7e"; "7b1e2d3c" ] ~f:(fun id ->
-    H.act h (Follow_session_link { id; new_window = false });
+    H.quiet h (fun () ->
+      H.act h (Follow_session_link { id; new_window = false });
+      if not (String.equal id "7b1e2d3c")
+      then H.fail h "switch_session" (sprintf "no session %S" id));
     H.text h ~selector:".toast:last-child");
   [%expect
     {|
     No session 0badc0de: it was deleted, or it is not yours. The sidebar lists your sessions. (Dismiss)
     No session 6cad9f7e: it was deleted, or it is not yours. Did you mean 6cad9f6e (Fix the taskbar entry)? (Dismiss)
     Session 7b1e2d3c is ambiguous: 7b1e2d3c4f5a6b7c (fix the parser), 7b1e2d3c99999999 (another). Pick it in the sidebar. (Dismiss)
+    |}]
+;;
+
+let%expect_test "hidden links resolve by id, then page by the returned path" =
+  let id = "0d34c5332cf28f0c" in
+  let h = H.create ~sessions () in
+  H.act h (Follow_session_link { id; new_window = true });
+  H.act h (Follow_session_link { id; new_window = false });
+  [%expect
+    {|
+    (Open_window 0d34c5332cf28f0c)
+    (Rpc (method_ switch_session) (params ((path 0d34c5332cf28f0c)))
+     (tag Reload_state))
+    (Focus editor)
+    |}];
+  let finish h =
+    let state = H.state_json ~fields:[ "session_id", `String id ] () in
+    H.quiet h (fun () ->
+      H.reply h "switch_session" (sprintf {|{"state":%s}|} state));
+    print_endline (Option.value_exn (H.model h).state).session_path
+  in
+  finish h;
+  let h = H.create ~sessions () in
+  H.quiet h (fun () ->
+    H.act
+      h
+      (Follow_session_link { id = String.prefix id 8; new_window = false }));
+  finish h;
+  [%expect
+    {|
+    /sessions/0d34c5332cf28f0c.jsonl
+    /sessions/0d34c5332cf28f0c.jsonl
     |}]
 ;;
 

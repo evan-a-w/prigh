@@ -240,19 +240,17 @@ let reload_without_query_param name =
         ^ without_query_param ~search:(Js.to_string location##.search) name)
 ;;
 
-let replace_search f =
+let set_query_param ~push name value =
   let location = Dom_html.window##.location in
-  let search = f ~search:(Js.to_string location##.search) in
-  if not (String.equal search (Js.to_string location##.search))
-  then
-    Dom_html.window##.history##replaceState
-      Js.null
-      (Js.string "")
-      (Js.some (Js.string (Js.to_string location##.pathname ^ search)))
-;;
-
-let replace_query_param name value =
-  replace_search (fun ~search -> with_query_param ~search name value)
+  let current = Js.to_string location##.search in
+  let search = with_query_param ~search:current name value in
+  if not (String.equal search current)
+  then (
+    let url = Js.some (Js.string (Js.to_string location##.pathname ^ search)) in
+    let history = Dom_html.window##.history in
+    if push
+    then history##pushState Js.null (Js.string "") url
+    else history##replaceState Js.null (Js.string "") url)
 ;;
 
 let hash () = Js.to_string Dom_html.window##.location##.hash

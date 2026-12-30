@@ -26,24 +26,22 @@ let fork_advice =
 let background_description =
   "Start a subagent on a task, in the background. "
   ^ fork_advice
-  ^ " Defaults to this session's engine, model and tool host. Only pass \
-     engine, host or a different model when the user explicitly asks for that \
-     engine, machine or model. Give it a subset of your tools, a working \
-     directory or extra context as needed. Returns at once with the agent id; \
-     its final report arrives later as a message starting with [subagent <id> \
-     finished]. Keep working on what does not depend on it, or end your turn: \
-     you are woken by the report. One that runs out of turns can be given more \
-     with subagent_continue."
+  ^ " Defaults to this session's engine, model and tool host. Only pass host \
+     when the user explicitly asks for that machine. Give it a subset of your \
+     tools, a working directory or extra context as needed. Returns at once \
+     with the agent id; its final report arrives later as a message starting \
+     with [subagent <id> finished]. Keep working on what does not depend on \
+     it, or end your turn: you are woken by the report. One that runs out of \
+     turns can be given more with subagent_continue."
 ;;
 
 let sync_description =
   "Delegate a task to a subagent. "
   ^ fork_advice
-  ^ " Defaults to this agent's engine, model and tool host. Only pass engine, \
-     host or a different model when the user explicitly asked for it. Give it \
-     a subset of your tools, a working directory or extra context as needed. \
-     Blocks until it finishes and returns its final report; it cannot delegate \
-     any further."
+  ^ " Defaults to this agent's engine, model and tool host. Only pass host \
+     when the user explicitly asks for that machine. Give it a subset of your \
+     tools, a working directory or extra context as needed. Blocks until it \
+     finishes and returns its final report; it cannot delegate any further."
 ;;
 
 let spawn_spec ~sessions =
@@ -81,15 +79,13 @@ let spawn_spec ~sessions =
            , `String
            , "Engine or adapter to run the subagent on (e.g. \"harness\", \
               \"codex\", \"claude\", \"acp:antigravity\"). Defaults to this \
-              agent's engine. Only set this when the user explicitly asked for \
-              that engine or adapter" )
+              agent's engine." )
          ; ( "model"
            , `String
            , "Model for the subagent: on the harness, a model key, id, name or \
               unambiguous prefix; on an external engine, one of that engine's \
               model ids or names (default: this agent's model on the same \
-              engine, else the target engine's default). Only pass a different \
-              model when the user explicitly asked for it" )
+              engine, else the target engine's default)." )
          ; ( "thinking"
            , `String
            , "Thinking: off, default (the provider's) or an effort level the \
@@ -1732,7 +1728,12 @@ let for_sessions ~current ~questions ~models ~sessions_dir ~worktrees_dir =
          let id = Session.id child in
          Session.set_work
            child
-           { status = Blocked; reason = "Starting"; delegated = true; tools };
+           { status = Blocked
+           ; reason = "Starting"
+           ; delegated = true
+           ; hidden = None
+           ; tools
+           };
          let record entry = ignore (entry : Session.Entry.t) in
          record (Session.set_name child ~name:p.name);
          let host =

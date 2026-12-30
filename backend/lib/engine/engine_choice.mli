@@ -29,6 +29,5 @@ val key : t -> string
 (** ["prigh harness"], ["Codex"], ["Claude Code"], ["Antigravity"]. *)
 val display_name : t -> string
 
-(** Names the user may write in a message to explicitly ask for this engine
-    or adapter (matched as whole words, case-insensitively). *)
+(** Aliases accepted by [Engines.resolve] for this engine or adapter. *)
 val names : t -> string list

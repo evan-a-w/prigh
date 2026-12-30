@@ -2881,6 +2881,7 @@ let%expect_test
     ; created_at = "2026-01-01T00:00:00Z"
     ; updated_at
     ; first_prompt = None
+    ; work_status = None
     ; message_count = 0
     ; parent = None
     ; live = false

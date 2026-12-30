@@ -21,6 +21,7 @@ let session
   ; created_at = "2026-01-01T00:00:00Z"
   ; updated_at = Some updated
   ; first_prompt
+  ; work_status = None
   ; message_count = 4
   ; parent = None
   ; live = false

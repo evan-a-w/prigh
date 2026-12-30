@@ -28,6 +28,7 @@ module Method = struct
         { path : string
         ; archived : bool
         }
+    | Set_hidden of bool
     | Set_pinned of
         { path : string
         ; pinned : bool
@@ -234,6 +235,7 @@ module Method = struct
     | Mcp_sign_in _ -> "mcp_signin"
     | Mcp_sign_out _ -> "mcp_signout"
     | Set_archived _ -> "set_archived"
+    | Set_hidden _ -> "set_hidden"
     | Set_pinned _ -> "set_pinned"
     | Delete_sessions _ -> "delete_sessions"
     | Delete_archived _ -> "delete_archived"
@@ -436,6 +438,7 @@ module Method = struct
         [ "redirect_base", Json.str b ])
     | Set_archived { path; archived } ->
       [ "path", Json.str path; "archived", Json.bool archived ]
+    | Set_hidden hidden -> [ "hidden", Json.bool hidden ]
     | Set_pinned { path; pinned } ->
       [ "path", Json.str path; "pinned", Json.bool pinned ]
     | Delete_sessions { paths; switch_to } ->

@@ -1,7 +1,6 @@
 /* The chat's chrome and the session's status.
 
-   A bar over the chat: the sidebar's toggle, the session's project and
-   name, the panels' toggles (a phone has a strip, phone.css). The context
+   A bar over the chat: the sidebar's toggle, the session breadcrumb, the panels' toggles (a phone has a strip, phone.css). The context
    ring sits in the composer's row, its card over it (status_view.ml).
    The thinking level, the mode and the verbosity are chips beside the host
    (session_chips_view.ml). */
@@ -13,6 +12,29 @@
 .chrome-anchor { position: relative; flex: none; z-index: var(--z-tools); }
 /* While the ⋯ menu is open, the chrome is over its backdrop. */
 .chrome-anchor:has(.menu-open, .chrome-more.open) { z-index: var(--z-menu-anchor); }
+
+/* Keep the current name in view. Only the ancestors scroll when even
+   their shortened labels no longer fit. */
+.session-crumbs .session-owners { flex: none; max-width: 70%; }
+.session-owners > ol { overflow-x: auto; scrollbar-width: thin; }
+.session-owners > ol > li { flex: none; }
+.session-owner a { min-width: 44px; max-width: 22rem; line-height: 32px; }
+.session-owner a:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.app.narrow .session-owner a { max-width: min(36vw, 12rem); line-height: 44px; }
+.app.narrow .session-owners > ol { scrollbar-width: none; }
+
+/* Slide the fade into view as the first ancestor scrolls off the edge. */
+@supports (animation-timeline: scroll(self x)) {
+  @keyframes session-owners-edge { to { mask-position: 0 0; } }
+  .session-owners > ol {
+    mask-image: linear-gradient(to right, transparent 4px, black 24px);
+    mask-size: calc(100% + 24px) 100%;
+    mask-position: 100% 0;
+    animation: session-owners-edge linear both;
+    animation-timeline: scroll(self x);
+    animation-range: 0px 24px;
+  }
+}
 
 /* The phone strip's buttons. */
 .chrome-button.round { width: 34px; height: 34px; border-radius: 50%; color: var(--muted-foreground); }
