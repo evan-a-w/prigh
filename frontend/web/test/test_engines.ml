@@ -415,7 +415,7 @@ let%expect_test
     [tab] button "Favourites"
     [tab] button "Google"
     Gemini 3.8 Flash Current Alt+1 (Star: into the favourites (Alt+F)) ✓
-    Reasoning This session
+    Reasoning
     Antigravity chooses how much it reasons.
     Close_dialog
     |}];
@@ -470,14 +470,14 @@ let%expect_test
                             \n/work") (purpose (Sidebar 2)))))
     (Open_chip Model)
     [tab] button "Favourites"
-    Reasoning This session
+    Reasoning
     Provider controlled (Off) (Minimal) (Low) (Medium) (High) (Extra High) (Max)
     Close_dialog
     (Open_chip Model)
     [tab] button "Favourites"
     [tab] button "OpenAI"
     GPT-6.2-Sol Current Alt+1 (Star: into the favourites (Alt+F)) ✓
-    Reasoning This session
+    Reasoning
     Provider controlled (Off) (Minimal) (Low) (Medium) (High) (Extra High) (Max)
     Close_dialog
     |}]
@@ -907,7 +907,8 @@ let%expect_test
   H.text h ~selector:".pe-catalogue .pe-row[disabled]";
   H.key h "Enter" ~target:Field;
   H.text h ~selector:".pe-catalogue .pe-row[disabled]";
-  [%expect {|
+  [%expect
+    {|
     (Open_chip Model)
     No presets available. (Add from catalogue)
     DeepSeek Flash Provider controlled Alt+1 (Star: into the favourites (Alt+F))
@@ -986,7 +987,8 @@ let%expect_test
   H.text h ~selector:".model-reasoning";
   H.act h (Set_thinking "high");
   H.text h ~selector:".model-reasoning";
-  [%expect {|
+  [%expect
+    {|
     (Open_chip Model)
     Open_presets
     (Edit_preset
@@ -1012,11 +1014,11 @@ let%expect_test
     GPT-6.3-Astra Provider controlled Alt+1 (Star: into the favourites (Alt+F))
     Fast Low Alt+2 (Star: into the favourites (Alt+F))
     (Open_chip Model)
-    Reasoning This session
+    Reasoning
     (Use provider setting) (Off) (Minimal) (Low · default ✓) (Medium) (High) (Extra High) (Max)
     (Rpc (method_ set_thinking) (params ((thinking high))) (tag Thinking_set))
     (Focus popover-filter)
-    Reasoning This session
+    Reasoning
     (Use provider setting) (Off) (Minimal) (Low · default) (Medium) (High ✓) (Extra High) (Max)
     |}]
 ;;

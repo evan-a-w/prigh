@@ -41,7 +41,7 @@ let%expect_test
     (Open_chip Model)
     (Focus popover-filter)
     Place_popover
-    Reasoning This session
+    Reasoning
     (Low) (Medium · default ✓) (High) (Extra High) (Max)
     |}];
   (* Choosing a level: shown at once, waiting on the backend. *)
@@ -54,7 +54,7 @@ let%expect_test
     (Set_thinking xhigh)
     (Rpc (method_ set_thinking) (params ((thinking xhigh))) (tag Thinking_set))
     (Focus popover-filter)
-    Reasoning This session
+    Reasoning
     (Low) (Medium · default) (High) (Extra High ✓) (Max)
     Close_dialog
     (Focus editor)
@@ -114,7 +114,7 @@ let%expect_test
   [%expect
     {|
     (Open_chip Model)
-    Reasoning This session
+    Reasoning
     This model does not reason.
     |}]
 ;;

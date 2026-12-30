@@ -201,9 +201,7 @@ let reasoning (m : App.Model.t) ~inject =
         ]
       ((div
           ~cls:"model-reasoning-head"
-          [ span ~cls:"model-reasoning-title" "Reasoning"
-          ; span ~cls:"model-reasoning-model" "This session"
-          ]
+          [ span ~cls:"model-reasoning-title" "Reasoning" ]
         ::
         (if Option.is_none (Reasoning.known_default model)
          then
@@ -255,9 +253,7 @@ let reasoning (m : App.Model.t) ~inject =
       ~cls:"model-reasoning none"
       [ div
           ~cls:"model-reasoning-head"
-          [ span ~cls:"model-reasoning-title" "Reasoning"
-          ; span ~cls:"model-reasoning-model" "This session"
-          ]
+          [ span ~cls:"model-reasoning-title" "Reasoning" ]
       ; div
           ~cls:"model-reasoning-note"
           [ Node.text
