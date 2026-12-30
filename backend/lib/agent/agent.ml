@@ -467,7 +467,12 @@ let restore_settings t =
      Option.iter (Model_registry.find t.models model_id) ~f:(fun m ->
        t.model <- m;
        t.harness_model <- m);
-     t.thinking <- settle_thinking t.model thinking;
+     (* A restored bridge's model is installed later by [set_runner].
+        Its effort must not be clamped to the temporary harness model. *)
+     t.thinking
+     <- (if External_model.is_external model_id
+         then thinking
+         else settle_thinking t.model thinking);
      t.login
      <- Option.bind (Session.account t.session) ~f:(fun id ->
           Result.ok (Account_ref.of_string id))
@@ -3369,8 +3374,16 @@ let complete_summary t : Compaction.Summariser.Complete.t option =
 
 (* A [compaction_model] that names no known model (a hand-edited file, which
    [Model_registry]'s problems report) leaves summaries to the session's. *)
-let compaction_settings t =
-  { Compaction_settings.max_tokens = Config.compact_at t.config
+let compaction_settings_for t ~window =
+  let configured = Config.compact_at t.config in
+  let max_tokens =
+    match Session.compact_percent t.session with
+    | Some percent when window > 0 ->
+      let cap = Int.max 1 (window * percent / 100) in
+      Some (Option.value_map configured ~default:cap ~f:(Int.min cap))
+    | _ -> configured
+  in
+  { Compaction_settings.max_tokens
   ; model =
       Option.bind t.config.compaction_model ~f:(fun name ->
         Result.ok (resolve_aux_model t name))
@@ -3378,6 +3391,10 @@ let compaction_settings t =
   ; computer_screenshots = t.config.computer_screenshots
   ; computer_screenshots_max = t.config.computer_screenshots_max
   }
+;;
+
+let compaction_settings t =
+  compaction_settings_for t ~window:t.model.context_window
 ;;
 
 let loop_config ?cancel t =
@@ -3748,7 +3765,14 @@ let deliveries t =
 ;;
 
 (* The system prompt names the tools of the model it was built for. *)
-let set_model ?account t model =
+let set_model ?account ?thinking ?compact_percent t model =
+  let compact_percent =
+    match thinking, compact_percent with
+    | None, None when String.equal (Model.key model) (Model.key t.model) ->
+      Session.compact_percent t.session
+    | _ -> compact_percent
+  in
+  Option.iter thinking ~f:(fun level -> t.thinking <- level);
   t.model <- model;
   if not (is_external model) then t.harness_model <- model;
   t.aux_noted <- false;
@@ -3773,6 +3797,7 @@ let set_model ?account t model =
   environment_changed t;
   ignore
     (Session.set_model
+       ?compact_percent
        ?account:(Option.map account ~f:Account_ref.to_string)
        t.session
        ~model:(Model.key model)
@@ -3957,7 +3982,7 @@ let composer_over_threshold t ~tokens =
     | _ -> model
   in
   Compaction_settings.should_compact
-    (compaction_settings t)
+    (compaction_settings_for t ~window:model.context_window)
     model
     ~input_tokens:tokens
 ;;
@@ -6155,7 +6180,12 @@ let set_thinking t thinking =
   Or_error.map (Model.check_thinking t.model thinking) ~f:(fun thinking ->
     t.thinking <- thinking;
     ignore
-      (Session.set_model t.session ~model:(Model.key t.model) ~thinking
+      (Session.set_model
+         ?account:(Session.account t.session)
+         ?compact_percent:(Session.compact_percent t.session)
+         t.session
+         ~model:(Model.key t.model)
+         ~thinking
        : Session.Entry.t);
     state_changed t)
 ;;

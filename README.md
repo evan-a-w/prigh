@@ -335,10 +335,9 @@ tools run on the tool host you choose, and prigh's own tools they lack
 ...) are served to them as an MCP server named `prigh`; your custom
 instructions and what prigh knows about you go to them too.
 
-In Bridge and Host modes, prigh asks Codex and Claude Code to compact
-between turns above 80% of the context window or `compact_at_tokens`,
-whichever comes first. The CLI can still compact during a turn.
-Use `/compact` to compact now or `/compaction` to adjust the token cap.
+Prigh asks Codex and Claude Code to compact between turns. The CLI can
+still compact during a turn. Use `/compact` to compact now or
+`/compaction` to adjust the token cap.
 
 ```
 prigh serve -engines harness,composer -adapters codex,claude,antigravity,bridge:codex,bridge:claude,bridge:antigravity,opencode
@@ -346,11 +345,9 @@ prigh serve -engines harness,composer -adapters codex,claude,antigravity,bridge:
 
 (or `$PRIGH_ENGINES`, `$PRIGH_ADAPTERS`; the first engine is the default for
 new sessions). Users, settings and sign-ins are the same on either engine,
-so one backend can run both or you can run one of each. When more than one
-mode is deployed, prigh-web's model menu has a **Native / Bridge / Host**
-mode selector, flat model pickers (and the TUI's `/model`) tag models as
-`<name> @ native`, `<name> @ bridge`, or `<name> @ host`, and picking a
-model switches modes transparently. New sessions use the configured
+so one backend can run both or you can run one of each. Picking a model
+switches modes automatically. The TUI's `/model` tags models with
+`@ native`, `@ bridge` or `@ host`. New sessions use the configured
 default model. `/new codex` (or `/new native`, `/new bridge`, `/new host`,
 or another deployed adapter) starts a session on an engine, and `/engine`
 switches a session to another agent (or back to `native`), which gets the
@@ -373,6 +370,50 @@ you. The Home Manager module installs Codex, Claude Code, Antigravity
 (`agy` >= 1.5.0, the flake's if your nixpkgs' is older; it and Claude Code
 are unfree) and OpenCode by default (the Docker image has them too), and
 Goose with `agents.goose`; Grok Build is not in nixpkgs.
+
+### Model presets in prigh-web
+
+The 15 built-in presets are read-only and shared by all users. The menu
+shows those available on your account. Selecting one switches the session
+to **Full access** (`auto`), which allows tools to run without asking.
+Plan mode and permission rules still apply. Auto-compaction starts at 80%
+of the context window or the configured token cap, whichever comes first.
+
+| Engine | Built-in models | Provider reasoning default |
+|---|---|---|
+| Codex Bridge | GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna | Codex's live `defaultReasoningEffort` |
+| Claude Bridge | Opus, Sonnet, Fable, Haiku | Medium for [Opus and Sonnet 5.6, Fable 5.2 and Haiku 5.5](https://code.claude.com/docs/en/model-config) |
+| Antigravity Bridge | Gemini Helium, Gemini 4 Neon | [High](https://antigravity.google/docs/models/) |
+| Antigravity Bridge | Gemini 4 Hydrogen | [Medium](https://antigravity.google/blog/gemini-4-hydrogen-in-google-antigravity/) |
+| Antigravity Bridge | Gemini 4 Carbon, Gemini 4 Argon | Provider controlled |
+| Native harness | DeepSeek V4 Pro, Flash | [High](https://api-docs.deepseek.com/guides/thinking_mode) |
+
+Built-ins follow the provider default at selection time. Prigh applies
+a known, supported level explicitly so a remembered CLI choice cannot
+override it. Otherwise the provider controls reasoning.
+Gemini presets require a matching model on the
+Antigravity Bridge. The [Gemini API](https://ai.google.dev/gemini-api/docs/thinking)
+lists Medium for Carbon, but API defaults can differ from Bridge defaults.
+
+The reasoning checkmark shows the session's current choice. Changing it
+affects only this session. Selecting the preset again applies its saved
+default. To save your own settings, open **Advanced** and choose **Fork
+preset** or **Add from catalogue**. The catalogue includes older models.
+
+Your custom presets follow your account. You can edit their reasoning,
+keep the session's access level or set one, and choose a compaction limit
+(1–80%). The limit survives reloads and reasoning changes until you switch
+models. Only custom presets offer **Replace**. Choose a successor and
+**Save and use** to move the old preset to **Show more**. Adding or
+forking keeps both visible.
+
+For maintainers, update [Model_preset](frontend/protocol/model_preset.ml)
+after checking the exact engine key and supported reasoning levels. Move
+a superseded entry from `defaults` to `previous` with its original ID.
+Give its successor a fresh ID unique across both lists. Retired built-ins
+remain read-only under **Show more**. Keep user-owned copies under their
+own IDs so updates preserve customisations. Test both fresh and customised
+lists and update the table above.
 
 ### Computer use
 
@@ -466,6 +507,10 @@ links the rest of `~/.gemini` and is deleted at exit, with the keyring cut
 off; prigh restarts it on the session before the token expires. Settings →
 Usage shows its plan and 5-hour/weekly limits per model group, from Google's
 Code Assist quota summary.
+
+When Codex or Claude Code uses a linked prigh login, Usage shows its
+quota once under that account. Independent CLI logins stay separate by
+host. API-key billing stays separate from subscription limits.
 
 With `prigh serve -tokens`, a user can share one of their built-in
 providers' logins with other users: `/accounts share LOGIN [with USER]`

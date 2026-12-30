@@ -94,7 +94,11 @@ let parts m (l : Logins.Login.t) =
   windows @ List.filter_opt [ periods l; users m l ]
 ;;
 
-let shown m l = not (List.is_empty (parts m l))
+let shown m l =
+  match limits m l with
+  | Some ((Limits _ | Failed _), _) -> true
+  | _ -> not (List.is_empty (parts m l))
+;;
 
 let details m l =
   match parts m l with
@@ -103,14 +107,27 @@ let details m l =
     div ~cls:"login-usage col-span-full flex min-w-0 flex-col gap-2" parts
 ;;
 
-let plan m l =
-  match limits m l with
-  | Some (Limits { plan = Some plan; _ }, _) ->
-    sprintf " %s plan." (String.capitalize plan)
-  | _ -> ""
+let named_by_lab ~lab (l : Logins.Login.t) =
+  (not (Text.billed l.account))
+  && List.mem
+       [ "Plus/Pro"; "Claude Pro/Max"; "Pro/Max"; lab ]
+       (Logins.name l)
+       ~equal:String.equal
 ;;
 
-let row m ~inject (l : Logins.Login.t) =
+let row m ~inject ~lab (l : Logins.Login.t) =
+  let label = Logins.name l in
+  let account_name =
+    if Text.billed l.account
+    then label
+    else (
+      let subscription =
+        match limits m l with
+        | Some (status, _) -> Lab.subscription lab status
+        | None -> lab
+      in
+      if named_by_lab ~lab l then subscription else label ^ " · " ^ subscription)
+  in
   let open Settings_row in
   let run command = inject (App.Action.Run command) in
   let ref_ = l.account.ref_ in
@@ -126,8 +143,8 @@ let row m ~inject (l : Logins.Login.t) =
   in
   row
     ~cls:"provider-login"
-    ~name:(Logins.name l)
-    ~about:(String.capitalize (Logins.detail l) ^ "." ^ plan m l)
+    ~name:account_name
+    ~about:(String.capitalize (Logins.detail l) ^ ".")
     ~below:(details m l)
     ((match l.account.shared_by with
       | Some _ when l.account.hidden ->

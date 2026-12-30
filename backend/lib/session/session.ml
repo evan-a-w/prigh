@@ -35,6 +35,7 @@ module Entry = struct
           { model : string
           ; thinking : Thinking.t
           ; account : string option [@jsonaf.option] [@sexp.option]
+          ; compact_percent : int option [@jsonaf.option] [@sexp.option]
           }
       | Compaction of
           { summary : string
@@ -255,6 +256,7 @@ module Path_state = struct
     ; engine : (string * string option) option
     ; antigravity_login : string option
     ; account : string option
+    ; compact_percent : int option
     ; rev_allow_rules : string list
     ; rev_allowed_calls : Allowed_call.t list
     ; forgot_all : string option
@@ -278,6 +280,7 @@ module Path_state = struct
     ; engine = None
     ; antigravity_login = None
     ; account = None
+    ; compact_percent = None
     ; rev_allow_rules = []
     ; rev_allowed_calls = []
     ; forgot_all = None
@@ -945,8 +948,8 @@ let step ~find position (s : Path_state.t) (e : Entry.t) : Path_state.t =
   | Goal { goal } -> { s with goal }
   | Reminders { reminders } -> { s with reminders }
   | Budget { usd } -> { s with budget = Some usd }
-  | Model { model; thinking; account } ->
-    { s with model = Some (model, thinking); account }
+  | Model { model; thinking; account; compact_percent } ->
+    { s with model = Some (model, thinking); account; compact_percent }
   | Engine { engine; adapter; antigravity_login } ->
     { s with engine = Some (engine, adapter); antigravity_login }
   | Allow_rule { rule } ->
@@ -1413,11 +1416,12 @@ let append ?(at = Core_unix.gettimeofday ()) t payload =
 
 let append_message t ?at message = append ?at t (Message message)
 
-let set_model ?account t ~model ~thinking =
-  append t (Model { model; thinking; account })
+let set_model ?account ?compact_percent t ~model ~thinking =
+  append t (Model { model; thinking; account; compact_percent })
 ;;
 
 let account t = (derived t).state.account
+let compact_percent t = (derived t).state.compact_percent
 let set_name t ~name = append t (Name { name })
 
 let set_description ?(native = false) t ~text =
@@ -1808,8 +1812,7 @@ let last_model t ~f =
     (List.rev (active_path t))
     ~f:(fun (e : Entry.t) ->
       match e.payload with
-      | Model { model; thinking; account = _ } when f model ->
-        Some (model, thinking)
+      | Model { model; thinking; _ } when f model -> Some (model, thinking)
       | _ -> None)
 ;;
 
@@ -1818,7 +1821,7 @@ let last_account t ~f =
     (List.rev (active_path t))
     ~f:(fun (e : Entry.t) ->
       match e.payload with
-      | Model { model; account; thinking = _ } when f model -> Some account
+      | Model { model; account; _ } when f model -> Some account
       | _ -> None)
   |> Option.join
 ;;
@@ -3074,7 +3077,7 @@ module For_testing = struct
            | _ -> None))
       ~model:
         (path_last (function
-           | Model { model; thinking; account = _ } -> Some (model, thinking)
+           | Model { model; thinking; _ } -> Some (model, thinking)
            | _ -> None))
       ~account:
         (Option.join

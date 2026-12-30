@@ -15,9 +15,10 @@ let%expect_test "startup, a prompt and its streamed reply" =
       ((keys
         (web.theme web.accent web.radius web.font web.code-font web.notify
          web.verbosity web.terminal-open web.review web.code-size
-         favourite-models history web.migrated web.sidebar-width web.files-width
-         web.files-preview-width web.terminal-height web.review-chat-width
-         web.review-files-width web.review-margin-width web.editor-tree-width))))
+         web.model-presets favourite-models history web.migrated
+         web.sidebar-width web.files-width web.files-preview-width
+         web.terminal-height web.review-chat-width web.review-files-width
+         web.review-margin-width web.editor-tree-width))))
      (tag Prefs))
     (Set_url_session s1)
     (Rpc (method_ get_messages_page)
@@ -42,9 +43,9 @@ let%expect_test "startup, a prompt and its streamed reply" =
       ((key web.code-font) (value ())) ((key web.notify) (value ()))
       ((key web.verbosity) (value (normal))) ((key web.terminal-open) (value ()))
       ((key web.review) (value ())) ((key web.code-size) (value ()))
-      ((key favourite-models) (value ())) ((key history) (value ()))
-      ((key web.migrated) (value (true))) ((key web.sidebar-width) (value ()))
-      ((key web.files-width) (value ()))
+      ((key web.model-presets) (value ())) ((key favourite-models) (value ()))
+      ((key history) (value ())) ((key web.migrated) (value (true)))
+      ((key web.sidebar-width) (value ())) ((key web.files-width) (value ()))
       ((key web.files-preview-width) (value ()))
       ((key web.terminal-height) (value ()))
       ((key web.review-chat-width) (value ()))

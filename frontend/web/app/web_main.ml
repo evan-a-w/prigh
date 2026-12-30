@@ -1006,7 +1006,7 @@ let wrap_focus (ev : Dom_html.keyboardEvent Js.t) =
     in
     match
       Dom.list_of_nodeList
-        (Dom_html.document##querySelectorAll (Js.string ".modal"))
+        (Dom_html.document##querySelectorAll (Js.string ".modal, .preset-editor"))
       |> List.filter ~f:is_visible_focusable
       |> List.last
     with

@@ -33,7 +33,24 @@ let many () =
           (H.model_json ~provider:"openai" ~id:"gpt-6" ~name:"GPT-6" ())
       ]
   in
-  H.quiet h (fun () -> H.act h (Reply (Models, Ok (`Array models))));
+  let presets =
+    List.filter_map models ~f:(fun json ->
+      let l = Prigh_protocol.Model.of_json json |> Or_error.ok_exn in
+      Option.some_if
+        (not l.legacy)
+        { (Prigh_web.Preset_editor.from_model l) with id = l.key })
+  in
+  let value =
+    Prigh_web.Preset_editor.encode presets [ "anthropic/claude-opus-4-1" ]
+  in
+  H.quiet h (fun () ->
+    H.act h (Reply (Models, Ok (`Array models)));
+    H.act
+      h
+      (Restore_prefs
+         { prefs = [ { key = "web.model-presets"; value = Some value } ]
+         ; legacy = false
+         }));
   let auth =
     String.substr_replace_first
       H.auth_json
@@ -57,14 +74,14 @@ let%expect_test "the model menu: the rail, Alt+N labels, Show more, ← →" =
     Place_popover
     [tab] button "Favourites"
     [tab] button "Anthropic"
-    [tab] button "OpenAI API"
+    [tab] button "OpenAI"
     <button class="model-rail-tab on">
-    Claude Opus 5.5 Alt+1 (Star: into the favourites (Alt+F)) ✓
-    Claude Sonnet 5 Alt+2 (Star: into the favourites (Alt+F))
-    Claude Haiku 5 Alt+3 (Star: into the favourites (Alt+F))
-    Claude Opus 5 Alt+4 (Star: into the favourites (Alt+F))
-    Claude Sonnet 4.5 Alt+5 (Star: into the favourites (Alt+F))
-    Claude Haiku 4.5 Alt+6 (Star: into the favourites (Alt+F))
+    Claude Opus 5.5 Provider controlled Alt+1 (Star: into the favourites (Alt+F)) ✓
+    Claude Sonnet 5 Provider controlled Alt+2 (Star: into the favourites (Alt+F))
+    Claude Haiku 5 Provider controlled Alt+3 (Star: into the favourites (Alt+F))
+    Claude Opus 5 Provider controlled Alt+4 (Star: into the favourites (Alt+F))
+    Claude Sonnet 4.5 Provider controlled Alt+5 (Star: into the favourites (Alt+F))
+    Claude Haiku 4.5 Provider controlled Alt+6 (Star: into the favourites (Alt+F))
     Show 1 more
     |}];
   (* Show more: the older ones, the legacy one left out. *)
@@ -75,13 +92,13 @@ let%expect_test "the model menu: the rail, Alt+N labels, Show more, ← →" =
     Model_menu_more
     (Focus popover-filter)
     <button class="model-rail-tab on">
-    Claude Opus 5.5 Alt+1 (Star: into the favourites (Alt+F)) ✓
-    Claude Sonnet 5 Alt+2 (Star: into the favourites (Alt+F))
-    Claude Haiku 5 Alt+3 (Star: into the favourites (Alt+F))
-    Claude Opus 5 Alt+4 (Star: into the favourites (Alt+F))
-    Claude Sonnet 4.5 Alt+5 (Star: into the favourites (Alt+F))
-    Claude Haiku 4.5 Alt+6 (Star: into the favourites (Alt+F))
-    Claude Opus 4.1 Alt+7 (Star: into the favourites (Alt+F))
+    Claude Opus 5.5 Provider controlled Alt+1 (Star: into the favourites (Alt+F)) ✓
+    Claude Sonnet 5 Provider controlled Alt+2 (Star: into the favourites (Alt+F))
+    Claude Haiku 5 Provider controlled Alt+3 (Star: into the favourites (Alt+F))
+    Claude Opus 5 Provider controlled Alt+4 (Star: into the favourites (Alt+F))
+    Claude Sonnet 4.5 Provider controlled Alt+5 (Star: into the favourites (Alt+F))
+    Claude Haiku 4.5 Provider controlled Alt+6 (Star: into the favourites (Alt+F))
+    Claude Opus 4.1 Provider controlled Alt+7 (Star: into the favourites (Alt+F))
     |}];
   (* ← → go along the rail, round. *)
   H.key h "ArrowRight" ~target:Field;
@@ -94,12 +111,12 @@ let%expect_test "the model menu: the rail, Alt+N labels, Show more, ← →" =
     {|
     (Model_menu_step 1)
     <button class="model-rail-tab on">
-    GPT-6 Alt+1 (Star: into the favourites (Alt+F))
+    GPT-6 Provider controlled Alt+1 (Star: into the favourites (Alt+F))
     (Model_menu_step 1)
     <button class="favourites model-rail-tab on">
     (Model_menu_step -1)
     <button class="model-rail-tab on">
-    GPT-6 Alt+1 (Star: into the favourites (Alt+F))
+    GPT-6 Provider controlled Alt+1 (Star: into the favourites (Alt+F))
     |}];
   (* A provider's tab by click. *)
   H.click h ~selector:".model-rail-tab" ~nth:2;
@@ -109,7 +126,7 @@ let%expect_test "the model menu: the rail, Alt+N labels, Show more, ← →" =
     (Model_menu_tab (Provider openai))
     (Focus popover-filter)
     <button class="model-rail-tab on">
-    GPT-6 Alt+1 (Star: into the favourites (Alt+F))
+    GPT-6 Provider controlled Alt+1 (Star: into the favourites (Alt+F))
     |}]
 ;;
 
@@ -152,8 +169,8 @@ let%expect_test "Alt+F stars into the favourites; Alt+N switches" =
     (Model_menu_tab Favourites)
     (Focus popover-filter)
     <button class="favourites model-rail-tab on">
-    Claude Opus 5.5 Alt+1 (Unstar: out of the favourites (Alt+F)) ✓
-    Claude Sonnet 5 Alt+2 (Unstar: out of the favourites (Alt+F))
+    Claude Opus 5.5 Provider controlled Alt+1 (Unstar: out of the favourites (Alt+F)) ✓
+    Claude Sonnet 5 Provider controlled Alt+2 (Unstar: out of the favourites (Alt+F))
     |}];
   (* Alt+2: the list's second, at once. *)
   H.key h "2" ~alt:true ~code:"Digit2" ~target:Field;
@@ -163,8 +180,12 @@ let%expect_test "Alt+F stars into the favourites; Alt+N switches" =
     {|
     (Model_menu_nth 2)
     (Focus editor)
-    (Rpc (method_ set_model) (params ((model anthropic/claude-sonnet-5)))
-     (tag Model_set))
+    (Rpc (method_ apply_model_preset)
+     (params
+      ((id anthropic/claude-sonnet-5) (name "Claude Sonnet 5")
+       (model anthropic/claude-sonnet-5) (thinking default) (compaction 80)
+       (access null)))
+     (tag (Preset_set anthropic/claude-sonnet-5)))
     (Sonnet 5)
     |}]
 ;;
@@ -180,7 +201,7 @@ let%expect_test "searching finds models across the providers" =
     (Focus popover-filter)
     Place_popover
     (Picker_query 6)
-    GPT-6 OpenAI API Alt+1 (Star: into the favourites (Alt+F))
+    GPT-6 OpenAI Provider controlled Alt+1 (Star: into the favourites (Alt+F))
     |}];
   H.input h ~selector:"#popover-filter" "zzzz";
   H.text h ~selector:"#chip-popover .model-menu-main";
@@ -271,13 +292,13 @@ let%expect_test "the session's model is listed even when it is an old one" =
     (Focus popover-filter)
     Place_popover
     <button class="model-rail-tab on">
-    Claude Opus 5.5 Alt+1 (Star: into the favourites (Alt+F))
-    Claude Sonnet 5 Alt+2 (Star: into the favourites (Alt+F))
-    Claude Haiku 5 Alt+3 (Star: into the favourites (Alt+F))
-    Claude Opus 5 Alt+4 (Star: into the favourites (Alt+F))
-    Claude Sonnet 4.5 Alt+5 (Star: into the favourites (Alt+F))
-    Claude Haiku 4.5 Alt+6 (Star: into the favourites (Alt+F))
-    Claude Opus 4.1 Alt+7 (Star: into the favourites (Alt+F)) ✓
+    Claude Opus 5.5 Provider controlled Alt+1 (Star: into the favourites (Alt+F))
+    Claude Sonnet 5 Provider controlled Alt+2 (Star: into the favourites (Alt+F))
+    Claude Haiku 5 Provider controlled Alt+3 (Star: into the favourites (Alt+F))
+    Claude Opus 5 Provider controlled Alt+4 (Star: into the favourites (Alt+F))
+    Claude Sonnet 4.5 Provider controlled Alt+5 (Star: into the favourites (Alt+F))
+    Claude Haiku 4.5 Provider controlled Alt+6 (Star: into the favourites (Alt+F))
+    Claude Opus 4.1 Provider controlled Alt+7 (Star: into the favourites (Alt+F)) ✓
     |}]
 ;;
 

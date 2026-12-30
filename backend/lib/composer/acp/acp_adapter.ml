@@ -1021,7 +1021,12 @@ let create
       in
       let models = models t in
       Adapter.Driver.stop t.driver;
-      { Adapter.Catalog.models; limits = None }
+      { Adapter.Catalog.models
+      ; limits = None
+      ; account =
+          Option.map t.login ~f:(fun l ->
+            Cli_credential.account (Antigravity_login.credential l))
+      }
     ;;
 
     let set_option t ~what (option : Codec.Config_option.t) value =

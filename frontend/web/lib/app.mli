@@ -280,6 +280,7 @@ module Reply_tag : sig
         follow *)
     | Plan_entered of Context_menu.Plan.t (** [set_cwd], likewise *)
     | Mode_set of string (** [set_mode]: the new state; the notice is shown *)
+    | Preset_set of string
     | Model_set (** [set_model]: the choice is no longer pending *)
     | Filter_saved of string
     (** [set_transcript_filter] in this session: one fewer pending *)
@@ -639,12 +640,11 @@ module Action : sig
     | Model_menu_step of int (** the next provider along the rail (← →) *)
     | Model_menu_more (** "Show more": the provider's older models *)
     | Model_menu_access (** opens or closes the access menu in its foot *)
-    | Model_menu_engine
-    (** opens or closes the mode selector in its foot (asking the adapters'
-        health the first time) *)
-    | Model_menu_mode_pick of Engine_mode.t
-    (** switches the browsed execution mode ({!Engine_mode.t}) in the model
-        menu, keeping the menu open and probing host catalogs if needed *)
+    | Open_presets
+    | Edit_preset of Preset_editor.t
+    | Use_preset of string
+    | Save_preset of Model_preset.t
+    | Remove_preset of string
     | Model_menu_engine_picker (** Alt+E: the engine picker, by keyboard *)
     | Model_menu_nth of int (** Alt+1…9: the list's Nth model *)
     | Toggle_favourite of string option
@@ -1104,6 +1104,9 @@ module Model : sig
     ; code_size : Code_size.t (** how large code shows in diffs (a preference) *)
     ; model_menu : Model_menu.t
       (** the model chip's menu: its tab, "Show more", the access menu *)
+    ; presets : Model_preset.t list
+    ; previous_presets : string list
+    ; active_preset : string option
     ; favourite_models : string list
       (** starred in the model menu, oldest first (a preference) *)
     ; layout : Resize.t (** the panels' sizes *)
@@ -1303,6 +1306,7 @@ val compact_tokens : int -> string
 val more_id : string
 
 (** The models the model menu offers ({!Model_menu.offered}). *)
+val current_preset : Model.t -> Model_preset.t option
 val offered_models : Model.t -> Llm.t list
 
 (** Whether the user signed in as a superuser. *)

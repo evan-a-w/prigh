@@ -6,9 +6,15 @@ module Action = App.Action
 let option_id i = sprintf "popover-option-%d" i
 
 let provider_name (m : App.Model.t) id =
-  List.find m.auth ~f:(fun (s : Auth_status.t) -> String.equal s.provider id)
-  |> Option.value_map ~default:(Session_engine.harness_label id) ~f:(fun s ->
-    s.name)
+  match id with
+  | "openai" -> "OpenAI"
+  | "anthropic" -> "Anthropic"
+  | "google" -> "Google"
+  | "deepseek" -> "DeepSeek"
+  | _ ->
+    List.find m.auth ~f:(fun (s : Auth_status.t) -> String.equal s.provider id)
+    |> Option.value_map ~default:(Session_engine.harness_label id) ~f:(fun s ->
+      s.name)
 ;;
 
 let access_label (mode : Session_mode.t) =
@@ -50,7 +56,7 @@ let rail (m : App.Model.t) ~offered ~inject =
         ]
       [ glyph ]
   in
-  match Model_menu.tabs ~mode:m.model_menu.mode offered with
+  match Model_menu.tabs offered with
   | favourites :: providers ->
     Node.div
       ~attrs:
@@ -78,8 +84,18 @@ let row (m : App.Model.t) ~searching ~selected ~inject i (item : Picker.Item.t) 
         ]
       [ icon ~cls:"model-more-icon" Chevron; span ~cls:"model-name" item.label ]
   else (
-    let model = List.find m.models ~f:(fun l -> String.equal l.key item.id) in
-    let starred = List.mem m.favourite_models item.id ~equal:String.equal in
+    let preset = Preset_editor.find m.presets item.id in
+    let model =
+      Preset_editor.model
+        m.models
+        (Option.value_map preset ~default:item.id ~f:(fun p -> p.model))
+    in
+    let starred =
+      List.mem
+        (Preset_editor.favourites m.presets m.favourite_models)
+        item.id
+        ~equal:String.equal
+    in
     Node.div
       ~attrs:
         [ classes
@@ -102,11 +118,20 @@ let row (m : App.Model.t) ~searching ~selected ~inject i (item : Picker.Item.t) 
       ; Node.span
           ~attrs:[ Attr.class_ "model-name" ]
           [ Node.text item.label
+          ; (if Option.exists preset ~f:(Fn.non Preset_editor.builtin)
+             then Preset_editor_view.custom_icon ()
+             else Node.none)
           ; (match model with
              | Some l when searching ->
-               span ~cls:"model-provider" (provider_name m l.provider)
+               span
+                 ~cls:"model-provider"
+                 (provider_name m (Preset_editor.maker l))
              | _ -> Node.none)
           ]
+      ; (match preset with
+         | Some p -> span ~cls:"model-effort" (Preset_editor.effort model p)
+         | None when item.marked -> span ~cls:"model-effort" "Current"
+         | _ -> Node.none)
       ; (if i < 9
          then
            Node.kbd
@@ -159,48 +184,79 @@ let reasoning (m : App.Model.t) ~inject =
   match model, m.state with
   | Some model, Some state when model.supports_thinking ->
     let current = Option.value m.pending.thinking ~default:state.thinking in
+    let saved =
+      Option.value_map (App.current_preset m) ~default:"default" ~f:(fun p ->
+        p.thinking)
+    in
+    let default =
+      if String.equal saved "default"
+      then Reasoning.known_default model
+      else Some saved
+    in
     Node.div
       ~attrs:
         [ Attr.class_ "model-reasoning"
         ; Attr.role "group"
         ; Attr.create "aria-label" ("Reasoning for " ^ model.name)
         ]
-      (div
-         ~cls:"model-reasoning-head"
-         [ span ~cls:"model-reasoning-title" "Reasoning"
-         ; span ~cls:"model-reasoning-model" (Model_menu.short_name model.name)
-         ]
-       :: List.map
-            (Reasoning.rows model ~current)
-            ~f:(fun (r : Reasoning.Row.t) ->
-              Node.button
-                ~attrs:
-                  [ classes [ "reasoning-row" ] [ "on", r.current ]
-                  ; Attr.type_ "button"
-                  ; Attr.tabindex (-1)
-                  ; Attr.title
-                      (sprintf
-                         "Reasoning: %s (Alt+T cycles, /thinking %s)"
-                         r.label
-                         r.id)
-                  ; Attr.create "aria-pressed" (Bool.to_string r.current)
-                  ; Attr.on_click (fun _ -> inject (Action.Set_thinking r.id))
-                  ]
-                [ span ~cls:"reasoning-label" r.label
-                ; (if r.default
-                   then span ~cls:"reasoning-default" "Default"
-                   else Node.none)
-                ; (if r.current
-                   then Html.mark ~cls:"reasoning-check" Check
-                   else Node.span ~attrs:[ Attr.class_ "reasoning-check" ] [])
-                ]))
+      ((div
+          ~cls:"model-reasoning-head"
+          [ span ~cls:"model-reasoning-title" "Reasoning"
+          ; span ~cls:"model-reasoning-model" "This session"
+          ]
+        ::
+        (if Option.is_none (Reasoning.known_default model)
+         then
+           [ (if String.equal current "default"
+              then span ~cls:"model-reasoning-note" "Provider controlled"
+              else
+                Node.button
+                  ~attrs:
+                    [ Attr.class_ "reasoning-row"
+                    ; Attr.type_ "button"
+                    ; Attr.on_click (fun _ ->
+                        inject (Action.Set_thinking "default"))
+                    ]
+                  [ Node.text "Use provider setting" ])
+           ]
+         else []))
+       @ List.map
+           (Reasoning.rows model ~current)
+           ~f:(fun (r : Reasoning.Row.t) ->
+             let marked = Option.equal String.equal default (Some r.id) in
+             Node.button
+               ~attrs:
+                 [ classes [ "reasoning-row" ] [ "on", r.current ]
+                 ; Attr.type_ "button"
+                 ; Attr.tabindex (-1)
+                 ; Attr.title
+                     (sprintf
+                        "Reasoning: %s (Alt+T cycles, /thinking %s)"
+                        r.label
+                        r.id)
+                 ; Attr.create "aria-pressed" (Bool.to_string r.current)
+                 ; Attr.on_click (fun _ ->
+                     inject
+                       (Action.Set_thinking (if marked then saved else r.id)))
+                 ]
+               [ Node.span
+                   ~attrs:[ Attr.class_ "reasoning-label" ]
+                   [ Node.text r.label
+                   ; (if marked
+                      then span ~cls:"reasoning-default" " · default"
+                      else Node.none)
+                   ]
+               ; (if r.current
+                  then Html.mark ~cls:"reasoning-check" Check
+                  else Node.span ~attrs:[ Attr.class_ "reasoning-check" ] [])
+               ]))
   | Some model, Some _ ->
     div
       ~cls:"model-reasoning none"
       [ div
           ~cls:"model-reasoning-head"
           [ span ~cls:"model-reasoning-title" "Reasoning"
-          ; span ~cls:"model-reasoning-model" (Model_menu.short_name model.name)
+          ; span ~cls:"model-reasoning-model" "This session"
           ]
       ; div
           ~cls:"model-reasoning-note"
@@ -346,79 +402,16 @@ let access (m : App.Model.t) ~inject =
       ]
 ;;
 
-(* The execution mode selector, beside the access mode: lets the user browse
-   Native (prigh's built-in harness), Bridge (external agents on the server),
-   or Host (external agents on the active tool host). Picking a model in any
-   mode switches the session transparently. *)
-let engine (m : App.Model.t) ~inject =
-  let modes = Engine_mode.deployed_modes (App.deployed m) in
-  if List.length modes < 2
-  then Node.none
-  else (
-    let browsed = m.model_menu.mode in
-    let active =
-      Option.map m.state ~f:(fun s -> Engine_mode.of_engine s.engine)
-    in
-    let label = Engine_mode.label browsed in
-    let open_ = m.model_menu.engine_open in
-    Node.div
-      ~attrs:[ classes [ "model-access"; "model-engine" ] [ "open", open_ ] ]
-      [ (if open_
-         then
-           Node.div
-             ~attrs:
-               [ Attr.class_ "model-access-menu menu-surface"
-               ; Attr.role "menu"
-               ; Attr.create "aria-label" "Mode"
-               ]
-             (List.map modes ~f:(fun mode ->
-                let on = Engine_mode.equal mode browsed in
-                let is_active =
-                  Option.equal Engine_mode.equal active (Some mode)
-                in
-                Node.button
-                  ~attrs:
-                    [ classes [ "model-access-item" ] [ "on", on ]
-                    ; Attr.type_ "button"
-                    ; Attr.role "menuitemradio"
-                    ; Attr.create "aria-checked" (Bool.to_string on)
-                    ; Attr.title (Engine_mode.describe mode)
-                    ; Attr.on_click (fun _ ->
-                        inject (Action.Model_menu_mode_pick mode))
-                    ]
-                  [ icon (Provider_mark.mode_icon mode)
-                  ; Node.span
-                      ~attrs:[ Attr.class_ "menu-text" ]
-                      [ Node.span
-                          ~attrs:[ Attr.class_ "menu-label" ]
-                          [ Node.text (Engine_mode.label mode)
-                          ; (if is_active && not on
-                             then span ~cls:"model-mode-active" "Active"
-                             else Node.none)
-                          ]
-                      ; span ~cls:"menu-detail" (Engine_mode.describe mode)
-                      ]
-                  ; (if on
-                     then Html.mark ~cls:"model-check" Check
-                     else Node.span ~attrs:[ Attr.class_ "model-check" ] [])
-                  ]))
-         else Node.none)
-      ; Node.button
-          ~attrs:
-            [ Attr.class_ "model-access-button"
-            ; Attr.type_ "button"
-            ; Attr.title
-                (sprintf "Mode: %s — %s" label (Engine_mode.describe browsed))
-            ; Attr.create "aria-label" (sprintf "Mode: %s" label)
-            ; Attr.create "aria-haspopup" "menu"
-            ; Attr.create "aria-expanded" (Bool.to_string open_)
-            ; Attr.on_click (fun _ -> inject Action.Model_menu_engine)
-            ]
-          [ icon (Provider_mark.mode_icon browsed)
-          ; span ~cls:"chip-label" label
-          ; icon ~cls:"chevron" Chevron
-          ]
-      ])
+let advanced ~inject =
+  Node.button
+    ~attrs:
+      [ Attr.class_ "model-access-button preset-open"
+      ; Attr.type_ "button"
+      ; Attr.title "Manage model presets"
+      ; Attr.create "aria-label" "Manage model presets"
+      ; Attr.on_click (fun _ -> inject Action.Open_presets)
+      ]
+    [ Node.text "…" ]
 ;;
 
 (* Why an external agent CLI could not list its models (for the session's
@@ -438,14 +431,15 @@ let harness_trouble (m : App.Model.t) ~inject =
             { adapter = Some cur
             ; models = Some (Failed { message; fixes; _ })
             ; _
-            } as eng
+            }
         ; _
         }
       when Option.equal String.equal browsed_adapter (Some cur)
-           || (Model_menu.Tab.equal m.model_menu.tab Favourites
-               && Engine_mode.equal
-                    m.model_menu.mode
-                    (Engine_mode.of_engine eng)) ->
+           || Model_menu.Tab.equal m.model_menu.tab Favourites
+           || Option.exists m.state ~f:(fun state ->
+             Model_menu.Tab.equal
+               m.model_menu.tab
+               (Provider (Preset_editor.maker state.model))) ->
       Some
         (Node.div
            ~attrs:[ Attr.class_ "model-trouble"; Attr.role "alert" ]
@@ -489,120 +483,134 @@ let harness_trouble (m : App.Model.t) ~inject =
 ;;
 
 let view (m : App.Model.t) (p : Picker.t) ~inject =
-  let offered = App.offered_models m in
-  let visible = Picker.visible p in
-  let selected = Picker.selected p in
-  let query = Picker.query p in
-  let active =
-    if List.is_empty visible
-    then Attr.empty
-    else Attr.create "aria-activedescendant" (option_id selected)
-  in
-  let empty =
-    match visible, m.model_menu.tab with
-    | [], _ when not (String.is_empty query) ->
-      Some (sprintf "Nothing matches “%s”: Backspace widens the search." query)
-    | [], Favourites ->
-      Some "No favourites yet: star a model (its ☆, or Alt+F) to keep it here."
-    | [], Provider _ -> Some "No models here."
-    | _ :: _, _ -> None
-  in
-  let multi_mode =
-    List.length (Engine_mode.deployed_modes (App.deployed m)) > 1
-  in
-  let heading =
-    if not (String.is_empty query)
-    then
-      if multi_mode
-      then sprintf "All in %s" (Engine_mode.label m.model_menu.mode)
-      else "All providers"
-    else (
-      match m.model_menu.tab with
-      | Favourites -> "Favourites"
-      | Provider p -> provider_name m p)
-  in
-  Node.div
-    ~attrs:
-      [ Attr.class_
-          "loon chip-popover menu-surface model-menu bg-popover \
-           text-popover-foreground rounded-lg shadow-md ring-1 \
-           ring-foreground/10"
-      ; Attr.create "data-slot" "popover-content"
-      ; Attr.id "chip-popover"
-      ; Attr.create "data-chip" "model"
-      ; Attr.role "dialog"
-      ; Attr.create "aria-label" "Model"
-      ]
-    [ div
-        ~cls:"model-menu-body"
-        [ rail m ~offered ~inject
-        ; div
-            ~cls:"model-menu-main"
-            [ Node.div
-                ~attrs:
-                  [ Attr.class_ "popover-search"
-                  ; Attr.create "data-slot" "command-input-wrapper"
+  match m.model_menu.editor with
+  | Some editor -> Preset_editor_view.view m editor ~inject ~access_label
+  | None ->
+    let offered = App.offered_models m in
+    let visible = Picker.visible p in
+    let selected = Picker.selected p in
+    let query = Picker.query p in
+    let active =
+      if List.is_empty visible
+      then Attr.empty
+      else Attr.create "aria-activedescendant" (option_id selected)
+    in
+    let empty =
+      match visible, m.model_menu.tab with
+      | [], _ when not (String.is_empty query) ->
+        Some
+          (sprintf "Nothing matches “%s”: Backspace widens the search." query)
+      | [], Favourites ->
+        Some
+          "No favourites yet: star a model (its ☆, or Alt+F) to keep it here."
+      | [], Provider _ -> Some "No models here."
+      | _ :: _, _ -> None
+    in
+    let heading =
+      if not (String.is_empty query)
+      then "All providers"
+      else (
+        match m.model_menu.tab with
+        | Favourites -> "Favourites"
+        | Provider p -> provider_name m p)
+    in
+    Node.div
+      ~attrs:
+        [ Attr.class_
+            "loon chip-popover menu-surface model-menu bg-popover \
+             text-popover-foreground rounded-lg shadow-md ring-1 \
+             ring-foreground/10"
+        ; Attr.create "data-slot" "popover-content"
+        ; Attr.id "chip-popover"
+        ; Attr.create "data-chip" "model"
+        ; Attr.role "dialog"
+        ; Attr.create "aria-label" "Model"
+        ]
+      [ div
+          ~cls:"model-menu-body"
+          [ rail m ~offered ~inject
+          ; div
+              ~cls:"model-menu-main"
+              [ Node.div
+                  ~attrs:
+                    [ Attr.class_ "popover-search"
+                    ; Attr.create "data-slot" "command-input-wrapper"
+                    ]
+                  [ icon Search
+                  ; Node.input
+                      ~attrs:
+                        [ Attr.id "popover-filter"
+                        ; Attr.type_ "text"
+                        ; Attr.create "aria-label" "Search models"
+                        ; Attr.role "combobox"
+                        ; Attr.create "aria-controls" "popover-list"
+                        ; Attr.create "aria-expanded" "true"
+                        ; Attr.create "aria-autocomplete" "list"
+                        ; active
+                        ; Attr.placeholder "Search models..."
+                        ; Attr.value query
+                        ; Attr.create "autocomplete" "off"
+                        ; Attr.create "spellcheck" "false"
+                        ; Attr.on_input (fun _ text ->
+                            inject (Action.Picker_query text))
+                        ]
+                      ()
                   ]
-                [ icon Search
-                ; Node.input
-                    ~attrs:
-                      [ Attr.id "popover-filter"
-                      ; Attr.type_ "text"
-                      ; Attr.create "aria-label" "Search models"
-                      ; Attr.role "combobox"
-                      ; Attr.create "aria-controls" "popover-list"
-                      ; Attr.create "aria-expanded" "true"
-                      ; Attr.create "aria-autocomplete" "list"
-                      ; active
-                      ; Attr.placeholder "Search models..."
-                      ; Attr.value query
-                      ; Attr.create "autocomplete" "off"
-                      ; Attr.create "spellcheck" "false"
-                      ; Attr.on_input (fun _ text ->
-                          inject (Action.Picker_query text))
-                      ]
-                    ()
-                ]
-            ; harness_trouble m ~inject
-            ; div ~cls:"model-list-head" [ Node.text heading ]
-            ; (match empty with
-               | Some text -> div ~cls:"popover-empty" [ Node.text text ]
-               | None ->
-                 Node.div
-                   ~key:
-                     (sprintf
-                        "%s|%s|%s|%b"
-                        (Engine_mode.to_string m.model_menu.mode)
-                        query
-                        (Sexp.to_string
-                           (Model_menu.Tab.sexp_of_t m.model_menu.tab))
-                        m.model_menu.more)
-                   ~attrs:
-                     [ Attr.class_ "popover-items model-list"
-                     ; Attr.create "data-slot" "command-list"
-                     ; Attr.id "popover-list"
-                     ; Attr.role "listbox"
-                     ; Attr.create "aria-label" heading
+              ; harness_trouble m ~inject
+              ; div ~cls:"model-list-head" [ Node.text heading ]
+              ; (match empty with
+                 | Some _ when List.is_empty offered && String.is_empty query ->
+                   div
+                     ~cls:"popover-empty"
+                     [ Node.text "No presets available. "
+                     ; Node.button
+                         ~attrs:
+                           [ Attr.class_ "pe-button"
+                           ; Attr.type_ "button"
+                           ; Attr.on_click (fun _ ->
+                               inject
+                                 (Action.Edit_preset (Preset_editor.create None)))
+                           ]
+                         [ Node.text "Add from catalogue" ]
                      ]
-                   (List.mapi
-                      visible
-                      ~f:
-                        (row
-                           m
-                           ~searching:(not (String.is_empty query))
-                           ~selected
-                           ~inject)))
-            ]
-        ; reasoning m ~inject
-        ; logins m ~inject
-        ]
-    ; session_login m ~inject
-    ; div
-        ~cls:"model-menu-foot"
-        [ span
-            ~cls:"menu-keys"
-            "↑ ↓ models · ← → providers · Enter switches · Esc closes"
-        ; div ~cls:"model-foot-controls" [ access m ~inject; engine m ~inject ]
-        ]
-    ]
+                 | Some text -> div ~cls:"popover-empty" [ Node.text text ]
+                 | None ->
+                   Node.div
+                     ~key:
+                       (sprintf
+                          "%s|%s|%b"
+                          query
+                          (Sexp.to_string
+                             (Model_menu.Tab.sexp_of_t m.model_menu.tab))
+                          m.model_menu.more)
+                     ~attrs:
+                       [ Attr.class_ "popover-items model-list"
+                       ; Attr.create "data-slot" "command-list"
+                       ; Attr.id "popover-list"
+                       ; Attr.role "listbox"
+                       ; Attr.create "aria-label" heading
+                       ]
+                     (List.mapi
+                        visible
+                        ~f:
+                          (row
+                             m
+                             ~searching:(not (String.is_empty query))
+                             ~selected
+                             ~inject)))
+              ]
+          ; reasoning m ~inject
+          ; logins m ~inject
+          ]
+      ; session_login m ~inject
+      ; div
+          ~cls:"model-menu-foot"
+          [ span
+              ~cls:"menu-keys"
+              "↑ ↓ models · ← → providers · Enter switches · Esc closes"
+          ; div
+              ~cls:"model-foot-controls"
+              [ access m ~inject; advanced ~inject ]
+          ]
+      ]
 ;;

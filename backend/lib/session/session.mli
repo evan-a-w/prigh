@@ -46,6 +46,7 @@ module Entry : sig
           { model : string
           ; thinking : Thinking.t
           ; account : string option [@jsonaf.option] [@sexp.option]
+          ; compact_percent : int option [@jsonaf.option] [@sexp.option]
           }
       | Compaction of
           { summary : string
@@ -471,6 +472,9 @@ val last_model : t -> f:(string -> bool) -> (string * Thinking.t) option
     [f] accepts. *)
 val last_account : t -> f:(string -> bool) -> string option
 
+(** The active model entry's optional auto-compaction limit, in percent. *)
+val compact_percent : t -> int option
+
 (** {2 Engines}
 
     Which engine a session runs on (the last [Engine] entry on the active
@@ -643,6 +647,7 @@ val append_message : t -> ?at:float -> Message.t -> Entry.t
     [None]: its default). *)
 val set_model
   :  ?account:string
+  -> ?compact_percent:int
   -> t
   -> model:string
   -> thinking:Thinking.t

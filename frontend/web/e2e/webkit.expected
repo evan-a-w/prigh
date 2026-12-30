@@ -320,17 +320,17 @@ attach's menu: over the composer, at the chip's left edge, inside the window; fo
 closed: true; focus: editor
 === webkit: the model menu's reasoning ===
 Reasoning
-V4.1 Flash
+This session
 Off
 Low
-High
-Default
+High · default
 Max
 model's menu: above the composer, shifted inside the box, inside the window; focus in it: true
 the chip: V4.1 Flash; closed: true; focus: editor
 model's menu: above the composer, shifted inside the box, inside the window; focus in it: true
 === webkit: the model chip's menu, filtered ===
-DeepSeek V4.1 FlashDeepSeek
+DeepSeek FlashDeepSeek
+High
 Alt+1
 === webkit: the host chip's menu, from the model's with Shift+Tab ===
 /host
@@ -3985,7 +3985,6 @@ Subscription limits
 Read TIME (just now). Updated when you open this page or press Refresh.
 Refresh
 Anthropic
-Claude Pro/Max
 Subscription, default, takes over at usage limits.
 Manage
 5-hour session
@@ -3997,9 +3996,8 @@ Resets in 3d 4h · TIME
 Weekly · Opus
 Reset time not reported
 4% used
-ChatGPT
-Plus/Pro
-Subscription, default, takes over at usage limits. Plus plan.
+OpenAI · Plus
+Subscription, default, takes over at usage limits.
 Manage
 5-hour session
 Resets in 43m · TIME
@@ -4007,6 +4005,10 @@ Resets in 43m · TIME
 Weekly
 Resets in 6d · TIME
 12% used
+Google
+Antigravity
+Sign in to see your Antigravity subscription limits.
+Sign in
 bars: 5-hour session used=33, Weekly · all models used=91, Weekly · Opus used=4, 5-hour session used=72, Weekly used=12
 asked: Claude 1, ChatGPT 1
 === webkit: usage: refreshed ===
@@ -4021,13 +4023,11 @@ Subscription limits
 Read TIME (just now). Updated when you open this page or press Refresh.
 Refresh
 Anthropic
-Claude Pro/Max
 Subscription, default, takes over at usage limits.
 Manage
 Limits unknown: Claude is limiting how often usage is read (HTTP 429): Refresh in a minute
-ChatGPT
-Plus/Pro
-Subscription, default, takes over at usage limits. Plus plan.
+OpenAI · Plus
+Subscription, default, takes over at usage limits.
 Manage
 5-hour session
 Resets in 43m · TIME
@@ -4035,15 +4035,19 @@ Resets in 43m · TIME
 Weekly
 Resets in 6d · TIME
 12% used
+Google
+Antigravity
+Sign in to see your Antigravity subscription limits.
+Sign in
 bars: 5-hour session used=75, Weekly used=12
 === webkit: usage: reopened ===
 asked again: 2
 === webkit: usage: phone 390x844 ===
 fits: yes; targets: all ok
-back: Usage | Each login's usage: how much of its subscription's limits it has used, as the provider reports it (read when you open this page), and what ran on it. And whether a run stopped by a limit carries on when it resets.
+back: Usage | Limits and spending
 === webkit: usage: phone 320x640 ===
 fits: yes; targets: all ok
-back: Usage | Each login's usage: how much of its subscription's limits it has used, as the provider reports it (read when you open this page), and what ran on it. And whether a run stopped by a limit carries on when it resets.
+back: Usage | Limits and spending
 === webkit: usage: errors ===
 (none)
 === webkit: user info: moved from user_info.md ===
@@ -5109,10 +5113,8 @@ engine chip: 0
 Hello from Codex: ask me to look at the project. GPT 5.2 Codex 2.3k in 100 out <TIME>
 model chip: GPT 5.2 Codex
 sidebar: 1 session, "Hello"
-=== webkit: engines (desktop): the model menu's mode ===
-button: Mode: Host
-Native prigh's built-in harness, calling the model directly
-Host external agent running directly on the active tool host
+=== webkit: engines (desktop): model presets ===
+Model presets
 === webkit: engines (desktop): Codex asks to run a command ===
 Confirm Run bash: ls? y Allow once a Always allow bash(ls:*) this session n Deny r Deny, saying why
 === webkit: engines (desktop): the command ran ===
@@ -5125,9 +5127,9 @@ Agent CLIs Checked on each connected tool host when you open this page, when a h
 Codex 0.166.0 · <BIN>/codex Logged in · ChatGPT
 Claude Code Not on the tool host's PATH Not installed Claude Code is not installed on server-laptop, please install it Copy
 copy: Copy what to do: Claude Code is not installed on server-laptop, please install it
-=== webkit: engines (desktop): the model menu on another mode ===
-held: true
-held, back on Host: true
+=== webkit: engines (desktop): model catalogue ===
+Native: true
+Host: true
 === webkit: engines (desktop): errors ===
 none
 === webkit: engines (phone): the new-session tray ===
@@ -5144,10 +5146,8 @@ Hello from Codex: ask me to look at the project. GPT 5.2 Codex 2.3k in 100 out <
 model chip: GPT 5.2 Codex
 sidebar: 1 session, "Hello"
 phone: ok
-=== webkit: engines (phone): the model menu's mode ===
-button: Mode: Host
-Native prigh's built-in harness, calling the model directly
-Host external agent running directly on the active tool host
+=== webkit: engines (phone): model presets ===
+Model presets
 phone: 0 targets under 44px
 === webkit: engines (phone): Codex asks to run a command ===
 Confirm Run bash: ls? y Allow once a Always allow bash(ls:*) this session n Deny r Deny, saying why
@@ -5163,9 +5163,9 @@ Codex 0.166.0 · <BIN>/codex Logged in · ChatGPT
 Claude Code Not on the tool host's PATH Not installed Claude Code is not installed on server-laptop, please install it Copy
 copy: Copy what to do: Claude Code is not installed on server-laptop, please install it
 phone: ok
-=== webkit: engines (phone): the model menu on another mode ===
-held: true
-held, back on Host: true
+=== webkit: engines (phone): model catalogue ===
+Native: true
+Host: true
 === webkit: engines (phone): errors ===
 none
 === webkit: engines (small): the new-session tray ===
@@ -5182,10 +5182,8 @@ Hello from Codex: ask me to look at the project. GPT 5.2 Codex 2.3k in 100 out <
 model chip: GPT 5.2 Codex
 sidebar: 1 session, "Hello"
 phone: ok
-=== webkit: engines (small): the model menu's mode ===
-button: Mode: Host
-Native prigh's built-in harness, calling the model directly
-Host external agent running directly on the active tool host
+=== webkit: engines (small): model presets ===
+Model presets
 phone: 0 targets under 44px
 === webkit: engines (small): Codex asks to run a command ===
 Confirm Run bash: ls? y Allow once a Always allow bash(ls:*) this session n Deny r Deny, saying why
@@ -5201,9 +5199,9 @@ Codex 0.166.0 · <BIN>/codex Logged in · ChatGPT
 Claude Code Not on the tool host's PATH Not installed Claude Code is not installed on server-laptop, please install it Copy
 copy: Copy what to do: Claude Code is not installed on server-laptop, please install it
 phone: ok
-=== webkit: engines (small): the model menu on another mode ===
-held: true
-held, back on Host: true
+=== webkit: engines (small): model catalogue ===
+Native: true
+Host: true
 === webkit: engines (small): errors ===
 none
 === webkit: smoke: sign in ===

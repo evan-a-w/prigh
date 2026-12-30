@@ -41,11 +41,12 @@ let%expect_test
     (Open_chip Model)
     (Focus popover-filter)
     Place_popover
-    Reasoning Opus 5.5
-    (Low) (Medium Default ✓) (High) (Extra High) (Max)
+    Reasoning This session
+    (Low) (Medium · default ✓) (High) (Extra High) (Max)
     |}];
   (* Choosing a level: shown at once, waiting on the backend. *)
   H.click h ~selector:".reasoning-row" ~nth:3;
+  H.text h ~selector:".model-reasoning";
   H.key h "Escape" ~target:Field;
   controls h;
   [%expect
@@ -53,6 +54,8 @@ let%expect_test
     (Set_thinking xhigh)
     (Rpc (method_ set_thinking) (params ((thinking xhigh))) (tag Thinking_set))
     (Focus popover-filter)
+    Reasoning This session
+    (Low) (Medium · default) (High) (Extra High ✓) (Max)
     Close_dialog
     (Focus editor)
     (backend)
@@ -111,7 +114,7 @@ let%expect_test
   [%expect
     {|
     (Open_chip Model)
-    Reasoning DeepSeek Chat
+    Reasoning This session
     This model does not reason.
     |}]
 ;;

@@ -76,6 +76,8 @@ module Provider_usage = struct
     ; name : string
     ; status : Status.t
     ; accounts : Account_usage.t list
+    ; host_id : string option [@sexp.option]
+    ; host_name : string option [@sexp.option]
     }
   [@@deriving sexp_of, equal]
 
@@ -84,10 +86,12 @@ module Provider_usage = struct
     let%bind provider = Json.string_field j "provider" in
     let%bind name = Json.string_field j "name" in
     let%bind status = Status.of_json j in
+    let%bind host_id = Json.string_opt_field j "host_id" in
+    let%bind host_name = Json.string_opt_field j "host_name" in
     let%map accounts =
       Json.optional_list_field j "accounts" ~f:Account_usage.of_json
     in
-    { provider; name; status; accounts }
+    { provider; name; status; accounts; host_id; host_name }
   ;;
 end
 

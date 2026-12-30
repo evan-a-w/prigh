@@ -762,7 +762,11 @@ let live_now
           t.live_login <- login;
           on_result
             start
-            (Ok { Adapter.Catalog.models = L.models a; limits = L.limits a });
+            (Ok
+               { Adapter.Catalog.models = L.models a
+               ; limits = L.limits a
+               ; account = Option.map (L.login a) ~f:Cli_credential.account
+               });
           t.on_change ();
           Ok live
         | Error (`Spawn e | `Start e) ->
@@ -1932,14 +1936,18 @@ end
 (* The login's limits as the running harness said last, else as its
    catalog did. *)
 let limits t =
-  let live =
-    match t.live with
-    | Some (Live ((module L), a)) -> L.limits a
-    | None -> None
-  in
-  match live with
-  | Some _ -> live
-  | None -> Option.bind (t.catalog ()) ~f:(fun c -> c.limits)
+  let cached = t.catalog () in
+  match t.live with
+  | Some (Live ((module L), a)) ->
+    let account = Option.map (L.login a) ~f:Cli_credential.account in
+    let limits =
+      match L.limits a, cached with
+      | None, Some c when Option.equal Account_ref.equal c.account account ->
+        c.limits
+      | live, _ -> live
+    in
+    Some (account, limits)
+  | None -> Option.map cached ~f:(fun c -> c.account, c.limits)
 ;;
 
 (* prigh compacted the session ([compacted_since]): the process stops, and

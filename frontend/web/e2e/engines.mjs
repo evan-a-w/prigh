@@ -214,26 +214,21 @@ try {
   await phoneAudit();
   await screenshot("first turn");
 
-  // The model menu's foot: the execution mode selector (Native / Host) beside
-  // the access mode.
   await tap(model);
-  const engineButton = page.locator(".model-engine .model-access-button");
-  await tap(engineButton);
-  const engineMenu = page.locator(".model-engine .model-access-menu");
-  await engineMenu.locator(".model-access-item").first().waitFor();
-  await settled(page.locator("#chip-popover"));
-  section("the model menu's mode");
-  console.log(`button: ${await engineButton.getAttribute("aria-label")}`);
-  console.log((await engineMenu.locator(".model-access-item").evaluateAll(items => items.map(i => i.innerText))).map(clean).join("\n"));
-  // The open menu covers the list by design: only its targets are checked.
+  const advanced = page.locator(".preset-open");
+  await tap(advanced);
+  const editor = page.locator(".preset-editor");
+  await editor.waitFor();
+  section("model presets");
+  console.log(await editor.getAttribute("aria-label"));
   if (touch) {
-    const small = await page.locator(".model-engine .model-access-button, .model-engine .model-access-item")
+    const small = await editor.locator("button, input")
       .evaluateAll(els => els.filter(e => e.getBoundingClientRect().height < 44).length);
     console.log(`phone: ${small} targets under 44px`);
   }
-  await screenshot("model menu mode");
+  await screenshot("model presets");
   await page.keyboard.press("Escape");
-  await engineMenu.waitFor({ state: "detached" });
+  await editor.waitFor({ state: "detached" });
   await page.keyboard.press("Escape");
   await page.locator("#chip-popover").waitFor({ state: "detached" });
 
@@ -284,31 +279,21 @@ try {
   await phoneAudit();
   await screenshot("settings engines");
 
-  // 6. Switching mode from the model menu: it keeps its place and size,
-  // whatever mode is browsed and however many models it has.
+  // The catalogue lets the user inspect another engine without switching.
   await page.keyboard.press("Escape");
   await settings.waitFor({ state: "detached" });
   await tap(model);
-  await page.locator(".model-list .model-row").first().waitFor();
-  await settled(page.locator("#chip-popover"));
-  const box = () => page.locator("#chip-popover").evaluate(e => {
-    const r = e.getBoundingClientRect();
-    return [r.left, r.top, r.width, r.height].map(Math.round).join(",");
-  });
-  const switchTo = async (name) => {
-    await tap(engineButton);
-    await tap(engineMenu.locator(".model-access-item", { hasText: name }));
-    await page.waitForFunction(n => document.querySelector(".model-engine .model-access-button")?.getAttribute("aria-label") === `Mode: ${n}`, name);
-    await page.locator(".model-list .model-row").first().waitFor();
-    await settled(page.locator("#chip-popover"));
-  };
-  const before = await box();
-  await switchTo("Native");
-  section("the model menu on another mode");
-  console.log(`held: ${(await box()) === before}`);
-  await screenshot("model menu native");
-  await switchTo("Host");
-  console.log(`held, back on Host: ${(await box()) === before}`);
+  await tap(advanced);
+  await tap(editor.locator(".pe-add"));
+  const catalogue = editor.locator(".pe-catalogue");
+  section("model catalogue");
+  for (const mode of ["Native", "Host"]) {
+    const option = catalogue.getByRole("button", { name: mode, exact: true });
+    await tap(option);
+    await catalogue.locator(".pe-options .on", { hasText: mode }).waitFor();
+    console.log(`${mode}: ${await option.getAttribute("aria-pressed")}`);
+    await screenshot("model catalogue " + mode);
+  }
 } catch (e) {
   console.log(`failed: ${e.message.split("\n")[0]}`);
   await screenshot("failed");

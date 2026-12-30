@@ -230,10 +230,39 @@ let%expect_test "remove_queued takes out one message, if it is still there" =
     |}]
 ;;
 
+let%expect_test "a preset caps compaction until switching models" =
+  with_agent []
+  @@ fun _ agent _ ->
+  let show () =
+    printf
+      "%d\n"
+      (Compaction_settings.threshold
+         (Agent.compaction_settings agent)
+         (Agent.state agent).model)
+  in
+  Agent.set_model
+    ~thinking:(On (Some High))
+    ~compact_percent:15
+    agent
+    (Option.value_exn (Model.find "deepseek-v4-pro"));
+  show ();
+  Agent.set_model agent (Option.value_exn (Model.find "deepseek-flash"));
+  show ();
+  [%expect
+    {|
+    150000
+    200000
+    |}]
+;;
+
 let%expect_test "model and thinking changes persist across session reload" =
   with_agent [ Reply.text "ok" ]
   @@ fun t agent _dump ->
-  Agent.set_model agent (Option.value_exn (Model.find "deepseek-v4-pro"));
+  Agent.set_model
+    ~thinking:(On (Some High))
+    ~compact_percent:10
+    agent
+    (Option.value_exn (Model.find "deepseek-v4-pro"));
   ok_exn (Agent.set_thinking agent (On (Some Max)));
   let path = (Agent.state agent).session_path in
   (* Settings alone do not create the file; the first message does. *)
@@ -243,7 +272,7 @@ let%expect_test "model and thinking changes persist across session reload" =
   print_s [%sexp (Sys_unix.file_exists_exn path : bool)];
   Eio.Switch.run
   @@ fun sw ->
-  let agent2 =
+  let reload () =
     Agent.create
       ~env:t.env
       ~sw
@@ -255,13 +284,43 @@ let%expect_test "model and thinking changes persist across session reload" =
       ~cwd:t.dir
       ()
   in
+  let agent2 = reload () in
   let s = Agent.state agent2 in
   print_s [%sexp (s.model.id : string), (s.thinking : Thinking.t)];
+  let threshold agent =
+    Compaction_settings.threshold
+      (Agent.compaction_settings agent)
+      (Agent.state agent).model
+  in
+  printf "reload %d\n" (threshold agent2);
+  Agent.set_model agent2 (Option.value_exn (Model.find "deepseek-flash"));
+  let session = Or_error.ok_exn (Session.load path) in
+  print_s [%sexp (Session.compact_percent session : int option)];
+  ignore
+    (Session.set_engine
+       session
+       { engine = Composer; adapter = Some (Backend Codex) }
+     : Session.Entry.t);
+  ignore
+    (Session.set_model
+       ~compact_percent:70
+       session
+       ~model:"backend:codex/gpt-6.3-astra"
+       ~thinking:(On (Some Medium))
+     : Session.Entry.t);
+  let bridge = reload () in
+  printf
+    "bridge %s %d\n"
+    (Thinking.to_string (Agent.state bridge).thinking)
+    (Option.value_exn (Session.compact_percent (Agent.session bridge)));
   [%expect
     {|
     false
     true
     (deepseek-v4-pro (On (Max)))
+    reload 100000
+    ()
+    bridge medium 70
     |}]
 ;;
 

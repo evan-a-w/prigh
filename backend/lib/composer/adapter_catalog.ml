@@ -48,6 +48,13 @@ let asking t ~host ~login adapter =
   Hashtbl.mem t.asking { Key.host; login; adapter }
 ;;
 
+let fail t key (error : Adapter.Start_error.t) =
+  (match error with
+   | Not_logged_in _ | Not_installed _ -> Hashtbl.remove t.entries key
+   | Unreachable _ | Failed _ -> ());
+  Hashtbl.set t.failed ~key ~data:(t.now (), error)
+;;
+
 let refresh ?(force = false) t ~sw ~host ~login adapter ~max_age ~fetch ~on_done
   =
   let key = { Key.host; login; adapter } in
@@ -73,17 +80,11 @@ let refresh ?(force = false) t ~sw ~host ~login adapter ~max_age ~fetch ~on_done
       match result with
       | Ok (catalog : Adapter.Catalog.t) ->
         Hashtbl.remove t.failed key;
-        (* A harness that listed nothing keeps what it listed before. *)
-        let catalog =
-          match catalog.models, find t ~host ~login adapter with
-          | [], Some old -> { catalog with models = old.models }
-          | _ -> catalog
-        in
         Hashtbl.set t.entries ~key ~data:{ catalog; at = t.now () };
         Promise.resolve resolve ();
         on_done ()
       | Error e ->
-        Hashtbl.set t.failed ~key ~data:(t.now (), e);
+        fail t key e;
         Promise.resolve resolve ();
         on_done ()))
 ;;
@@ -95,11 +96,13 @@ let record t ~host ~login adapter result =
     Hashtbl.remove t.failed key;
     let catalog =
       match catalog.models, find t ~host ~login adapter with
-      | [], Some old -> { catalog with models = old.models }
+      | [], Some old
+        when Option.equal Account_ref.equal old.account catalog.account ->
+        { catalog with models = old.models }
       | _ -> catalog
     in
     Hashtbl.set t.entries ~key ~data:{ catalog; at = t.now () }
-  | Error e -> Hashtbl.set t.failed ~key ~data:(t.now (), e)
+  | Error e -> fail t key e
 ;;
 
 let failure t ~host ~login adapter =

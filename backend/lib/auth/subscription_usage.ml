@@ -86,19 +86,92 @@ let status_fields : Status.t -> (string * Json.t) list = function
 module Harness_usage = struct
   type t =
     { adapter : string
+    ; host_id : string
+    ; host_name : string
+    ; account : (Provider_id.t * Account_ref.t) option
     ; name : string
     ; status : Status.t
     }
 end
 
+(* A CLI using a prigh login reports the same quota. Never infer identity
+   from a label, plan, or matching window. *)
+let merge_harnesses t harnesses =
+  let combine (provider : Status.t) (cli : Status.t) =
+    match provider, cli with
+    | Limits p, Limits c ->
+      let plan =
+        match p.plan with
+        | Some s
+          when not (String.is_empty s || String.Caseless.equal s "unknown") ->
+          p.plan
+        | _ -> c.plan
+      in
+      Some
+        (Status.Limits
+           { plan
+           ; windows =
+               (if List.is_empty p.windows then c.windows else p.windows)
+           })
+    | Api_key, Limits _ | Limits _, Api_key -> None
+    | (Failed _ | Not_signed_in), (Limits _ | Api_key) -> Some cli
+    | _ -> Some provider
+  in
+  let merge (providers, independent) (h : Harness_usage.t) =
+    match h.account with
+    | None -> providers, h :: independent
+    | Some (provider, account) ->
+      let merged = ref false in
+      let providers =
+        List.map providers ~f:(fun (p : Provider_usage.t) ->
+          if not (Provider_id.equal p.provider provider)
+          then p
+          else (
+            let accounts =
+              List.map p.accounts ~f:(fun (a : Account_usage.t) ->
+                let ref_ =
+                  match a.shared_by with
+                  | None -> Account_ref.Own a.id
+                  | Some owner -> Shared { owner; id = a.id }
+                in
+                if not (Account_ref.equal ref_ account)
+                then a
+                else (
+                  match combine a.status h.status with
+                  | None -> a
+                  | Some status ->
+                    merged := true;
+                    { a with status }))
+            in
+            let status =
+              Option.value_map
+                (List.find accounts ~f:(fun a -> a.default))
+                ~default:p.status
+                ~f:(fun a -> a.status)
+            in
+            { p with accounts; status }))
+      in
+      providers, if !merged then independent else h :: independent
+  in
+  let providers, independent =
+    List.fold harnesses ~init:(t.providers, []) ~f:merge
+  in
+  { t with providers }, List.rev independent
+;;
+
 let to_json ?(harnesses = []) t =
+  let t, harnesses = merge_harnesses t harnesses in
   `Object
     [ "fetched_at_ms", ms t.fetched_at
     ; ( "providers"
       , `Array
           (List.map harnesses ~f:(fun (h : Harness_usage.t) ->
              `Object
-               ([ "provider", `String h.adapter; "name", `String h.name ]
+               ([ "provider", `String h.adapter
+                ; "name", `String h.name
+                ; "host_id", `String h.host_id
+                ; "host_name", `String h.host_name
+                ]
                 @ status_fields h.status))
            @ List.map t.providers ~f:(fun (p : Provider_usage.t) ->
              `Object

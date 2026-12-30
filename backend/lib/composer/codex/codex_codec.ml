@@ -1939,7 +1939,9 @@ let model_info json =
       |> Option.value ~default:""
   ; description = Option.value (str "description" json) ~default:""
   ; is_default = Option.value (bool "isDefault" json) ~default:false
-  ; hidden = Option.value (bool "hidden" json) ~default:false
+  ; hidden =
+      Option.value (bool "hidden" json) ~default:false
+      || not (Option.value (bool "isAvailable" json) ~default:true)
   ; efforts =
       List.filter_map
         (list "supportedReasoningEfforts" json)

@@ -244,6 +244,7 @@ module Reply_tag = struct
     | Plan_switched of Context_menu.Plan.t
     | Plan_entered of Context_menu.Plan.t
     | Mode_set of string
+    | Preset_set of string
     | Model_set
     | Filter_saved of string
     | Thinking_set
@@ -516,11 +517,11 @@ module Action = struct
     | Model_menu_step of int (** the next provider along the rail (← →) *)
     | Model_menu_more (** "Show more": the provider's older models *)
     | Model_menu_access (** opens or closes the access menu in its foot *)
-    | Model_menu_engine
-    (** opens or closes the mode selector in its foot (asking the adapters'
-        health the first time) *)
-    | Model_menu_mode_pick of Engine_mode.t
-    (** switches the browsed execution mode in the model menu *)
+    | Open_presets
+    | Edit_preset of Preset_editor.t
+    | Use_preset of string
+    | Save_preset of Model_preset.t
+    | Remove_preset of string
     | Model_menu_engine_picker (** Alt+E: the engine picker, by keyboard *)
     | Model_menu_nth of int (** Alt+1…9: the list's Nth model *)
     | Toggle_favourite of string option
@@ -858,6 +859,9 @@ module Model = struct
     ; code_size : Code_size.t
     ; model_menu : Model_menu.t
       (** the model chip's menu: its tab, "Show more", the access menu *)
+    ; presets : Model_preset.t list
+    ; previous_presets : string list
+    ; active_preset : string option
     ; favourite_models : string list
       (** starred in the model menu, oldest first (a preference) *)
     ; layout : Resize.t
@@ -982,6 +986,9 @@ module Model = struct
         ; review_memory
         ; code_size
         ; model_menu
+        ; presets
+        ; previous_presets
+        ; active_preset
         ; favourite_models
         ; layout
         ; paging
@@ -1095,6 +1102,9 @@ module Model = struct
     && phys_equal review_memory b.review_memory
     && phys_equal code_size b.code_size
     && phys_equal model_menu b.model_menu
+    && phys_equal presets b.presets
+    && phys_equal previous_presets b.previous_presets
+    && phys_equal active_preset b.active_preset
     && phys_equal favourite_models b.favourite_models
     && phys_equal layout b.layout
     && phys_equal paging b.paging
@@ -1498,6 +1508,9 @@ let init =
   ; review_memory = Review_memory.empty
   ; code_size = Code_size.default
   ; model_menu = Model_menu.init
+  ; presets = Preset_editor.shipped
+  ; previous_presets = Preset_editor.retired
+  ; active_preset = None
   ; favourite_models = []
   ; layout = Resize.empty
   ; paging = Paging.all
@@ -2137,6 +2150,7 @@ let set_state_without_files (m : Model.t) (state : State.t) =
       ; review_drawer = false
       ; downsizing = []
       ; model_menu = Model_menu.init
+      ; active_preset = None
       }
     , cancel_btw m
       @ cancel_generate m
@@ -2534,6 +2548,12 @@ let fetch_adapters ?(refresh = false) (m : Model.t) =
   , [ call (List_adapters { refresh }) ~tag:Adapters_loaded ] )
 ;;
 
+let fetch_connections (m : Model.t) =
+  if composer_engine m && not m.adapters.loading
+  then fetch_adapters m
+  else m, []
+;;
+
 let fetch_usage (m : Model.t) =
   ( { m with usage = Usage_page.loading m.usage }
   , [ call Usage_limits ~tag:Usage_loaded ] )
@@ -2551,7 +2571,8 @@ let fetch_logins_usage (m : Model.t) =
           (Option.is_none a.shared_by && not (List.is_empty a.shared_with))
           (rpc "account_usage" [ "ref", str a.ref_ ] ~tag:(Login_users a.ref_))))
   in
-  m, limits @ shared
+  let m, adapters = fetch_connections m in
+  m, limits @ shared @ adapters
 ;;
 
 let fetch_memory (m : Model.t) =
@@ -3387,6 +3408,10 @@ let apply_pref (m : Model.t) ~startup ({ key; value } : Prefs.Change.t) =
           (Option.bind string ~f:Code_size.of_name)
           ~default:Code_size.default
     }
+  else if String.equal key Key.model_presets
+  then (
+    let presets, previous_presets = Preset_editor.restore value in
+    { m with presets; previous_presets })
   else if String.equal key Key.favourite_models
   then (
     let favourite_models =
@@ -4321,8 +4346,55 @@ let menu_model_key (m : Model.t) =
   | None -> Option.map m.state ~f:(fun (s : State.t) -> s.model.key)
 ;;
 
+let current_preset (m : Model.t) =
+  let matches =
+    List.filter m.presets ~f:(fun p ->
+      Option.exists (Preset_editor.model m.models p.model) ~f:(fun l ->
+        Option.equal String.equal (menu_model_key m) (Some l.key)))
+  in
+  Option.first_some
+    (Option.bind m.active_preset ~f:(Preset_editor.find matches))
+    (Option.first_some
+       (List.find matches ~f:(fun p ->
+          Option.exists m.state ~f:(fun state ->
+            String.equal state.thinking p.thinking)))
+       (List.hd matches))
+;;
+
+let current_row m =
+  match current_preset m with
+  | Some p -> Some p.id
+  | None -> menu_model_key m
+;;
+
 let offered_models (m : Model.t) =
-  Model_menu.offered m.models ~auth:m.auth ~current:(menu_model_key m)
+  let models =
+    Model_menu.offered m.models ~auth:m.auth ~current:(menu_model_key m)
+  in
+  Model_menu.project
+    models
+    ~presets:m.presets
+    ~current:(menu_model_key m)
+    ~favourites:m.favourite_models
+;;
+
+let apply_choice (m : Model.t) id =
+  match Preset_editor.find m.presets id with
+  | None -> set_model m id
+  | Some p ->
+    (match Preset_editor.model m.models p.model with
+     | None -> error m "Model unavailable. Open … to choose a loaded model."
+     | Some l ->
+       let fields =
+         match Model_preset.to_json { p with model = l.key } with
+         | `Object fields -> fields
+         | _ -> assert false
+       in
+       let params =
+         fields @ Prigh_ui.Provider_logins.keep_pin m.state ~provider:l.provider
+       in
+       ( { m with pending = { m.pending with model = Some l.key } }
+       , [ rpc "apply_model_preset" params ~tag:(Preset_set id) ] ))
 ;;
 
 let has_pending_host_models (m : Model.t) =
@@ -4337,16 +4409,24 @@ let probe_host_if_needed (m : Model.t) mode =
   else []
 ;;
 
-(* Unfiltered, the tab's rows (and "Show more"); filtered, every provider's
-   models on offer in the active mode, best first. *)
+(* Search all providers by preset name and the underlying model's name. *)
 let model_menu_picker ?(query = "") (m : Model.t) =
-  let current = menu_model_key m in
+  let current = current_row m in
   let offered = offered_models m in
   let item (model : Llm.t) =
     Picker.Item.create
       ~id:model.key
       ~detail:model.provider
-      ~search:(model.name ^ " " ^ model.provider ^ " " ^ model.key)
+      ~search:
+        (let source =
+           Option.bind (Preset_editor.find m.presets model.key) ~f:(fun p ->
+             Preset_editor.model m.models p.model)
+         in
+         String.concat
+           ~sep:" "
+           ([ model.name; model.provider; model.key ]
+            @ Option.value_map source ~default:[] ~f:(fun l ->
+              [ l.name; l.key ])))
       ~marked:(Option.equal String.equal current (Some model.key))
       model.name
   in
@@ -4354,10 +4434,11 @@ let model_menu_picker ?(query = "") (m : Model.t) =
   then (
     let rows, more =
       Model_menu.rows
+        ~previous:m.previous_presets
         ?current
         m.model_menu
         offered
-        ~favourites:m.favourite_models
+        ~favourites:(Preset_editor.favourites m.presets m.favourite_models)
     in
     Picker.create
       ~title:"Model"
@@ -4371,12 +4452,11 @@ let model_menu_picker ?(query = "") (m : Model.t) =
              (sprintf "Show %d more" more)
          ]
        else []))
-  else (
-    let in_mode = Model_menu.models_for_mode m.model_menu.mode offered in
+  else
     Picker.create
       ~query
       ~title:"Model"
-      (List.map (Model_menu.newest_first in_mode) ~f:item))
+      (List.map (Model_menu.newest_first offered) ~f:item)
 ;;
 
 let with_model_menu (m : Model.t) ?query model_menu =
@@ -4392,11 +4472,33 @@ let with_model_menu (m : Model.t) ?query model_menu =
   | _ -> m, []
 ;;
 
+let refresh_model_menu (before : Model.t) (m : Model.t) =
+  match m.dialog with
+  | Some (Popover { chip = Model; _ }) ->
+    let offered = offered_models m in
+    let menu =
+      if
+        (not (List.is_empty (offered_models before)))
+        && List.mem
+             (Model_menu.tabs offered)
+             m.model_menu.tab
+             ~equal:Model_menu.Tab.equal
+      then m.model_menu
+      else
+        { m.model_menu with
+          tab = (Model_menu.opening offered ~current:(current_row m)).tab
+        }
+    in
+    with_model_menu m menu
+  | _ -> m, []
+;;
+
 let toggle_favourite (m : Model.t) key =
+  let stars = Preset_editor.favourites m.presets m.favourite_models in
   let favourite_models =
-    if List.mem m.favourite_models key ~equal:String.equal
-    then List.filter m.favourite_models ~f:(Fn.non (String.equal key))
-    else m.favourite_models @ [ key ]
+    if List.mem stars key ~equal:String.equal
+    then List.filter stars ~f:(Fn.non (String.equal key))
+    else stars @ [ key ]
   in
   let m = { m with favourite_models } in
   let m, cmds = with_model_menu m m.model_menu in
@@ -4418,7 +4520,7 @@ let model_menu_nth (m : Model.t) n =
      with
      | Some item ->
        let m, cmds = close_dialog m in
-       let m, set = set_model m item.id in
+       let m, set = apply_choice m item.id in
        m, cmds @ set
      | None -> m, [])
   | _ -> m, []
@@ -4445,10 +4547,7 @@ let open_chip (m : Model.t) (chip : Chip.t) =
           let mode = Engine_mode.of_engine state.engine in
           ( { m with
               model_menu =
-                Model_menu.opening
-                  (offered_models m)
-                  ~mode
-                  ~current:(menu_model_key m)
+                Model_menu.opening (offered_models m) ~current:(current_row m)
             ; context_card = false
             }
           , probe_host_if_needed m mode )
@@ -5981,6 +6080,9 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
     ; review = Code_review.empty
     ; review_memory = Review_memory.empty
     ; model_menu = Model_menu.init
+    ; presets = Preset_editor.shipped
+    ; previous_presets = Preset_editor.retired
+    ; active_preset = None
     ; favourite_models = []
     ; skills = Skills.empty
     ; worktrees = Worktrees.reset m.worktrees
@@ -7143,41 +7245,49 @@ let engine_options (m : Model.t) =
       }))
 ;;
 
-let close_engine_menu (m : Model.t) =
-  { m with model_menu = { m.model_menu with engine_open = false } }
-;;
-
-let model_menu_engine (m : Model.t) =
-  let opening = not m.model_menu.engine_open in
+let open_presets (m : Model.t) =
+  let draft =
+    Option.first_some
+      (current_preset m)
+      (Option.map m.state ~f:(fun state -> Preset_editor.from_model state.model))
+  in
+  let editor = Some (Preset_editor.create draft) in
   let m =
-    { m with
-      model_menu =
-        { m.model_menu with engine_open = opening; access_open = false }
-    }
+    { m with model_menu = { m.model_menu with editor; access_open = false } }
   in
-  if
-    opening
-    && composer_engine m
-    && Option.is_none m.adapters.statuses
-    && not m.adapters.loading
-  then fetch_adapters m
-  else m, []
+  let m, cmds =
+    if
+      composer_engine m
+      && Option.is_none m.adapters.statuses
+      && not m.adapters.loading
+    then fetch_adapters m
+    else m, []
+  in
+  let focus =
+    if Option.exists draft ~f:(fun p -> not (String.is_empty p.id))
+    then "preset-selected"
+    else "preset-close"
+  in
+  m, (Command.Focus focus :: cmds) @ probe_host_if_needed m Host
 ;;
 
-let model_menu_mode_pick (m : Model.t) mode =
-  let model_menu =
-    Model_menu.set_mode
-      ?current:(menu_model_key m)
-      m.model_menu
-      mode
-      (offered_models m)
+let store_presets (m : Model.t) presets =
+  let m = { m with presets } in
+  let m, cmds =
+    with_model_menu
+      m
+      ~query:""
+      (Model_menu.opening (offered_models m) ~current:(current_row m))
   in
-  let m, cmds = with_model_menu m ~query:"" model_menu in
-  hub_keeps_focus m (m, cmds @ probe_host_if_needed m mode)
+  ( m
+  , cmds
+    @ save_pref
+        m
+        Key.model_presets
+        (Some (Preset_editor.encode presets m.previous_presets)) )
 ;;
 
 let model_menu_engine_picker (m : Model.t) =
-  let m = close_engine_menu m in
   if List.is_empty (engine_options m)
   then
     toast
@@ -8451,12 +8561,14 @@ let run_command_unchecked (m : Model.t) ({ name; rest } : Slash.Parsed.t) =
      | Some host -> forge_logout m host
      | None -> logout m arg)
   | "auth", _ ->
+    let m, adapters = fetch_connections m in
     loading
       m
       "Providers"
-      [ rpc "auth_status" [] ~tag:(Auth_status Show)
-      ; call Forge_status ~tag:(Forge Status)
-      ]
+      ([ rpc "auth_status" [] ~tag:(Auth_status Show)
+       ; call Forge_status ~tag:(Forge Status)
+       ]
+       @ adapters)
   | "pr", rest -> pr_command m rest
   | "setusr", "" ->
     loading m "Act as" [ rpc "list_users" [] ~tag:(Users Picker) ]
@@ -10324,7 +10436,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
       match result with
       | Ok _ -> m, []
       | Error e -> error m (String.capitalize e))
-  | Model_set, Error e ->
+  | Preset_set _, Error e | Model_set, Error e ->
     error
       { m with pending = { m.pending with model = None } }
       (String.capitalize e)
@@ -10530,6 +10642,14 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
   | _, Error e -> error m (String.capitalize e)
   | Sent _, Ok _ ->
     { m with pending = In_flight.answered m.pending ~failed:None }, []
+  | Preset_set id, Ok json ->
+    decode m json State.of_json ~f:(fun state ->
+      set_state
+        { m with
+          active_preset = Some id
+        ; pending = { m.pending with model = None }
+        }
+        state)
   | Model_set, Ok _ -> { m with pending = { m.pending with model = None } }, []
   | Thinking_set, Ok _ ->
     { m with pending = { m.pending with thinking = None } }, []
@@ -10667,28 +10787,10 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
   | Refresh_sessions, Ok _ -> m, [ rpc "list_sessions" [] ~tag:Sessions ]
   | Models, Ok json ->
     decode m json (Json.list ~f:Llm.of_json) ~f:(fun models ->
-      let m = { m with models } in
-      (* Keep the browsed mode; if the selected provider tab is no longer
-         offered in it, fall back to the current model's provider in that
-         mode or its first provider. *)
-      let offered = offered_models m in
-      let mode = m.model_menu.mode in
-      let model_menu =
-        if
-          List.mem
-            (Model_menu.tabs ~mode offered)
-            m.model_menu.tab
-            ~equal:Model_menu.Tab.equal
-        then m.model_menu
-        else
-          { (Model_menu.opening offered ~mode ~current:(menu_model_key m)) with
-            access_open = m.model_menu.access_open
-          ; engine_open = m.model_menu.engine_open
-          }
-      in
-      with_model_menu m model_menu)
+      refresh_model_menu m { m with models })
   | Auth_status purpose, Ok json ->
     decode m json (Json.list ~f:Auth_status.of_json) ~f:(fun auth ->
+      let before = m in
       let m = { m with auth } in
       let targets =
         if
@@ -10702,7 +10804,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
         | Refresh ->
           (match m.dialog with
            | Some (Auth _) -> { m with dialog = Some (Auth auth) }, []
-           | _ -> m, [])
+           | _ -> refresh_model_menu before m)
         | Show -> open_dialog m (Auth auth)
         | Login_picker -> open_picker m (login_picker auth ~forges:m.forges)
         | Logout_picker ->
@@ -11285,7 +11387,8 @@ let main_event (m : Model.t) (event : Event.t) =
   (* Another of the user's frontends changed their preferences. *)
   | Prefs_changed _ when Option.is_some (acting_as m) -> m, []
   | Prefs_changed changes ->
-    apply_prefs m ~startup:false changes, [ Command.Cache_prefs changes ]
+    let m, cmds = refresh_model_menu m (apply_prefs m ~startup:false changes) in
+    m, Command.Cache_prefs changes :: cmds
   (* Another client's /confirm, /scoped-models or defaults. *)
   | Config_changed config -> { m with config = Some config }, []
   | Review review -> with_review m (Code_review.set_review m.review review)
@@ -11920,7 +12023,7 @@ let picker_accepted (m : Model.t) ~kind (item : Picker.Item.t) =
   let m = { m with dialog = None } in
   let m, cmds =
     match (kind : Dialog.Picker_kind.t) with
-    | Models -> set_model m item.id
+    | Models -> apply_choice m item.id
     | Thinking -> set_thinking m item.id
     | Attach ->
       (match item.id with
@@ -13091,7 +13194,11 @@ let update_connected (m : Model.t) (action : Action.t) =
       }
     , session_focus m )
   | Set_model key -> set_model m key
-  | Set_thinking level -> hub_keeps_focus m (set_thinking m level)
+  | Set_thinking level ->
+    (* On a restored session several forks can name the same model. Keep
+       the preset we showed even if this level matches a different fork. *)
+    let active_preset = Option.map (current_preset m) ~f:(fun p -> p.id) in
+    hub_keeps_focus m (set_thinking { m with active_preset } level)
   | Set_mode mode -> hub_keeps_focus m (set_mode m mode)
   | Open_chip chip -> open_chip m chip
   | Open_filter -> open_filter m
@@ -13108,14 +13215,55 @@ let update_connected (m : Model.t) (action : Action.t) =
   | Model_menu_access ->
     ( { m with
         model_menu =
-          { m.model_menu with
-            access_open = not m.model_menu.access_open
-          ; engine_open = false
-          }
+          { m.model_menu with access_open = not m.model_menu.access_open }
       }
     , [] )
-  | Model_menu_engine -> model_menu_engine m
-  | Model_menu_mode_pick mode -> model_menu_mode_pick m mode
+  | Open_presets -> open_presets m
+  | Edit_preset editor ->
+    let focus =
+      if
+        m.narrow
+        || Option.exists m.model_menu.editor ~f:(fun old ->
+          Bool.equal old.catalogue editor.catalogue)
+      then []
+      else
+        [ Command.Focus
+            (if editor.catalogue then "preset-search" else "preset-name")
+        ]
+    in
+    { m with model_menu = { m.model_menu with editor = Some editor } }, focus
+  | Use_preset id ->
+    let m, close = close_dialog m in
+    let m, apply = apply_choice m id in
+    m, close @ apply
+  | Save_preset draft when Preset_editor.builtin draft -> m, []
+  | Save_preset draft ->
+    let presets, p = Preset_editor.save m.presets draft in
+    let previous_presets =
+      match Option.bind m.model_menu.editor ~f:(fun t -> t.replacing) with
+      | None -> m.previous_presets
+      | Some id
+        when Option.is_none (Preset_editor.find Preset_editor.shipped id) ->
+        id :: m.previous_presets
+      | Some _ -> m.previous_presets
+    in
+    let m, save = store_presets { m with previous_presets } presets in
+    let m, close = close_dialog m in
+    let m, apply = apply_choice m p.id in
+    m, save @ close @ apply
+  | Remove_preset id
+    when Option.is_some (Preset_editor.find Preset_editor.shipped id) -> m, []
+  | Remove_preset id ->
+    let m =
+      { m with
+        previous_presets =
+          List.filter m.previous_presets ~f:(Fn.non (String.equal id))
+      }
+    in
+    let presets =
+      List.filter m.presets ~f:(fun p -> not (String.equal p.id id))
+    in
+    hub_keeps_focus m (store_presets m presets)
   | Model_menu_engine_picker -> model_menu_engine_picker m
   | Model_menu_nth n -> model_menu_nth m n
   | Toggle_favourite key ->
@@ -13368,8 +13516,12 @@ let update_connected (m : Model.t) (action : Action.t) =
        { m with mcp = Option.value_exn (Mcp_page.escape m.mcp) }, []
      | Some (Popover { chip = Model; _ }), _ when m.model_menu.access_open ->
        { m with model_menu = { m.model_menu with access_open = false } }, []
-     | Some (Popover { chip = Model; _ }), _ when m.model_menu.engine_open ->
-       close_engine_menu m, []
+     | Some (Popover { chip = Model; _ }), _
+       when Option.is_some m.model_menu.editor ->
+       hub_keeps_focus
+         m
+         ( { m with model_menu = { m.model_menu with editor = None } }
+         , [ Command.Place_popover ] )
      | _ ->
        (match m.dialog with
         | Some (Login { failed = None; provider; _ }) ->
