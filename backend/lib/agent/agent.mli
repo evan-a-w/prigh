@@ -140,6 +140,7 @@ module Event : sig
     | Queue_update of
         { steer : string list (** the queued texts, in order *)
         ; follow_up : string list
+        ; interrupt_id : string option
         }
     | Subagent_queues of Subagent_inbox.Listing.t list
     (** the background subagents' queues, those with messages; after every
@@ -553,6 +554,14 @@ val remove_queued
 (** The texts of the queued steer and follow-up messages, in order (what the
     last [Queue_update] said). *)
 val queued_texts : t -> string list * string list
+
+val has_queued : t -> bool
+
+(** The current run's oldest queued steer, also sent with queue updates. *)
+val interrupt_id : t -> string option
+
+(** Cancel this run and deliver the pending queue in one new run, in send order. *)
+val interrupt : t -> session_id:string -> interrupt_id:string -> unit Or_error.t
 
 (** Whether this session has already accepted a send with [client_message_id]
     (either persisted in the session or accepted in memory). O(1). *)

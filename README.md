@@ -620,7 +620,9 @@ lists them.
 
 Enter sends a prompt, or steers the run if one is going (after its current
 tool calls). Alt+Enter queues a follow-up for when the turn ends. Esc
-aborts the turn. Subagents and jobs keep running.
+aborts the turn. Subagents and jobs keep running. In the web app, Interrupt
+on the oldest queued steer stops the turn and sends all pending steers and
+follow-ups together, in the order you sent them.
 
 ### Delegating to sessions
 

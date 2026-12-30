@@ -81,6 +81,7 @@ type t =
   | Queue_update of
       { steer : string list (** the queued texts, oldest first *)
       ; follow_up : string list
+      ; interrupt_id : string option
       }
   | Agent_queues of Agent_queue.t list
   (** the background subagents' queues ({!Agent_queue}), those not empty;

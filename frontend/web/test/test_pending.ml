@@ -153,9 +153,8 @@ let%expect_test "a model or thinking level chosen shows until confirmed" =
   H.text h ~selector:".composer-controls";
   [%expect
     {|
-    (backend)
-    ·
     (Sonnet 5)
+    (backend)
     |}];
   H.elements h ~selector:".chip-button.awaiting";
   [%expect {| |}];
@@ -169,9 +168,8 @@ let%expect_test "a model or thinking level chosen shows until confirmed" =
     {|
     (Rpc (method_ set_thinking) (params ((thinking max))) (tag Thinking_set))
     button "Model: Claude Sonnet 5, Max" -- Claude Sonnet 5, reasoning Max: models, reasoning and access (Ctrl+L)
-    (backend)
-    ·
     (Sonnet 5)
+    (backend)
     No such level (Dismiss)
     |}]
 ;;

@@ -98,6 +98,7 @@ const screenshot = async (page, label) => {
   if (!process.env.SHOTS) return;
   shot++;
   await page.screenshot({
+    animations: "disabled",
     path: join(
       process.env.SHOTS,
       `${engineName}-reconnect-delivery-${String(shot).padStart(2, "0")}-${label.replace(/\W+/g, "-")}.png`,
@@ -208,6 +209,17 @@ try {
   await idle();
   const sessionAUrl = page.url();
 
+  // A toast may cover a button even when the whole row is on screen.
+  const checkRecovery = async page => {
+    const blocked = await page.locator(".entries.echoes .delivery-action").evaluateAll(buttons =>
+      buttons.filter(button => {
+        const box = button.getBoundingClientRect();
+        return !button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      }).map(button => button.innerText),
+    );
+    if (blocked.length) throw new Error("Covered recovery actions: " + blocked.join(", "));
+  };
+
   // 1. Drop BEFORE receipt -> Not confirmed -> Retry with SAME client_message_id.
   section("drop before receipt then safe retry");
   await page.evaluate(() => {
@@ -233,6 +245,7 @@ try {
   console.log(`buttons: ${buttons1.join(", ")}`);
   console.log(`status visible: ${styles1.statusVisible}, primary contrast: ${styles1.primaryContrast}`);
   await screenshot(page, "desktop-unconfirmed");
+  await checkRecovery(page);
 
   await page.locator(".entries.echoes .delivery-action", { hasText: "Retry" }).click();
   await page.waitForFunction(() =>
@@ -381,6 +394,7 @@ try {
       `buttons=${layout.count} minH>=44:${layout.minH >= 44} onScreen:${layout.allOnScreen} overflow<=0:${layout.overflow <= 0}`,
     );
     await screenshot(pPage, `phone-${w}x${h}-unconfirmed`);
+    await checkRecovery(pPage);
     if (w === 390) {
       await pPage.locator(".entries.echoes .delivery-action", { hasText: "Edit" }).tap();
       await pPage.waitForFunction(

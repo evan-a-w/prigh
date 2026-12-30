@@ -70,6 +70,7 @@ end
 type t =
   { steer_texts : string list
   ; follow_up_texts : string list
+  ; interrupt_id : string option
   ; agents : Agent_queue.t list (** the subagents' queues, those not empty *)
   ; confirms : Confirm.t list
   ; questions : Ask.t list
@@ -82,6 +83,7 @@ let of_json j =
   let strings name =
     Json.optional_list_field j name ~f:Json.to_string_or_error
   in
+  let%bind interrupt_id = Json.string_opt_field j "interrupt_id" in
   let%bind steer_texts = strings "steer_texts" in
   let%bind follow_up_texts = strings "follow_up_texts" in
   let%bind agents =
@@ -96,6 +98,7 @@ let of_json j =
   in
   { steer_texts
   ; follow_up_texts
+  ; interrupt_id
   ; agents
   ; confirms
   ; questions

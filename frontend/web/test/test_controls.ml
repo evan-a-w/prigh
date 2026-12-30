@@ -2,7 +2,7 @@ open! Core
 open Prigh_web
 module H = Harness
 
-(* The model and the host along the strip under the composer's box: always
+(* The model in the composer and the host in its footer: always
    shown, each opening the picker its command opens (the thinking level and
    the approval mode are set from the keyboard and their commands). The session's status is in the docked
    sidebar's card, with the panels' toggles over the chat's corner, else in
@@ -18,9 +18,8 @@ let%expect_test
   H.show h ~selector:".model-chip";
   [%expect
     {|
-    (backend)
-    ·
     (Opus 5.5)
+    (backend)
     <button type="button"
             title="Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)"
             aria-label="Model: Claude Opus 5.5, Medium"
@@ -59,9 +58,8 @@ let%expect_test
     (Low) (Medium · default) (High) (Extra High ✓) (Max)
     Close_dialog
     (Focus editor)
-    (backend)
-    ·
     (Opus 5.5)
+    (backend)
     |}];
   H.reply h "set_thinking" "{}";
   H.event
@@ -75,15 +73,13 @@ let%expect_test
   controls h;
   [%expect
     {|
-    (backend)
-    ·
     (Opus 5.5)
+    (backend)
     Cycle_thinking
     (Expire_toast (id 0) (after_ms 2500))
     (Rpc (method_ set_thinking) (params ((thinking xhigh))) (tag Thinking_set))
-    (backend)
-    ·
     (Opus 5.5)
+    (backend)
     |}]
 ;;
 
@@ -110,9 +106,8 @@ let%expect_test
   controls h;
   [%expect
     {|
-    (backend)
-    ·
     (DeepSeek Chat)
+    (backend)
     |}];
   H.quiet h (fun () -> H.click h ~selector:".model-chip");
   H.text h ~selector:".model-reasoning";
@@ -136,7 +131,7 @@ let%expect_test
       ()
   in
   H.show h ~selector:".host-chip";
-  H.show h ~selector:".composer-controls > span";
+  H.elements h ~selector:".composer-footer .composer-controls > span";
   [%expect
     {|
     <button type="button"
@@ -149,7 +144,6 @@ let%expect_test
       <icon class="server"> </icon>
       <span class="chip-label"> desktop </span>
     </button>
-    <span aria-hidden="true" class="select-none text-muted-foreground"> · </span>
     |}];
   (* Its menu: the hosts, the current one checked, with /host's choices and
      a filter to type in. *)
@@ -392,9 +386,8 @@ let%expect_test "with one host the chip still names it, and says how to add one"
   H.key h "Enter" ~target:Field;
   [%expect
     {|
-    (container)
-    ·
     (Opus 5.5)
+    (container)
     (Open_chip Host)
     (Focus popover-filter)
     Place_popover

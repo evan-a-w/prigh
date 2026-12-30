@@ -16,6 +16,7 @@ let methods =
   ; "steer"
   ; "follow_up"
   ; "abort"
+  ; "interrupt"
   ; "dequeue"
   ; "remove_queued"
   ; "steer_agent"
@@ -1132,6 +1133,7 @@ let can_evict t agent =
   && (not (Agent.is_running agent))
   && (not (Agent.has_running_background agent))
   && (not (Agent.has_undelivered_background agent))
+  && (not (Agent.has_queued agent))
   && (not (Hash_set.mem t.recovering (session_id agent)))
   && (not (Agent.resume_pending agent))
   && List.is_empty (clients_of t agent)
@@ -7181,6 +7183,11 @@ let dispatch
     Or_error.map
       (Agent.mcp_sign_out agent ~source ~server)
       ~f:(mcp_listing_json agent)
+  | "interrupt" ->
+    let open Or_error.Let_syntax in
+    let%bind session_id = string_param params "session_id" in
+    let%bind interrupt_id = string_param params "interrupt_id" in
+    unit_result (Agent.interrupt agent ~session_id ~interrupt_id)
   | "abort" ->
     let restored = Agent.abort_queued agent in
     ok
@@ -7316,6 +7323,7 @@ let dispatch
     ok
       (Rpc_json.pending
          ~confirmed_client_message_ids
+         ~interrupt_id:(Agent.interrupt_id agent)
          ~steer
          ~follow_up
          ~agents:(Agent.subagent_queues agent)

@@ -58,7 +58,10 @@ let%expect_test
      queue, and fetches the new one's"
   =
   let h = Test_app.connected ~height:16 () in
-  H.event h (Queue_update { steer = [ "steer in a" ]; follow_up = [] });
+  H.event
+    h
+    (Queue_update
+       { interrupt_id = None; steer = [ "steer in a" ]; follow_up = [] });
   H.keys h "/sessions";
   H.enter h;
   H.reply h Sessions_picker sessions_json;
@@ -206,7 +209,10 @@ let%expect_test
      connection and the queue come back"
   =
   let h = Test_app.connected () in
-  H.event h (Queue_update { steer = []; follow_up = [ "afterwards" ] });
+  H.event
+    h
+    (Queue_update
+       { interrupt_id = None; steer = []; follow_up = [ "afterwards" ] });
   H.event h (question "q1");
   H.event h (confirm "c1" "make");
   session_state h;
@@ -273,7 +279,9 @@ let%expect_test
 
 let%expect_test "a reload closes the queue picker, which lists the old queue" =
   let h = Test_app.connected () in
-  H.event h (Queue_update { steer = [ "s" ]; follow_up = [] });
+  H.event
+    h
+    (Queue_update { interrupt_id = None; steer = [ "s" ]; follow_up = [] });
   H.keys h "/clone";
   H.enter h;
   H.keys h "/queue";

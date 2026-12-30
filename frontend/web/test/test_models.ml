@@ -8,9 +8,8 @@ let%expect_test
   H.text h ~selector:".composer-controls";
   [%expect
     {|
-    (backend)
-    ·
     (Opus 5.5)
+    (backend)
     |}];
   H.act h (Run "/model");
   H.text h ~selector:".modal";
@@ -171,9 +170,8 @@ let%expect_test "thinking: a picker and /thinking, when the model supports it" =
   H.text h ~selector:".composer-controls";
   [%expect
     {|
-    (backend)
-    ·
     (DeepSeek Chat)
+    (backend)
     |}];
   H.type_ h "/thinking high";
   H.act h Send;
@@ -224,6 +222,7 @@ let%expect_test "aborting brings the queued prompts back into the editor" =
                             \nc7\
                             \n/work") (purpose (Sidebar 2)))))
     (Add files or images (or paste, or drop them here))
+    (Opus 5.5)
     (Stop (Esc))
     |}];
   H.type_ h "half-written";

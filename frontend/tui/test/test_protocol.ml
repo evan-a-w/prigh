@@ -76,7 +76,7 @@ let%expect_test "state event and messages" =
   decode {|{"type":"event","event":"masked","masked":3,"tokens_saved":5934}|};
   decode {|{"type":"event","event":"notice","text":"n"}|};
   decode
-    {|{"type":"event","event":"queue_update","steer":2,"follow_up":1,"steer_texts":["a","b"],"follow_up_texts":["c"]}|};
+    {|{"type":"event","event":"queue_update","steer":2,"follow_up":1,"steer_texts":["a","b"],"follow_up_texts":["c"],"interrupt_id":"head"}|};
   [%expect
     {|
     (Event (
@@ -179,7 +179,11 @@ let%expect_test "state event and messages" =
       (masked       3)
       (tokens_saved 5934)))
     (Event (Notice n))
-    (Event (Queue_update (steer (a b)) (follow_up (c))))
+    (Event (
+      Queue_update
+      (steer (a b))
+      (follow_up    (c))
+      (interrupt_id (head))))
     |}]
 ;;
 

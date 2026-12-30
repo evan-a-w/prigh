@@ -13,11 +13,10 @@ let%expect_test
     {|
     []
     (Add files or images (or paste, or drop them here))
+    (Opus 5.5)
     (Send (Enter))
     (/work work) (main) (Temporary)
     (backend)
-    ·
-    (Opus 5.5)
     (0%) Ready
     Context 0 / 200k
     0% used · compacts at 160k (80%)

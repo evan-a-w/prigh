@@ -7468,7 +7468,7 @@ let apply_event m (e : P.Event.t) =
   let m = update_agents m ~f:(fun agents -> Agent_view.apply_all agents e) in
   match e with
   | State state -> set_state m state
-  | Queue_update { steer; follow_up } ->
+  | Queue_update { steer; follow_up; _ } ->
     { m with queued_messages = Queued_message.of_queues ~steer ~follow_up }, []
   | Agent_queues agent_queues -> { m with agent_queues }, []
   | Subagent { agent_id; event = Message_end (User user); _ } ->

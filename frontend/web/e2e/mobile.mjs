@@ -132,7 +132,7 @@ const chrome = page => page.evaluate(() => {
   ].join("\n");
 });
 
-// The active session's folder, branch, host, model and context share a row.
+// The active session's folder, branch, host and context share a row.
 // Check their actual hit areas, including when only the branch icon fits.
 const where = page => page.evaluate(() => {
   const editor = document.querySelector("#editor");
@@ -142,7 +142,7 @@ const where = page => page.evaluate(() => {
   const cut = e => { const t = e.querySelector(".truncate"); return t.scrollWidth > t.clientWidth + 1 ? " (cut)" : ""; };
   const l = line.getBoundingClientRect(), box = document.querySelector(".composer-box").getBoundingClientRect();
   const footer = line.closest(".composer-footer");
-  const controls = [path, branch, ...footer.querySelectorAll(".host-chip, .model-chip, .context-ring-anchor > .context-ring")];
+  const controls = [path, branch, ...footer.querySelectorAll(".host-chip, .context-ring-anchor > .context-ring")];
   const parts = controls.filter(Boolean).map(e => e.getBoundingClientRect()).filter(r => r.width);
   const oneLine = parts.every(r => Math.abs(r.top + r.height / 2 - parts[0].top - parts[0].height / 2) < 3);
   if (!oneLine || parts.some((r, i) => r.left < box.left - 1 || r.right > box.right + 1 ||

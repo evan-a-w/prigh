@@ -960,6 +960,11 @@ let agent_queues agents =
          ]))
 ;;
 
+let interrupt_field = function
+  | None -> []
+  | Some id -> [ "interrupt_id", str id ]
+;;
+
 let rec event ?now ?(resync = false) (e : Agent.Event.t) =
   let fields =
     match e with
@@ -1110,13 +1115,14 @@ let rec event ?now ?(resync = false) (e : Agent.Event.t) =
     | Notice text -> [ "event", str "notice"; "text", str text ]
     | Subagent_queues agents ->
       [ "event", str "agent_queues"; "agents", agent_queues agents ]
-    | Queue_update { steer; follow_up } ->
+    | Queue_update { steer; follow_up; interrupt_id } ->
       [ "event", str "queue_update"
       ; "steer", int (List.length steer)
       ; "follow_up", int (List.length follow_up)
       ; "steer_texts", `Array (List.map steer ~f:str)
       ; "follow_up_texts", `Array (List.map follow_up ~f:str)
       ]
+      @ interrupt_field interrupt_id
     | Tool_exec
         { host; session_id; exec_id; call_id; name; arguments; cwd; stdin } ->
       [ "event", str "tool_exec"
@@ -1189,6 +1195,7 @@ let pending
       ~confirmed_client_message_ids
       ~steer
       ~follow_up
+      ~interrupt_id
       ~agents
       ~confirms
       ~questions
@@ -1218,6 +1225,7 @@ let pending
                 ; "deadline_ms", Option.value_map q.deadline ~default:`Null ~f:ms
                 ])) )
      ]
+     @ interrupt_field interrupt_id
      @
      match confirmed_client_message_ids with
      | None -> []
