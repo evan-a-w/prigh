@@ -314,29 +314,6 @@ let%expect_test "a turn with a command whose permission the user gives" =
     |}]
 ;;
 
-let%expect_test "plan mode is the agent's plan mode" =
-  with_acp ~peer:(fun _ p ->
-    P.initialize p;
-    P.new_session p "ses_1";
-    let j = P.expect p "session/set_mode" in
-    P.result p j "{}";
-    let prompt = P.expect p "session/prompt" in
-    P.text p "ses_1" "A plan.";
-    P.result p prompt {|{"stopReason":"end_turn"}|})
-  @@ fun agent _ ->
-  Agent.set_mode agent ~plan:true;
-  prompt agent "plan it";
-  [%expect
-    {|
-    spawn #1: opencode acp
-    agent got initialize
-    agent got session/new session=- mcp=[]
-    agent got session/set_mode plan
-    agent got session/prompt "plan it"
-    assistant (acp:opencode/default, End_turn): "A plan."
-    |}]
-;;
-
 let%expect_test "aborting sends session/cancel" =
   with_acp ~peer:(fun _ p ->
     P.initialize p;
@@ -487,14 +464,12 @@ let%expect_test "capabilities come from what the agent advertises" =
      : C.Output.t list);
   print_s
     [%sexp
-      (Acp_adapter.capabilities_of (C.agent_capabilities c) (C.session_config c)
-       : Capabilities.t)];
+      (Acp_adapter.capabilities_of (C.agent_capabilities c) : Capabilities.t)];
   [%expect
     {|
     ((fork By_handoff) (rewind Unsupported) (context_edit false)
-     (compact Summary) (steer Between_turns) (plan_mode true) (btw false)
-     (subagents Unsupported) (model_fallback false) (images true)
-     (ask_user true))
+     (compact Summary) (steer Between_turns) (btw false) (subagents Unsupported)
+     (model_fallback false) (images true) (ask_user true))
     |}]
 ;;
 
@@ -1027,88 +1002,7 @@ let%expect_test "Antigravity: stopping a steered turn" =
     |}]
 ;;
 
-let%expect_test
-    "Grok's plan is put to the user: start working, or keep planning"
-  =
-  let exit_plan p ~id plan =
-    P.write
-      p
-      [ "jsonrpc", `String "2.0"
-      ; "id", `String id
-      ; "method", `String "_x.ai/exit_plan_mode"
-      ; ( "params"
-        , `Object
-            [ "sessionId", `String "ses_1"
-            ; "toolCallId", `String ("tc-" ^ id)
-            ; "planContent", `String plan
-            ] )
-      ]
-  in
-  with_acp ~agent:(known "grok") ~peer:(fun _ p ->
-    P.initialize p;
-    P.new_session p "ses_1";
-    let mode = P.expect p "session/set_mode" in
-    P.result p mode "{}";
-    let prompt = P.expect p "session/prompt" in
-    exit_plan p ~id:"p1" "1. Fix\n2. Test";
-    P.answer p;
-    P.text p "ses_1" "Changed it.";
-    exit_plan p ~id:"p2" "1. Fix\n2. Test\n3. Document";
-    P.answer p;
-    (* Approved, it leaves plan mode itself: prigh does not put it back. *)
-    P.update
-      p
-      "ses_1"
-      {|{"sessionUpdate":"current_mode_update","currentModeId":"build"}|};
-    P.text p "ses_1" "Done.";
-    P.result p prompt {|{"stopReason":"end_turn"}|};
-    let again = P.expect p "session/prompt" in
-    P.text p "ses_1" "Built.";
-    P.result p again {|{"stopReason":"end_turn"}|})
-  @@ fun agent _ ->
-  let answers = Queue.of_list [ "Keep planning"; "Start working" ] in
-  Agent.subscribe agent ~f:(function
-    | Loop (Ask_user { call_id; questions; _ }) ->
-      List.iter questions ~f:(fun q ->
-        printf
-          "ask_user [%s]: %s\n"
-          (Option.value q.header ~default:"")
-          q.question);
-      Or_error.ok_exn
-        (Agent.answer_question
-           agent
-           ~call_id
-           (Answered [ [ Queue.dequeue_exn answers ] ]))
-    | _ -> ());
-  Agent.set_mode agent ~plan:true;
-  prompt agent "plan it";
-  prompt agent "now build";
-  [%expect
-    {|
-    spawn #1: grok agent stdio
-    agent got initialize
-    agent got session/new session=- mcp=[]
-    agent got session/set_mode plan
-    agent got session/prompt "plan it"
-    ask_user [Plan]: Grok Build's plan:
-
-    1. Fix
-    2. Test
-    agent got answer {"outcome":"request_changes","feedback":"The user wants to keep planning: stay in plan mode and wait for what they want changed."}
-    ask_user [Plan]: Grok Build's plan:
-
-    1. Fix
-    2. Test
-    3. Document
-    agent got answer {"outcome":"approved"}
-    assistant (acp:grok/default, End_turn): "Changed it.Done."
-    agent got session/prompt "now build"
-    assistant (acp:grok/default, End_turn): "Built."
-    |}]
-;;
-
-(* prigh's Antigravity login [g]: [ya29.N], expiring in [expires_min.(N-1)]
-   minutes. *)
+(* The fake login expires after the requested number of minutes. *)
 let antigravity_login ?(fail = false) ~expires_min () =
   let n = ref 0 in
   Cli_credential.create
@@ -2450,9 +2344,7 @@ let%expect_test "ACP skips git checkpoints when rollback is Unsupported" =
     |}]
 ;;
 
-let%expect_test
-    "ACP prewarm applies initial mode, model and thinking before first prompt"
-  =
+let%expect_test "ACP prewarm applies model and thinking before first prompt" =
   let prewarmed, mark_prewarmed = Eio.Promise.create () in
   with_sandbox
   @@ fun t ->
@@ -2485,8 +2377,6 @@ let%expect_test
                          {"value":"low","name":"Low"},{"value":"medium","name":"Medium"},
                          {"value":"high","name":"High"}]}]}|}
                   P.modes);
-             let m = P.expect p "session/set_mode" in
-             P.result p m "{}";
              let md = P.expect p "session/set_model" in
              P.result p md "{}";
              let th = P.expect p "session/set_config_option" in
@@ -2510,7 +2400,6 @@ let%expect_test
       ()
   in
   Agent.set_engine agent { engine = Composer; adapter = Some (Acp "opencode") };
-  Agent.set_mode agent ~plan:true;
   Agent.set_model
     agent
     (External_model.model
@@ -2532,7 +2421,6 @@ let%expect_test
     --- prewarm ---
     agent got initialize
     agent got session/new session=- mcp=[]
-    agent got session/set_mode plan
     agent got session/set_model sonnet
     agent got session/set_config_option effort=high
     --- first prompt ---
@@ -2921,12 +2809,11 @@ let%expect_test
   in
   let (module A) = adapter in
   printf
-    "id=%s display=%s all_tools=%b on_backend=%b plan_mode=%b\n"
+    "id=%s display=%s all_tools=%b on_backend=%b\n"
     A.id
     A.display_name
     A.all_tools
-    A.on_backend
-    A.capabilities.plan_mode;
+    A.on_backend;
   let own_launch = A.launch (Adapter.Start.default ~cwd:"/empty") in
   printf
     "own launch uses backend_wrapper=%b secret=%b\n"
@@ -3087,13 +2974,12 @@ let%expect_test
   Agent.set_hosts agent [];
   printf "live while disconnected=%b\n" (Agent.external_live agent);
   Agent.set_hosts agent [ linux ];
-  Agent.set_mode agent ~plan:true;
   prompt agent "second on linux";
   Composer_runner.close composer;
   printf "total spawns=%d\n" !spawns;
   [%expect
     {|
-    id=backend:acp:antigravity display=Antigravity all_tools=true on_backend=true plan_mode=true
+    id=backend:acp:antigravity display=Antigravity all_tools=true on_backend=true
     own launch uses backend_wrapper=true secret=false
     prigh fetches a token valid for 40 min
     login launch uses backend_wrapper=true secret=true

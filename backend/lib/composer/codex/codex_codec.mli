@@ -23,7 +23,6 @@ module Settings : sig
     ; model : string option (** [None]: Codex's default *)
     ; thinking : Thinking.t
     ; approval : Approval_mode.t
-    ; plan : bool (** Codex's plan collaboration mode *)
     ; efforts : string list option
       (** the model's reasoning efforts, when Codex listed them: the
             effort sent is the one asked for if it is among them, else the
@@ -59,7 +58,7 @@ module Thread_options : sig
     ; config : (string * Json.t) list (** more dotted config overrides *)
     ; ephemeral : bool
       (** [true] for one-shot completions: passes [ephemeral: true] on
-          [thread/start] and omits [tools.update_plan.enabled] *)
+          [thread/start] *)
     }
 
   val empty : t

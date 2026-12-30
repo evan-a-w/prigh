@@ -1,0 +1,32 @@
+open! Core
+
+type t =
+  { id : string
+  ; name : string
+  ; model : string
+  ; thinking : string
+  ; compaction : int option
+  ; access : string option
+  }
+[@@deriving sexp_of, equal]
+
+(** The [builtin:] namespace identifies read-only shipped presets.
+    [model] is the full catalogue key including the adapter. [compaction]
+    caps automatic compaction at 1–80 percent of the context window.
+    [thinking = "default"] follows the provider's default.
+    Absent [access] leaves the session's approval mode alone. *)
+val defaults : t list
+
+(** Former defaults for Show more. Keep their original ids here.
+    The ids in both lists must be unique. *)
+val previous : t list
+
+(** Exact catalogue key, or a unique matching display name on the
+    Antigravity Bridge for a shipped Gemini preset. *)
+val resolve_model : Model.t list -> string -> Model.t option
+
+(** Supported provider effort from live or documented catalogue metadata. *)
+val effective_default : Model.t -> string option
+
+val to_json : t -> Json.t
+val of_json : Json.t -> t option

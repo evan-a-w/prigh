@@ -4,6 +4,49 @@ open Tool_test_helpers
 module Json = Jsonaf
 module Reply = Faux_provider.Reply
 
+let%expect_test
+    "external effort defaults require a documented version and support"
+  =
+  let show
+        ?name
+        ?resolved
+        ?(levels = Thinking.Level.[ Medium; High ])
+        adapter
+        id
+    =
+    let model =
+      External_model.model ~adapter ?name ?resolved ~thinking_levels:levels id
+    in
+    printf
+      "%s %s\n"
+      id
+      (Option.value_map
+         model.thinking_default
+         ~default:"provider"
+         ~f:Thinking.to_string)
+  in
+  let bridge = "backend:acp:antigravity" in
+  show bridge "gemini-helium";
+  show ~name:"Gemini 4 Hydrogen" bridge "opaque";
+  show ~levels:[ Thinking.Level.Medium ] bridge "gemini-4-neon";
+  show bridge "gemini-4-carbon";
+  show bridge "gemini-4-argon";
+  show ~resolved:"claude-opus-5-6" "backend:claude" "opus";
+  show ~resolved:"claude-opus-6" ~name:"Opus 5.6" "backend:claude" "opus";
+  show "backend:claude" "sonnet";
+  [%expect
+    {|
+    gemini-helium high
+    opaque medium
+    gemini-4-neon provider
+    gemini-4-carbon provider
+    gemini-4-argon provider
+    opus medium
+    opus provider
+    sonnet provider
+    |}]
+;;
+
 (* --- Unit tests: fast-model picking and external model spec parsing --- *)
 
 let%expect_test
@@ -1327,7 +1370,7 @@ let%expect_test
     {|
     rpc spawn #1 mcp=true lean profile=false
     {"type":"response","id":"r","ok":true,"result":{"gen_id":"gen-1","kind":"branch_name","text":"feat/rpc-external-draft","model":"acp:antigravity/gemini-3-flash","cost_usd":0}}
-    {"type":"response","id":"r","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":"acp:antigravity/gemini-3-flash","approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
+    {"type":"response","id":"r","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":"acp:antigravity/gemini-3-flash","approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
     spawns=1 sessions=2 closes_before_shutdown=1
     |}]
 ;;

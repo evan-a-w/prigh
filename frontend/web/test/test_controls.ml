@@ -2,7 +2,7 @@ open! Core
 open Prigh_web
 module H = Harness
 
-(* The model and the host along the strip under the composer's box: always
+(* The model in the composer and the host in its footer: always
    shown, each opening the picker its command opens (the thinking level and
    the approval mode are set from the keyboard and their commands). The session's status is in the docked
    sidebar's card, with the panels' toggles over the chat's corner, else in
@@ -18,8 +18,8 @@ let%expect_test
   H.show h ~selector:".model-chip";
   [%expect
     {|
-    (backend)
     (Opus 5.5)
+    (backend)
     <button type="button"
             title="Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)"
             aria-label="Model: Claude Opus 5.5, Medium"
@@ -41,11 +41,12 @@ let%expect_test
     (Open_chip Model)
     (Focus popover-filter)
     Place_popover
-    Reasoning Opus 5.5
-    (Low) (Medium Default ✓) (High) (Extra High) (Max)
+    Reasoning
+    (Low) (Medium · default ✓) (High) (Extra High) (Max)
     |}];
   (* Choosing a level: shown at once, waiting on the backend. *)
   H.click h ~selector:".reasoning-row" ~nth:3;
+  H.text h ~selector:".model-reasoning";
   H.key h "Escape" ~target:Field;
   controls h;
   [%expect
@@ -53,10 +54,12 @@ let%expect_test
     (Set_thinking xhigh)
     (Rpc (method_ set_thinking) (params ((thinking xhigh))) (tag Thinking_set))
     (Focus popover-filter)
+    Reasoning
+    (Low) (Medium · default) (High) (Extra High ✓) (Max)
     Close_dialog
     (Focus editor)
-    (backend)
     (Opus 5.5)
+    (backend)
     |}];
   H.reply h "set_thinking" "{}";
   H.event
@@ -70,13 +73,13 @@ let%expect_test
   controls h;
   [%expect
     {|
-    (backend)
     (Opus 5.5)
+    (backend)
     Cycle_thinking
     (Expire_toast (id 0) (after_ms 2500))
     (Rpc (method_ set_thinking) (params ((thinking xhigh))) (tag Thinking_set))
-    (backend)
     (Opus 5.5)
+    (backend)
     |}]
 ;;
 
@@ -103,15 +106,15 @@ let%expect_test
   controls h;
   [%expect
     {|
-    (backend)
     (DeepSeek Chat)
+    (backend)
     |}];
   H.quiet h (fun () -> H.click h ~selector:".model-chip");
   H.text h ~selector:".model-reasoning";
   [%expect
     {|
     (Open_chip Model)
-    Reasoning DeepSeek Chat
+    Reasoning
     This model does not reason.
     |}]
 ;;
@@ -128,6 +131,7 @@ let%expect_test
       ()
   in
   H.show h ~selector:".host-chip";
+  H.elements h ~selector:".composer-footer .composer-controls > span";
   [%expect
     {|
     <button type="button"
@@ -139,7 +143,6 @@ let%expect_test
             @on_click>
       <icon class="server"> </icon>
       <span class="chip-label"> desktop </span>
-      <icon class="chevron"> </icon>
     </button>
     |}];
   (* Its menu: the hosts, the current one checked, with /host's choices and
@@ -264,7 +267,6 @@ let%expect_test
     <icon class="server_off">
     <span class="chip-label">
     <span class="chip-state">
-    <icon class="chevron">
     button "c7, disconnected" -- Tools wait for c7 to reconnect: run prigh tool-host -connect (or a TUI) there, or /host picks another
     (Rpc (method_ list_worktrees) (params ())
      (tag (Worktrees (place  "s1\
@@ -384,8 +386,8 @@ let%expect_test "with one host the chip still names it, and says how to add one"
   H.key h "Enter" ~target:Field;
   [%expect
     {|
-    (container)
     (Opus 5.5)
+    (container)
     (Open_chip Host)
     (Focus popover-filter)
     Place_popover
@@ -481,20 +483,12 @@ let%expect_test "the context ring: idle, running, and what applies" =
     (sprintf
        {|{"event":"state","state":%s}|}
        (H.state_json
-          ~fields:
-            [ "running", `True
-            ; "context_tokens", `Number "180000"
-            ; ( "goal"
-              , Jsonaf.of_string
-                  {|{"text":"all tests pass","status":"active","continuations":2,"max_continuations":20}|}
-              )
-            ]
+          ~fields:[ "running", `True; "context_tokens", `Number "180000" ]
           ()));
   H.event
     h
     {|{"event":"queue_update","steer":0,"follow_up":1,"steer_texts":[],"follow_up_texts":["and the docs"]}|};
-  (* The context nearly full: the ring is hot and turns; the goal is a
-     note. *)
+  (* When the context is nearly full, the ring is hot and turns. *)
   status ();
   H.text h ~selector:".status-notes";
   [%expect
@@ -503,7 +497,6 @@ let%expect_test "the context ring: idle, running, and what applies" =
     <div class="context-ring-anchor flex relative shrink-0">
     <button class="-my-1 [&.hot]:text-destructive [&.warm]:text-(--accent-orange) context-ring cursor-pointer flex focus-visible:ring-2 focus-visible:ring-ring h-9 hot hover:bg-accent in-[.open]:bg-accent narrow:-mx-0.5 narrow:-my-1.5 narrow:h-11 outline-none place-items-center relative rounded-full text-primary">
     Working
-    (Goal 2/20)
     |}];
   (* The ring opens its card, Esc closes it; Details opens the session's. *)
   H.click h ~selector:".context-ring";

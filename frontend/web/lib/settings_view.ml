@@ -560,8 +560,8 @@ let compaction (m : App.Model.t) ~inject =
 
 let providers (m : App.Model.t) ~inject =
   let logged_in =
-    List.filter_map m.auth ~f:(fun (s : Auth_status.t) ->
-      Option.map s.configured ~f:(fun _ -> s.name))
+    List.filter_map (Lab.groups m.adapters m.auth) ~f:(fun lab ->
+      Option.some_if (Lab.connected lab) lab.name)
   in
   row
     ~cls:"providers"
@@ -584,37 +584,62 @@ let providers (m : App.Model.t) ~inject =
 let logins (m : App.Model.t) ~inject =
   let module Logins = Prigh_ui.Provider_logins in
   let run command = inject (Action.Run command) in
-  List.concat_map m.auth ~f:(fun (p : Auth_status.t) ->
+  let rows ~lab (p : Auth_status.t) =
     if Option.is_some p.custom || List.is_empty p.accounts
     then []
     else
-      [ group
-          ~title:p.name
-          (List.map p.accounts ~f:(fun account ->
-             Login_usage_view.row
-               m
-               ~inject
-               { Logins.Login.provider = p; account })
-           @ [ row
-                 ~cls:"provider-login-add"
-                 ~name:"Another login"
-                 ~about:
-                   (if String.equal p.provider "google-antigravity"
-                    then
-                      "Choose a login per Antigravity session from the model \
-                       menu."
-                    else
-                      "Another account, under a label: pin a session to it \
-                       with /model MODEL@LABEL.")
+      List.map p.accounts ~f:(fun account ->
+        Login_usage_view.row
+          m
+          ~inject
+          ~lab
+          { Logins.Login.provider = p; account })
+      @ [ row
+            ~cls:"provider-login-add"
+            ~name:("Another " ^ Lab.connection p ^ " login")
+            ~about:
+              (if String.equal p.provider "google-antigravity"
+               then
+                 "Choose a login per Antigravity session from the model menu."
+               else "Pin a session to a named account with /model MODEL@LABEL.")
+            [ button
+                ~cls:"small"
+                ~title:(sprintf "/login %s as LABEL" p.provider)
+                ~label:(sprintf "Add a %s login" p.name)
+                ~on_click:(run (sprintf "/login %s as" p.provider))
+                [ Node.text "Add login" ]
+            ]
+        ]
+  in
+  List.filter_map (Lab.groups m.adapters m.auth) ~f:(fun lab ->
+    let accounts = List.concat_map lab.providers ~f:(rows ~lab:lab.name) in
+    let missing =
+      if List.is_empty lab.hosts
+      then []
+      else
+        List.filter_map lab.providers ~f:(fun p ->
+          if
+            Option.is_some p.configured
+            || Option.is_some p.custom
+            || not
+                 (List.exists p.methods ~f:(fun meth ->
+                    String.equal meth.method_ "oauth"))
+          then None
+          else
+            Some
+              (row
+                 ~cls:"lab-extra-login"
+                 ~name:(Lab.connection p ^ " in prigh")
+                 ~about:"Sign in to use this subscription outside the CLI."
                  [ button
                      ~cls:"small"
-                     ~title:(sprintf "/login %s as LABEL" p.provider)
-                     ~label:(sprintf "Add a %s login" p.name)
-                     ~on_click:(run (sprintf "/login %s as" p.provider))
-                     [ Node.text "Add login" ]
-                 ]
-             ])
-      ])
+                     ~on_click:(inject (Action.Start_login p.provider))
+                     [ Node.text "Sign in" ]
+                 ]))
+    in
+    match accounts @ Usage_view.connections m ~inject lab @ missing with
+    | [] -> None
+    | entries -> Some (group ~title:lab.name entries))
 ;;
 
 let git_host (m : App.Model.t) (a : Forge_account.t) ~inject =

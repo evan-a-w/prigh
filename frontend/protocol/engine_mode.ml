@@ -16,20 +16,20 @@ let to_string = function
 
 let of_string s =
   match String.lowercase (String.strip s) with
-  | "native" -> Some Native
+  | "api" | "native" -> Some Native
   | "bridge" -> Some Bridge
   | "host" -> Some Host
   | _ -> None
 ;;
 
 let label = function
-  | Native -> "Native"
+  | Native -> "API"
   | Bridge -> "Bridge"
   | Host -> "Host"
 ;;
 
 let describe = function
-  | Native -> "prigh's built-in harness, calling the model directly"
+  | Native -> "Prigh calls the model API directly"
   | Bridge ->
     "external agent running on the prigh server, bridging tools to the host \
      over MCP"
@@ -83,5 +83,9 @@ let choices_for_mode mode (deployed : Deployed_engines.t) =
 ;;
 
 let format_model ~name ~provider =
-  sprintf "%s @ %s" name (to_string (of_provider provider))
+  let mode = of_provider provider in
+  sprintf
+    "%s @ %s"
+    name
+    (if equal mode Native then label mode else to_string mode)
 ;;

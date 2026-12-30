@@ -27,7 +27,7 @@ let hello ?(deployed = deployed) h =
 
 let codex_capabilities =
   Jsonaf.of_string
-    {|{"fork":"by_handoff","rewind":"unsupported","context_edit":false,"compact":"auto_only","steer":"between_turns","plan_mode":false,"btw":false,"subagents":"observe"}|}
+    {|{"fork":"by_handoff","rewind":"unsupported","context_edit":false,"compact":"auto_only","steer":"between_turns","btw":false,"subagents":"observe"}|}
 ;;
 
 let codex_fields ?unavailable () =
@@ -94,7 +94,7 @@ let%expect_test "/new uses the configured default unless an engine is explicit" 
     (Focus editor)
     (Rpc (method_ push_pref)
      (params ((key history) (value "/new gemini") (max 500))) (tag Ignore))
-    no engine "gemini" here: this backend runs harness, codex, claude (Dismiss)
+    no engine "gemini" here: this backend runs API, codex, claude (Dismiss)
     |}]
 ;;
 
@@ -136,7 +136,7 @@ let%expect_test "the model menu still picks an engine on a fresh session" =
     (Close (Esc))
     []
     Codex OpenAI's Codex CLI on the session's tool host ✓
-    prigh harness prigh's own agent, calling the model directly
+    API Prigh calls the model API directly
     Claude Code Anthropic's Claude Code CLI on the session's tool host
     ↑↓ to move, Enter to choose, Esc to close
     (Focus editor)
@@ -164,7 +164,7 @@ let%expect_test "/engine switches the adapter (set_adapter)" =
     (Close (Esc))
     []
     Codex OpenAI's Codex CLI on the session's tool host ✓
-    prigh harness prigh's own agent, calling the model directly
+    API Prigh calls the model API directly
     Claude Code Anthropic's Claude Code CLI on the session's tool host
     ↑↓ to move, Enter to choose, Esc to close
     (Focus editor)
@@ -182,7 +182,7 @@ let%expect_test "what the engine cannot do is refused before anything opens" =
   let h = session () in
   H.quiet h (fun () ->
     List.iter
-      [ "/rewind"; "/fork"; "/compact"; "/trim"; "/btw why?"; "/plan on" ]
+      [ "/rewind"; "/fork"; "/compact"; "/trim"; "/btw why?" ]
       ~f:(fun c ->
         H.type_ h c;
         H.act h Send;
@@ -195,7 +195,6 @@ let%expect_test "what the engine cannot do is refused before anything opens" =
     /fork: /compact: Codex compacts its context by itself when it fills: /compact isn't available (Dismiss)
     /trim: Codex sessions can't trim or delete messages, the agent keeps its own context: start a new session (/new) for a fresh one (Dismiss)
     /btw why?: Codex sessions have no side questions (/btw): ask in the session instead (Dismiss)
-    /plan on: Codex sessions have no plan mode: ask for a plan in your message instead (Dismiss)
     |}]
 ;;
 
@@ -226,7 +225,7 @@ let%expect_test "a message's menu: trim and delete disabled, with why" =
     |}]
 ;;
 
-let%expect_test "the modes: no plan mode where the engine has none" =
+let%expect_test "the approval modes available in a Codex session" =
   let h = session () in
   H.type_ h "/mode";
   H.act h Send;
@@ -265,7 +264,7 @@ let%expect_test
       ""
         ~draft:(m.draft : string)
         ~sending:(m.pending.sending : int)
-        ~prompts:(List.length m.pending.prompts : int)];
+        ~prompts:(List.length m.pending.deliveries : int)];
   toasts h;
   H.click h ~selector:".engine-banner-new";
   [%expect
@@ -314,8 +313,6 @@ let%expect_test "the picker lists what the CLI's login offers, when it says" =
     Place_popover
     (Rpc (method_ list_models) (params ((probe_host true))) (tag Models))
     [tab] button "Favourites"
-    [tab] button "Codex"
-    loading models… Alt+1 (Star: into the favourites (Alt+F))
     |}];
   (* Codex listed its models (prigh has no OpenAI login): asked again, the
      open menu shows them. *)
@@ -329,13 +326,7 @@ let%expect_test "the picker lists what the CLI's login offers, when it says" =
        (codex ~id:"gpt-6.2-mini" ~name:"GPT-6.2-Mini")
        (codex ~id:"gpt-6.2-max" ~name:"GPT-6.2-Max"));
   H.text h ~selector:".model-list";
-  [%expect
-    {|
-    (Rpc (method_ list_models) (params ()) (tag Models))
-    GPT-6.2-Sol Alt+1 (Star: into the favourites (Alt+F))
-    GPT-6.2-Mini Alt+2 (Star: into the favourites (Alt+F))
-    GPT-6.2-Max Alt+3 (Star: into the favourites (Alt+F))
-    |}]
+  [%expect {| (Rpc (method_ list_models) (params ()) (tag Models)) |}]
 ;;
 
 let%expect_test "picking a CLI's model asks for no prigh login" =
@@ -421,11 +412,9 @@ let%expect_test
     {|
     (Open_chip Model)
     [tab] button "Favourites"
-    [tab] button "Antigravity"
-    Gemini 3.8 Flash Alt+1 (Star: into the favourites (Alt+F)) ✓
-    GPT-OSS 120B (Medium) Alt+2 (Star: into the favourites (Alt+F))
-    Claude Sonnet 4.6 (Thinking) Alt+3 (Star: into the favourites (Alt+F))
-    Reasoning Gemini 3.8 Flash
+    [tab] button "Google"
+    Gemini 3.8 Flash Current Alt+1 (Star: into the favourites (Alt+F)) ✓
+    Reasoning
     Antigravity chooses how much it reasons.
     Close_dialog
     |}];
@@ -480,15 +469,15 @@ let%expect_test
                             \n/work") (purpose (Sidebar 2)))))
     (Open_chip Model)
     [tab] button "Favourites"
-    Reasoning GPT-6.2-Sol
-    (Off) (Default Default ✓) (Minimal) (Low) (Medium) (High) (Extra High) (Max)
+    Reasoning
+    Provider controlled (Off) (Minimal) (Low) (Medium) (High) (Extra High) (Max)
     Close_dialog
     (Open_chip Model)
     [tab] button "Favourites"
-    [tab] button "Codex"
-    GPT-6.2-Sol Alt+1 (Star: into the favourites (Alt+F)) ✓
-    Reasoning GPT-6.2-Sol
-    (Off) (Default Default ✓) (Minimal) (Low) (Medium) (High) (Extra High) (Max)
+    [tab] button "OpenAI"
+    GPT-6.2-Sol Current Alt+1 (Star: into the favourites (Alt+F)) ✓
+    Reasoning
+    Provider controlled (Off) (Minimal) (Low) (Medium) (High) (Extra High) (Max)
     Close_dialog
     |}]
 ;;
@@ -498,19 +487,11 @@ let%expect_test "mid-run the engine waits for the turn" =
     session ~fields:[ "message_count", `Number "4"; "running", `True ] ()
   in
   H.quiet h (fun () -> H.key h "l" ~ctrl:true);
-  H.names h ~selector:".model-engine .model-access-button";
-  H.click h ~selector:".model-engine .model-access-button";
-  H.text h ~selector:".model-engine .model-access-menu";
-  H.elements h ~selector:".model-engine .model-access-item[disabled]";
   H.key h "e" ~alt:true;
   toasts h;
   [%expect
     {|
     (Open_chip Model)
-    button "Mode: Host" -- Mode: Host — external agent running directly on the active tool host
-    Model_menu_engine
-    (Rpc (method_ list_adapters) (params ()) (tag Adapters_loaded))
-    (Native prigh's built-in harness, calling the model directly) (Host external agent running directly on the active tool host ✓)
     Model_menu_engine_picker
     (Expire_toast (id 0) (after_ms 2980))
     Switch after this turn (Esc stops it)
@@ -533,7 +514,7 @@ let%expect_test "Alt+E with one engine says how to have more" =
     |}]
 ;;
 
-let%expect_test "turn footers name Native, Bridge and Host models" =
+let%expect_test "turn footers name API, Bridge and Host models" =
   let h =
     session
       ~fields:
@@ -639,7 +620,7 @@ let%expect_test
   in
   H.names h ~selector:".model-chip";
   [%expect
-    {| button "Model: Codex \194\183 loading models\226\128\166, Default" -- Codex · loading models…, reasoning Default: models, reasoning and access (Ctrl+L) |}];
+    {| button "Model: Codex \194\183 loading models\226\128\166, Provider controlled" -- Codex · loading models…, reasoning Provider controlled: models, reasoning and access (Ctrl+L) |}];
   set_state
     ~status:
       {|{"state":"failed","problem":"not_logged_in","summary":"not logged in on desktop","message":"Codex on desktop could not list its models: Codex is not logged in. Check that it is installed and logged in there (Settings → Engines).","fixes":[{"kind":"engines"},{"kind":"retry"}]}|}
@@ -649,9 +630,9 @@ let%expect_test
   H.names h ~selector:".model-chip.trouble";
   [%expect
     {|
-    button "Model: Codex: not logged in on desktop, Default" -- Codex: not logged in on desktop, reasoning Default: models, reasoning and access (Ctrl+L)
+    button "Model: Codex: not logged in on desktop, Provider controlled" -- Codex: not logged in on desktop, reasoning Provider controlled: models, reasoning and access (Ctrl+L)
     (Codex: not logged in on desktop)
-    button "Model: Codex: not logged in on desktop, Default" -- Codex: not logged in on desktop, reasoning Default: models, reasoning and access (Ctrl+L)
+    button "Model: Codex: not logged in on desktop, Provider controlled" -- Codex: not logged in on desktop, reasoning Provider controlled: models, reasoning and access (Ctrl+L)
     |}];
   H.quiet h (fun () -> H.click h ~selector:".model-chip");
   H.text h ~selector:".model-trouble";
@@ -683,127 +664,499 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test "Family presets across engines, older models and search" =
+  let h = H.create () in
+  let model provider id name =
+    let id = if String.equal id "gemini-4-neon" then "agent-42" else id in
+    let json = Jsonaf.of_string (H.model_json ~provider ~id ~name ()) in
+    match json with
+    | `Object fields when String.equal id "agent-42" ->
+      `Object
+        (("thinking_default", `String "high")
+         :: ( "thinking_options"
+            , `Array [ `String "default"; `String "medium"; `String "high" ] )
+         :: fields)
+    | _ -> json
+  in
+  let models =
+    List.map Prigh_protocol.Model_preset.defaults ~f:(fun p ->
+      let provider, id = String.lsplit2_exn p.model ~on:'/' in
+      model provider id p.name)
+    @ [ model "gemini" "models/gemini-helium" "Gemini Helium"
+      ; model "gemini" "models/gemini-2" "Gemini 2"
+      ; model "codex" "gpt-6.3-astra" "GPT-6.3-Astra"
+      ; model "backend:codex" "gpt-5" "GPT-5"
+      ]
+  in
+  H.quiet h (fun () ->
+    H.act h (Reply (Models, Ok (`Array models)));
+    H.key h "l" ~ctrl:true);
+  let show action =
+    H.quiet h (fun () -> H.act h action);
+    H.text h ~selector:".model-list"
+  in
+  show (Model_menu_tab (Provider "google"));
+  show (Picker_query "gemini-2");
+  H.text h ~selector:".popover-empty";
+  H.quiet h (fun () ->
+    H.act
+      h
+      (Reply
+         ( Models
+         , Ok
+             (`Array
+                 (model "backend:acp:antigravity" "other" "Gemini 4 Neon"
+                  :: models)) )));
+  show (Picker_query "Gemini 4 Neon");
+  H.text h ~selector:".popover-empty";
+  show (Model_menu_tab (Provider "openai"));
+  show (Picker_query "GPT-5");
+  H.text h ~selector:".popover-empty";
+  [%expect
+    {|
+    (Open_chip Model)
+    Gemini Helium Provider controlled Alt+1 (Star: into the favourites (Alt+F))
+    Gemini 4 Hydrogen Provider controlled Alt+2 (Star: into the favourites (Alt+F))
+    Gemini 4 Neon High Alt+3 (Star: into the favourites (Alt+F))
+    Gemini 4 Carbon Provider controlled Alt+4 (Star: into the favourites (Alt+F))
+    Gemini 4 Argon Provider controlled Alt+5 (Star: into the favourites (Alt+F))
+    Gemini 4 Neon Google High Alt+1 (Star: into the favourites (Alt+F))
+    Gemini 4 Argon Google Provider controlled Alt+1 (Star: into the favourites (Alt+F))
+    Gemini 4 Carbon Google Provider controlled Alt+2 (Star: into the favourites (Alt+F))
+    Gemini 4 Hydrogen Google Provider controlled Alt+3 (Star: into the favourites (Alt+F))
+    GPT-6.3-Astra Provider controlled Alt+1 (Star: into the favourites (Alt+F))
+    GPT-6.2-Sol Provider controlled Alt+2 (Star: into the favourites (Alt+F))
+    GPT-6.1 Terra Provider controlled Alt+3 (Star: into the favourites (Alt+F))
+    GPT-6 Luna Provider controlled Alt+4 (Star: into the favourites (Alt+F))
+    Nothing matches “GPT-5”: Backspace widens the search.
+    |}];
+  H.quiet h (fun () -> H.act h (Picker_query ""));
+  H.click h ~selector:".model-row";
+  [%expect
+    {|
+    (Picker_choose builtin:astra)
+    (Focus editor)
+    (Rpc (method_ apply_model_preset)
+     (params
+      ((id builtin:astra) (name GPT-6.3-Astra)
+       (model backend:codex/gpt-6.3-astra) (thinking default) (compaction 80)
+       (access auto)))
+     (tag (Preset_set builtin:astra)))
+    |}]
+;;
+
 let%expect_test
-    "Native, Bridge, and Host modes namespace the rail and switch transparently"
+    "Retired presets keep custom settings on reload and new defaults merge"
+  =
+  let module E = Prigh_web.Preset_editor in
+  let module P = Prigh_protocol.Model_preset in
+  let ids = List.map (P.defaults @ P.previous) ~f:(fun p -> p.id) in
+  print_s [%sexp (List.contains_dup ids ~compare:String.compare : bool)];
+  print_s
+    [%sexp
+      (List.for_all P.defaults ~f:(fun p ->
+         Option.equal String.equal p.access (Some "auto")
+         && String.equal p.thinking "default"
+         && Option.equal Int.equal p.compaction (Some 80))
+       : bool)];
+  let original = List.hd_exn P.defaults in
+  let edited =
+    { original with
+      thinking = "high"
+    ; access = Some "smart"
+    ; compaction = Some 54
+    }
+  in
+  let _, fork =
+    E.save [ edited ] { edited with id = ""; name = "Fast"; thinking = "low" }
+  in
+  let restored, older =
+    E.restore
+      (Some
+         (`Array
+             [ P.to_json edited
+             ; P.to_json fork
+             ; P.to_json (List.nth_exn P.defaults 1)
+             ]))
+  in
+  let restored, older = E.restore (Some (E.encode restored older)) in
+  print_s
+    [%sexp
+      (List.length restored : int)
+    , (older : string list)
+    , (E.find restored edited.id : P.t option)
+    , (E.find restored ("custom:migrated:" ^ edited.id) : P.t option)
+    , (E.find restored fork.id : P.t option)];
+  [%expect
+    {|
+    false
+    true
+    (17 ()
+     (((id builtin:astra) (name GPT-6.3-Astra)
+       (model backend:codex/gpt-6.3-astra) (thinking default) (compaction (80))
+       (access (auto))))
+     (((id custom:migrated:builtin:astra) (name GPT-6.3-Astra)
+       (model backend:codex/gpt-6.3-astra) (thinking high) (compaction (54))
+       (access (smart))))
+     (((id custom:1) (name Fast) (model backend:codex/gpt-6.3-astra)
+       (thinking low) (compaction (54)) (access (smart)))))
+    |}]
+;;
+
+let%expect_test
+    "Replacing a preset keeps its predecessor behind Show more after reload"
+  =
+  let module E = Prigh_web.Preset_editor in
+  let models =
+    List.map [ "gpt-6.3-astra"; "gpt-7" ] ~f:(fun id ->
+      Jsonaf.of_string (H.model_json ~provider:"backend:codex" ~id ~name:id ()))
+  in
+  let start value =
+    let h = H.create () in
+    H.quiet h (fun () ->
+      H.act
+        h
+        (Restore_prefs
+           { prefs = [ { key = "web.model-presets"; value } ]; legacy = false });
+      H.act h (Reply (Models, Ok (`Array models)));
+      H.key h "l" ~ctrl:true;
+      H.act h (Model_menu_tab (Provider "openai")));
+    h
+  in
+  let custom =
+    { (List.hd_exn E.shipped) with
+      id = "custom:original"
+    ; name = "Mine"
+    ; thinking = "low"
+    }
+  in
+  let h = start (Some (E.encode [ custom ] [])) in
+  H.quiet h (fun () ->
+    H.click h ~selector:".preset-open";
+    H.click h ~selector:".pe-rail .pe-row" ~nth:(List.length E.shipped);
+    H.click h ~selector:".pe-replace";
+    H.click h ~selector:".pe-catalogue .pe-row" ~nth:1;
+    H.click h ~selector:".pe-save");
+  let m = H.model h in
+  let h = start (Some (E.encode m.presets m.previous_presets)) in
+  H.text h ~selector:".model-list";
+  H.click h ~selector:".model-more";
+  H.text h ~selector:".model-list";
+  [%expect
+    {|
+    (Open_chip Model)
+    Open_presets
+    (Edit_preset
+     ((draft
+       (((id custom:original) (name Mine) (model backend:codex/gpt-6.3-astra)
+         (thinking low) (compaction (80)) (access (auto)))))
+      (replacing ()) (catalogue false) (query "") (mode ())))
+    (Edit_preset
+     ((draft ()) (replacing (custom:original)) (catalogue true) (query "")
+      (mode ())))
+    (Edit_preset
+     ((draft
+       (((id "") (name gpt-7) (model backend:codex/gpt-7) (thinking default)
+         (compaction (80)) (access ()))))
+      (replacing (custom:original)) (catalogue false) (query "") (mode ())))
+    (Save_preset
+     ((id "") (name gpt-7) (model backend:codex/gpt-7) (thinking default)
+      (compaction (80)) (access ())))
+    (Open_chip Model)
+    GPT-6.3-Astra Provider controlled Alt+1 (Star: into the favourites (Alt+F))
+    gpt-7 Provider controlled Alt+2 (Star: into the favourites (Alt+F))
+    Show 1 more
+    Model_menu_more
+    (Focus popover-filter)
+    GPT-6.3-Astra Provider controlled Alt+1 (Star: into the favourites (Alt+F))
+    gpt-7 Provider controlled Alt+2 (Star: into the favourites (Alt+F))
+    Mine Low Alt+3 (Star: into the favourites (Alt+F))
+    |}]
+;;
+
+let%expect_test
+    "An open menu follows API login availability and preserves a disabled \
+     catalogue row"
   =
   let h = H.create () in
-  let models =
-    [ Jsonaf.of_string
-        (H.model_json
-           ~provider:"anthropic"
-           ~id:"claude-sonnet-5"
-           ~name:"Claude Sonnet 5"
-           ())
-    ; Jsonaf.of_string
-        (H.model_json
-           ~provider:"backend:acp:antigravity"
-           ~id:"gemini-4-neon"
-           ~name:"Gemini 4 Neon"
-           ())
-    ; Jsonaf.of_string
-        (H.model_json
-           ~provider:"acp:antigravity"
-           ~id:"default"
-           ~name:"loading models…"
-           ())
-    ]
+  let json =
+    H.model_json
+      ~provider:"deepseek"
+      ~id:"deepseek-flash"
+      ~name:"DeepSeek Flash"
+      ()
+  in
+  H.quiet h (fun () ->
+    H.act h (Reply (Models, Ok (`Array [ Jsonaf.of_string json ])));
+    H.key h "l" ~ctrl:true);
+  H.text h ~selector:".popover-empty";
+  let auth payload =
+    H.quiet h (fun () ->
+      H.act h (Reply (Auth_status Refresh, Ok (Jsonaf.of_string payload))))
+  in
+  auth
+    (String.substr_replace_all
+       H.auth_json
+       ~pattern:{|"configured":null|}
+       ~with_:{|"configured":{"method":"api_key","source":"env"}|});
+  H.text h ~selector:".model-list";
+  auth H.auth_json;
+  H.text h ~selector:".popover-empty";
+  H.quiet h (fun () -> H.click h ~selector:".popover-empty button");
+  H.text h ~selector:".pe-catalogue .pe-row[disabled]";
+  H.key h "Enter" ~target:Field;
+  H.text h ~selector:".pe-catalogue .pe-row[disabled]";
+  [%expect
+    {|
+    (Open_chip Model)
+    No presets available. (Add from catalogue)
+    DeepSeek Flash Provider controlled Alt+1 (Star: into the favourites (Alt+F))
+    No presets available. (Add from catalogue)
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
+    (DeepSeek Flash deepseek/deepseek-flash Sign in to use)
+    (browser default)
+    (DeepSeek Flash deepseek/deepseek-flash Sign in to use)
+    |}]
+;;
+
+let%expect_test
+    "Built-ins can only be forked, and a session override keeps the saved \
+     default"
+  =
+  let module E = Prigh_web.Preset_editor in
+  let original = List.hd_exn E.shipped in
+  let custom =
+    { original with id = "custom:1"; name = "Fast"; thinking = "low" }
+  in
+  let h = H.create () in
+  H.quiet h (fun () ->
+    H.act
+      h
+      (Restore_prefs
+         { prefs =
+             [ { key = "web.model-presets"
+               ; value = Some (E.encode [ custom ] [])
+               }
+             ]
+         ; legacy = false
+         });
+    H.act
+      h
+      (Reply
+         ( Models
+         , Ok
+             (`Array
+                 [ Jsonaf.of_string
+                     (H.model_json
+                        ~provider:"backend:codex"
+                        ~id:"gpt-6.3-astra"
+                        ~name:original.name
+                        ())
+                 ]) ));
+    H.key h "l" ~ctrl:true;
+    H.click h ~selector:".preset-open";
+    H.click h ~selector:".pe-rail .pe-row" ~nth:0);
+  H.text h ~selector:".pe-summary";
+  H.elements h ~selector:".pe-settings input";
+  H.click h ~selector:".pe-fork";
+  H.text h ~selector:".pe-foot";
+  H.quiet h (fun () ->
+    H.key h "Escape";
+    H.act h (Model_menu_tab (Provider "openai")));
+  H.text h ~selector:".model-list";
+  H.quiet h (fun () ->
+    H.act h (Picker_choose custom.id);
+    H.reply
+      h
+      "apply_model_preset"
+      (H.state_json
+         ~fields:
+           [ ( "model"
+             , Jsonaf.of_string
+                 (H.model_json
+                    ~provider:"backend:codex"
+                    ~id:"gpt-6.3-astra"
+                    ~name:original.name
+                    ()) )
+           ; "thinking", `String "low"
+           ]
+         ());
+    H.key h "l" ~ctrl:true);
+  H.text h ~selector:".model-reasoning";
+  H.act h (Set_thinking "high");
+  H.text h ~selector:".model-reasoning";
+  [%expect
+    {|
+    (Open_chip Model)
+    Open_presets
+    (Edit_preset
+     ((draft
+       (((id builtin:astra) (name GPT-6.3-Astra)
+         (model backend:codex/gpt-6.3-astra) (thinking default) (compaction (80))
+         (access (auto)))))
+      (replacing ()) (catalogue false) (query "") (mode ())))
+    GPT-6.3-Astra Built-in
+    Engine Codex Bridge
+    Reasoning Provider controlled
+    Auto-compaction 80%
+    The configured token limit can trigger compaction earlier.
+    Access Full access
+    (Fork preset)
+    (Edit_preset
+     ((draft
+       (((id "") (name "GPT-6.3-Astra copy") (model backend:codex/gpt-6.3-astra)
+         (thinking default) (compaction (80)) (access (auto)))))
+      (replacing ()) (catalogue false) (query "") (mode ())))
+    New preset (Save and use)
+    Close_dialog
+    GPT-6.3-Astra Provider controlled Alt+1 (Star: into the favourites (Alt+F))
+    Fast Low Alt+2 (Star: into the favourites (Alt+F))
+    (Open_chip Model)
+    Reasoning
+    (Use provider setting) (Off) (Minimal) (Low · default ✓) (Medium) (High) (Extra High) (Max)
+    (Rpc (method_ set_thinking) (params ((thinking high))) (tag Thinking_set))
+    (Focus popover-filter)
+    Reasoning
+    (Use provider setting) (Off) (Minimal) (Low · default) (Medium) (High ✓) (Extra High) (Max)
+    |}]
+;;
+
+let%expect_test
+    "API accepts the old mode and engine aliases without changing wire values"
+  =
+  let module M = Prigh_protocol.Engine_mode in
+  let module D = Prigh_protocol.Deployed_engines in
+  let choices = D.choices D.harness_only in
+  List.iter [ "API"; "native" ] ~f:(fun arg ->
+    let mode = Option.value_exn (M.of_string arg) in
+    printf "%s: %s (%s)\n" arg (M.label mode) (M.to_string mode));
+  List.iter [ "api"; "native"; "harness"; "prigh harness" ] ~f:(fun arg ->
+    let choice = Or_error.ok_exn (D.find_in choices arg) in
+    printf "%s: %s (%s)\n" arg (D.Choice.label choice) (D.Choice.key choice));
+  [%expect
+    {|
+    API: API (native)
+    native: API (native)
+    api: API (harness)
+    native: API (harness)
+    harness: API (harness)
+    prigh harness: API (harness)
+    |}]
+;;
+
+let%expect_test
+    "Catalogue filters use model keys even when deployment omits Bridge"
+  =
+  let h = H.create () in
+  let models providers =
+    let rows =
+      List.map providers ~f:(fun provider ->
+        Jsonaf.of_string (H.model_json ~provider ~id:"astra" ~name:"Astra" ()))
+    in
+    H.act h (Reply (Models, Ok (`Array rows)))
   in
   H.quiet h (fun () ->
     hello
-      ~deployed:
-        { engines = [ "harness"; "composer" ]
-        ; adapters = [ "backend:acp:antigravity"; "acp:antigravity"; "codex" ]
-        }
+      ~deployed:{ engines = [ "harness"; "composer" ]; adapters = [ "codex" ] }
       h;
-    H.act h (Reply (Models, Ok (`Array models))));
-  (* Opens on Native: only Native labs appear in the rail. *)
-  H.click h ~selector:".model-chip";
-  H.names h ~selector:".model-rail-tab";
-  H.names h ~selector:".model-engine .model-access-button";
-  (* Switch to Bridge via the footer mode selector: clean "Antigravity" name,
-     no "(backend)" suffix. *)
-  H.click h ~selector:".model-engine .model-access-button";
-  H.click h ~nth:1 ~selector:".model-engine .model-access-item";
-  H.names h ~selector:".model-rail-tab";
-  H.text h ~selector:".model-list-head";
-  H.text h ~selector:".model-list";
-  (* Switch to Host: triggers probe_host because Host has a pending placeholder. *)
-  H.click h ~selector:".model-engine .model-access-button";
-  H.click h ~nth:2 ~selector:".model-engine .model-access-item";
-  (* Backend replies with real Host models; menu stays on Host. *)
-  let host_loaded_models =
-    [ Jsonaf.of_string
-        (H.model_json
-           ~provider:"anthropic"
-           ~id:"claude-sonnet-5"
-           ~name:"Claude Sonnet 5"
-           ())
-    ; Jsonaf.of_string
-        (H.model_json
-           ~provider:"backend:acp:antigravity"
-           ~id:"gemini-4-neon"
-           ~name:"Gemini 4 Neon"
-           ())
-    ; Jsonaf.of_string
-        (H.model_json
-           ~provider:"acp:antigravity"
-           ~id:"gemini-4-neon"
-           ~name:"Gemini 4 Neon"
-           ())
-    ; Jsonaf.of_string
-        (H.model_json
-           ~provider:"codex"
-           ~id:"gpt-6.2-sol"
-           ~name:"GPT-6.2 Sol"
-           ())
-    ]
-  in
-  H.act h (Reply (Models, Ok (`Array host_loaded_models)));
-  H.names h ~selector:".model-rail-tab";
-  H.click h ~selector:".model-row";
-  [%expect
-    {|
-    (Open_chip Model)
-    (Focus popover-filter)
-    Place_popover
-    [tab] button "Favourites"
-    [tab] button "Anthropic"
-    button "Mode: Native" -- Mode: Native — prigh's built-in harness, calling the model directly
-    Model_menu_engine
-    (Rpc (method_ list_adapters) (params ()) (tag Adapters_loaded))
-    (Model_menu_mode_pick Bridge)
-    (Focus popover-filter)
-    [tab] button "Favourites"
-    [tab] button "Antigravity"
-    Antigravity
-    Gemini 4 Neon Alt+1 (Star: into the favourites (Alt+F))
-    Model_menu_engine
-    (Model_menu_mode_pick Host)
-    (Rpc (method_ list_models) (params ((probe_host true))) (tag Models))
-    (Focus popover-filter)
-    [tab] button "Favourites"
-    [tab] button "Antigravity"
-    [tab] button "Codex"
-    (Picker_choose acp:antigravity/gemini-4-neon)
-    (Focus editor)
-    (Rpc (method_ set_model) (params ((model acp:antigravity/gemini-4-neon)))
-     (tag Model_set))
-    |}];
-  (* Picking a Bridge model sends its full namespaced key. *)
-  H.quiet h (fun () ->
+    models [ "openai"; "backend:codex"; "codex" ];
     H.key h "l" ~ctrl:true;
-    H.click h ~selector:".model-engine .model-access-button";
-    H.click h ~nth:1 ~selector:".model-engine .model-access-item");
-  H.click h ~selector:".model-row";
+    H.click h ~selector:".preset-open";
+    H.click h ~selector:".pe-add");
+  let select nth =
+    H.quiet h (fun () ->
+      H.click h ~nth ~selector:".pe-catalogue .pe-options button");
+    H.text h ~selector:".pe-catalogue .pe-list"
+  in
+  List.iter [ 1; 2; 3; 0 ] ~f:select;
+  H.quiet h (fun () -> H.input h ~selector:"#preset-search" "backend:codex");
+  select 2;
+  select 3;
+  H.quiet h (fun () ->
+    H.input h ~selector:"#preset-search" "";
+    models [ "openai" ]);
+  select 2;
   [%expect
     {|
     (Open_chip Model)
-    Model_menu_engine
-    (Model_menu_mode_pick Bridge)
-    (Picker_choose backend:acp:antigravity/gemini-4-neon)
-    (Focus editor)
-    (Rpc (method_ set_model)
-     (params ((model backend:acp:antigravity/gemini-4-neon))) (tag Model_set))
+    Open_presets
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Native))))
+    (Astra openai/astra Sign in to use)
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Bridge))))
+    (Astra backend:codex/astra Codex Bridge)
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Host))))
+    (Astra codex/astra Codex Host)
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
+    (Astra openai/astra Sign in to use) (Astra backend:codex/astra Codex Bridge) (Astra codex/astra Codex Host)
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query backend:codex) (mode ())))
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query backend:codex)
+      (mode (Bridge))))
+    (Astra backend:codex/astra Codex Bridge)
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query backend:codex)
+      (mode (Host))))
+    No matches. Try a shorter search or choose All engines.
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Host))))
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Bridge))))
+    No Bridge models available. Choose All engines or check Settings.
+    |}]
+;;
+
+let%expect_test "Advanced catalogue probes the host" =
+  let h = H.create () in
+  H.quiet h (fun () ->
+    hello
+      ~deployed:{ engines = [ "harness"; "composer" ]; adapters = [ "codex" ] }
+      h;
+    H.act
+      h
+      (Reply
+         ( Models
+         , Ok
+             (`Array
+                 (List.map [ "default"; "gpt-6.3-astra" ] ~f:(fun id ->
+                    Jsonaf.of_string
+                      (H.model_json ~provider:"codex" ~id ~name:id ())))) ));
+    H.key h "l" ~ctrl:true);
+  H.click h ~selector:".preset-open";
+  H.quiet h (fun () -> H.click h ~selector:".pe-add");
+  H.text h ~selector:".pe-catalogue";
+  H.key h "Enter" ~target:Field;
+  H.text h ~selector:".pe-settings .pe-row";
+  H.key h "Escape";
+  [%expect
+    {|
+    (Open_chip Model)
+    Open_presets
+    (Focus preset-close)
+    (Rpc (method_ list_adapters) (params ()) (tag Adapters_loaded))
+    (Rpc (method_ list_models) (params ((probe_host true))) (tag Models))
+    (Edit_preset
+     ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
+    []
+    (All engines) (API) (Bridge) (Host)
+    (default codex/default Unavailable) (gpt-6.3-astra codex/gpt-6.3-astra Codex Host)
+    (Edit_preset
+     ((draft
+       (((id "") (name gpt-6.3-astra) (model codex/gpt-6.3-astra)
+         (thinking default) (compaction (80)) (access ()))))
+      (replacing ()) (catalogue false) (query "") (mode ())))
+    (Focus preset-name)
+    (gpt-6.3-astra Codex Host Change)
+    Close_dialog
+    Place_popover
+    (Focus popover-filter)
     |}]
 ;;
 
@@ -873,7 +1226,7 @@ let%expect_test "Settings -> New sessions default_model shows @ mode tags" =
     (Close (Esc))
     []
     Auto From signed-in providers
-    Gemini 4 Neon @ native google, 200k ctx
+    Gemini 4 Neon @ API google, 200k ctx
     Gemini 4 Neon @ bridge Antigravity, 200k ctx ✓
     Gemini 4 Neon @ host Antigravity, 200k ctx
     ↑↓ to move, Enter to choose, Esc to close

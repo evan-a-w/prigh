@@ -16,9 +16,7 @@ let config ?model () =
         ])
 ;;
 
-let state mode =
-  H.state_json ~fields:[ "approval_mode", `String mode; "plan_mode", `False ] ()
-;;
+let state mode = H.state_json ~fields:[ "approval_mode", `String mode ] ()
 
 let%expect_test "the mode chip in smart mode, and Alt+M on from it" =
   let h = H.create ~state:(state "auto-edit") () in
@@ -31,13 +29,14 @@ let%expect_test "the mode chip in smart mode, and Alt+M on from it" =
   [%expect
     {|
     Cycle_mode
-    (Rpc (method_ set_mode) (params ((approval_mode smart) (plan_mode false)))
+    (Rpc (method_ set_mode) (params ((approval_mode smart)))
      (tag
       (Mode_set
        "Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))")))
     (Expire_toast (id 0) (after_ms 6000))
     (Open_chip Model)
     (Smart)
+    (…)
     Model_menu_access
     (Smart Smart: a model decides ✓) (Full access Auto: never asks)
     |}];
@@ -49,7 +48,7 @@ let%expect_test "the mode chip in smart mode, and Alt+M on from it" =
     Close_dialog
     Close_dialog
     Cycle_mode
-    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode false)))
+    (Rpc (method_ set_mode) (params ((approval_mode auto)))
      (tag (Mode_set "Mode: auto (tools run without asking)")))
     |}]
 ;;

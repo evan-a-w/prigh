@@ -95,7 +95,6 @@ module Driver = struct
     | Tool_end _
     | Approval_request _
     | User_question _
-    | Plan _
     | Turn_diff _
     | Turn_end _ -> false
   ;;

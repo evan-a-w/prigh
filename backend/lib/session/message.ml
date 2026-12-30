@@ -7,6 +7,7 @@ module User = struct
     ; images : Image.t list
           [@sexp.list] [@jsonaf.default []] [@jsonaf_drop_default.equal]
     ; origin : Injected.t option [@sexp.option] [@jsonaf.option]
+    ; client_message_id : string option [@sexp.option] [@jsonaf.option]
     }
   [@@deriving sexp, jsonaf, equal]
 
@@ -66,7 +67,9 @@ type t =
   | Tool_result of Tool_result.t
 [@@deriving sexp, jsonaf, equal]
 
-let user ?(images = []) ?origin text = User { text; images; origin }
+let user ?(images = []) ?origin ?client_message_id text =
+  User { text; images; origin; client_message_id }
+;;
 
 let with_image_notes text (images : Image.t list) =
   String.concat

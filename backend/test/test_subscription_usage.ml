@@ -437,6 +437,88 @@ let%expect_test "a ChatGPT login without an account id, or whose refresh fails" 
     |}]
 ;;
 
+let%expect_test
+    "linked quota follows exact account, independent hosts stay separate"
+  =
+  let module U = Subscription_usage in
+  let id = Or_error.ok_exn (Account_id.of_string "work") in
+  let limits plan = U.Status.Limits { plan; windows = [] } in
+  let account ?shared_by status : U.Account_usage.t =
+    { id
+    ; shared_by
+    ; label = "Work"
+    ; default = Option.is_none shared_by
+    ; status
+    }
+  in
+  let provider provider status accounts : U.Provider_usage.t =
+    { provider; status; accounts }
+  in
+  let pro = limits (Some "pro") in
+  let usage : U.t =
+    { fetched_at = 0.
+    ; providers =
+        [ provider Openai_codex pro [ account pro ]
+        ; provider
+            Anthropic
+            Api_key
+            [ account Api_key; account ~shared_by:"alice" (limits None) ]
+        ]
+    }
+  in
+  let cli ?account adapter host_id plan : U.Harness_usage.t =
+    { adapter
+    ; host_id
+    ; host_name = host_id
+    ; account
+    ; name = adapter
+    ; status = limits (Some plan)
+    }
+  in
+  let harnesses =
+    [ cli ~account:(Openai_codex, Own id) "backend:codex" "backend" "plus"
+    ; cli
+        ~account:(Anthropic, Shared { owner = "alice"; id })
+        "claude"
+        "a"
+        "max"
+    ; cli "codex" "a" "pro"
+    ; cli "codex" "b" "pro"
+    ]
+  in
+  let field j key =
+    Option.bind (Json.member key j) ~f:Json.string |> Option.value ~default:"-"
+  in
+  let items j key =
+    Option.bind (Json.member key j) ~f:Json.list |> Option.value ~default:[]
+  in
+  List.iter
+    (items (U.to_json ~harnesses usage) "providers")
+    ~f:(fun p ->
+      printf
+        "%s %s %s %s\n"
+        (field p "provider")
+        (field p "host_id")
+        (field p "status")
+        (field p "plan");
+      List.iter (items p "accounts") ~f:(fun a ->
+        printf
+          "  %s %s %s\n"
+          (field a "ref")
+          (field a "status")
+          (field a "plan")));
+  [%expect
+    {|
+    codex a limits pro
+    codex b limits pro
+    openai-codex - limits pro
+      openai-codex/work limits pro
+    anthropic - api_key -
+      anthropic/work api_key -
+      ~alice/anthropic/work limits max
+    |}]
+;;
+
 let%expect_test "rpc: usage_limits" =
   with_sandbox
   @@ fun t ->

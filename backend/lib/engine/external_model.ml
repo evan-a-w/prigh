@@ -89,9 +89,38 @@ let window ~adapter ~id ~name =
      | _ -> 0)
 ;;
 
+(* Only versioned, documented defaults. A CLI's current option can be
+   a remembered user choice. See the model presets section of README.md. *)
+let documented_effort ~adapter ~resolved ~name id : Thinking.Level.t option =
+  let normalise s =
+    String.lowercase s
+    |> String.map ~f:(function
+      | ' ' | '.' -> '-'
+      | c -> c)
+  in
+  let matches ids =
+    let known s = List.mem ids (normalise s) ~equal:String.equal in
+    match resolved with
+    | Some canonical -> known canonical
+    | None -> known id || Option.exists name ~f:known
+  in
+  match adapter with
+  | "backend:claude" | "claude" ->
+    let versions = [ "opus-5-6"; "sonnet-5-6"; "fable-5-2"; "haiku-5-5" ] in
+    Option.some_if
+      (matches (versions @ List.map versions ~f:(fun v -> "claude-" ^ v)))
+      Thinking.Level.Medium
+  | "backend:acp:antigravity" | "acp:antigravity" ->
+    if matches [ "gemini-helium"; "gemini-4-helium"; "gemini-4-neon" ]
+    then Some Thinking.Level.High
+    else Option.some_if (matches [ "gemini-4-hydrogen" ]) Thinking.Level.Medium
+  | _ -> None
+;;
+
 let model
       ~adapter
       ?name
+      ?resolved
       ?context_window
       ?(thinking_levels = [])
       ?(can_disable_thinking = false)
@@ -108,7 +137,13 @@ let model
   ; max_output = 0
   ; thinking_levels
   ; can_disable_thinking
-  ; thinking_default = None
+  ; thinking_default =
+      Option.bind
+        (documented_effort ~adapter ~resolved ~name id)
+        ~f:(fun level ->
+          Option.some_if
+            (List.mem thinking_levels level ~equal:Thinking.Level.equal)
+            (Thinking.On (Some level)))
   ; thinking_style = Effort { off_is_none = false }
   ; cost = { input = 0.; output = 0.; cache_read = 0.; long_prompt = None }
   ; supports_images = images

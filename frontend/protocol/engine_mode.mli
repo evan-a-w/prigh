@@ -17,9 +17,10 @@ val all : t list
 (** ["native"], ["bridge"], ["host"]. *)
 val to_string : t -> string
 
+(** Accepts both [api] and the wire spelling [native]. *)
 val of_string : string -> t option
 
-(** ["Native"], ["Bridge"], ["Host"]. *)
+(** ["API"], ["Bridge"], ["Host"]. *)
 val label : t -> string
 
 (** One-line description of what runs in this mode. *)
@@ -36,5 +37,5 @@ val deployed_modes : Deployed_engines.t -> t list
 val choices_for_mode : t -> Deployed_engines.t -> Deployed_engines.Choice.t list
 
 (** Formats a model name with its mode tag:
-    ["<name> @ native"], ["<name> @ bridge"], or ["<name> @ host"]. *)
+    ["<name> @ API"], ["<name> @ bridge"], or ["<name> @ host"]. *)
 val format_model : name:string -> provider:string -> string

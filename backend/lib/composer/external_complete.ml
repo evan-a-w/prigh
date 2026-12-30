@@ -165,7 +165,6 @@ let drive
       | Tool_start _
       | Tool_update _
       | Tool_end _
-      | Plan _
       | Turn_diff _
       | Request_withdrawn _
       | Compacted _
@@ -225,7 +224,6 @@ let run
         model = launch_model
       ; thinking = Purpose.thinking purpose
       ; approval = Ask
-      ; plan = false
       ; login
       ; no_sandbox
       }

@@ -34,14 +34,14 @@ let%expect_test "settings: each login, its menu, renaming one, adding one" =
   H.text h ~selector:".provider-login-add";
   [%expect
     {|
-    Personal
+    Personal · OpenAI
     Subscription, default, takes over at usage limits.
     (Manage)
-    Work
+    Work · OpenAI
     Subscription.
     (Manage)
-    Another login
-    Another account, under a label: pin a session to it with /model MODEL@LABEL.
+    Another ChatGPT login
+    Pin a session to a named account with /model MODEL@LABEL.
     (Add login)
     |}];
   H.act h (Run "/accounts menu openai/work");
@@ -243,13 +243,13 @@ let%expect_test
     {|
     (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
     (Rpc (method_ account_share_targets) (params ()) (tag Share_targets))
-    Personal
+    Personal · OpenAI
     Subscription, default, takes over at usage limits.
     (Share…) (Manage)
-    Work
+    Work · OpenAI
     Subscription, shared with bob.
     (Share…) (Manage)
-    Team (from dave)
+    Team (from dave) · OpenAI
     Subscription, shared by dave.
     (Hide) (Manage)
     |}];
@@ -384,12 +384,12 @@ let%expect_test "settings and the context card show each login's usage" =
     (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
     (Rpc (method_ account_usage) (params ((ref openai/work)))
      (tag (Login_users openai/work)))
-    Personal
-    Subscription, default, takes over at usage limits. Pro plan.
+    Personal · OpenAI · Pro
+    Subscription, default, takes over at usage limits.
     (Share…) (Manage)
     5-hour session Resets in 1h 30m · 11:30
     42% used
-    Work
+    Work · OpenAI
     Subscription, shared with bob.
     (Share…) (Manage)
     Limits unknown: sign in again: /login openai as Work
@@ -398,7 +398,7 @@ let%expect_test "settings and the context card show each login's usage" =
     30 days 25 req 108k tok
     You today 1 req 4.3k tok · 30 days 5 req 22k tok
     bob today 2 req 8.6k tok · 30 days 20 req 86k tok
-    Team (from dave)
+    Team (from dave) · OpenAI
     Subscription, shared by dave.
     (Hide) (Manage)
     |}];
@@ -429,11 +429,13 @@ let%expect_test "ChatGPT, OpenAI API and a login shared with the user" =
   H.text h ~selector:".auth-row";
   [%expect
     {|
-    Anthropic logged in with oauth (shared by lloyd)
+    Anthropic Connected
+    Claude shared by lloyd
     (Hide)
-    OpenAI API logged in with api_key (stored api key)
+    OpenAI Connected
+    OpenAI API API key, billed separately
     (Log out)
-    ChatGPT logged in with oauth (oauth)
+    ChatGPT oauth
     (Log out)
     |}];
   H.click h ~selector:".auth-row button";
@@ -454,17 +456,16 @@ let%expect_test "ChatGPT, OpenAI API and a login shared with the user" =
     {|
     Providers
     Anthropic
-    OpenAI API
-    ChatGPT
+    OpenAI
     Models prigh uses Besides the conversation's
     Compaction
-    Max (from lloyd)
+    Max (from lloyd) · Anthropic
     Subscription, default, shared by lloyd.
     (Hide) (Manage)
     API key
     API key, default.
     (Manage)
-    Plus/Pro
+    OpenAI
     Subscription, default.
     (Manage)
     |}]

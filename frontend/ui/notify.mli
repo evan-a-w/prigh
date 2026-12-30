@@ -2,7 +2,7 @@ open! Core
 open! Import
 
 (** Telling the user that something needs them while they look elsewhere: a
-    turn ended, a tool or a plan waits for confirmation, the model asks a
+    turn ended, a tool waits for confirmation, the model asks a
     question, background work finished.
     Both frontends decide the same way; the terminal rings or raises a
     desktop notification, prigh-web a browser one. *)

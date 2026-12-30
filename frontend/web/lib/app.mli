@@ -151,11 +151,13 @@ module Reply_tag : sig
     | Sent of
         { text : string
         ; images : Image.t list
-        } (** a prompt, steer or follow-up: back to the editor if it fails *)
+        ; delivery_id : string option
+        } (** a prompt, steer or follow-up: tracked in [pending.deliveries] *)
     | Steered of
         { agent : string
         ; draft : string (** what was sent, as typed *)
-        } (** [steer_agent]: back to the editor if it fails *)
+        ; delivery_id : string option
+        } (** [steer_agent]: tracked in [pending.deliveries] *)
     | Sessions
     | Session_hits of int
     (** [search_sessions] for this search of the sidebar's; stale ones are
@@ -174,6 +176,7 @@ module Reply_tag : sig
     | Paths of string (** the completion prefix listed *)
     | Restored (** [abort]: queued prompts back to the editor *)
     | Dequeued (** [dequeue], or [remove_queued] to edit it *)
+    | Interrupt_requested of string * string
     | Unqueued of string (** [remove_queued]: its text *)
     | Sessions_deleted (** [delete_sessions] or [delete_archived] *)
     | Moved_and_deleted of Switch_to.t
@@ -280,6 +283,7 @@ module Reply_tag : sig
         follow *)
     | Plan_entered of Context_menu.Plan.t (** [set_cwd], likewise *)
     | Mode_set of string (** [set_mode]: the new state; the notice is shown *)
+    | Preset_set of string
     | Model_set (** [set_model]: the choice is no longer pending *)
     | Filter_saved of string
     (** [set_transcript_filter] in this session: one fewer pending *)
@@ -294,8 +298,9 @@ module Reply_tag : sig
         ; images : Image.t list
         ; attachments : Files.Attachment.t list
         ; pasted : string list
-        } (** [Sent] with attachments or pasted texts: back to the composer if
-          it fails *)
+        ; delivery_id : string option
+        } (** [Sent] with attachments or pasted texts: tracked in
+          [pending.deliveries] *)
     | Resync of
         { session : string (** its id *)
         ; from : string option
@@ -562,6 +567,13 @@ module Action : sig
         }
     | Send (** prompt, or steer while running; slash commands run *)
     | Send_follow_up (** after the run, or now when idle *)
+    | Retry_delivery of string
+    (** re-send an unconfirmed or failed delivery by its [client_message_id] *)
+    | Edit_delivery of string
+    (** move an unconfirmed or failed delivery (with attachments/images/pasted)
+        back into the composer *)
+    | Dismiss_delivery of string
+    (** remove an unconfirmed or failed delivery from the pending echoes *)
     | Abort
     | History_older
     | History_newer
@@ -640,12 +652,11 @@ module Action : sig
     | Model_menu_step of int (** the next provider along the rail (← →) *)
     | Model_menu_more (** "Show more": the provider's older models *)
     | Model_menu_access (** opens or closes the access menu in its foot *)
-    | Model_menu_engine
-    (** opens or closes the mode selector in its foot (asking the adapters'
-        health the first time) *)
-    | Model_menu_mode_pick of Engine_mode.t
-    (** switches the browsed execution mode ({!Engine_mode.t}) in the model
-        menu, keeping the menu open and probing host catalogs if needed *)
+    | Open_presets
+    | Edit_preset of Preset_editor.t
+    | Use_preset of string
+    | Save_preset of Model_preset.t
+    | Remove_preset of string
     | Model_menu_engine_picker (** Alt+E: the engine picker, by keyboard *)
     | Model_menu_nth of int (** Alt+1…9: the list's Nth model *)
     | Toggle_favourite of string option
@@ -782,6 +793,7 @@ module Action : sig
     (** the last message queued for the composer's recipient back into the
         editor *)
     | Edit_queued of Recipient.t * Queued.Message.t (** back into the editor *)
+    | Interrupt of string * string
     | Remove_queued of Recipient.t * Queued.Message.t
     | Remove_reminder of string (** by name, from the [/remind] picker *)
     | New_session_in of string
@@ -1106,6 +1118,9 @@ module Model : sig
     ; code_size : Code_size.t (** how large code shows in diffs (a preference) *)
     ; model_menu : Model_menu.t
       (** the model chip's menu: its tab, "Show more", the access menu *)
+    ; presets : Model_preset.t list
+    ; previous_presets : string list
+    ; active_preset : string option
     ; favourite_models : string list
       (** starred in the model menu, oldest first (a preference) *)
     ; layout : Resize.t (** the panels' sizes *)
@@ -1226,6 +1241,7 @@ module Model : sig
   (** Who the composer writes to: the subagent whose chat is on show, else
       the main agent. *)
   val recipient : t -> Recipient.t
+  val interrupt_target : t -> (string * string) option
 
   (** Names for transcript models, from the catalog and the states on show. *)
   val model_names : t -> string String.Map.t
@@ -1306,6 +1322,7 @@ val compact_tokens : int -> string
 val more_id : string
 
 (** The models the model menu offers ({!Model_menu.offered}). *)
+val current_preset : Model.t -> Model_preset.t option
 val offered_models : Model.t -> Llm.t list
 
 (** Whether the user signed in as a superuser. *)
@@ -1321,6 +1338,9 @@ val temporary : Model.t -> bool
 
 (** A session with nothing in it yet: the new-session screen. *)
 val fresh : Model.t -> bool
+
+(** A send for the visible chat still awaits a reply or reconciliation. *)
+val composer_sending : Model.t -> bool
 
 (** What new sessions can run on ([hello]'s engines and adapters). *)
 val deployed : Model.t -> Deployed_engines.t

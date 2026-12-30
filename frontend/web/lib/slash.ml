@@ -18,7 +18,6 @@ module Argument = struct
     | Code_font
     | Confirm
     | Mode
-    | Plan
     | Notify
     | Memory
     | Instructions
@@ -30,7 +29,6 @@ module Argument = struct
     | User
     | Skill
     | Budget
-    | Goal
     | Resume
     | Snippet
     | Remind
@@ -152,13 +150,6 @@ let every =
       ~args:"[mode]"
       "mode"
       "pick or set the mode: smart or auto (full access)"
-  ; c
-      ~argument:Plan
-      ~args:"[on|off]"
-      "plan"
-      "toggle plan mode: the model investigates and plans, changing no files, \
-       until you turn it off"
-  ; c "todos" "show the model's plan (its update_plan steps)"
   ; c
       "permissions"
       "show the mode, the allow/ask/deny rules (config and this session) and \
@@ -365,12 +356,6 @@ let every =
       ~args:"[dollars|off]"
       "budget"
       "show or set the session's cost budget: no turn starts once it is spent"
-  ; c
-      ~argument:Goal
-      ~args:"[text|off|resume]"
-      "goal"
-      "set a goal the agent keeps working toward until it is met; show, clear \
-       or resume it"
   ; c
       ~argument:Remind
       ~args:"[stop|every|rm|off ...]"

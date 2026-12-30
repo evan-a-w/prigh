@@ -13,7 +13,7 @@ open! Import
     [session/close], [session/prompt], [session/cancel] (a notification),
     [session/set_mode], [session/set_config_option] ([mode], [model],
     [thinking]). Updates: message, thought and replayed user chunks, tool
-    calls (kind, title, locations, text output, diffs of edits), [plan],
+    calls (kind, title, locations, text output, diffs of edits),
     [available_commands_update], [current_mode_update],
     [config_option_update], [usage_update], [session_info_update] and, when
     the client has [session.notices] (and not [_prigh/notice]), [notice]. Requests to the client:

@@ -16,70 +16,89 @@ let window m ~now (w : U.Window.t) =
     [ Usage_meter.meter w ]
 ;;
 
-let sign_in ~inject (p : U.Provider_usage.t) ~about =
-  let command = "/login " ^ p.provider in
-  row
-    ~cls:"usage-signin"
-    ~name:"Not signed in"
-    ~about
-    [ button
-        ~cls:"small"
-        ~title:command
-        ~on_click:(inject (Action.Run command))
-        [ Node.text "Sign in" ]
+let provider m ~inject ~now ~lab (p : U.Provider_usage.t) =
+  let host = Option.first_some p.host_name p.host_id in
+  let cli =
+    Option.is_some host
+    || List.mem [ "codex"; "claude" ] p.provider ~equal:String.equal
+  in
+  let scope =
+    Option.value_map host ~default:p.name ~f:(sprintf "%s on %s" p.name)
+  in
+  match p.status with
+  | Not_signed_in | Api_key ->
+    let command = if cli then "/adapters" else "/login " ^ p.provider in
+    [ row
+        ~cls:"usage-signin"
+        ~name:scope
+        ~about:
+          (if cli
+           then "Check the login on this tool host."
+           else if U.Status.equal p.status Api_key
+           then
+             "API keys are billed separately. Sign in with a subscription to \
+              see limits."
+           else sprintf "Sign in to see your %s subscription limits." p.name)
+        [ button
+            ~cls:"small"
+            ~title:command
+            ~on_click:(inject (Action.Run command))
+            [ Node.text (if cli then "Check login" else "Sign in") ]
+        ]
     ]
+  | Failed e ->
+    [ row
+        ~cls:"usage-failed"
+        ~note:("warm", e)
+        ~name:scope
+        ~about:"Could not read the limits"
+        []
+    ]
+  | Limits { windows; _ } ->
+    let title = Lab.subscription lab p.status in
+    row
+      ~cls:"usage-subscription"
+      ~name:title
+      ~about:
+        (scope ^ if List.is_empty windows then " reported no limits." else "")
+      []
+    :: List.map windows ~f:(window m ~now)
 ;;
 
-let provider (m : App.Model.t) ~inject ~now (p : U.Provider_usage.t) =
-  match p.status with
-  | Not_signed_in ->
-    group
-      ~title:p.name
-      [ sign_in
-          ~inject
-          p
-          ~about:
-            (sprintf
-               "Sign in with your %s subscription to see its limits: /login %s."
-               p.name
-               p.provider)
-      ]
-  | Api_key ->
-    group
-      ~title:p.name
-      [ sign_in
-          ~inject
-          p
-          ~about:
-            (sprintf
-               "Signed in with an API key, billed per token: no subscription \
-                limits. To see them, sign in with the subscription: /login %s."
-               p.provider)
-      ]
-  | Failed e ->
-    group
-      ~title:p.name
-      [ row
-          ~cls:"usage-failed"
-          ~note:("warm", e)
-          ~name:"Could not read the limits"
-          ~about:""
-          []
-      ]
-  | Limits { plan; windows = [] } ->
-    group
-      ~title:p.name
-      ?note:(Option.map plan ~f:String.capitalize)
-      [ row
-          ~name:"No limits reported"
-          ~about:"The provider reported no usage windows for this plan."
-          []
-      ]
-  | Limits { plan; windows } ->
-    group
-      ~title:p.name
-      ?note:(Option.map plan ~f:String.capitalize)
-      (List.map windows ~f:(window m ~now))
+let connections (m : App.Model.t) ~inject (lab : Lab.t) =
+  let hosts =
+    List.map lab.hosts ~f:(fun s ->
+      let _, state = Adapters_view.state ~now:m.now s in
+      row
+        ~cls:"lab-host"
+        ~name:(s.label ^ " on " ^ s.host_name)
+        ~about:
+          (Option.value (Option.first_some s.problem s.hint) ~default:state)
+        (match s.auth with
+         | Logged_out | Unknown ->
+           [ button
+               ~cls:"small"
+               ~title:"/adapters"
+               ~on_click:(inject (Action.Run "/adapters"))
+               [ Node.text "Check login" ]
+           ]
+         | _ -> []))
+  in
+  let choices =
+    List.filter_map lab.choices ~f:(fun l ->
+      if List.is_empty l.choices && Option.is_none l.login
+      then None
+      else
+        Some
+          (row
+             ~cls:"lab-choice"
+             ~name:(Session_engine.adapter_label l.adapter ^ " login")
+             ~about:"Use a saved login or the tool host’s own."
+             ?note:
+               (Option.map (Adapter_login.warning l) ~f:(fun w -> "warm", w))
+             [ Adapters_view.login_choice ~inject l ]))
+  in
+  hosts @ choices
 ;;
 
 let refresh_row (m : App.Model.t) ~inject =
@@ -125,47 +144,44 @@ let refresh_row (m : App.Model.t) ~inject =
     ]
 ;;
 
-(* The provider's logins with usage to show, in a card under its name; a
-   provider with none says why (not signed in, an API key, an error). *)
-let provider_cards (m : App.Model.t) ~inject ~limits (id : string) =
-  let logins =
-    List.filter
-      (Logins.all
-         (List.filter m.auth ~f:(fun (p : Auth_status.t) ->
-            String.equal p.provider id && Option.is_none p.custom)))
-      ~f:(Login_usage_view.shown m)
-  in
-  match logins, limits with
-  | [], Some (u, p) -> [ provider m ~inject ~now:(Usage_meter.now m u) p ]
-  | [], None -> []
-  | (l :: _ as logins), _ ->
-    [ group
-        ~title:l.provider.name
-        (List.map logins ~f:(Login_usage_view.row m ~inject))
-    ]
-;;
-
 let groups (m : App.Model.t) ~inject =
-  let usage =
+  let limits =
     match m.usage.usage with
-    | Some (Ok u) -> Some u
-    | Some (Error _) | None -> None
-  in
-  let limits id =
-    Option.bind usage ~f:(fun u ->
-      List.find_map u.providers ~f:(fun (p : U.Provider_usage.t) ->
-        Option.some_if (String.equal p.provider id) (u, p)))
-  in
-  (* The providers with limits first, as the backend lists them. *)
-  let ids =
-    Option.value_map usage ~default:[] ~f:(fun u ->
-      List.map u.providers ~f:(fun p -> p.provider))
-    @ List.map m.auth ~f:(fun p -> p.provider)
-    |> List.fold ~init:[] ~f:(fun seen id ->
-      if List.mem seen id ~equal:String.equal then seen else id :: seen)
-    |> List.rev
+    | Some (Ok u) -> u.providers
+    | _ -> []
   in
   group [ refresh_row m ~inject ]
-  :: List.concat_map ids ~f:(fun id ->
-    provider_cards m ~inject ~limits:(limits id) id)
+  :: List.filter_map (Lab.groups ~limits m.adapters m.auth) ~f:(fun lab ->
+    let logins =
+      Logins.all
+        (List.filter lab.providers ~f:(fun p -> Option.is_none p.custom))
+      |> List.filter ~f:(Login_usage_view.shown m)
+    in
+    let extra =
+      match m.usage.usage with
+      | Some (Ok u) ->
+        List.concat_map lab.limits ~f:(fun p ->
+          if
+            (not (List.is_empty p.accounts))
+            && List.exists logins ~f:(fun l ->
+              String.equal l.provider.provider p.provider)
+          then []
+          else provider m ~inject ~now:(Usage_meter.now m u) ~lab:lab.name p)
+      | _ -> []
+    in
+    let rows =
+      List.map logins ~f:(Login_usage_view.row m ~inject ~lab:lab.name)
+      @ extra
+      @ connections m ~inject lab
+    in
+    match rows with
+    | [] -> None
+    | _ ->
+      let redundant =
+        match logins, extra, lab.limits with
+        | [ login ], [], _ -> Login_usage_view.named_by_lab ~lab:lab.name login
+        | [], _, [ { status = Limits _; _ } ] -> true
+        | _ -> false
+      in
+      Some (group ?title:(Option.some_if (not redundant) lab.name) rows))
 ;;

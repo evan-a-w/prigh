@@ -10,8 +10,7 @@ let%expect_test "legacy Chat sessions reopen asking first and require a host" =
   let dir = t.dir ^/ "sessions" in
   let session = Session.create ~dir ~cwd:t.dir () in
   ignore
-    (Session.set_approval session ~mode:"auto" ~plan:false ~chat:true
-     : Session.Entry.t);
+    (Session.set_approval session ~mode:"auto" ~chat:true : Session.Entry.t);
   ignore
     (Session.append_message session (Message.user "keep me") : Session.Entry.t);
   let agent =
@@ -33,7 +32,8 @@ let%expect_test "legacy Chat sessions reopen asking first and require a host" =
     (Approval_mode.to_string state.approval_mode)
     (List.length (Session.messages (Agent.session agent)));
   print_s [%sexp (Agent.prompt agent "hi" : unit Or_error.t)];
-  [%expect {|
+  [%expect
+    {|
     ask 1
     (Error
      "no tool host connected: connect one with `prigh tool-host -connect ...` or a TUI, then pick it with /host")

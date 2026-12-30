@@ -59,8 +59,8 @@ const script2 = [
   { text: "Noted." },
   { text: "Noted." },
 ];
-// After another restart: a bash call that asks first, a question, a plan made
-// in plan mode, a run to queue messages in, then a session to archive.
+// After another restart, ask before running bash, answer a question,
+// queue messages during a run, then archive a session.
 const script3 = [
   { text: "building", tool_calls: [{ id: "b1", name: "bash", arguments: { command: "echo built-ok" } }] },
   { text: "Built." },
@@ -73,15 +73,6 @@ const script3 = [
     }],
   },
   { text: "SQLite it is." },
-  {
-    text: "here is the plan",
-    tool_calls: [
-      { id: "p1", name: "update_plan",
-        arguments: { plan: [{ step: "Write the schema", status: "pending" }, { step: "Test it", status: "pending" }] } },
-    ],
-  },
-  { text: "1. Write the **schema**\n2. Test it" },
-  { text: "Implementing." },
   // Long enough to queue messages while it runs.
   { text: "waiting", tool_calls: [{ id: "w2", name: "bash", arguments: {
     command: `timeout 300 sh -c 'until [ -f ${join(dir, "queue-go")} ]; do sleep 0.1; done'` } }] },
@@ -232,7 +223,7 @@ const showStatus = async label => {
   console.log(clean(await page.evaluate(() =>
     [document.querySelector(".composer .context-ring")?.getAttribute("aria-label") ?? "(no ring)",
       `mode: ${document.querySelector(".context-card .mode-line .status-detail-value")?.textContent.trim()}`,
-      ...[...document.querySelectorAll(".composer-footer .chip-button, .chat-chrome .status-notes:not(:empty)")]
+      ...[...document.querySelectorAll(".composer-controls .chip-button, .chat-chrome .status-notes:not(:empty)")]
         .filter(e => getComputedStyle(e).display !== "none" && !e.closest("#chip-popover, .context-card"))
         .map(e => e.innerText)].join("\n"))));
   await screenshot(label);
@@ -243,7 +234,7 @@ const showStatus = async label => {
 const showSession = async label => {
   section(label);
   console.log(clean(await page.evaluate(() =>
-    [...document.querySelectorAll(".chat-chrome *, .composer-footer .composer-controls *")]
+    [...document.querySelectorAll(".chat-chrome *, .composer-controls *")]
       .filter(e => e.getClientRects().length > 0)
       .filter(e => e.tagName === "SELECT" || e.matches(".where")
         || (e.children.length === 0 && e.tagName !== "OPTION" && !e.closest(".where, .context-card, #chip-popover")))
@@ -354,7 +345,7 @@ const layoutProblems = selector => page.evaluate(selector => {
 // The composer's chips as shown: each chip's text, or "icon" for an icon
 // alone.
 const controlsShown = () => page.evaluate(() => {
-  return [...document.querySelectorAll(".composer-footer .chip-button")].filter(c => c.getClientRects().length > 0 && !c.closest("#chip-popover")).map(chip => {
+  return [...document.querySelectorAll(".composer-controls .chip-button")].filter(c => c.getClientRects().length > 0 && !c.closest("#chip-popover")).map(chip => {
     const after = getComputedStyle(chip, "::after");
     const extra = after.display !== "none" && after.content.startsWith('"') ? after.content.slice(1, -1) : "";
     const text = (chip.innerText.trim().replace(/\s+/g, " ") + " " + extra).trim();
@@ -991,15 +982,14 @@ try {
   }
   // 11. Approvals. In mode ask a bash call asks first: "always" allows its
   //     rule for the rest of the session. The model's question is answered
-  //     with clicks; in plan mode it plans until the user turns plan mode
-  //     off.
+  //     with clicks.
   await stopServer();
   await bodyHas("reconnecting");
   await startServer(`127.0.0.1:${port}`, join(dir, "script3.json"));
   await bodyLacks("Connection lost");
-  // The model and where tools run in the composer's lower tier; the
-  // thinking level and the mode in the header's status, each a picker.
-  await show("the model and host controls", ".composer-controls");
+  section("the model and host controls");
+  console.log(clean((await page.locator(".composer-controls").allInnerTexts()).join("\n")));
+  await screenshot("the model and host controls");
   // /host opens the host picker (the session's card names the host only
   // when there is another to choose).
   await composer().fill("/host");
@@ -1026,11 +1016,12 @@ try {
   // The model chip's menu has the reasoning levels beside the models: one
   // picked, the chip's tooltip says it; Esc closes the menu.
   await page.locator(".model-chip").click();
-  await page.locator("#chip-popover .reasoning-row", { has: page.locator(".reasoning-label", { hasText: /^High$/ }) }).waitFor();
+  const high = page.locator("#chip-popover .reasoning-row .reasoning-label", { hasText: /^High(?: · default)?$/ });
+  await high.waitFor();
   await risen();
   await show("the model menu's reasoning", "#chip-popover .model-reasoning");
   console.log(await popoverPlace());
-  await page.locator("#chip-popover .reasoning-row", { has: page.locator(".reasoning-label", { hasText: /^High$/ }) }).click();
+  await high.click();
   await page.locator(".model-chip:not(.awaiting)[title*='reasoning High']").waitFor();
   await page.keyboard.press("Escape");
   await page.waitForSelector("#chip-popover", { state: "detached" });
@@ -1084,24 +1075,6 @@ try {
   await page.waitForFunction(() => document.activeElement?.closest(".composer"));
   await send("/mode auto");
   await page.locator(".toast", { hasText: "Mode: auto" }).waitFor();
-  await send("/plan on");
-  await page.locator(".toast", { hasText: "Mode: plan" }).waitFor();
-  await page.locator(".context-card .mode-line .status-detail-value", { hasText: "Plan mode" }).waitFor({ state: "attached" });
-  await page.waitForFunction(() => !document.querySelector(".composer .awaiting"));
-  await showStatus("plan mode (/plan)");
-  section("plan mode: the composer's placeholder");
-  console.log(await page.locator("#editor").getAttribute("placeholder"));
-  await send("plan it");
-  await bodyHas("Test it");
-  await idle();
-  await showTurn("the plan, in plan mode");
-  await send("/plan off");
-  await page.waitForFunction(() => !document.querySelector("#editor")?.placeholder.toLowerCase().includes("plan"));
-  await send("go ahead");
-  await bodyHas("Implementing.");
-  await idle();
-  await showStatus("plan mode off");
-  await showTurn("implementing");
   await send("/permissions");
   await page.locator(".modal").waitFor();
   await show("permissions", ".modal");

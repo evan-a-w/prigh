@@ -41,7 +41,7 @@ let with_agent ?tools ?on_request ?auto_describe replies f =
       | Review_changed r ->
         Some (sprintf "review: %d comments" (List.length r.comments))
       | Notice n -> Some ("notice: " ^ n)
-      | Queue_update { steer; follow_up } ->
+      | Queue_update { steer; follow_up; _ } ->
         Some
           (sprintf
              "queue: steer=%d follow_up=%d"
@@ -230,10 +230,39 @@ let%expect_test "remove_queued takes out one message, if it is still there" =
     |}]
 ;;
 
+let%expect_test "a preset caps compaction until switching models" =
+  with_agent []
+  @@ fun _ agent _ ->
+  let show () =
+    printf
+      "%d\n"
+      (Compaction_settings.threshold
+         (Agent.compaction_settings agent)
+         (Agent.state agent).model)
+  in
+  Agent.set_model
+    ~thinking:(On (Some High))
+    ~compact_percent:15
+    agent
+    (Option.value_exn (Model.find "deepseek-v4-pro"));
+  show ();
+  Agent.set_model agent (Option.value_exn (Model.find "deepseek-flash"));
+  show ();
+  [%expect
+    {|
+    150000
+    200000
+    |}]
+;;
+
 let%expect_test "model and thinking changes persist across session reload" =
   with_agent [ Reply.text "ok" ]
   @@ fun t agent _dump ->
-  Agent.set_model agent (Option.value_exn (Model.find "deepseek-v4-pro"));
+  Agent.set_model
+    ~thinking:(On (Some High))
+    ~compact_percent:10
+    agent
+    (Option.value_exn (Model.find "deepseek-v4-pro"));
   ok_exn (Agent.set_thinking agent (On (Some Max)));
   let path = (Agent.state agent).session_path in
   (* Settings alone do not create the file; the first message does. *)
@@ -243,7 +272,7 @@ let%expect_test "model and thinking changes persist across session reload" =
   print_s [%sexp (Sys_unix.file_exists_exn path : bool)];
   Eio.Switch.run
   @@ fun sw ->
-  let agent2 =
+  let reload () =
     Agent.create
       ~env:t.env
       ~sw
@@ -255,13 +284,43 @@ let%expect_test "model and thinking changes persist across session reload" =
       ~cwd:t.dir
       ()
   in
+  let agent2 = reload () in
   let s = Agent.state agent2 in
   print_s [%sexp (s.model.id : string), (s.thinking : Thinking.t)];
+  let threshold agent =
+    Compaction_settings.threshold
+      (Agent.compaction_settings agent)
+      (Agent.state agent).model
+  in
+  printf "reload %d\n" (threshold agent2);
+  Agent.set_model agent2 (Option.value_exn (Model.find "deepseek-flash"));
+  let session = Or_error.ok_exn (Session.load path) in
+  print_s [%sexp (Session.compact_percent session : int option)];
+  ignore
+    (Session.set_engine
+       session
+       { engine = Composer; adapter = Some (Backend Codex) }
+     : Session.Entry.t);
+  ignore
+    (Session.set_model
+       ~compact_percent:70
+       session
+       ~model:"backend:codex/gpt-6.3-astra"
+       ~thinking:(On (Some Medium))
+     : Session.Entry.t);
+  let bridge = reload () in
+  printf
+    "bridge %s %d\n"
+    (Thinking.to_string (Agent.state bridge).thinking)
+    (Option.value_exn (Session.compact_percent (Agent.session bridge)));
   [%expect
     {|
     false
     true
     (deepseek-v4-pro (On (Max)))
+    reload 100000
+    ()
+    bridge medium 70
     |}]
 ;;
 
@@ -394,11 +453,10 @@ let%expect_test "save_as_default applies to new agents, not saved sessions" =
      (default_model (deepseek/deepseek-flash)) (default_thinking ((On (High))))
      (fallback_models ()) (default_cwd ()) (default_host ())
      (worktrees_dir ~/.prigh/worktrees) (max_budget_usd ())
-     (goal_max_continuations 20) (resume_on_limit_reset true)
-     (ask_user_timeout_seconds 300) (archive_after_days 7) (notify Bell)
-     (snippets ()) (auto_background_seconds 30) (generate_model ())
-     (mask_observations true) (computer_screenshots 3)
-     (computer_screenshots_max 8) (computer_native true)
+     (resume_on_limit_reset true) (ask_user_timeout_seconds 300)
+     (archive_after_days 7) (notify Bell) (snippets ())
+     (auto_background_seconds 30) (generate_model ()) (mask_observations true)
+     (computer_screenshots 3) (computer_screenshots_max 8) (computer_native true)
      (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
      (computer_monitor ()) (compact_at_tokens 200000) (compaction_model ())
      (naming_model ()) (approval_model ()) (memory_note_max_bytes ())
@@ -415,7 +473,6 @@ let%expect_test "save_as_default applies to new agents, not saved sessions" =
       "default_host": null,
       "worktrees_dir": "~/.prigh/worktrees",
       "max_budget_usd": null,
-      "goal_max_continuations": 20,
       "resume_on_limit_reset": true,
       "ask_user_timeout_seconds": 300,
       "archive_after_days": 7,
@@ -738,6 +795,160 @@ let%expect_test "confirm_tools: summaries are path/command by tool" =
     tool_result: hi
     assistant: done
     state: running=false messages=6
+    |}]
+;;
+
+let failed_batch ~after =
+  with_agent [ Reply.text "original" ]
+  @@ fun t agent _ ->
+  write t "notes.txt" "notes";
+  let path = Session.path (Agent.session agent) in
+  let backup = path ^ ".bak" in
+  let starts = ref 0 in
+  let block_write () =
+    Core_unix.rename ~src:path ~dst:backup;
+    Core_unix.mkdir_p path
+  in
+  Agent.subscribe agent ~f:(function
+    | Loop Agent_start ->
+      incr starts;
+      if !starts = 2 && after = 0 then block_write ()
+    | Loop (Message_end (User { client_message_id = Some "first"; _ }))
+      when after = 1 -> block_write ()
+    | _ -> ());
+  Or_error.ok_exn (Agent.prompt agent "start");
+  Or_error.ok_exn (Agent.follow_up ~client_message_id:"first" agent "one");
+  let image = { Image.mime_type = "image/png"; data = "YWJj" } in
+  let send () =
+    Or_error.ok_exn
+      (Agent.steer
+         ~client_message_id:"second"
+         ~attachments:[ "notes.txt" ]
+         ~pasted:[ "paste" ]
+         ~images:[ image ]
+         agent
+         "two")
+  in
+  send ();
+  Or_error.ok_exn (Agent.follow_up ~client_message_id:"third" agent "three");
+  Or_error.ok_exn
+    (Agent.interrupt
+       agent
+       ~session_id:(Session.id (Agent.session agent))
+       ~interrupt_id:(Option.value_exn (Agent.interrupt_id agent)));
+  Agent.wait_idle agent;
+  Core_unix.rmdir path;
+  Core_unix.rename ~src:backup ~dst:path;
+  let persisted =
+    Session.load path
+    |> Or_error.ok_exn
+    |> Session.messages
+    |> List.filter_map ~f:(function
+      | Message.User u -> u.client_message_id
+      | _ -> None)
+  in
+  let ids = [ "first"; "second"; "third" ] in
+  List.iter ids ~f:(fun id -> assert (Agent.has_client_message_id agent id));
+  send ();
+  Or_error.ok_exn (Agent.follow_up ~client_message_id:"first" agent "one");
+  let steer, follow_up = Agent.queued_texts agent in
+  let restored = Agent.abort_queued agent in
+  let second = List.hd_exn restored in
+  assert (List.equal Image.equal second.images [ image ]);
+  assert (List.equal String.equal second.attachments [ "notes.txt" ]);
+  assert (List.equal String.equal second.pasted [ "paste" ]);
+  let recovered =
+    List.map restored ~f:(fun q -> Option.value_exn q.client_message_id)
+  in
+  assert (
+    List.equal
+      String.equal
+      ids
+      (List.sort (persisted @ recovered) ~compare:String.compare));
+  persisted, steer, follow_up
+;;
+
+let%expect_test
+    "interrupt retains just the unwritten payloads if an append fails"
+  =
+  let before = failed_batch ~after:0 in
+  let partial = failed_batch ~after:1 in
+  (* The run failure includes the sandbox path and session id. *)
+  let errors = [%expect.output] in
+  assert (String.is_substring errors ~substring:"failed");
+  List.iter [ before; partial ] ~f:(fun (persisted, steer, follow_up) ->
+    print_s
+      [%message
+        (persisted : string list)
+          (steer : string list)
+          (follow_up : string list)]);
+  [%expect
+    {|
+    ((persisted ()) (steer (two)) (follow_up (one three)))
+    ((persisted (first)) (steer (two)) (follow_up (three)))
+    |}]
+;;
+
+let%expect_test
+    "stop during batch preparation withdraws the uncommitted messages"
+  =
+  with_agent [ Reply.text "original" ]
+  @@ fun _ agent _ ->
+  let starts = ref 0 in
+  let restored = ref [] in
+  Agent.subscribe agent ~f:(function
+    | Loop Agent_start ->
+      incr starts;
+      if !starts = 2
+      then (
+        assert (Option.is_none (Agent.interrupt_id agent));
+        restored := Agent.abort agent)
+    | _ -> ());
+  Or_error.ok_exn (Agent.prompt agent "start");
+  Or_error.ok_exn (Agent.steer agent "one");
+  Or_error.ok_exn (Agent.follow_up agent "two");
+  Or_error.ok_exn
+    (Agent.interrupt
+       agent
+       ~session_id:(Session.id (Agent.session agent))
+       ~interrupt_id:(Option.value_exn (Agent.interrupt_id agent)));
+  Agent.wait_idle agent;
+  let users =
+    List.count (Agent.messages agent) ~f:(function
+      | User _ -> true
+      | _ -> false)
+  in
+  print_s
+    [%sexp
+      (!restored : string list), (users : int), (Agent.has_queued agent : bool)];
+  [%expect {| ((one two) 1 false) |}]
+;;
+
+let%expect_test
+    "stop during interrupt restores the queue and prevents a restart"
+  =
+  with_agent [ Reply.text "original" ]
+  @@ fun _ agent _ ->
+  let runs = ref 0 in
+  Agent.subscribe agent ~f:(function
+    | Loop Agent_start -> incr runs
+    | _ -> ());
+  Or_error.ok_exn (Agent.prompt agent "start");
+  Or_error.ok_exn (Agent.follow_up agent "later");
+  Or_error.ok_exn (Agent.steer agent "next");
+  Or_error.ok_exn
+    (Agent.interrupt
+       agent
+       ~session_id:(Session.id (Agent.session agent))
+       ~interrupt_id:(Option.value_exn (Agent.interrupt_id agent)));
+  assert (Option.is_none (Agent.interrupt_id agent));
+  print_s [%sexp (Agent.abort agent : string list)];
+  Agent.wait_idle agent;
+  printf "runs: %d\n" !runs;
+  [%expect
+    {|
+    (next later)
+    runs: 1
     |}]
 ;;
 

@@ -3,8 +3,8 @@ open! Import
 
 (** The model chip's menu beyond its list ([Dialog.Popover] holds the list's
     filter and highlight): which provider's models it shows (or the
-    favourites), whether all of them, and whether the access or engine menu
-    in its foot is open. Also what the menu offers, and in which order. *)
+    favourites), whether all of them, and whether the access menu or preset editor
+    is open. Also what the menu offers, and in which order. *)
 
 module Tab : sig
   type t =
@@ -14,20 +14,17 @@ module Tab : sig
 end
 
 type t =
-  { mode : Engine_mode.t
-  ; tab : Tab.t
-  ; more : bool (** the provider's older models too ("Show more") *)
-  ; access_open : bool (** the foot's menu of modes *)
-  ; engine_open : bool (** the foot's menu of engine modes *)
+  { tab : Tab.t
+  ; more : bool
+  ; access_open : bool
+  ; editor : Preset_editor.t option
   }
 [@@deriving sexp_of, equal]
 
 val init : t
+val available : auth:Auth_status.t list -> Llm.t -> bool
 
-(** How many of a provider's models show before "Show more". *)
-val shown : int
-
-(** The models to choose from: not legacy, of providers that are signed in
+(** The models to choose from: of providers that are signed in
     (every provider while the backend has not said which are), and
     [current] whatever it is. In the backend's order. *)
 val offered
@@ -41,27 +38,22 @@ val offered
     provider has a [default]) keep the order it gave. *)
 val newest_first : Llm.t list -> Llm.t list
 
-(** Models belonging to a given execution mode ({!Engine_mode.of_provider}). *)
-val models_for_mode : Engine_mode.t -> Llm.t list -> Llm.t list
+val project
+  :  Llm.t list
+  -> presets:Model_preset.t list
+  -> current:string option
+  -> favourites:string list
+  -> Llm.t list
 
-(** The rail for [mode]: the favourites, then each provider with a model on
-    offer in [mode], in the order of their first. *)
-val tabs : mode:Engine_mode.t -> Llm.t list -> Tab.t list
-
-(** Opened on [mode] and the current model's provider if in [mode] (else the
-    first provider in [mode], else {!Tab.Favourites}). *)
-val opening : Llm.t list -> mode:Engine_mode.t -> current:string option -> t
-
-(** Switch the browsed execution mode, closing the mode popover, resetting
-    [more], and picking [current]'s provider tab if in the new mode else its
-    first provider tab. *)
-val set_mode : ?current:string -> t -> Engine_mode.t -> Llm.t list -> t
+val tabs : Llm.t list -> Tab.t list
+val opening : Llm.t list -> current:string option -> t
 
 (** The rows of the tab (favourites in the order they were starred, a
-    provider's newest first, cut to {!shown} unless [more]), and how many
+    provider's active presets, plus predecessors if [more]), and how many
     "Show more" adds; the [current] model is always among them. *)
 val rows
   :  ?current:string
+  -> previous:string list
   -> t
   -> Llm.t list
   -> favourites:string list

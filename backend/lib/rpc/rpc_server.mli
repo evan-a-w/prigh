@@ -33,6 +33,12 @@ open! Import
     stays on disk, with its tool host, so it is on the same host when loaded
     again). *)
 
+(** [apply_model_preset] takes a qualified [model] key, [thinking] (a
+    concrete level or [default] resolved against the current catalogue),
+    optional [access] (approval mode), optional harness [account] and
+    [compaction] (1–80 percent). It validates the target before switching
+    engines and returns the resulting session state. Presets themselves
+    are stored through [set_prefs] and [get_prefs]. *)
 val methods : string list
 
 type t

@@ -27,3 +27,8 @@ val acting_as : t -> string option
 (** The backend takes prompts' [pasted] texts; else they go inline
     (as their blocks in the text). *)
 val pasted_text : t -> bool
+
+(** The backend accepts [client_message_id] and [session] on sends and
+    [client_message_ids] on [get_pending] for guaranteed deduplication and
+    delivery reconciliation. *)
+val client_message_id : t -> bool

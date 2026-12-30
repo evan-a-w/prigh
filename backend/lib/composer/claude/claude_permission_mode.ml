@@ -4,7 +4,6 @@ open! Import
 type t =
   | Default
   | Accept_edits
-  | Plan
   | Bypass_permissions
   | Dont_ask
   | Auto
@@ -13,7 +12,6 @@ type t =
 let to_string = function
   | Default -> "default"
   | Accept_edits -> "acceptEdits"
-  | Plan -> "plan"
   | Bypass_permissions -> "bypassPermissions"
   | Dont_ask -> "dontAsk"
   | Auto -> "auto"

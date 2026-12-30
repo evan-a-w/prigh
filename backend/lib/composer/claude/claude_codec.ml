@@ -404,14 +404,20 @@ let ensure_turn t =
     [ Output.Event (Turn_started { turn_id }) ]
 ;;
 
+let unsupported_tool name =
+  List.mem Claude_tool.unsupported name ~equal:String.equal
+;;
+
 (* Close what the turn left open: tool calls never answered, requests
    never decided. *)
 let settle t ~output =
   let tools =
-    List.map t.tools ~f:(fun tool ->
-      Output.Event
-        (Tool_end
-           { id = tool.id; ok = false; output; changes = []; images = [] }))
+    List.filter_map t.tools ~f:(fun tool ->
+      Option.some_if
+        (not (unsupported_tool tool.name))
+        (Output.Event
+           (Tool_end
+              { id = tool.id; ok = false; output; changes = []; images = [] })))
   in
   let requests =
     List.map t.permissions ~f:(fun p ->
@@ -575,15 +581,7 @@ let handle_assistant t json =
                ; parent
                })
         in
-        let plan =
-          match name, parent with
-          | "TodoWrite", None ->
-            Option.to_list
-              (Option.map (Claude_tool.plan_of_todos input) ~f:(fun plan ->
-                 Output.Event (Plan plan)))
-          | _ -> []
-        in
-        start :: plan
+        if unsupported_tool name then [] else [ start ]
       | Some _ | None -> [])
   in
   outs @ blocks
@@ -621,21 +619,24 @@ let handle_user t json =
           List.partition_tf t.tools ~f:(fun tool -> String.equal tool.id id)
         in
         t.tools <- rest;
-        let output, images = tool_result_content block in
-        let ok = not (Option.value (bool block "is_error") ~default:false) in
-        let changes =
-          match tool with
-          | [ tool ] when ok ->
-            let result =
-              match result with
-              | Some (`Object _ as r) -> Some r
-              | Some _ | None -> None
-            in
-            Claude_tool.changes ~name:tool.name ~input:tool.input ~result
-          | _ -> []
-        in
-        ensure_turn t
-        @ [ Output.Event (Tool_end { id; ok; output; changes; images }) ]
+        if List.exists tool ~f:(fun t -> unsupported_tool t.name)
+        then []
+        else (
+          let output, images = tool_result_content block in
+          let ok = not (Option.value (bool block "is_error") ~default:false) in
+          let changes =
+            match tool with
+            | [ tool ] when ok ->
+              let result =
+                match result with
+                | Some (`Object _ as r) -> Some r
+                | Some _ | None -> None
+              in
+              Claude_tool.changes ~name:tool.name ~input:tool.input ~result
+            | _ -> []
+          in
+          ensure_turn t
+          @ [ Output.Event (Tool_end { id; ok; output; changes; images }) ])
       | _ -> [])
 ;;
 
@@ -850,37 +851,36 @@ let handle_control_request t json =
   match str request "subtype" with
   | Some "can_use_tool" ->
     let tool_name = Option.value (str request "tool_name") ~default:"tool" in
-    let input = Option.value (member "input" request) ~default:(`Object []) in
-    let suggestions = list request "permission_suggestions" in
-    t.permissions
-    <- t.permissions @ [ { Permission.request_id; input; suggestions } ];
-    let event : Adapter_event.t =
-      match tool_name with
-      | "AskUserQuestion" ->
-        User_question { request_id; questions = questions_of input }
-      | "ExitPlanMode" ->
-        Approval_request
-          { request_id
-          ; tool_id = str request "tool_use_id"
-          ; kind = Other "ExitPlanMode"
-          ; summary =
-              Option.value
-                (str input "plan")
-                ~default:"Leave plan mode and carry out the plan"
-          ; input
-          ; offers_always = false
-          }
-      | _ ->
-        Approval_request
-          { request_id
-          ; tool_id = str request "tool_use_id"
-          ; kind = Claude_tool.kind tool_name
-          ; summary = Claude_tool.title ~name:tool_name ~input
-          ; input
-          ; offers_always = not (List.is_empty suggestions)
-          }
-    in
-    ensure_turn t @ [ Output.Event event ]
+    if unsupported_tool tool_name
+    then
+      [ Output.Send
+          (success
+             ~request_id
+             (`Object
+                 [ "behavior", `String "deny"
+                 ; "message", `String "This tool is no longer supported."
+                 ]))
+      ]
+    else (
+      let input = Option.value (member "input" request) ~default:(`Object []) in
+      let suggestions = list request "permission_suggestions" in
+      t.permissions
+      <- t.permissions @ [ { Permission.request_id; input; suggestions } ];
+      let event : Adapter_event.t =
+        match tool_name with
+        | "AskUserQuestion" ->
+          User_question { request_id; questions = questions_of input }
+        | _ ->
+          Approval_request
+            { request_id
+            ; tool_id = str request "tool_use_id"
+            ; kind = Claude_tool.kind tool_name
+            ; summary = Claude_tool.title ~name:tool_name ~input
+            ; input
+            ; offers_always = not (List.is_empty suggestions)
+            }
+      in
+      ensure_turn t @ [ Output.Event event ])
   | Some "hook_callback" -> [ Output.Send (success ~request_id (`Object [])) ]
   | Some "mcp_message" ->
     [ Output.Mcp
@@ -916,7 +916,13 @@ let init_info json : Init_info.t =
   ; account
   ; models =
       List.filter_map (list json "models") ~f:(fun m ->
-        let%map.Option value = str m "value" in
+        let%bind.Option value = str m "value" in
+        let%map.Option () =
+          Option.some_if
+            ((not (Option.value (bool m "hidden") ~default:false))
+             && Option.value (bool m "isAvailable") ~default:true)
+            ()
+        in
         { Model_info.value
         ; display_name = Option.value (str m "displayName") ~default:value
         ; description = str m "description"

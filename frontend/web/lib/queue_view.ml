@@ -27,21 +27,39 @@ let tag (recipient : Recipient.t) (kind : Message.Kind.t) =
     [ Node.text text ]
 ;;
 
-let action ~cls ~title ~label ~on_click glyph =
-  Node.button
-    ~attrs:
-      [ Attr.type_ "button"
-      ; Attr.class_
-          (cls
-           ^ " flex size-7 shrink-0 items-center justify-center rounded-full \
-              text-muted-foreground hover:bg-accent narrow:size-11")
-      ; Attr.title title
-      ; Attr.on_click (fun _ -> on_click)
-      ]
-    [ Loon.Icon.view ~class_:"size-3.5" glyph; span ~cls:"sr-only" label ]
+let fast_forward =
+  Ui_svg.svg
+    ~cls:"size-4"
+    ~width:20.
+    ~height:20.
+    [ Ui_svg.el
+        "path"
+        [ "d", "M2 4l8 6-8 6z M10 4l8 6-8 6z"
+        ; "stroke", "currentColor"
+        ; "stroke-width", "1.75"
+        ; "stroke-linejoin", "round"
+        ; "fill", "none"
+        ]
+        []
+    ]
 ;;
 
-let item ~inject (recipient : Recipient.t) (q : Message.t) =
+let action ?(attrs = []) ~cls ~title ~label ~on_click glyph =
+  Node.button
+    ~attrs:
+      ([ Attr.type_ "button"
+       ; Attr.class_
+           (cls
+            ^ " flex size-7 shrink-0 items-center justify-center rounded-full \
+               text-muted-foreground hover:bg-accent narrow:size-11")
+       ; Attr.title title
+       ; Attr.on_click (fun _ -> on_click)
+       ]
+       @ attrs)
+    [ glyph; span ~cls:"sr-only" label ]
+;;
+
+let item ~interrupt ~inject (recipient : Recipient.t) (q : Message.t) =
   Node.li
     ~attrs:
       [ classes
@@ -65,18 +83,29 @@ let item ~inject (recipient : Recipient.t) (q : Message.t) =
         [ Node.text q.text ]
     ; div
         ~cls:"queued-actions flex shrink-0 items-center"
-        [ action
+        [ (match interrupt with
+           | Some (session, id)
+             when Message.Kind.equal q.kind Steer && q.index = 0 ->
+             action
+               ~attrs:[ Attr.create "aria-label" "Interrupt" ]
+               ~cls:"queued-interrupt hover:text-foreground"
+               ~title:"Interrupt"
+               ~label:"Interrupt"
+               ~on_click:(inject (Action.Interrupt (session, id)))
+               fast_forward
+           | _ -> Node.none)
+        ; action
             ~cls:"queued-edit hover:text-foreground"
             ~title:"Edit: take it back into the editor"
             ~label:"Edit"
             ~on_click:(inject (Action.Edit_queued (recipient, q)))
-            Pencil
+            (Loon.Icon.view ~class_:"size-3.5" Pencil)
         ; action
             ~cls:"queued-remove hover:text-destructive"
             ~title:"Remove from the queue"
             ~label:"Remove from the queue"
             ~on_click:(inject (Action.Remove_queued (recipient, q)))
-            X
+            (Loon.Icon.view ~class_:"size-3.5" X)
         ]
     ]
 ;;
@@ -95,6 +124,7 @@ let view (m : App.Model.t) ~inject =
             ~f:(fun q -> Recipient.Agent a.agent_id, q)
         else [])
   in
+  let interrupt = App.Model.interrupt_target m in
   match items with
   | [] -> Node.none
   | items ->
@@ -105,5 +135,6 @@ let view (m : App.Model.t) ~inject =
              overflow-y-auto"
         ; Attr.create "aria-label" "Queued messages"
         ]
-      (List.map items ~f:(fun (recipient, q) -> item ~inject recipient q))
+      (List.map items ~f:(fun (recipient, q) ->
+         item ~interrupt ~inject recipient q))
 ;;

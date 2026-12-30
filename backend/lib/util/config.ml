@@ -35,7 +35,6 @@ type t =
   ; default_host : string option
   ; worktrees_dir : string
   ; max_budget_usd : float option
-  ; goal_max_continuations : int
   ; resume_on_limit_reset : bool
   ; ask_user_timeout_seconds : float
   ; archive_after_days : float
@@ -196,7 +195,6 @@ let default =
   ; default_host = None
   ; worktrees_dir = default_worktrees_dir
   ; max_budget_usd = None
-  ; goal_max_continuations = Goal.default_max_continuations
   ; resume_on_limit_reset = true
   ; ask_user_timeout_seconds = 300.
   ; archive_after_days = 7.
@@ -258,7 +256,6 @@ let to_json t =
     ; "default_host", option (fun s -> `String s) t.default_host
     ; "worktrees_dir", `String t.worktrees_dir
     ; "max_budget_usd", option Json_number.of_float t.max_budget_usd
-    ; "goal_max_continuations", `Number (Int.to_string t.goal_max_continuations)
     ; ( "resume_on_limit_reset"
       , if t.resume_on_limit_reset then `True else `False )
     ; ( "ask_user_timeout_seconds"
@@ -488,19 +485,6 @@ let of_json json =
         Or_error.error_string
           "config.max_budget_usd must be a number of dollars (or null for none)"
     in
-    let%bind goal_max_continuations =
-      match find "goal_max_continuations" with
-      | None | Some `Null -> Ok Goal.default_max_continuations
-      | Some (`Number n) ->
-        (match Int.of_string_opt n with
-         | Some n when n >= 0 -> Ok n
-         | Some _ | None ->
-           Or_error.error_string
-             "config.goal_max_continuations must be a whole number, 0 or more")
-      | Some _ ->
-        Or_error.error_string
-          "config.goal_max_continuations must be a whole number"
-    in
     let%bind resume_on_limit_reset =
       match find "resume_on_limit_reset" with
       | None | Some `Null -> Ok true
@@ -632,7 +616,6 @@ let of_json json =
     ; default_host
     ; worktrees_dir
     ; max_budget_usd
-    ; goal_max_continuations
     ; resume_on_limit_reset
     ; ask_user_timeout_seconds
     ; archive_after_days

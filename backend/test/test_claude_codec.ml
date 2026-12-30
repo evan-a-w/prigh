@@ -143,40 +143,30 @@ let%expect_test "launch" =
      (claude --output-format stream-json --verbose --permission-prompt-tool stdio
       --permission-mode default --mcp-config
       "{\"mcpServers\":{\"prigh\":{\"type\":\"sdk\",\"name\":\"prigh\"}}}"
-      --strict-mcp-config --disallowed-tools Agent,Task --setting-sources=user
+      --strict-mcp-config --disallowed-tools
+      Agent,Task,TodoWrite,EnterPlanMode,ExitPlanMode --setting-sources=user
       --include-partial-messages --input-format stream-json))
     (Auto_edit
      (claude --output-format stream-json --verbose --permission-prompt-tool stdio
       --permission-mode default --mcp-config
       "{\"mcpServers\":{\"prigh\":{\"type\":\"sdk\",\"name\":\"prigh\"}}}"
-      --strict-mcp-config --disallowed-tools Agent,Task --setting-sources=user
+      --strict-mcp-config --disallowed-tools
+      Agent,Task,TodoWrite,EnterPlanMode,ExitPlanMode --setting-sources=user
       --include-partial-messages --input-format stream-json))
     (Auto
      (claude --output-format stream-json --verbose --permission-prompt-tool stdio
       --permission-mode default --mcp-config
       "{\"mcpServers\":{\"prigh\":{\"type\":\"sdk\",\"name\":\"prigh\"}}}"
-      --strict-mcp-config --disallowed-tools Agent,Task --setting-sources=user
+      --strict-mcp-config --disallowed-tools
+      Agent,Task,TodoWrite,EnterPlanMode,ExitPlanMode --setting-sources=user
       --include-partial-messages --input-format stream-json))
     (Smart
      (claude --output-format stream-json --verbose --permission-prompt-tool stdio
       --permission-mode default --mcp-config
       "{\"mcpServers\":{\"prigh\":{\"type\":\"sdk\",\"name\":\"prigh\"}}}"
-      --strict-mcp-config --disallowed-tools Agent,Task --setting-sources=user
+      --strict-mcp-config --disallowed-tools
+      Agent,Task,TodoWrite,EnterPlanMode,ExitPlanMode --setting-sources=user
       --include-partial-messages --input-format stream-json))
-    |}];
-  print_s
-    [%sexp
-      ((Claude_adapter.launch
-          { (Adapter.Start.default ~cwd:"/w") with plan = true })
-         .argv
-       : string list)];
-  [%expect
-    {|
-    (claude --output-format stream-json --verbose --permission-prompt-tool stdio
-     --permission-mode plan --mcp-config
-     "{\"mcpServers\":{\"prigh\":{\"type\":\"sdk\",\"name\":\"prigh\"}}}"
-     --strict-mcp-config --disallowed-tools Agent,Task --setting-sources=user
-     --include-partial-messages --input-format stream-json)
     |}]
 ;;
 
@@ -266,7 +256,7 @@ let%expect_test "our requests and the answers to them" =
   print_endline (C.compact t ~instructions:(Some " keep the plan "));
   print_endline (C.set_model t (Some "claude-opus-4-1"));
   print_endline (C.set_max_thinking_tokens t None);
-  print_endline (C.set_permission_mode t Plan);
+  print_endline (C.set_permission_mode t Default);
   print_endline (C.interrupt t);
   [%expect
     {|
@@ -275,7 +265,7 @@ let%expect_test "our requests and the answers to them" =
     {"type":"user","session_id":"","parent_tool_use_id":null,"message":{"role":"user","content":[{"type":"text","text":"/compact keep the plan"}]}}
     {"type":"control_request","request_id":"req_2_prigh","request":{"subtype":"set_model","model":"claude-opus-4-1"}}
     {"type":"control_request","request_id":"req_3_prigh","request":{"subtype":"set_max_thinking_tokens","max_thinking_tokens":null}}
-    {"type":"control_request","request_id":"req_4_prigh","request":{"subtype":"set_permission_mode","mode":"plan"}}
+    {"type":"control_request","request_id":"req_4_prigh","request":{"subtype":"set_permission_mode","mode":"default"}}
     {"type":"control_request","request_id":"req_5_prigh","request":{"subtype":"interrupt"}}
     |}];
   let reply line = print_outputs (C.handle_line t line) in
@@ -741,7 +731,7 @@ let init_line =
   {|{"type":"system","subtype":"init","session_id":"s-1","model":"claude-opus-4-7","tools":[],"mcp_servers":[],"permissionMode":"default","uuid":"u0"}|}
 ;;
 
-let%expect_test "questions, plans, todos, always-allow and in-band MCP" =
+let%expect_test "questions, unsupported tools, always-allow and in-band MCP" =
   let t = C.create () in
   let on_output t (output : C.Output.t) =
     match output with
@@ -751,8 +741,7 @@ let%expect_test "questions, plans, todos, always-allow and in-band MCP" =
       ]
     | Event (Approval_request { request_id; offers_always = true; _ }) ->
       [ ok_exn (C.respond_approval t ~request_id Allow_always) ]
-    | Event (Approval_request { request_id; kind = Other "ExitPlanMode"; _ }) ->
-      [ ok_exn (C.respond_approval t ~request_id Allow) ]
+    | Send line -> [ line ]
     | Mcp { request_id; message; _ } ->
       let id = Option.value_exn (Json.member "id" message) in
       [ C.mcp_reply
@@ -821,39 +810,14 @@ let%expect_test "questions, plans, todos, always-allow and in-band MCP" =
          (choices (((label Yes) (description ())) ((label No) (description ()))))
          (multiple false))))))
     <- {"type":"control_response","response":{"subtype":"success","request_id":"r-q","response":{"behavior":"allow","updatedInput":{"questions":[{"question":"Which languages?","header":"Langs","multiSelect":true,"options":[{"label":"OCaml","description":"the best"},{"label":"Rust"}]},{"question":"Tests too?","header":"Tests","multiSelect":false,"options":[{"label":"Yes"},{"label":"No"}]}],"answers":{"Which languages?":"OCaml, Rust","Tests too?":"Yes"}}}}}
-    (Event
-     (Approval_request (request_id r-p) (tool_id (tu-p))
-      (kind (Other ExitPlanMode)) (summary  "1. Write the codec\
-                                           \n2. Test it")
-      (input (Object ((plan (String  "1. Write the codec\
-                                    \n2. Test it")))))
-      (offers_always false)))
-    <- {"type":"control_response","response":{"subtype":"success","request_id":"r-p","response":{"behavior":"allow","updatedInput":{"plan":"1. Write the codec\n2. Test it"}}}}
+    (Send
+     "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request...")
+    <- {"type":"control_response","response":{"subtype":"success","request_id":"r-p","response":{"behavior":"deny","message":"This tool is no longer supported."}}}
     (Event
      (Approval_request (request_id r-b) (tool_id (tu-b)) (kind Command)
       (summary "Bash: dune build")
       (input (Object ((command (String "dune build"))))) (offers_always true)))
     <- {"type":"control_response","response":{"subtype":"success","request_id":"r-b","response":{"behavior":"allow","updatedInput":{"command":"dune build"},"updatedPermissions":[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"dune build:*"}],"behavior":"allow","destination":"session"}]}}}
-    (Event
-     (Tool_start (id tu-t) (kind Todo) (native_name TodoWrite)
-      (title "Update todos")
-      (input
-       (Object
-        ((todos
-          (Array
-           ((Object
-             ((content (String "Write the codec")) (status (String completed))
-              (activeForm (String Writing))))
-            (Object
-             ((content (String "Test it")) (status (String in_progress))
-              (activeForm (String Testing))))))))))
-      (parent ())))
-    (Event
-     (Plan
-      ((explanation ())
-       (steps
-        (((step "Write the codec") (status Completed))
-         ((step "Test it") (status In_progress)))))))
     (Event
      (Tool_start (id tu-m) (kind (Mcp (server prigh) (tool render_ui)))
       (native_name mcp__prigh__render_ui) (title "prigh: render_ui")
@@ -867,8 +831,10 @@ let%expect_test "questions, plans, todos, always-allow and in-band MCP" =
     <- {"type":"control_response","response":{"subtype":"success","request_id":"r-m","response":{"mcp_response":{"jsonrpc":"2.0","id":7,"result":{"content":[]}}}}}
     (Send
      "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request...")
+    <- {"type":"control_response","response":{"subtype":"success","request_id":"r-h","response":{}}}
     (Send
      "{\"type\":\"control_response\",\"response\":{\"subtype\":\"error\",\"request_i...")
+    <- {"type":"control_response","response":{"subtype":"error","request_id":"r-x","error":"prigh does not handle elicitation"}}
     (Event (Notice "Claude Code wrote a line prigh could not read: not json"))
     (Event
      (Approval_request (request_id r-c) (tool_id (tu-r)) (kind Read)

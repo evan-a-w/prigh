@@ -44,6 +44,8 @@ module Provider_usage : sig
     ; name : string (** e.g. ["Claude"] *)
     ; status : Status.t (** the default account's *)
     ; accounts : Account_usage.t list (** [[]] from an older backend *)
+    ; host_id : string option [@sexp.option] (** Independent CLI login scope. *)
+    ; host_name : string option [@sexp.option]
     }
   [@@deriving sexp_of, equal]
 end

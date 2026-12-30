@@ -175,9 +175,18 @@ let%expect_test "mention stripping, thread naming, commands, and approvals" =
     Fix the discord bot threading
     prigh session
     |}];
+  print_endline (Discord_format.format_model_origin ~provider:"anthropic");
+  print_endline (Discord_format.format_model_origin ~provider:"backend:claude");
+  [%expect
+    {|
+    @ API
+    @ bridge
+    |}];
   let cmds =
     [ "/new"
+    ; "/new api"
     ; "/new native"
+    ; "/engine api"
     ; "/sessions"
     ; "/session 2"
     ; "/open abc123"
@@ -205,7 +214,9 @@ let%expect_test "mention stripping, thread naming, commands, and approvals" =
   [%expect
     {|
     (/new ((New ())))
+    ("/new api" ((New (api))))
     ("/new native" ((New (native))))
+    ("/engine api" ((Engine (api))))
     (/sessions (Sessions))
     ("/session 2" ((Session (2))))
     ("/open abc123" ((Session (abc123))))

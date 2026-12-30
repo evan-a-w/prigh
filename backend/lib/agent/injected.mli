@@ -23,9 +23,7 @@ module Note : sig
           ; after : string
           }
       (** sessions from before [Tools]: the file editor changed (wire [tools]) *)
-      | Plan_mode of { on : bool }
-      (** plan mode turned on or off ([System_prompt.plan_mode_note]), also
-          as a message of its own between turns *)
+      | Legacy (** A retired note in a saved transcript. *)
       | Chat_mode of { on : bool }
       (** Historical transitions and the one-time migration of older sessions. *)
       | Steer of
@@ -113,11 +111,7 @@ module Source : sig
         ; to_ : string
         ; error : string
         }
-    | Goal_start of { goal : string }
-    | Goal_continuation of
-        { continuation : int
-        ; max : int
-        }
+    | Legacy (** A retired source in a saved transcript. *)
     | Reminder of
         { name : string
         ; repeat : int option
@@ -147,7 +141,7 @@ module Source : sig
         }
   [@@deriving sexp, jsonaf, equal]
 
-  (** The wire name: [delivery], [handover], [goal], [goal_continuation],
+  (** The wire name: [delivery], [handover], [legacy],
       [reminder], [resume], [shell], [summary], [review], [init],
       [review_comments], [session_question], [session_answer]. *)
   val kind : t -> string
@@ -175,9 +169,9 @@ val prefix_notes : Note.t list -> string -> string
 val body : t -> string -> string
 
 (** Recognises the harness's text in messages recorded without [t] (sessions
-    from before it): environment and plan mode notes in front (or making up
+    from before it): environment notes in front (or making up
     the whole message), [<file>] blocks behind, and whole messages (reports
-    of background work, hand-overs, goals, the resume after a usage limit,
+    of background work, hand-overs, the resume after a usage limit,
     the compaction summary), possibly after notes. [None] for a plain
     message. *)
 val infer : string -> t option

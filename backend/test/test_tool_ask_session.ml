@@ -726,21 +726,17 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test
-    "subagents neither ask nor answer other sessions, and plan mode does not \
-     ask"
-  =
+let%expect_test "subagents neither ask nor answer other sessions" =
   List.iter [ "ask_session"; "answer_session"; "sessions" ] ~f:(fun name ->
     printf
-      "%s: as a subagent: %s; changes work: %b\n"
+      "%s: as a subagent: %s\n"
       name
-      (Option.value (Tools.unavailable ~depth:1 name) ~default:"available")
-      (Plan_mode.changes_work ~tool:name (`Object [])));
+      (Option.value (Tools.unavailable ~depth:1 name) ~default:"available"));
   [%expect
     {|
-    ask_session: as a subagent: sessions ask and answer each other through the main agent, and you are a subagent: read the other session with the sessions tool, or put the question in your report; changes work: true
-    answer_session: as a subagent: sessions ask and answer each other through the main agent, and you are a subagent: read the other session with the sessions tool, or put the question in your report; changes work: false
-    sessions: as a subagent: available; changes work: false
+    ask_session: as a subagent: sessions ask and answer each other through the main agent, and you are a subagent: read the other session with the sessions tool, or put the question in your report
+    answer_session: as a subagent: sessions ask and answer each other through the main agent, and you are a subagent: read the other session with the sessions tool, or put the question in your report
+    sessions: as a subagent: available
     |}]
 ;;
 

@@ -170,7 +170,14 @@ let choices t =
 let resolve t raw =
   let arg = String.lowercase (String.strip raw) in
   let all = choices t in
-  let keys = String.concat ~sep:", " (List.map all ~f:Engine_choice.key) in
+  let keys =
+    String.concat
+      ~sep:", "
+      (List.map all ~f:(fun c ->
+         if Engine_choice.is_harness c
+         then Engine_choice.display_name c
+         else Engine_choice.key c))
+  in
   if String.is_empty arg
   then Or_error.errorf "empty engine name: this backend runs %s" keys
   else if String.equal arg "composer"

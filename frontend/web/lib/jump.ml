@@ -103,7 +103,7 @@ let user_point target (u : Message.User.t) : Point.t option =
   in
   match Message.User.source u with
   | Some { kind = Summary; _ } -> point Compaction ""
-  | Some { kind = Goal | Review | Init; title } -> point User title
+  | Some { kind = Review | Init; title } -> point User title
   | Some _ -> None
   | None ->
     let body = Message.User.body u in

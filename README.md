@@ -22,9 +22,9 @@ What you get:
   `/commit`, `/push`, and pull requests, issues and CI on GitHub and
   Forgejo/Gitea through your sign-in (no `gh` needed).
 - **Approval modes.** `ask`, `auto-edit`, `smart` (a model judges risky
-  calls), `auto` and read-only `plan`, refined by Claude
+  calls) and `auto`, refined by Claude
   Code-style allow/ask/deny rules.
-- **Long runs.** Automatic masking and compaction, budgets, `/goal`,
+- **Long runs.** Automatic masking and compaction, budgets,
   reminders, fallback models, resume after usage limits.
 - **Configuration, not plugins.** Skills, MCP servers, memory, snippets,
   `AGENTS.md`/`CLAUDE.md`.
@@ -160,8 +160,20 @@ Beyond the TUI it has:
 - a message menu (right-click) to copy, delete or trim the context, with
   undo; temporary sessions (Ctrl+Shift+O); a settings page whose
   preferences are kept per user on the backend;
-- reconnection in place (draft, panels and dialogs kept) and fast loading
-  of long sessions.
+- reconnection in place (draft, panels and dialogs kept), resilient message
+  delivery across short drops, and fast loading of long sessions. Prompts,
+  steers, follow-ups and subagent steers (with attachments, images and
+  pasted snippets) show a pending state until confirmed; after a disconnect
+  prigh-web reconciles them by `client_message_id` so messages the backend
+  already received confirm without duplicating, while unconfirmed or failed
+  sends offer **Retry** (same id, deduplicated by the backend), **Edit**
+  (restores to the composer) or **Dismiss**. Against older backends without
+  `client_message_id`, unconfirmed sends stay labelled as uncertain before
+  retrying. Pending delivery cards live in the open tab (cleared on page
+  reload, tab close, user switch or sign-out, while already-received
+  messages stay in the session log; persisted `client_message_id`s survive
+  backend restarts, though in-memory queued steers/follow-ups not yet
+  written to the session log do not).
 
 **Automations.** In a saved session, open **Automations** from
 Quick look or **⋯ → Activity** on a phone. Review a message to send
@@ -318,7 +330,7 @@ Settings → Admin. The seven local copies include credentials.
 
 Sessions run in one of three execution modes:
 
-- **Native**: prigh's built-in **harness**, calling the model's API directly
+- **API** uses prigh's built-in **harness** to call the model directly
   (the default).
 - **Bridge**: an external agent running on the prigh server (`bridge:<adapter>`,
   e.g. `bridge:codex`, `bridge:claude`, `bridge:antigravity`; `backend:` also
@@ -339,10 +351,9 @@ tools run on the tool host you choose, and prigh's own tools they lack
 ...) are served to them as an MCP server named `prigh`; your custom
 instructions and what prigh knows about you go to them too.
 
-In Bridge and Host modes, prigh asks Codex and Claude Code to compact
-between turns above 80% of the context window or `compact_at_tokens`,
-whichever comes first. The CLI can still compact during a turn.
-Use `/compact` to compact now or `/compaction` to adjust the token cap.
+Prigh asks Codex and Claude Code to compact between turns. The CLI can
+still compact during a turn. Use `/compact` to compact now or
+`/compaction` to adjust the token cap.
 
 ```
 prigh serve -engines harness,composer -adapters codex,claude,antigravity,bridge:codex,bridge:claude,bridge:antigravity,opencode
@@ -350,21 +361,20 @@ prigh serve -engines harness,composer -adapters codex,claude,antigravity,bridge:
 
 (or `$PRIGH_ENGINES`, `$PRIGH_ADAPTERS`; the first engine is the default for
 new sessions). Users, settings and sign-ins are the same on either engine,
-so one backend can run both or you can run one of each. When more than one
-mode is deployed, prigh-web's model menu has a **Native / Bridge / Host**
-mode selector, flat model pickers (and the TUI's `/model`) tag models as
-`<name> @ native`, `<name> @ bridge`, or `<name> @ host`, and picking a
-model switches modes transparently. New sessions use the configured
-default model. `/new codex` (or `/new native`, `/new bridge`, `/new host`,
+so one backend can run both or you can run one of each. Picking a model
+switches modes automatically. The TUI's `/model` tags models with
+`@ API`, `@ bridge` or `@ host`. New sessions use the configured
+default model. `/new codex` (or `/new api`, `/new bridge`, `/new host`,
 or another deployed adapter) starts a session on an engine, and `/engine`
-switches a session to another agent (or back to `native`), which gets the
+switches a session to another agent (or back to `api`), which gets the
 conversation so far quoted in a handoff ahead of your next message, as does
 an agent taking over on another tool host. The model chip and status line
 say which agent runs it (`Codex · gpt-5.2-codex`; a cost Codex does not
 report shows as `subscription`). Codex and Claude Code sessions rewind files
 too (in a git repository) and fork their thread. What an agent cannot do is
 refused with what to do instead, its controls hidden. A session made on an
-engine the backend does not run can still be read there.
+engine the backend does not run can still be read there. `/engine api` and
+`/new api` also accept the old `native` spelling.
 
 The agent CLIs ask prigh before they act, so your approval mode, rules and
 Smart mode apply to their commands and edits (Codex runs commands it knows
@@ -377,6 +387,50 @@ you. The Home Manager module installs Codex, Claude Code, Antigravity
 (`agy` >= 1.5.0, the flake's if your nixpkgs' is older; it and Claude Code
 are unfree) and OpenCode by default (the Docker image has them too), and
 Goose with `agents.goose`; Grok Build is not in nixpkgs.
+
+### Model presets in prigh-web
+
+The 15 built-in presets are read-only and shared by all users. The menu
+shows those available on your account. Selecting one switches the session
+to **Full access** (`auto`), which allows tools to run without asking.
+Permission rules still apply. Auto-compaction starts at 80%
+of the context window or the configured token cap, whichever comes first.
+
+| Engine | Built-in models | Provider reasoning default |
+|---|---|---|
+| Codex Bridge | GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna | Codex's live `defaultReasoningEffort` |
+| Claude Bridge | Opus, Sonnet, Fable, Haiku | Medium for [Opus and Sonnet 5.6, Fable 5.2 and Haiku 5.5](https://code.claude.com/docs/en/model-config) |
+| Antigravity Bridge | Gemini Helium, Gemini 4 Neon | [High](https://antigravity.google/docs/models/) |
+| Antigravity Bridge | Gemini 4 Hydrogen | [Medium](https://antigravity.google/blog/gemini-4-hydrogen-in-google-antigravity/) |
+| Antigravity Bridge | Gemini 4 Carbon, Gemini 4 Argon | Provider controlled |
+| API | DeepSeek V4 Pro, Flash | [High](https://api-docs.deepseek.com/guides/thinking_mode) |
+
+Built-ins follow the provider default at selection time. Prigh applies
+a known, supported level explicitly so a remembered CLI choice cannot
+override it. Otherwise the provider controls reasoning.
+Gemini presets require a matching model on the
+Antigravity Bridge. The [Gemini API](https://ai.google.dev/gemini-api/docs/thinking)
+lists Medium for Carbon, but API defaults can differ from Bridge defaults.
+
+The reasoning checkmark shows the session's current choice. Changing it
+affects only this session. Selecting the preset again applies its saved
+default. To save your own settings, open **Advanced** and choose **Fork
+preset** or **Add from catalogue**. The catalogue includes older models.
+
+Your custom presets follow your account. You can edit their reasoning,
+keep the session's access level or set one, and choose a compaction limit
+(1–80%). The limit survives reloads and reasoning changes until you switch
+models. Only custom presets offer **Replace**. Choose a successor and
+**Save and use** to move the old preset to **Show more**. Adding or
+forking keeps both visible.
+
+For maintainers, update [Model_preset](frontend/protocol/model_preset.ml)
+after checking the exact engine key and supported reasoning levels. Move
+a superseded entry from `defaults` to `previous` with its original ID.
+Give its successor a fresh ID unique across both lists. Retired built-ins
+remain read-only under **Show more**. Keep user-owned copies under their
+own IDs so updates preserve customisations. Test both fresh and customised
+lists and update the table above.
 
 ### Computer use
 
@@ -471,6 +525,10 @@ off; prigh restarts it on the session before the token expires. Settings →
 Usage shows its plan and 5-hour/weekly limits per model group, from Google's
 Code Assist quota summary.
 
+When Codex or Claude Code uses a linked prigh login, Usage shows its
+quota once under that account. Independent CLI logins stay separate by
+host. API-key billing stays separate from subscription limits.
+
 With `prigh serve -tokens`, a user can share one of their built-in
 providers' logins with other users: `/accounts share LOGIN [with USER]`
 (prigh-web: the login's Share…, a picker of the other users) and
@@ -562,7 +620,9 @@ lists them.
 
 Enter sends a prompt, or steers the run if one is going (after its current
 tool calls). Alt+Enter queues a follow-up for when the turn ends. Esc
-aborts the turn. Subagents and jobs keep running.
+aborts the turn. Subagents and jobs keep running. In the web app, Interrupt
+on the oldest queued steer stops the turn and sends all pending steers and
+follow-ups together, in the order you sent them.
 
 ### Delegating to sessions
 
@@ -603,7 +663,7 @@ each frontend.
 | Ctrl+L | pick a model | model menu |
 | Ctrl+P / Alt+P | next / previous scoped model | same |
 | Ctrl+T (web: Alt+T) | cycle thinking level | same |
-| Alt+M | cycle mode: ask → auto-edit → smart → auto → plan | cycle Smart → Full access |
+| Alt+M | cycle mode: ask → auto-edit → smart → auto | cycle Smart → Full access |
 | Ctrl+O | cycle transcript verbosity | same |
 | Ctrl+F | search the transcript | the browser's find (the page holds the whole transcript) |
 | Ctrl+↑ / Ctrl+↓ | previous / next of your messages | same |
@@ -629,8 +689,8 @@ These are the main ones. `/help` lists them all, with their arguments.
 | Credentials | `/login`, `/logout`, `/auth`, `/accounts`, `/account` |
 | Sessions | `/new`, `/sessions`, `/switch`, `/name`, `/fork`, `/rewind`, `/tree`, `/clone`, `/pin`, `/archive`, `/delete`, `/export`, `/import`, `/temporary` (web) |
 | Context | `/compact`, `/trim`, `/delete`, `/compaction`, `/session`, `/trace` |
-| Long runs | `/goal`, `/budget`, `/remind`, `/resume`, `/usage` |
-| Modes | `/mode`, `/plan`, `/confirm`, `/permissions`, `/todos` |
+| Long runs | `/budget`, `/remind`, `/resume`, `/usage` |
+| Modes | `/mode`, `/confirm`, `/permissions` |
 | Agents | `/agents`, `/jobs`, `/queue`, `/btw`, `/abort` |
 | Where | `/host`, `/cd`, `/mkdir`, `/terminal` and `/files` (web), `/default-dir`, `/default-host` |
 | Git | `/diff`, `/review`, `/commit`, `/push`, `/worktree`, `/pr` |
@@ -646,7 +706,6 @@ These are the main ones. `/help` lists them all, with their arguments.
 | `auto-edit` | as `ask`, except that file edits run |
 | `smart` | the approval model judges what `ask` would hold; edits in the session's directory run |
 | `auto` | nothing (the default) |
-| `plan` | read-only: edits refused, other destructive calls ask; only you leave it |
 
 A confirmation offers `y` (allow once), `a` (always allow, for the rest of
 the session), `n` (deny) and `r` (deny with a reason). Rules in

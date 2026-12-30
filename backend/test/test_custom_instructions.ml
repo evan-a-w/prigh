@@ -323,7 +323,7 @@ let%expect_test "spec: backend-side, main agent only; approvals as memory's" =
   let spec = Tool_custom_instructions.spec in
   printf "on_host=%b parallel_safe=%b\n" spec.on_host spec.parallel_safe;
   print_endline (String.prefix spec.description 80);
-  let decide ~mode ~plan tool action =
+  let decide ~mode tool action =
     let args = `Object [ "action", `String action ] in
     let destructive =
       Tool_spec.Destructive.call
@@ -334,13 +334,11 @@ let%expect_test "spec: backend-side, main agent only; approvals as memory's" =
     in
     Approval.decide
       ~mode
-      ~plan
       ~rules:Approval.Rules.empty
       ~session:[]
       ~cwd:t.dir
       ~home:t.dir
       ~destructive
-      ~changes_work:(Plan_mode.changes_work ~tool args)
       { Approval_rule.Call.tool; command = None; paths = [] }
   in
   List.iter
@@ -356,16 +354,15 @@ let%expect_test "spec: backend-side, main agent only; approvals as memory's" =
           (String.concat
              ~sep:" "
              (List.map
-                [ "ask", Approval_mode.Ask, false
-                ; "auto_edit", Auto_edit, false
-                ; "auto", Auto, false
-                ; "plan", Auto, true
+                [ "ask", Approval_mode.Ask
+                ; "auto_edit", Auto_edit
+                ; "auto", Auto
                 ]
-                ~f:(fun (label, mode, plan) ->
+                ~f:(fun (label, mode) ->
                   sprintf
                     "%s=%s"
                     label
-                    (match decide ~mode ~plan tool action with
+                    (match decide ~mode tool action with
                      | Allow -> "allow"
                      | Ask _ -> "ask"
                      | Judge _ -> "judge"
@@ -392,15 +389,15 @@ let%expect_test "spec: backend-side, main agent only; approvals as memory's" =
     {|
     on_host=false parallel_safe=false
     Change the user's custom instructions: standing ones in every session's context,
-    memory               save    ask=ask auto_edit=ask auto=allow plan=ask
-    memory               recall  ask=allow auto_edit=allow auto=allow plan=allow
-    memory               forget  ask=ask auto_edit=ask auto=allow plan=ask
-    custom_instructions  add     ask=ask auto_edit=ask auto=allow plan=ask
-    custom_instructions  edit    ask=ask auto_edit=ask auto=allow plan=ask
-    custom_instructions  remove  ask=ask auto_edit=ask auto=allow plan=ask
-    custom_instructions  list    ask=allow auto_edit=allow auto=allow plan=allow
+    memory               save    ask=ask auto_edit=ask auto=allow
+    memory               recall  ask=allow auto_edit=allow auto=allow
+    memory               forget  ask=ask auto_edit=ask auto=allow
+    custom_instructions  add     ask=ask auto_edit=ask auto=allow
+    custom_instructions  edit    ask=ask auto_edit=ask auto=allow
+    custom_instructions  remove  ask=ask auto_edit=ask auto=allow
+    custom_instructions  list    ask=allow auto_edit=allow auto=allow
     (()
-     ("it is the main agent's (the user's plan, questions, components, goal, memory and custom instructions), and you are a subagent: put what you need from the user in your report"))
+     ("it is the main agent's (the user's questions, components, memory and custom instructions), and you are a subagent: put what you need from the user in your report"))
     add Spelling: Use Australian spelling.           | Add a custom instruction: Spelling
     add Answer briefly. Always.                      | Add a custom instruction: Answer briefly. …
     edit Answer very briefly. ci2                    | Edit custom instruction ci2: Answer very briefly.

@@ -312,6 +312,7 @@ let%expect_test "slash commands run prigh's commands" =
     ; {|{"text": "done"}|}
     ; {|{"text": "checked the tests"}|}
     ; {|{"text": "echoed"}|}
+    ; {|{"text": "checked again"}|}
     ]
   @@ fun h ->
   let run text =
@@ -329,7 +330,7 @@ let%expect_test "slash commands run prigh's commands" =
   [%expect
     {|
     > request 3 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"/budget 5"}]}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":false,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":5,"approval_mode":"auto","plan_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":false,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":5,"approval_mode":"auto","queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"reminders":0,"active_host":"testhost"}
     < update agent_message_chunk {"content":{"type":"text","text":"budget set to $5.00"}}
     < result 3 {"stopReason":"end_turn"}
     |}];
@@ -352,70 +353,56 @@ let%expect_test "slash commands run prigh's commands" =
   [%expect
     {|
     > request 6 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"/thinking high"}]}
-    < update config_option_update {"configOptions":"mode=auto[ask|auto-edit|auto|smart|plan] model=deepseek/deepseek-flash[deepseek/deepseek-flash] thinking=high[off|default|low|high|max]"}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"high","running":false,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":5,"approval_mode":"auto","plan_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
+    < update config_option_update {"configOptions":"mode=auto[ask|auto-edit|auto|smart] model=deepseek/deepseek-flash[deepseek/deepseek-flash] thinking=high[off|default|low|high|max]"}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"high","running":false,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":5,"approval_mode":"auto","queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"reminders":0,"active_host":"testhost"}
     < update agent_message_chunk {"content":{"type":"text","text":"thinking set to high"}}
     < result 6 {"stopReason":"end_turn"}
-    |}];
-  run "/goal";
-  [%expect
-    {|
-    > request 7 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"/goal"}]}
-    < update agent_message_chunk {"content":{"type":"text","text":"no goal; /goal TEXT sets one"}}
-    < result 7 {"stopReason":"end_turn"}
     |}];
   run "/btw what is 2+2?";
   [%expect
     {|
-    > request 8 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"/btw what is 2+2?"}]}
+    > request 7 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"/btw what is 2+2?"}]}
     < update agent_message_chunk {"content":{"type":"text","text":"a side answer"}}
-    < result 8 {"stopReason":"end_turn"}
+    < result 7 {"stopReason":"end_turn"}
     |}];
   run "/remind stop 1 check the tests";
   [%expect
     {|
-    > request 9 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"/remind stop 1 check the tests"}]}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"high","running":false,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":5,"approval_mode":"auto","plan_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":1,"active_host":"testhost"}
+    > request 8 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"/remind stop 1 check the tests"}]}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"high","running":false,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":5,"approval_mode":"auto","queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"reminders":1,"active_host":"testhost"}
     < update agent_message_chunk {"content":{"type":"text","text":"reminder added: r1 · on stop (0/1) · check the tests"}}
-    < result 9 {"stopReason":"end_turn"}
+    < result 8 {"stopReason":"end_turn"}
     |}];
   run "go";
   [%expect
     {|
-    > request 10 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"go"}]}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"high","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":5,"approval_mode":"auto","plan_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":1,"active_host":"testhost"}
+    > request 9 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"go"}]}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"high","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":5,"approval_mode":"auto","queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"reminders":1,"active_host":"testhost"}
     < update agent_message_chunk {"content":{"type":"text","text":"done"}}
     < update user_message_chunk {"content":{"type":"text","text":"Reminder r1: check the tests (1/1)"}}
     < update agent_message_chunk {"content":{"type":"text","text":"checked the tests"}}
     < _prigh/notice {"sessionId":"<id>","text":"reminder r1 fired once; it fires again after your next message"}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"high","running":false,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":5,"approval_mode":"auto","plan_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":1,"active_host":"testhost"}
-    < result 10 {"stopReason":"end_turn"}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"high","running":false,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":5,"approval_mode":"auto","queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"reminders":1,"active_host":"testhost"}
+    < result 9 {"stopReason":"end_turn"}
     |}];
   run "/remind";
   [%expect
     {|
-    > request 11 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"/remind"}]}
+    > request 10 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"/remind"}]}
     < update agent_message_chunk {"content":{"type":"text","text":"r1 · on stop (1/1) · check the tests"}}
-    < result 11 {"stopReason":"end_turn"}
-    |}];
-  run "/plan";
-  [%expect
-    {|
-    > request 12 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"/plan"}]}
-    < update current_mode_update {"currentModeId":"plan"}
-    < update config_option_update {"configOptions":"mode=plan[ask|auto-edit|auto|smart|plan] model=deepseek/deepseek-flash[deepseek/deepseek-flash] thinking=high[off|default|low|high|max]"}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"high","running":false,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":5,"approval_mode":"auto","plan_mode":true,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":1,"active_host":"testhost"}
-    < update agent_message_chunk {"content":{"type":"text","text":"plan mode on"}}
-    < result 12 {"stopReason":"end_turn"}
+    < result 10 {"stopReason":"end_turn"}
     |}];
   run "/unknown thing";
   [%expect
     {|
-    > request 13 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"/unknown thing"}]}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"high","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":5,"approval_mode":"auto","plan_mode":true,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":1,"active_host":"testhost"}
+    > request 11 session/prompt {"sessionId":"<id>","prompt":[{"type":"text","text":"/unknown thing"}]}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"high","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":5,"approval_mode":"auto","queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"reminders":1,"active_host":"testhost"}
     < update agent_message_chunk {"content":{"type":"text","text":"echoed"}}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"high","running":false,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":5,"approval_mode":"auto","plan_mode":true,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":1,"active_host":"testhost"}
-    < result 13 {"stopReason":"end_turn"}
+    < update user_message_chunk {"content":{"type":"text","text":"Reminder r1: check the tests (1/1)"}}
+    < update agent_message_chunk {"content":{"type":"text","text":"checked again"}}
+    < _prigh/notice {"sessionId":"<id>","text":"reminder r1 fired once; it fires again after your next message"}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"high","running":false,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":5,"approval_mode":"auto","queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"reminders":1,"active_host":"testhost"}
+    < result 11 {"stopReason":"end_turn"}
     |}];
   H.print_prompts h;
   [%expect
@@ -427,9 +414,8 @@ let%expect_test "slash commands run prigh's commands" =
 
     go
     model got: [prigh reminder: r1, as you ended your turn (1 of 1)] check the tests
-    model got: [Plan mode is on: you are planning, not implementing. Investigate with read-only tools (bash only for read-only commands; the user confirms each one) and ask the user about anything unclear with ask_user. Keep the steps in update_plan. When the plan is ready, present it as your reply (concise: the steps and the files they touch), then stop and wait. Do not implement any of it: do not change files, worktrees or pull requests (they are refused) and do not run commands that change anything. Only the user turns plan mode off, when they want the plan implemented: do not try to leave plan mode or ask them to.]
-
-    /unknown thing
+    model got: /unknown thing
+    model got: [prigh reminder: r1, as you ended your turn (1 of 1)] check the tests
     |}]
 ;;
 
@@ -456,10 +442,10 @@ let%expect_test "_prigh/state follows the queue another frontend fills" =
     < update user_message_chunk {"content":{"type":"text","text":"and then this"}}
     < update agent_message_chunk {"content":{"type":"text","text":"queued one answered"}}
     < result 2 {"stopReason":"end_turn"}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"queued":{"steer":0,"follow_up":1},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
-    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":false,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","plan_mode":false,"queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"goal":null,"reminders":0,"active_host":"testhost"}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"reminders":0,"active_host":"testhost"}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","queued":{"steer":0,"follow_up":1},"subagents":[],"jobs":0,"reminders":0,"active_host":"testhost"}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":true,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"reminders":0,"active_host":"testhost"}
+    < _prigh/state {"sessionId":"<id>","model":"deepseek/deepseek-flash","thinking":"default","running":false,"context_tokens":0,"context_window":1000000,"cost_usd":0,"budget_usd":null,"approval_mode":"auto","queued":{"steer":0,"follow_up":0},"subagents":[],"jobs":0,"reminders":0,"active_host":"testhost"}
     < update tool_call_update {"toolCallId":"c1","title":"echo started; until [ -e go ]; do sleep 0.01; done","kind":"execute","status":"in_progress","rawInput":{"command":"echo started; until [ -e go ]; do sleep 0.01; done"}}
     < update tool_call_update {"toolCallId":"c1","content":[{"type":"content","content":{"type":"text","text":"```\nstarted\n```"}}]}
     < update tool_call_update {"toolCallId":"c1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"```\nstarted\n```"}}]}

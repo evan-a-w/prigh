@@ -193,20 +193,9 @@ let conventions list =
   |> String.concat ~sep:"\n\n"
 ;;
 
-(* What the session is about: its goal, plan and name. *)
 let session_context agent =
-  let state = Agent.state agent in
   let session = Agent.session agent in
-  [ Option.bind state.goal ~f:(fun g -> section "session_goal" g.text)
-  ; Option.bind state.plan ~f:(fun (p : Plan.t) ->
-      section
-        "session_plan"
-        (String.concat
-           ~sep:"\n"
-           (Option.to_list p.explanation
-            @ List.map p.steps ~f:(fun s ->
-              sprintf "- [%s] %s" (Plan.Status.to_string s.status) s.step))))
-  ; Option.bind
+  [ Option.bind
       (Option.first_some (Session.name session) (Session.description session))
       ~f:(section "session_title")
   ]
@@ -311,10 +300,7 @@ let branch_spec =
       (fun agent target ~cancel:_ ->
         let task =
           List.find_map
-            [ target.task
-            ; Option.map (Agent.state agent).goal ~f:(fun g -> g.text)
-            ; last_request agent
-            ]
+            [ target.task; last_request agent ]
             ~f:
               (Option.filter ~f:(fun s ->
                  not (String.is_empty (String.strip s))))

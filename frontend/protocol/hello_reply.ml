@@ -36,3 +36,7 @@ let acting_as t =
 ;;
 
 let pasted_text t = List.mem t.features "pasted_text" ~equal:String.equal
+
+let client_message_id t =
+  List.mem t.features "client_message_id" ~equal:String.equal
+;;

@@ -9,7 +9,7 @@ does not depend on its directory: moving a file between groups changes no
 code. Put a new module in the group it belongs to:
 
 - `agent/` — `Agent`, `Agent_loop`, `Harness_runner`, compaction,
-  approvals, plans, goals, reminders, review, subagents' log, the system
+  approvals, reminders, review, subagents' log, the system
   prompt, skills, memory
 - `engine/` — what both engines share: `Runner` (`Engine_intf`),
   `Capabilities`, `Engines` (what is deployed), `Engine_choice`,

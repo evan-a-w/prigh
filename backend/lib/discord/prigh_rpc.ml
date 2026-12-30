@@ -45,7 +45,10 @@ module State = struct
   let engine_display t =
     match t.adapter with
     | Some a when not (String.is_empty a) -> sprintf "%s (%s)" t.engine a
-    | _ -> t.engine
+    | _ ->
+      (match t.engine with
+       | "native" | "harness" | "api" -> "API"
+       | engine -> engine)
   ;;
 
   let of_json json =

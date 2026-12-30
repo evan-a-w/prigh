@@ -39,7 +39,7 @@ module Quirks : sig
     ; prompt_usage : Prompt_usage.t
     ; steer : Steer.t
     ; xai_extensions : bool
-      (** Grok's [x.ai/*] requests and notifications (questions, plans,
+      (** Grok's [x.ai/*] requests and notifications (questions,
           background tasks) *)
     ; logged_out : Login_phrases.t
       (** what it says on its stderr when it exits for want of a login *)

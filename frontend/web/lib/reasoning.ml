@@ -25,46 +25,25 @@ let level_label level =
 ;;
 
 (* The provider's own level, when the model names one it takes. *)
-let known_default (model : Llm.t) =
-  match Option.map model.thinking_default ~f:Thinking.normalize with
-  | Some level
-    when (not (List.mem [ "default"; "off" ] level ~equal:String.equal))
-         && List.mem (Thinking.options model) level ~equal:String.equal ->
-    Some level
-  | _ -> None
-;;
+let known_default = Model_preset.effective_default
 
 let rows (model : Llm.t) ~current =
   let current = Thinking.normalize current in
+  let known = known_default model in
   let options = Thinking.options model in
-  match known_default model with
-  | Some known ->
-    List.filter_map options ~f:(fun level ->
-      if String.equal level "default"
-      then None
-      else if String.equal level known
-      then
-        Some
-          { Row.id = "default"
-          ; label = level_label level
-          ; default = true
-          ; current =
-              String.equal current "default" || String.equal current level
-          }
-      else
-        Some
-          { id = level
-          ; label = level_label level
-          ; default = false
-          ; current = String.equal current level
-          })
-  | None ->
-    List.map options ~f:(fun level ->
-      { Row.id = level
-      ; label = level_label level
-      ; default = String.equal level "default"
-      ; current = String.equal current level
-      })
+  List.filter_map options ~f:(fun level ->
+    if String.equal level "default"
+    then None
+    else
+      Some
+        { Row.id = level
+        ; label = level_label level
+        ; default = Option.equal String.equal known (Some level)
+        ; current =
+            String.equal current level
+            || (String.equal current "default"
+                && Option.equal String.equal known (Some level))
+        })
 ;;
 
 let chip_label (model : Llm.t) ~current =
@@ -73,5 +52,6 @@ let chip_label (model : Llm.t) ~current =
   else (
     match Thinking.normalize current, known_default model with
     | "default", Some known -> Some (level_label known)
+    | "default", None -> Some "Provider controlled"
     | level, _ -> Some (level_label level))
 ;;

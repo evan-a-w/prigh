@@ -88,6 +88,7 @@ type t =
   | Queue_update of
       { steer : string list
       ; follow_up : string list
+      ; interrupt_id : string option
       }
   | Agent_queues of Agent_queue.t list
   (** the background subagents' queues ({!Agent_queue}), those not empty;
@@ -279,9 +280,10 @@ let rec of_json j =
     >>| fun changes -> Prefs_changed changes
   | "queue_update" ->
     let texts name = Json.list_field j name ~f:Json.to_string_or_error in
+    let%bind interrupt_id = Json.string_opt_field j "interrupt_id" in
     let%bind steer = texts "steer_texts" in
     let%map follow_up = texts "follow_up_texts" in
-    Queue_update { steer; follow_up }
+    Queue_update { steer; follow_up; interrupt_id }
   | "agent_queues" ->
     Json.optional_list_field j "agents" ~f:Agent_queue.of_json
     >>| fun agents -> Agent_queues agents

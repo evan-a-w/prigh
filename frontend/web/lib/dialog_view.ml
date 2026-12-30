@@ -657,62 +657,93 @@ let auth (m : App.Model.t) (statuses : Auth_status.t list) ~inject =
        | statuses ->
          div
            ~cls:"auth-list flex flex-col divide-y divide-border"
-           (List.map statuses ~f:(fun s ->
+           (List.map (Lab.groups m.adapters statuses) ~f:(fun lab ->
+              let connected = Lab.connected lab in
+              let connection (s : Auth_status.t) =
+                div
+                  ~cls:
+                    "auth-connection flex items-center justify-between gap-3 \
+                     py-2"
+                  [ div
+                      ~cls:
+                        "auth-name flex min-w-0 flex-col \
+                         [&_.picker-detail]:m-0 [&_.picker-detail]:break-words \
+                         [&_.picker-detail]:whitespace-normal"
+                      [ span ~cls:"picker-label" (Lab.connection s)
+                      ; span
+                          ~cls:"picker-detail"
+                          (match s.custom, s.configured with
+                           | Some c, configured ->
+                             sprintf
+                               "custom, %s, %s, %s"
+                               c.base_url
+                               c.api_label
+                               (match configured with
+                                | Some { source = "no key"; _ } | None ->
+                                  "no key"
+                                | Some k -> "key: " ^ k.source)
+                           | None, Some c ->
+                             if String.equal c.method_ "api_key"
+                             then "API key, billed separately"
+                             else c.source
+                           | None, None
+                             when connected && String.equal s.provider "openai"
+                             -> "Optional API key, billed separately"
+                           | None, None when connected ->
+                             "Sign in to use this connection in prigh"
+                           | None, None -> "Choose a login method")
+                      ]
+                  ; (match s.custom, s.configured with
+                     | Some _, _ ->
+                       div
+                         ~cls:"auth-buttons flex shrink-0 gap-1.5"
+                         [ button
+                             ~cls:"small"
+                             ~on_click:(inject (Action.Start_login s.provider))
+                             [ Node.text "Edit" ]
+                         ; button
+                             ~cls:"small"
+                             ~on_click:(inject (Action.Logout s.provider))
+                             [ Node.text "Remove" ]
+                         ]
+                     | None, Some _ ->
+                       (match shared_in_use s with
+                        | Some ref_ ->
+                          (* Someone else's login: hidden here, not logged out. *)
+                          button
+                            ~cls:"small"
+                            ~on_click:
+                              (inject (Action.Run ("/accounts hide " ^ ref_)))
+                            [ Node.text "Hide" ]
+                        | None ->
+                          button
+                            ~cls:"small"
+                            ~on_click:(inject (Action.Logout s.provider))
+                            [ Node.text "Log out" ])
+                     | None, None ->
+                       button
+                         ~cls:"small primary"
+                         ~on_click:(inject (Action.Start_login s.provider))
+                         [ Node.text "Log in" ])
+                  ]
+              in
               div
-                ~cls:"auth-row flex items-center justify-between gap-3 py-2"
+                ~cls:
+                  "auth-row flex flex-col gap-1 py-3 narrow:[&_.btn]:min-h-11"
                 [ div
-                    ~cls:
-                      "auth-name flex min-w-0 flex-col [&_.picker-detail]:m-0 \
-                       [&_.picker-detail]:break-words \
-                       [&_.picker-detail]:whitespace-normal"
-                    [ span ~cls:"picker-label" s.name
-                    ; span
-                        ~cls:"picker-detail"
-                        (match s.custom, s.configured with
-                         | Some c, configured ->
-                           sprintf
-                             "custom, %s, %s, %s"
-                             c.base_url
-                             c.api_label
-                             (match configured with
-                              | Some { source = "no key"; _ } | None -> "no key"
-                              | Some k -> "key: " ^ k.source)
-                         | None, Some c ->
-                           sprintf "logged in with %s (%s)" c.method_ c.source
-                         | None, None -> "not logged in")
+                    ~cls:"flex items-center gap-2"
+                    [ Provider_mark.view lab.name
+                    ; span ~cls:"font-medium [overflow-wrap:anywhere]" lab.name
+                    ; Settings_row.note
+                        ( (if connected then "good" else "muted")
+                        , if connected then "Connected" else "Not connected" )
                     ]
-                ; (match s.custom, s.configured with
-                   | Some _, _ ->
-                     div
-                       ~cls:"auth-buttons flex shrink-0 gap-1.5"
-                       [ button
-                           ~cls:"small"
-                           ~on_click:(inject (Action.Start_login s.provider))
-                           [ Node.text "Edit" ]
-                       ; button
-                           ~cls:"small"
-                           ~on_click:(inject (Action.Logout s.provider))
-                           [ Node.text "Remove" ]
-                       ]
-                   | None, Some _ ->
-                     (match shared_in_use s with
-                      | Some ref_ ->
-                        (* Someone else's login: hidden here, not logged out. *)
-                        button
-                          ~cls:"small"
-                          ~on_click:
-                            (inject (Action.Run ("/accounts hide " ^ ref_)))
-                          [ Node.text "Hide" ]
-                      | None ->
-                        button
-                          ~cls:"small"
-                          ~on_click:(inject (Action.Logout s.provider))
-                          [ Node.text "Log out" ])
-                   | None, None ->
-                     button
-                       ~cls:"small primary"
-                       ~on_click:(inject (Action.Start_login s.provider))
-                       [ Node.text "Log in" ])
+                ; div
+                    ~cls:
+                      "ml-2 border-l border-border pl-3 \
+                       [overflow-wrap:anywhere]"
+                    (List.map lab.providers ~f:connection
+                     @ Usage_view.connections m ~inject lab)
                 ])))
     ; div
         ~cls:"auth-git-hosts"

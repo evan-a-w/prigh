@@ -55,9 +55,8 @@ val needed : Adapter_id.t -> bool
     session's latest external thread. [fresh]: [to_]'s thread is new (its
     recorded one could not be continued), so it gets the whole session
     whatever it saw before (default: false). The last [pending] messages
-    (default: 0) are the prompts the handoff goes with: left out. The active
-    plan is given to a newcomer, and to a returning thread only when it
-    changed since. Its messages are read back with the [sessions] tool in
+    (default: 0) are the prompts the handoff goes with: left out.
+    Its messages are read back with the [sessions] tool in
     the session itself ({!Session.read_back}), or for a [fork] (whose
     [budget] defaults to {!fork_budget}) those it copied in its parent; a
     temporary session's are not readable. *)

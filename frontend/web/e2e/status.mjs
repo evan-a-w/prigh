@@ -1,4 +1,4 @@
-// The composer (attach and send above the host, model and context ring), the model's menu (opaque from its first
+// The composer (attach, model and send above the host and context ring), the model's menu (opaque from its first
 // frame; its reasoning and access mode) and the ring's card, on a desktop
 // by mouse and keyboard and on phones by touch, and the phone's drags. It
 // prints, as stable lines:
@@ -102,7 +102,7 @@ const rowOrder = ({ apart = false } = {}) => page.evaluate(apart => {
     : b.matches(".model-chip") ? "model" : b.matches(".context-ring") ? "ring" : b.matches(".send, .stop") ? "send"
     : (b.getAttribute("aria-label") || b.className.split(" ")[0]);
   const kinds = bs.map(kind);
-  const want = ["attach", "send", "host", "model", "ring"];
+  const want = ["attach", "model", "send", "host", "ring"];
   const inOrder = want.every(k => kinds.includes(k)) && want.every((k, i) => i === 0 || kinds.indexOf(want[i - 1]) < kinds.indexOf(k));
   const at = k => bs[kinds.indexOf(k)]?.getBoundingClientRect();
   const below = at("send") && at("host") && at("host").top >= at("send").bottom;
@@ -208,7 +208,7 @@ const pick = async (what, option, how) => {
       await page.locator("#chip-popover .reasoning-row", { has: page.locator(".reasoning-label", { hasText: new RegExp(`^${option}$`, "i") }) }).click();
       await page.locator("#chip-popover .reasoning-row.on .reasoning-label", { hasText: new RegExp(`^${option}$`, "i") }).waitFor();
     } else {
-      await page.locator("#chip-popover .model-access-button").click();
+      await page.locator('#chip-popover .model-access-button[aria-haspopup="menu"]').click();
       await page.locator("#chip-popover .model-access-menu").waitFor();
       await shoot("desktop-access-menu");
       await page.locator("#chip-popover .model-access-item", { has: page.locator(".menu-label", { hasText: new RegExp(`^${option}$`) }) }).click();
@@ -287,8 +287,8 @@ const desktop = async () => {
   await shoot("desktop-details");
   await page.mouse.move(640, 200);
   await page.locator(".context-card").waitFor({ state: "hidden" });
-  // By the keyboard (focus that shows): on from the model.
-  await page.locator(".composer .model-chip").focus();
+  // By the keyboard (focus that shows): on from the host.
+  await page.locator(".composer .host-chip").focus();
   await page.keyboard.press("Tab");
   await page.locator(".context-card").waitFor({ state: "visible" });
   say(`on keyboard focus (${await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.split(":")[0])}): ${await cardShown()}`);
@@ -362,7 +362,7 @@ const phone = async (w, h, { pwa = false } = {}) => {
       await page.locator("#chip-popover .reasoning-row.on .reasoning-label", { hasText: new RegExp(`^${option}$`, "i") }).waitFor();
       await shoot(`${tag}-sheet-reasoning`);
     } else {
-      await page.locator("#chip-popover .model-access-button").tap();
+      await page.locator('#chip-popover .model-access-button[aria-haspopup="menu"]').tap();
       await page.locator("#chip-popover .model-access-item", { has: page.locator(".menu-label", { hasText: new RegExp(`^${option}$`) }) }).tap();
       await page.locator("#chip-popover .model-access-button .chip-label", { hasText: new RegExp(`^${option}$`) }).waitFor();
       await shoot(`${tag}-sheet-access`);
