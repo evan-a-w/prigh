@@ -742,9 +742,11 @@ let%expect_test "a message sent as the connection went" =
     one
     second
     two
+    third
+    Not confirmed — check chat before retrying
+    (Retry anyway) (Edit) (Dismiss)
     Reconnected
-    The connection went before your message reached the agent: it is back in the editor. (Dismiss)
-    (draft third)
+    (draft "")
     |}]
 ;;
 
@@ -872,10 +874,13 @@ let session_with_ids
       |> Or_error.ok_exn
     in
     Harness.act h (Hello hello);
-    Harness.reply
+    Harness.act
       h
-      "get_messages_page"
-      (Harness.page (messages [ user "first"; assistant "one" ])));
+      (Reply
+         ( Harness.newest id
+         , Ok
+             (Jsonaf.of_string
+                (Harness.page (messages [ user "first"; assistant "one" ]))) )));
   h
 ;;
 
@@ -943,7 +948,33 @@ let%expect_test "drop before receipt: stays visible, honest unconfirmed, safe sa
          id));
   Harness.text h ~selector:".entries.echoes";
   show_deliveries h;
-  [%expect {| |}]
+  [%expect {|
+    (Rpc (method_ push_pref)
+     (params ((key history) (value "hello across drop") (max 500))) (tag Ignore))
+    Scroll_to_bottom
+    (Rpc (method_ prompt)
+     (params
+      ((text "hello across drop") (client_message_id c1-1-1791194400000000000)
+       (session s1)))
+     (tag (Sent (text "hello across drop") (images ()))))
+    hello across drop
+    Sending…
+    hello across drop
+    Reconnecting…
+    hello across drop
+    Reconnecting…
+    hello across drop
+    Not confirmed
+    (Retry) (Edit) (Dismiss)
+    (deliveries
+     ((s1 Prompt "hello across drop" (Unconfirmed (safe_retry true)) false)))
+    (Rpc (method_ prompt)
+     (params
+      ((text "hello across drop") (client_message_id c1-1-1791194400000000000)
+       (session s1)))
+     (tag (Sent (text "hello across drop") (images ()))))
+    (deliveries ())
+    |}]
 ;;
 
 let%expect_test "drop after receipt before ack: confirmed via get_pending without duplicate" =
@@ -983,7 +1014,12 @@ let%expect_test "drop after receipt before ack: confirmed via get_pending withou
                    ])
             ])));
   Harness.text h ~selector:".chat .entries";
-  [%expect {| |}]
+  [%expect {|
+    (deliveries ())
+    first
+    one
+    already received
+    |}]
 ;;
 
 let%expect_test "repeat reconnects keep delivery intact until resync finishes" =
@@ -1022,7 +1058,16 @@ let%expect_test "repeat reconnects keep delivery intact until resync finishes" =
   Harness.act h (Edit_delivery id);
   print_s [%message "" ~draft:(Harness.model h).draft];
   show_deliveries h;
-  [%expect {| |}]
+  [%expect {|
+    two drops
+    Not confirmed
+    (Retry) (Edit) (Dismiss)
+    Reconnected
+    Clear or send your current draft before editing this message. (Dismiss)
+    (Focus editor)
+    (draft "two drops")
+    (deliveries ())
+    |}]
 ;;
 
 let%expect_test "active turn steer and follow_up survive drops and reconcile cleanly" =
@@ -1057,7 +1102,33 @@ let%expect_test "active turn steer and follow_up survive drops and reconcile cle
          steer_id));
   Harness.text h ~selector:".entries.echoes";
   show_deliveries h;
-  [%expect {| |}]
+  [%expect {|
+    (Rpc (method_ push_pref)
+     (params ((key history) (value "steer now") (max 500))) (tag Ignore))
+    Scroll_to_bottom
+    (Rpc (method_ steer)
+     (params
+      ((text "steer now") (client_message_id c1-1-1791194400000000000)
+       (session s1)))
+     (tag (Sent (text "steer now") (images ()))))
+    (Rpc (method_ push_pref)
+     (params ((key history) (value "follow later") (max 500))) (tag Ignore))
+    Scroll_to_bottom
+    (Rpc (method_ follow_up)
+     (params
+      ((text "follow later") (client_message_id c1-2-1791194400000000000)
+       (session s1)))
+     (tag (Sent (text "follow later") (images ()))))
+    steer now
+    Steer Sending…
+    follow later
+    Follow-up Sending…
+    follow later
+    Follow-up Not confirmed
+    (Retry) (Edit) (Dismiss)
+    (deliveries
+     ((s1 Follow_up "follow later" (Unconfirmed (safe_retry true)) false)))
+    |}]
 ;;
 
 let%expect_test "session switch isolates pending deliveries and reconciles on return" =
@@ -1085,7 +1156,10 @@ let%expect_test "session switch isolates pending deliveries and reconciles on re
   (* Switch back to s1 -> s1's pending delivery reconciles cleanly against s1. *)
   Harness.quiet h (fun () ->
     Harness.act h (Switch_session "/tmp/s1.jsonl");
-    Harness.reply h "switch_session" (state_with ~id:"s1" ~path:"/tmp/s1.jsonl" ());
+    Harness.reply
+      h
+      "switch_session"
+      (sprintf {|{"state":%s}|} (state_with ~id:"s1" ~path:"/tmp/s1.jsonl" ()));
     Harness.reply
       h
       "get_messages_page"
@@ -1098,7 +1172,12 @@ let%expect_test "session switch isolates pending deliveries and reconciles on re
   (* Sign out clears all pending deliveries across account boundary. *)
   Harness.quiet h (fun () -> Harness.act h Sign_out);
   show_deliveries h;
-  [%expect {| |}]
+  [%expect {|
+    for session one
+    Not confirmed
+    (Retry) (Edit) (Dismiss)
+    (deliveries ())
+    |}]
 ;;
 
 let%expect_test "older server without client_message_id stays honest and does not falsely match empty text" =
@@ -1124,7 +1203,14 @@ let%expect_test "older server without client_message_id stays honest and does no
   (* Dismiss clears the unconfirmed item cleanly. *)
   Harness.act h (Dismiss_delivery id);
   show_deliveries h;
-  [%expect {| |}]
+  [%expect {|
+    maybe arrived
+    Not confirmed — check chat before retrying
+    (Retry anyway) (Edit) (Dismiss)
+    (deliveries
+     ((s1 Prompt "maybe arrived" (Unconfirmed (safe_retry false)) false)))
+    (deliveries ())
+    |}]
 ;;
 
 let%expect_test "old-to-new server upgrade does not mark legacy delivery safe_retry" =
@@ -1151,7 +1237,13 @@ let%expect_test "old-to-new server upgrade does not mark legacy delivery safe_re
   (* Must still be safe_retry=false because the original send carried no ID. *)
   show_deliveries h;
   Harness.text h ~selector:".entries.echoes";
-  [%expect {| |}]
+  [%expect {|
+    (deliveries
+     ((s1 Prompt "legacy before upgrade" (Unconfirmed (safe_retry false)) false)))
+    legacy before upgrade
+    Not confirmed — check chat before retrying
+    (Retry anyway) (Edit) (Dismiss)
+    |}]
 ;;
 
 let%expect_test "un-ID'd User event on modern server does not falsely confirm a modern delivery" =
@@ -1165,7 +1257,7 @@ let%expect_test "un-ID'd User event on modern server does not falsely confirm a 
       {|{"event":"message_start","message":{"role":"user","text":"my modern send"}}|});
   (* Modern delivery must still be tracked until its own ID is confirmed. *)
   show_deliveries h;
-  [%expect {| |}]
+  [%expect {| (deliveries ((s1 Prompt "my modern send" Sending false))) |}]
 ;;
 
 let%expect_test "Rejoin.gone preserves other sessions' deliveries and remaining drafts" =
@@ -1189,7 +1281,10 @@ let%expect_test "Rejoin.gone preserves other sessions' deliveries and remaining 
       {|{"confirms":[],"questions":[],"steer_texts":[],"follow_up_texts":[],"confirmed_client_message_ids":[]}|};
     (* Switch to s2 and send two messages while disconnected. *)
     Harness.act h (Switch_session "/tmp/s2.jsonl");
-    Harness.reply h "switch_session" (state_with ~id:"s2" ~path:"/tmp/s2.jsonl" ());
+    Harness.reply
+      h
+      "switch_session"
+      (sprintf {|{"state":%s}|} (state_with ~id:"s2" ~path:"/tmp/s2.jsonl" ()));
     Harness.reply
       h
       "get_messages_page"
@@ -1210,7 +1305,7 @@ let%expect_test "Rejoin.gone preserves other sessions' deliveries and remaining 
     Harness.act
       h
       (Reply
-         ( Session_gone { session = "s2"; attempt = 1 }
+         ( Session_gone { generation = 2; session = "s2" }
          , Ok (Jsonaf.of_string hello_with_client_ids) )));
   print_s
     [%message
@@ -1219,8 +1314,14 @@ let%expect_test "Rejoin.gone preserves other sessions' deliveries and remaining 
         ~deliveries:
           (List.map (Harness.model h).pending.deliveries ~f:(fun d ->
              d.session_id, d.text, d.status)
-           : (string * string * App.In_flight.Delivery.Status.t) list)];
-  [%expect {| |}]
+           : (string * string * Prigh_web.In_flight.Delivery.Status.t) list)];
+  [%expect {|
+    ((draft "s2 draft one")
+     (deliveries
+      ((s1 "stay on s1" (Unconfirmed (safe_retry true)))
+       (s2 "s2 draft two"
+        (Failed (reason "Session is no longer available") (safe_retry false))))))
+    |}]
 ;;
 
 let%expect_test "transient auth and wrong-session errors preserve delivery without cross-session leak" =
@@ -1234,7 +1335,10 @@ let%expect_test "transient auth and wrong-session errors preserve delivery witho
      restore s1's message into s2's empty composer. *)
   Harness.quiet h (fun () ->
     Harness.act h (Switch_session "/tmp/s2.jsonl");
-    Harness.reply h "switch_session" (state_with ~id:"s2" ~path:"/tmp/s2.jsonl" ());
+    Harness.reply
+      h
+      "switch_session"
+      (sprintf {|{"state":%s}|} (state_with ~id:"s2" ~path:"/tmp/s2.jsonl" ()));
     Harness.reply h "get_messages_page" (Harness.page (messages [ user "s2" ]));
     Harness.reply
       h
@@ -1254,6 +1358,18 @@ let%expect_test "transient auth and wrong-session errors preserve delivery witho
         ~deliveries:
           (List.map (Harness.model h).pending.deliveries ~f:(fun d ->
              d.session_id, d.text, d.status)
-           : (string * string * App.In_flight.Delivery.Status.t) list)];
-  [%expect {| |}]
+           : (string * string * Prigh_web.In_flight.Delivery.Status.t) list)];
+  [%expect {|
+    (deliveries
+     ((s1 Prompt "raced auth"
+       (Failed (reason "Connection still authenticating") (safe_retry true))
+       false)))
+    ((draft "")
+     (deliveries
+      ((s1 "raced auth"
+        (Failed (reason "Connection still authenticating") (safe_retry true)))
+       (s2 "s2 send"
+        (Failed (reason "session changed (attached to s3, message was for s2)")
+         (safe_retry false))))))
+    |}]
 ;;
