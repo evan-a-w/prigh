@@ -452,7 +452,7 @@ let view (m : App.Model.t) ~inject =
        && List.is_empty m.pasted
        && List.is_empty m.files.attachments)
   in
-  let sending = m.pending.sending > 0 || not (List.is_empty m.pending.unsure) in
+  let sending = App.composer_sending m in
   let stop_button =
     button
       ~cls:"primary round stop"

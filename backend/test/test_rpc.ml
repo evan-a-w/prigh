@@ -719,11 +719,11 @@ let%expect_test
   let head () = Option.value_exn (Agent.interrupt_id agent) in
   Or_error.ok_exn (Agent.prompt agent "start");
   Eio.Promise.await first;
-  Or_error.ok_exn (Agent.follow_up agent "first");
+  Or_error.ok_exn (Agent.follow_up ~client_message_id:"follow-1" agent "first");
   assert (Option.is_none (Agent.interrupt_id agent));
   Or_error.ok_exn (Agent.steer agent "same");
   let old = head () in
-  Or_error.ok_exn (Agent.steer agent "same");
+  Or_error.ok_exn (Agent.steer ~client_message_id:"steer-1" agent "same");
   ignore
     (Agent.remove_queued agent ~queue:Steer ~index:0 ~text:(Some "same")
      |> Or_error.ok_exn
@@ -735,12 +735,20 @@ let%expect_test
   interrupt session old;
   interrupt session id;
   interrupt session id;
+  Or_error.ok_exn (Agent.steer ~client_message_id:"steer-1" agent "same");
   Eio.Promise.await second;
+  Or_error.ok_exn (Agent.follow_up ~client_message_id:"follow-1" agent "first");
   Or_error.ok_exn (Agent.steer agent "same");
   interrupt session id;
   let restored = Agent.abort agent in
   Agent.wait_idle agent;
   printf "runs: %d, restored: %s\n" !starts (String.concat restored);
+  let ids =
+    List.filter_map (Agent.messages agent) ~f:(function
+      | Message.User u -> u.client_message_id
+      | _ -> None)
+  in
+  print_s [%sexp (ids : string list)];
   List.iter
     (List.drop (Agent.messages agent) 1)
     ~f:(function
@@ -754,6 +762,7 @@ let%expect_test
     {"type":"response","id":"r1","ok":false,"error":"turn or oldest steer changed: check the current queue"}
     {"type":"response","id":"r1","ok":false,"error":"turn or oldest steer changed: check the current queue"}
     runs: 2, restored: same
+    (follow-1 steer-1)
     first
     same
     third
@@ -1378,7 +1387,7 @@ let%expect_test "remote tool host: exec round trip, switch, disconnect" =
     | _ -> ());
   [%expect
     {|
-    {"type":"response","id":"r2","ok":true,"result":{"client_id":"client-2","host_id":"client-2","namespace":null,"user":null,"superuser":false,"features":["pasted_text"],"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"/home/me/proj","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"client-2","active_host_name":"laptop","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"},{"id":"client-2","name":"laptop","cwd":"/home/me/proj","session_id":"<id>","session_name":null}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}}
+    {"type":"response","id":"r2","ok":true,"result":{"client_id":"client-2","host_id":"client-2","namespace":null,"user":null,"superuser":false,"features":["pasted_text","client_message_id"],"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"/home/me/proj","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"client-2","active_host_name":"laptop","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"},{"id":"client-2","name":"laptop","cwd":"/home/me/proj","session_id":"<id>","session_name":null}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}}
     client-2 /home/me/proj
     {"type":"response","id":"r1","ok":true,"result":{}}
     (host answered $instructions)
@@ -2277,4 +2286,165 @@ let%expect_test "the namespace's events go only to clients that signed in" =
       ; stranger = (events stranger : string list)
       }];
   [%expect {| ((signed_in (state sessions_changed)) (stranger ())) |}]
+;;
+
+let%expect_test
+    "client_message_id deduplicates prompt, steer, follow_up and persists \
+     across session reload"
+  =
+  with_agent [ Reply.text "first answer"; Reply.text "second answer" ]
+  @@ fun t agent h ->
+  let sid = (Agent.state agent).session_id in
+  let path = (Agent.state agent).session_path in
+  (* Wrong session param is rejected cleanly. *)
+  call
+    t
+    h
+    ~params:{|{"text": "wrong", "client_message_id": "m1", "session": "other"}|}
+    "prompt";
+  (* Valid prompt with client_message_id and matching session succeeds. *)
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "hello", "client_message_id": "m1", "session": %S}|}
+         sid)
+    "prompt";
+  Agent.wait_idle agent;
+  (* Re-sending the same client_message_id is a no-op (no second reply consumed). *)
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "hello", "client_message_id": "m1", "session": %S}|}
+         sid)
+    "prompt";
+  Agent.wait_idle agent;
+  (* get_pending confirms m1 and does not confirm unknown ids. *)
+  call
+    t
+    h
+    ~params:{|{"client_message_ids": ["m1", "missing"]}|}
+    "get_pending";
+  (* Reload the session from disk: O(1) index rehydrates and still deduplicates m1. *)
+  Agent.new_session agent;
+  Or_error.ok_exn (Agent.switch_session agent ~path);
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "hello", "client_message_id": "m1", "session": %S}|}
+         sid)
+    "prompt";
+  Agent.wait_idle agent;
+  call
+    t
+    h
+    ~params:{|{"client_message_ids": ["m1", "missing"]}|}
+    "get_pending";
+  (* A new client_message_id runs normally (consumes second answer). *)
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "next", "client_message_id": "m2", "session": %S}|}
+         sid)
+    "prompt";
+  Agent.wait_idle agent;
+  let user_texts =
+    List.filter_map (Agent.messages agent) ~f:(function
+      | Message.User { text; client_message_id; _ } ->
+        Some (text, client_message_id)
+      | _ -> None)
+  in
+  print_s [%sexp (user_texts : (string * string option) list)];
+  [%expect {|
+    {"type":"response","id":"r1","ok":false,"error":"session changed (attached to <id>, message was for other)"}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":true,"result":{"steer_texts":[],"follow_up_texts":[],"agents":[],"confirms":[],"questions":[],"confirmed_client_message_ids":["m1"]}}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":true,"result":{"steer_texts":[],"follow_up_texts":[],"agents":[],"confirms":[],"questions":[],"confirmed_client_message_ids":["m1"]}}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    (( "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\
+      \n\
+      \nhello" (m1))
+     (next (m2)))
+    |}]
+;;
+
+let%expect_test "client_message_id deduplicates active-run steer and follow_up" =
+  with_agent
+    [ Reply.tool_call
+        ~id:"c1"
+        ~name:"bash"
+        ~arguments:{|{"command":"sleep 5"}|}
+        ()
+    ]
+  @@ fun t agent h ->
+  let sid = (Agent.state agent).session_id in
+  call
+    t
+    h
+    ~params:
+      (sprintf {|{"text": "go", "client_message_id": "p1", "session": %S}|} sid)
+    "prompt";
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "steer once", "client_message_id": "s1", "session": %S}|}
+         sid)
+    "steer";
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "steer once", "client_message_id": "s1", "session": %S}|}
+         sid)
+    "steer";
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "follow once", "client_message_id": "f1", "session": %S}|}
+         sid)
+    "follow_up";
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "follow once", "client_message_id": "f1", "session": %S}|}
+         sid)
+    "follow_up";
+  call
+    t
+    h
+    ~params:{|{"text": "wrong session", "client_message_id": "s2", "session": "other"}|}
+    "steer";
+  call
+    t
+    h
+    ~params:{|{"client_message_ids": ["p1", "s1", "f1", "s2"]}|}
+    "get_pending";
+  call t h "abort";
+  Agent.wait_idle agent;
+  [%expect {|
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":false,"error":"session changed (attached to <id>, message was for other)"}
+    {"type":"response","id":"r1","ok":true,"result":{"steer_texts":["steer once"],"follow_up_texts":["follow once"],"agents":[],"confirms":[],"questions":[],"interrupt_id":"<id>","confirmed_client_message_ids":["p1","s1","f1"]}}
+    {"type":"response","id":"r1","ok":true,"result":{"restored":["steer once","follow once"]}}
+    |}]
 ;;

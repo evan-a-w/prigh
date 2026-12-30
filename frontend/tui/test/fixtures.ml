@@ -166,7 +166,7 @@ let messages_json =
 ;;
 
 let user ?(images = []) ?origin text : P.Message.t =
-  User { text; images; origin; at = None }
+  User { text; images; origin; at = None; client_message_id = None }
 ;;
 
 let assistant ?(stop = "end_turn") text =

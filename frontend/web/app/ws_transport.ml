@@ -55,7 +55,7 @@ let connect ?timeout ~url () =
                  Ok ()
                with
                | exn ->
-                 finish ();
+                 close_ws ();
                  Or_error.errorf "send failed: %s" (Exn.to_string exn))
             | CONNECTING | CLOSING | CLOSED ->
               finish ();

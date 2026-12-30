@@ -217,7 +217,7 @@ let wire_messages ~quirks ~model (messages : Message.t list) : Json.t list =
           ; "content", `String text
           ]
       ]
-    | User { text; images; origin = _ } ->
+    | User { text; images; origin = _; client_message_id = _ } ->
       flush () @ [ user_message ~text images ]
     | Assistant a -> flush () @ [ assistant_message ~quirks ~model a ]
   in

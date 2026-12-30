@@ -87,6 +87,9 @@ let message (m : Message.t) =
     `Object
       ([ "role", str "user"; "text", str u.text ]
        @ images_field u.images
+       @ (match u.client_message_id with
+          | None -> []
+          | Some id -> [ "client_message_id", str id ])
        @
        match Injected.of_message ~origin:u.origin u.text with
        | None -> []
@@ -1188,7 +1191,15 @@ let subagent ((s : Subagent_log.Summary.t), messages) =
     ]
 ;;
 
-let pending ~steer ~follow_up ~interrupt_id ~agents ~confirms ~questions =
+let pending
+      ~confirmed_client_message_ids
+      ~steer
+      ~follow_up
+      ~interrupt_id
+      ~agents
+      ~confirms
+      ~questions
+  =
   `Object
     ([ "steer_texts", `Array (List.map steer ~f:str)
      ; "follow_up_texts", `Array (List.map follow_up ~f:str)
@@ -1211,9 +1222,13 @@ let pending ~steer ~follow_up ~interrupt_id ~agents ~confirms ~questions =
                 [ "call_id", str q.call_id
                 ; ( "questions"
                   , `Array (List.map q.questions ~f:User_question.to_json) )
-                ; ( "deadline_ms"
-                  , Option.value_map q.deadline ~default:`Null ~f:ms )
+                ; "deadline_ms", Option.value_map q.deadline ~default:`Null ~f:ms
                 ])) )
      ]
-     @ interrupt_field interrupt_id)
+     @ interrupt_field interrupt_id
+     @
+     match confirmed_client_message_ids with
+     | None -> []
+     | Some ids ->
+       [ "confirmed_client_message_ids", `Array (List.map ids ~f:str) ])
 ;;

@@ -839,3 +839,425 @@ let%expect_test "output streamed while disconnected" =
   Harness.text h ~selector:".chat .tool";
   [%expect {| (✓ bash make) |}]
 ;;
+
+(* ---- resilient delivery across short disconnects *)
+
+let hello_with_client_ids =
+  {|{"client_id":"c1","features":["pasted_text","client_message_id"]}|}
+;;
+
+let state_with
+      ?(running = false)
+      ?(id = "s1")
+      ?(path = "/tmp/s1.jsonl")
+      ()
+  =
+  Harness.state_json
+    ~fields:
+      [ "session_id", `String id
+      ; "session_path", `String path
+      ; "running", (if running then `True else `False)
+      ]
+    ()
+;;
+
+let session_with_ids
+      ?(running = false)
+      ?(id = "s1")
+      ?(path = "/tmp/s1.jsonl")
+      ()
+  =
+  let state = state_with ~running ~id ~path () in
+  let h = Harness.create ~state () in
+  Harness.quiet h (fun () ->
+    let hello =
+      Prigh_protocol.Hello_reply.of_json
+        (Jsonaf.of_string hello_with_client_ids)
+      |> Or_error.ok_exn
+    in
+    Harness.act h (Hello hello);
+    Harness.reply
+      h
+      "get_messages_page"
+      (Harness.page (messages [ user "first"; assistant "one" ])));
+  h
+;;
+
+let first_delivery_id h =
+  (List.hd_exn (Harness.model h).pending.deliveries).id
+;;
+
+let show_deliveries h =
+  let m = Harness.model h in
+  print_s
+    [%message
+      ""
+        ~deliveries:
+          (List.map m.pending.deliveries ~f:(fun d ->
+             d.session_id, d.kind, d.text, d.status, d.retried)
+           : (string
+             * In_flight.Delivery.Kind.t
+             * string
+             * In_flight.Delivery.Status.t
+             * bool)
+               list)]
+;;
+
+let%expect_test "drop before receipt: stays visible, honest unconfirmed, safe same-id retry" =
+  let h = session_with_ids () in
+  Harness.type_ h "hello across drop";
+  (* Verify client_message_id and session are sent on modern backend. *)
+  Harness.act h Send;
+  let id = first_delivery_id h in
+  Harness.text h ~selector:".entries.echoes";
+  (* Socket drops before backend receives the prompt. *)
+  Harness.quiet h (fun () ->
+    Harness.act h Backend_closed;
+    Harness.fail h "prompt" "backend closed");
+  Harness.text h ~selector:".entries.echoes";
+  (* Reconnect: Resync_pending arrives BEFORE Resync with empty confirmed_ids;
+     delivery MUST stay "Reconnecting..." until Resync also arrives. *)
+  Harness.quiet h (fun () ->
+    Harness.act
+      h
+      (Reply (Reconnect 1, Ok (Jsonaf.of_string hello_with_client_ids)));
+    Harness.reply h "get_state" (state_with ~id:"s1" ~path:"/tmp/s1.jsonl" ());
+    Harness.reply
+      h
+      "get_pending"
+      {|{"confirms":[],"questions":[],"steer_texts":[],"follow_up_texts":[],"confirmed_client_message_ids":[]}|});
+  Harness.text h ~selector:".entries.echoes";
+  (* Now Resync arrives without our message -> transitions to Unconfirmed with safe Retry. *)
+  Harness.quiet h (fun () ->
+    Harness.reply
+      h
+      "get_messages_page"
+      (Harness.page (messages [ user "first"; assistant "one" ])));
+  Harness.text h ~selector:".entries.echoes";
+  show_deliveries h;
+  (* Clicking Retry re-sends with the EXACT SAME client_message_id and session. *)
+  Harness.act h (Retry_delivery id);
+  (* Server confirms and emits Message_start with client_message_id -> echo vanishes. *)
+  Harness.quiet h (fun () ->
+    Harness.reply h "prompt" "{}";
+    Harness.event
+      h
+      (sprintf
+         {|{"event":"message_start","message":{"role":"user","text":"hello across drop","client_message_id":%S}}|}
+         id));
+  Harness.text h ~selector:".entries.echoes";
+  show_deliveries h;
+  [%expect {| |}]
+;;
+
+let%expect_test "drop after receipt before ack: confirmed via get_pending without duplicate" =
+  let h = session_with_ids () in
+  Harness.type_ h "already received";
+  Harness.quiet h (fun () -> Harness.act h Send);
+  let id = first_delivery_id h in
+  Harness.quiet h (fun () ->
+    Harness.act h Backend_closed;
+    Harness.fail h "prompt" "backend closed";
+    Harness.act
+      h
+      (Reply (Reconnect 1, Ok (Jsonaf.of_string hello_with_client_ids)));
+    Harness.reply h "get_state" (state_with ~id:"s1" ~path:"/tmp/s1.jsonl" ());
+    (* Even if Resync_pending arrives BEFORE Resync, confirmed_client_message_ids reconciles it! *)
+    Harness.reply
+      h
+      "get_pending"
+      (sprintf
+         {|{"confirms":[],"questions":[],"steer_texts":[],"follow_up_texts":[],"confirmed_client_message_ids":[%S]}|}
+         id));
+  Harness.text h ~selector:".entries.echoes";
+  show_deliveries h;
+  Harness.quiet h (fun () ->
+    Harness.reply
+      h
+      "get_messages_page"
+      (Harness.page
+         (messages
+            [ user "first"
+            ; assistant "one"
+            ; Jsonaf.to_string
+                (`Object
+                   [ "role", `String "user"
+                   ; "text", `String "already received"
+                   ; "client_message_id", `String id
+                   ])
+            ])));
+  Harness.text h ~selector:".chat .entries";
+  [%expect {| |}]
+;;
+
+let%expect_test "repeat reconnects keep delivery intact until resync finishes" =
+  let h = session_with_ids () in
+  Harness.type_ h "two drops";
+  Harness.quiet h (fun () -> Harness.act h Send);
+  let id = first_delivery_id h in
+  Harness.quiet h (fun () ->
+    Harness.act h Backend_closed;
+    Harness.fail h "prompt" "backend closed";
+    (* First reconnect drops again before resync finishes *)
+    Harness.act
+      h
+      (Reply (Reconnect 1, Ok (Jsonaf.of_string hello_with_client_ids)));
+    Harness.reply h "get_state" (state_with ~id:"s1" ~path:"/tmp/s1.jsonl" ());
+    Harness.act h Backend_closed;
+    (* Second reconnect succeeds and confirms *)
+    Harness.act
+      h
+      (Reply (Reconnect 2, Ok (Jsonaf.of_string hello_with_client_ids)));
+    Harness.reply h "get_state" (state_with ~id:"s1" ~path:"/tmp/s1.jsonl" ());
+    Harness.reply
+      h
+      "get_messages_page"
+      (Harness.page (messages [ user "first"; assistant "one" ]));
+    Harness.reply
+      h
+      "get_pending"
+      {|{"confirms":[],"questions":[],"steer_texts":[],"follow_up_texts":[],"confirmed_client_message_ids":[]}|});
+  Harness.text h ~selector:".entries.echoes";
+  (* Edit puts it back in composer; refuses to clobber a non-empty draft. *)
+  Harness.type_ h "new draft";
+  Harness.act h (Edit_delivery id);
+  Harness.text h ~selector:".toasts";
+  Harness.type_ h "";
+  Harness.act h (Edit_delivery id);
+  print_s [%message "" ~draft:(Harness.model h).draft];
+  show_deliveries h;
+  [%expect {| |}]
+;;
+
+let%expect_test "active turn steer and follow_up survive drops and reconcile cleanly" =
+  let h = session_with_ids ~running:true () in
+  Harness.type_ h "steer now";
+  Harness.act h Send;
+  let steer_id = first_delivery_id h in
+  Harness.type_ h "follow later";
+  Harness.act h Send_follow_up;
+  Harness.text h ~selector:".entries.echoes";
+  (* Drop: first (steer) was received by backend, second (follow_up) was not *)
+  Harness.quiet h (fun () ->
+    Harness.act h Backend_closed;
+    Harness.fail h "steer" "backend closed";
+    Harness.fail h "follow_up" "backend closed";
+    Harness.act
+      h
+      (Reply (Reconnect 1, Ok (Jsonaf.of_string hello_with_client_ids)));
+    Harness.reply
+      h
+      "get_state"
+      (state_with ~running:true ~id:"s1" ~path:"/tmp/s1.jsonl" ());
+    Harness.reply
+      h
+      "get_messages_page"
+      (Harness.page (messages [ user "first"; assistant "one" ]));
+    Harness.reply
+      h
+      "get_pending"
+      (sprintf
+         {|{"confirms":[],"questions":[],"steer_texts":["steer now"],"follow_up_texts":[],"confirmed_client_message_ids":[%S]}|}
+         steer_id));
+  Harness.text h ~selector:".entries.echoes";
+  show_deliveries h;
+  [%expect {| |}]
+;;
+
+let%expect_test "session switch isolates pending deliveries and reconciles on return" =
+  let h = session_with_ids ~id:"s1" ~path:"/tmp/s1.jsonl" () in
+  Harness.type_ h "for session one";
+  Harness.quiet h (fun () -> Harness.act h Send);
+  let id = first_delivery_id h in
+  Harness.quiet h (fun () ->
+    Harness.act h Backend_closed;
+    Harness.fail h "prompt" "backend closed");
+  (* Switch to session s2: s1's pending delivery must NOT show in s2 *)
+  Harness.quiet h (fun () ->
+    Harness.act
+      h
+      (Reply (Reconnect 1, Ok (Jsonaf.of_string hello_with_client_ids)));
+    Harness.reply h "get_state" (state_with ~id:"s2" ~path:"/tmp/s2.jsonl" ());
+    Harness.reply h "get_messages_page" (Harness.page (messages []));
+    Harness.reply
+      h
+      "get_pending"
+      {|{"confirms":[],"questions":[],"steer_texts":[],"follow_up_texts":[],"confirmed_client_message_ids":[]}|});
+  Harness.text h ~selector:".entries.echoes";
+  (* Trying to retry s1's delivery while on s2 is ignored (session boundary guard). *)
+  Harness.act h (Retry_delivery id);
+  (* Switch back to s1 -> s1's pending delivery reconciles cleanly against s1. *)
+  Harness.quiet h (fun () ->
+    Harness.act h (Switch_session "/tmp/s1.jsonl");
+    Harness.reply h "switch_session" (state_with ~id:"s1" ~path:"/tmp/s1.jsonl" ());
+    Harness.reply
+      h
+      "get_messages_page"
+      (Harness.page (messages [ user "first"; assistant "one" ]));
+    Harness.reply
+      h
+      "get_pending"
+      {|{"confirms":[],"questions":[],"steer_texts":[],"follow_up_texts":[],"confirmed_client_message_ids":[]}|});
+  Harness.text h ~selector:".entries.echoes";
+  (* Sign out clears all pending deliveries across account boundary. *)
+  Harness.quiet h (fun () -> Harness.act h Sign_out);
+  show_deliveries h;
+  [%expect {| |}]
+;;
+
+let%expect_test "older server without client_message_id stays honest and does not falsely match empty text" =
+  let h = session () in
+  Harness.type_ h "maybe arrived";
+  Harness.quiet h (fun () -> Harness.act h Send);
+  let id = first_delivery_id h in
+  Harness.quiet h (fun () ->
+    Harness.act h Backend_closed;
+    Harness.fail h "prompt" "backend closed";
+    Harness.act h (Reply (Reconnect 1, Ok (Jsonaf.of_string "{}")));
+    Harness.reply h "get_state" (Harness.state_json ());
+    Harness.reply
+      h
+      "get_messages_page"
+      (Harness.page (messages [ user "first"; assistant "one"; user "second"; assistant "two" ]));
+    Harness.reply
+      h
+      "get_pending"
+      {|{"confirms":[],"questions":[],"steer_texts":[],"follow_up_texts":[]}|});
+  Harness.text h ~selector:".entries.echoes";
+  show_deliveries h;
+  (* Dismiss clears the unconfirmed item cleanly. *)
+  Harness.act h (Dismiss_delivery id);
+  show_deliveries h;
+  [%expect {| |}]
+;;
+
+let%expect_test "old-to-new server upgrade does not mark legacy delivery safe_retry" =
+  (* Sent before upgrade: server did not advertise client_message_id. *)
+  let h = session () in
+  Harness.type_ h "legacy before upgrade";
+  Harness.quiet h (fun () -> Harness.act h Send);
+  Harness.quiet h (fun () ->
+    Harness.act h Backend_closed;
+    Harness.fail h "prompt" "backend closed";
+    (* Reconnect lands on an upgraded server that advertises client_message_id. *)
+    Harness.act
+      h
+      (Reply (Reconnect 1, Ok (Jsonaf.of_string hello_with_client_ids)));
+    Harness.reply h "get_state" (Harness.state_json ());
+    Harness.reply
+      h
+      "get_messages_page"
+      (Harness.page (messages [ user "first"; assistant "one" ]));
+    Harness.reply
+      h
+      "get_pending"
+      {|{"confirms":[],"questions":[],"steer_texts":[],"follow_up_texts":[],"confirmed_client_message_ids":[]}|});
+  (* Must still be safe_retry=false because the original send carried no ID. *)
+  show_deliveries h;
+  Harness.text h ~selector:".entries.echoes";
+  [%expect {| |}]
+;;
+
+let%expect_test "un-ID'd User event on modern server does not falsely confirm a modern delivery" =
+  let h = session_with_ids () in
+  Harness.type_ h "my modern send";
+  Harness.quiet h (fun () -> Harness.act h Send);
+  (* Another client/source emits a User message event without client_message_id. *)
+  Harness.quiet h (fun () ->
+    Harness.event
+      h
+      {|{"event":"message_start","message":{"role":"user","text":"my modern send"}}|});
+  (* Modern delivery must still be tracked until its own ID is confirmed. *)
+  show_deliveries h;
+  [%expect {| |}]
+;;
+
+let%expect_test "Rejoin.gone preserves other sessions' deliveries and remaining drafts" =
+  let h = session_with_ids ~id:"s1" ~path:"/tmp/s1.jsonl" () in
+  Harness.type_ h "stay on s1";
+  Harness.quiet h (fun () -> Harness.act h Send);
+  Harness.quiet h (fun () ->
+    Harness.act h Backend_closed;
+    Harness.fail h "prompt" "backend closed";
+    Harness.act
+      h
+      (Reply (Reconnect 1, Ok (Jsonaf.of_string hello_with_client_ids)));
+    Harness.reply h "get_state" (state_with ~id:"s1" ~path:"/tmp/s1.jsonl" ());
+    Harness.reply
+      h
+      "get_messages_page"
+      (Harness.page (messages [ user "first"; assistant "one" ]));
+    Harness.reply
+      h
+      "get_pending"
+      {|{"confirms":[],"questions":[],"steer_texts":[],"follow_up_texts":[],"confirmed_client_message_ids":[]}|};
+    (* Switch to s2 and send two messages while disconnected. *)
+    Harness.act h (Switch_session "/tmp/s2.jsonl");
+    Harness.reply h "switch_session" (state_with ~id:"s2" ~path:"/tmp/s2.jsonl" ());
+    Harness.reply
+      h
+      "get_messages_page"
+      (Harness.page (messages [ user "s2 first"; assistant "s2 reply" ]));
+    Harness.reply
+      h
+      "get_pending"
+      {|{"confirms":[],"questions":[],"steer_texts":[],"follow_up_texts":[],"confirmed_client_message_ids":[]}|};
+    Harness.type_ h "s2 draft one";
+    Harness.act h Send;
+    Harness.type_ h "s2 draft two";
+    Harness.act h Send;
+    Harness.act h Backend_closed;
+    Harness.fail h "prompt" "backend closed";
+    Harness.fail h "prompt" "backend closed";
+    (* Reconnect reports s2 gone: first s2 draft restored to composer, second
+       preserved as Failed, and s1's unconfirmed delivery untouched. *)
+    Harness.act
+      h
+      (Reply
+         ( Session_gone { session = "s2"; attempt = 1 }
+         , Ok (Jsonaf.of_string hello_with_client_ids) )));
+  print_s
+    [%message
+      ""
+        ~draft:((Harness.model h).draft : string)
+        ~deliveries:
+          (List.map (Harness.model h).pending.deliveries ~f:(fun d ->
+             d.session_id, d.text, d.status)
+           : (string * string * App.In_flight.Delivery.Status.t) list)];
+  [%expect {| |}]
+;;
+
+let%expect_test "transient auth and wrong-session errors preserve delivery without cross-session leak" =
+  let h = session_with_ids ~id:"s1" ~path:"/tmp/s1.jsonl" () in
+  Harness.type_ h "raced auth";
+  Harness.quiet h (fun () -> Harness.act h Send);
+  Harness.quiet h (fun () ->
+    Harness.fail h "prompt" "unauthorised: send hello with the token first");
+  show_deliveries h;
+  (* Switch to s2, then receive a late session-changed error for s1: must NOT
+     restore s1's message into s2's empty composer. *)
+  Harness.quiet h (fun () ->
+    Harness.act h (Switch_session "/tmp/s2.jsonl");
+    Harness.reply h "switch_session" (state_with ~id:"s2" ~path:"/tmp/s2.jsonl" ());
+    Harness.reply h "get_messages_page" (Harness.page (messages [ user "s2" ]));
+    Harness.reply
+      h
+      "get_pending"
+      {|{"confirms":[],"questions":[],"steer_texts":[],"follow_up_texts":[],"confirmed_client_message_ids":[]}|});
+  Harness.type_ h "s2 send";
+  Harness.quiet h (fun () ->
+    Harness.act h Send;
+    Harness.fail
+      h
+      "prompt"
+      "session changed (attached to s3, message was for s2)");
+  print_s
+    [%message
+      ""
+        ~draft:((Harness.model h).draft : string)
+        ~deliveries:
+          (List.map (Harness.model h).pending.deliveries ~f:(fun d ->
+             d.session_id, d.text, d.status)
+           : (string * string * App.In_flight.Delivery.Status.t) list)];
+  [%expect {| |}]
+;;

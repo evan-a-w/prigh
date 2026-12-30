@@ -616,3 +616,6 @@
 .app.narrow .mcp-tools-toggle { min-height: var(--tap); padding: 6px 0; }
 
 .app.narrow .model-trouble-fix { min-height: 44px; padding: 0 14px; }
+.app.narrow .delivery-foot { justify-content: flex-end; gap: 6px 8px; }
+.app.narrow .delivery-actions { justify-content: flex-end; }
+.app.narrow .delivery-action { min-height: 44px; padding: 0 14px; font-size: 13px; }

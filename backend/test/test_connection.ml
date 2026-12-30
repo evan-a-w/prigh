@@ -712,6 +712,115 @@ let%expect_test
     |}]
 ;;
 
+let mono_s s = Mtime.of_uint64_ns Int64.(of_int s * 1_000_000_000L)
+
+let%expect_test "keepalive grants bounded ping grace after a stall and drops if still silent"
+  =
+  let run_stall ~peer_replies =
+    with_sandbox
+    @@ fun _ ->
+    Eio.Switch.run
+    @@ fun sw ->
+    let clock = Eio_mock.Clock.Mono.make () in
+    let server_end, peer_end = Eio_unix.Net.socketpair_stream ~sw () in
+    let ws =
+      Websocket.create
+        ~reader:(Eio.Buf_read.of_flow server_end ~max_size:(64 * 1024 * 1024))
+        ~flow:server_end
+        ()
+    in
+    let peer_ws =
+      Websocket.create
+        ~role:`Client
+        ~reader:(Eio.Buf_read.of_flow peer_end ~max_size:(64 * 1024 * 1024))
+        ~flow:peer_end
+        ()
+    in
+    let shut = ref false in
+    let yield_n () =
+      for _ = 1 to 10 do
+        Eio.Fiber.yield ()
+      done
+    in
+    let server_heard_marker, resolve_server_heard_marker =
+      Eio.Promise.create ()
+    in
+    Fiber.fork_daemon ~sw (fun () ->
+      let rec loop () =
+        match Websocket.read ws with
+        | None -> ()
+        | Some (`Text "pong-marker") ->
+          if not (Eio.Promise.is_resolved server_heard_marker)
+          then Eio.Promise.resolve resolve_server_heard_marker ();
+          loop ()
+        | Some _ -> loop ()
+      in
+      loop ();
+      `Stop_daemon);
+    Fiber.fork_daemon ~sw (fun () ->
+      Websocket.keepalive
+        ws
+        ~clock
+        ~shutdown:(fun () ->
+          shut := true;
+          Eio.Flow.shutdown server_end `All)
+        ~interval:15.
+        ~timeout:45.
+        ~write_timeout:300.
+        ();
+      `Stop_daemon);
+    yield_n ();
+    (* Simulate a 50s stall: watch wakes late past timeout (45s), so bounded
+       grace (15s) is granted and a fresh Ping is sent. *)
+    Eio_mock.Clock.Mono.set_time clock (mono_s 50);
+    yield_n ();
+    let after_stall = !shut in
+    if peer_replies
+    then (
+      (* Peer reads the grace Ping (automatically answering Pong) and sends a
+         marker frame so we wait deterministically for server [heard_seq] to
+         advance before advancing the clock. *)
+      Fiber.fork_daemon ~sw (fun () ->
+        ignore (Websocket.read peer_ws : _ option);
+        `Stop_daemon);
+      Websocket.send_text peer_ws "pong-marker";
+      Eio.Promise.await server_heard_marker;
+      Eio_mock.Clock.Mono.set_time clock (mono_s 70);
+      yield_n ())
+    else (
+      (* Still inside grace at 60s; dropped once grace (65s) expires at 70s. *)
+      Eio_mock.Clock.Mono.set_time clock (mono_s 60);
+      yield_n ();
+      let mid_grace = !shut in
+      Eio_mock.Clock.Mono.set_time clock (mono_s 70);
+      yield_n ();
+      printf
+        "silent: after_stall=%b mid_grace=%b after_grace=%b closed=%b\n"
+        after_stall
+        mid_grace
+        !shut
+        (Websocket.is_closed ws));
+    if peer_replies
+    then
+      printf
+        "replied: after_stall=%b after_pong=%b closed=%b\n"
+        after_stall
+        !shut
+        (Websocket.is_closed ws)
+  in
+  run_stall ~peer_replies:true;
+  run_stall ~peer_replies:false;
+  [%expect {|
+    +mock time is now 50
+    +mock time is now 70
+    +mock time is now 50
+    +mock time is now 60
+    +mock time is now 70
+    replied: after_stall=false after_pong=false closed=false
+    silent: after_stall=false mid_grace=false after_grace=true closed=true
+    |}]
+;;
+
 let%expect_test "an outbox writes in order, and what waits when it finishes" =
   with_sandbox
   @@ fun _ ->
