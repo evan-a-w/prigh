@@ -6,7 +6,7 @@ module H = Test_app.H
 module P = Prigh_protocol
 
 let codex_engine =
-  {|,"engine":"composer","adapter":"codex","capabilities":{"fork":"by_handoff","rewind":"unsupported","context_edit":false,"compact":"auto_only","steer":"between_turns","plan_mode":false,"btw":false,"subagents":"observe"}|}
+  {|,"engine":"composer","adapter":"codex","capabilities":{"fork":"by_handoff","rewind":"unsupported","context_edit":false,"compact":"auto_only","steer":"between_turns","btw":false,"subagents":"observe"}|}
 ;;
 
 let deployed : P.Deployed_engines.t =
@@ -51,7 +51,7 @@ let status h =
      |> List.last_exn)
 ;;
 
-let%expect_test "the status line names Native, Bridge and Host models" =
+let%expect_test "the status line names API, Bridge and Host models" =
   let show ?adapter ~provider id name =
     let h = connected () in
     let model = model_json ~provider id name in
@@ -71,7 +71,8 @@ let%expect_test "the status line names Native, Bridge and Host models" =
     "gemini-4-neon"
     "gemini-4-neon";
   show ~adapter:"codex" ~provider:"codex" "gpt-6.2-sol" "GPT-6.2-Sol";
-  [%expect {|
+  [%expect
+    {|
     /work  GPT 6.2 Sol  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01
     /work  Antigravity · Gemini 4 Neon  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     /work  Codex · GPT 6.2 Sol  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
@@ -124,9 +125,9 @@ let%expect_test "/new asks which engine; the session's first; Enter sends it" =
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     New session on  (3)
     / ▏
-    ▸* Codex          OpenAI's Codex CLI on the session's tool host
-       prigh harness  prigh's own agent, calling the model directly
-       Claude Code    Anthropic's Claude Code CLI on the session's tool host
+    ▸* Codex        OpenAI's Codex CLI on the session's tool host
+       API          Prigh calls the model API directly
+       Claude Code  Anthropic's Claude Code CLI on the session's tool host
     ────────────────────────────────────────────────────────────────────────────────
     >
     Codex · DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
@@ -155,7 +156,7 @@ let%expect_test "/new and /engine take the engine as an argument" =
     (Rpc
       (method_ new_session)
       (params ((engine harness)))
-      (tag (Reload_messages_notice "new prigh harness session")))
+      (tag (Reload_messages_notice "new API session")))
 
 
 
@@ -167,7 +168,7 @@ let%expect_test "/new and /engine take the engine as an argument" =
     ▌ earlier question
       earlier answer
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-    ────────── no engine "gemini" here: this backend runs harness, codex, claude ───
+    ────────────── no engine "gemini" here: this backend runs API, codex, claude ───
     > ▏
     /work  Codex · DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     (Rpc (method_ set_adapter) (params ((adapter claude))) (tag Show_error))
@@ -189,9 +190,9 @@ let%expect_test "/engine picks among the adapters" =
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     Switch this session to  (3)
     / ▏
-    ▸* Codex          OpenAI's Codex CLI on the session's tool host
-       prigh harness  prigh's own agent, calling the model directly
-       Claude Code    Anthropic's Claude Code CLI on the session's tool host
+    ▸* Codex        OpenAI's Codex CLI on the session's tool host
+       API          Prigh calls the model API directly
+       Claude Code  Anthropic's Claude Code CLI on the session's tool host
     ────────────────────────────────────────────────────────────────────────────────
     >
     Codex · DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
@@ -202,7 +203,7 @@ let%expect_test "/engine picks among the adapters" =
 let%expect_test "what the engine cannot do is refused, in the backend's words" =
   let h = connected ~extra:codex_engine () in
   List.iter
-    [ "/rewind"; "/fork"; "/compact"; "/trim"; "/btw why?"; "/plan on" ]
+    [ "/rewind"; "/fork"; "/compact"; "/trim"; "/btw why?" ]
     ~f:(fun c ->
       command h c;
       print_endline
@@ -216,7 +217,6 @@ let%expect_test "what the engine cannot do is refused, in the backend's words" =
     Codex compacts its context by itself when it fills: /compact isn't available
     Codex sessions can't trim or delete messages, the agent keeps its own context: start a new session (/new) for a fresh one
     Codex sessions have no side questions (/btw): ask in the session instead
-    Codex sessions have no plan mode: ask for a plan in your message instead
     |}]
 ;;
 
@@ -382,8 +382,8 @@ let all_modes_deployed : P.Deployed_engines.t =
 ;;
 
 let%expect_test
-    "/model formats @ native / @ bridge / @ host, uses clean harness names, \
-     and skips default placeholders"
+    "/model formats @ API / @ bridge / @ host, uses clean harness names, and \
+     skips default placeholders"
   =
   let h = connected ~deployed:all_modes_deployed () in
   let models =
@@ -436,7 +436,7 @@ let%expect_test
       earlier answer
     Model  (4)
     / ▏
-    ▸  Claude 5 @ native       anthropic/claude-5  ctx 200k  $10/$50 per M  not log…
+    ▸  Claude 5 @ API          anthropic/claude-5  ctx 200k  $10/$50 per M  not log…
        Gemini 4 Neon @ bridge  Antigravity ◆  ctx 200k  $10/$50 per M
        Gemini 4 Neon @ host    Antigravity ◆  ctx 200k  $10/$50 per M
        loading models… @ host  Codex ◆  ctx 200k  $10/$50 per M
@@ -447,17 +447,16 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test
-    "/engine and /new distinguish bridge vs host and accept native, bridge, \
-     host"
-  =
+let%expect_test "/engine and /new accept api, legacy native, bridge and host" =
   let h = connected ~deployed:all_modes_deployed ~extra:codex_engine () in
   command h "/engine";
   H.show h;
   H.key h (Key.plain Escape);
   (* Unambiguous mode arguments switch or create directly. *)
+  command h "/engine api";
   command h "/engine native";
   command h "/engine bridge";
+  command h "/new api";
   command h "/new native";
   (* Ambiguous mode argument ("host" has Antigravity and Codex) opens a
      filtered picker. *)
@@ -473,12 +472,13 @@ let%expect_test
     Switch this session to  (4)
     / ▏
     ▸* Codex                 OpenAI's Codex CLI on the session's tool host
-       prigh harness         prigh's own agent, calling the model directly
+       API                   Prigh calls the model API directly
        Antigravity (bridge)  runs on the prigh server, bridging tools to the host o…
        Antigravity           an ACP agent on the session's tool host
     ────────────────────────────────────────────────────────────────────────────────
     >
     Codex · DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
+    (Rpc (method_ set_adapter) (params ((adapter harness))) (tag Show_error))
     (Rpc (method_ set_adapter) (params ((adapter harness))) (tag Show_error))
     (Rpc
       (method_ set_adapter)
@@ -487,7 +487,11 @@ let%expect_test
     (Rpc
       (method_ new_session)
       (params ((engine harness)))
-      (tag (Reload_messages_notice "new prigh harness session")))
+      (tag (Reload_messages_notice "new API session")))
+    (Rpc
+      (method_ new_session)
+      (params ((engine harness)))
+      (tag (Reload_messages_notice "new API session")))
 
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits

@@ -3,13 +3,28 @@ open! Prigh_web
 module H = Harness
 
 (* The harness's additions to the conversation (environment notes, attached
-   files, hand-overs, goals, /review, ...) as margin notes rather than the
+   files, hand-overs, /review, ...) as margin notes rather than the
    user's words, and the commands that look at the working tree: /diff,
    /review and /init. *)
 
 let run h command =
   H.type_ h command;
   H.act h Send
+;;
+
+let%expect_test "historical tool results remain readable as ordinary output" =
+  let chat =
+    Chat_harness.chat
+      [ Agent_events.tool_end ~id:"old1" ~name:"update_plan" "Check the build"
+      ; Agent_events.tool_end ~id:"old2" ~name:"goal_complete" "Tests passed"
+      ]
+  in
+  Chat_harness.text ~selector:".tool-body" chat;
+  [%expect
+    {|
+    Check the build
+    Tests passed
+    |}]
 ;;
 
 let host_note =
@@ -142,7 +157,7 @@ let%expect_test
   Chat_harness.text chat;
   [%expect
     {|
-    ◷ Goal: continuing (3/20) [prigh goal: continuation 3 of 20] Continue working toward the goal ※ Reminder: disk [prigh reminder: disk, every 40 turns] Clean up disk space. ↻ Usage limit reset: carrying on [prigh: the usage limit has reset.] ⚑ Review of changes against main [prigh review] Review the changes ▤ Write or improve AGENTS.md [prigh init] Write an AGENTS.md $ Output of $ ls added to the context $ ls
+    • Goal: continuing (3/20) [prigh goal: continuation 3 of 20] Continue working toward the goal ※ Reminder: disk [prigh reminder: disk, every 40 turns] Clean up disk space. ↻ Usage limit reset: carrying on [prigh: the usage limit has reset.] ⚑ Review of changes against main [prigh review] Review the changes ▤ Write or improve AGENTS.md [prigh init] Write an AGENTS.md $ Output of $ ls added to the context $ ls
     a.ml Context compacted We fixed the parser. We fixed the parser .
     |}]
 ;;
@@ -320,10 +335,10 @@ let%expect_test
     Nothing to review: no changes against main in /work. /review main look at errors is back in the editor. (Dismiss)
     [/review main look at errors]
     (Add files or images (or paste, or drop them here))
+    (Opus 5.5)
     (Send (Enter))
     (/work work) (main) (Temporary)
     (backend)
-    (Opus 5.5)
     (0%) Ready
     Context 0 / 200k
     0% used · compacts at 160k (80%)

@@ -36,6 +36,7 @@ val default_id : string
 val model
   :  adapter:string
   -> ?name:string
+  -> ?resolved:string
   -> ?context_window:int
   -> ?thinking_levels:Thinking.Level.t list
   -> ?can_disable_thinking:bool

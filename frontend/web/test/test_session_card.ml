@@ -616,16 +616,62 @@ let%expect_test
     |}]
 ;;
 
+let two_jobs =
+  {|[{"id":"j2","command":"newer","running":true,"delivered":false,"started_at_ms":1791194399000,"elapsed":1,"bytes":0},
+       {"id":"j1","command":"older","running":true,"delivered":false,"started_at_ms":1791194398000,"elapsed":2,"bytes":0}]|}
+;;
+
+let%expect_test "toolbar shows only active counts beside the pulse" =
+  let session status children =
+    let tree =
+      Jsonaf.of_string
+        (sprintf
+           {|[{"id":"s1","name":"Parent","parent":null,"status":%S,"reason":""}%s]|}
+           status
+           children)
+    in
+    H.create ~state:(H.state_json ~fields:[ "session_tree", tree ] ()) ()
+  in
+  let show h =
+    let label = List.hd_exn (H.texts h ~selector:"#quick-look-trigger") in
+    printf "[%s]\n" label
+  in
+  let set_jobs h json =
+    H.quiet h (fun () -> H.act h (Reply (Jobs, Ok (Jsonaf.of_string json))))
+  in
+  let h = session "Done" "" in
+  show h;
+  set_jobs h jobs;
+  show h;
+  set_jobs h two_jobs;
+  show h;
+  let h =
+    session
+      "Partially blocked"
+      {|,{"id":"child","name":"Review","parent":"s1","status":"Blocked","reason":"Need input"}|}
+  in
+  show h;
+  two_agents h;
+  show h;
+  set_jobs h two_jobs;
+  show h;
+  [%expect
+    {|
+    []
+    [1 job]
+    [2 jobs]
+    [1 agent]
+    [3 agents]
+    [3 agents · 2 jobs]
+    |}]
+;;
+
 let%expect_test
     "activity groups live work by type and mixes history by end time"
   =
   let h = H.create () in
   two_agents h;
-  H.reply
-    h
-    "list_jobs"
-    {|[{"id":"j2","command":"newer","running":true,"delivered":false,"started_at_ms":1791194399000,"elapsed":1,"bytes":0},
-       {"id":"j1","command":"older","running":true,"delivered":false,"started_at_ms":1791194398000,"elapsed":2,"bytes":0}]|};
+  H.reply h "list_jobs" two_jobs;
   open_activity h;
   H.text h ~selector:".quick-popover";
   H.quiet h (fun () ->

@@ -5,9 +5,7 @@ module Codec = Acp_client_codec
 let capabilities_of
       ?(quirks = Acp_agent.Quirks.none)
       ?(compact_command = false)
-      ?(backend_hosted = false)
       (caps : Codec.Agent_capabilities.t option)
-      (config : Codec.Session_config.t)
   : Capabilities.t
   =
   { fork = By_handoff
@@ -18,10 +16,6 @@ let capabilities_of
       (match quirks.steer with
        | Between_turns -> Between_turns
        | Prompt | Xai_interject -> In_run)
-  ; plan_mode =
-      backend_hosted
-      || List.exists config.modes ~f:(fun (m : Codec.Mode.t) ->
-        String.Caseless.equal m.id "plan")
   ; btw = false
   ; subagents = Unsupported
   ; model_fallback = false
@@ -46,14 +40,10 @@ type t =
   ; mutable lines : int (* lines read, to tell a quiet replay *)
   ; mutable last_line : Time_float.t
   ; mutable last_turn_activity : Time_float.t
-  ; mutable before_plan : string option (* the mode plan mode replaced *)
   ; mutable model : string option (* the model last set *)
   ; mutable agent_default : string option (* its model before we set one *)
   ; login : Antigravity_login.t option
     (* prigh's login, when the process runs on it (Antigravity's) *)
-  ; mutable plan : bool option
-    (* prigh's plan mode as last applied: the agent may leave plan mode
-       itself (Grok, its plan approved) and is not put back *)
   ; mutable commands : Codec.Command.t list (* its slash commands *)
   ; mutable compacting : Compacting.t
   ; mutable held : Adapter_event.t option (* the next event, held back *)
@@ -113,7 +103,6 @@ let is_turn_activity : Codec.Output.t -> bool = function
       | Tool_end _
       | Approval_request _
       | User_question _
-      | Plan _
       | Turn_diff _ ) -> true
   | Event
       ( Thread_started _
@@ -270,18 +259,14 @@ let create
       capabilities_of
         ~quirks:agent.quirks
         ~compact_command:(Option.is_some agent.quirks.compact_command)
-        ~backend_hosted
         None
-        Codec.Session_config.empty
     ;;
 
     let current_capabilities t =
       capabilities_of
         ~quirks:agent.quirks
         ~compact_command:(Option.is_some (compact_command agent.quirks t))
-        ~backend_hosted
         (Codec.agent_capabilities t.codec)
-        (Codec.session_config t.codec)
     ;;
 
     let native_questions = agent.quirks.xai_extensions
@@ -414,57 +399,9 @@ let create
       Fiber.any [ answered; quiet; timeout ]
     ;;
 
-    let set_mode t mode_id =
-      match Codec.set_mode t.codec ~mode_id with
-      | Error _ as e -> e
-      | Ok line ->
-        let%bind.Or_error r =
-          Turn_timings.phase "session/set_mode" (fun () ->
-            Adapter.Driver.request t.driver line ~matches:(function
-              | Mode_set _ | Failed { kind = Set_mode; _ } -> true
-              | _ -> false))
-        in
-        refused "the mode" r |> Adapter.Start_error.to_or_error
-    ;;
-
-    (* Plan mode is the agent's [plan] mode; the model, its [model] option
-       when it offers it. What it does not offer is left as it is. *)
     let apply t (s : Adapter.Settings.t) =
       let open Or_error.Let_syntax in
       let config = Codec.session_config t.codec in
-      let plan_id =
-        List.find_map config.modes ~f:(fun (m : Codec.Mode.t) ->
-          Option.some_if (String.Caseless.equal m.id "plan") m.id)
-      in
-      let in_plan =
-        match config.current_mode, plan_id with
-        | Some current, Some plan -> String.equal current plan
-        | _ -> false
-      in
-      let plan_changed = not (Option.equal Bool.equal t.plan (Some s.plan)) in
-      let%bind () =
-        if backend_hosted
-        then Ok ()
-        else (
-          match plan_id with
-          | _ when not plan_changed -> Ok ()
-          | Some plan when s.plan && not in_plan ->
-            t.before_plan <- config.current_mode;
-            set_mode t plan
-          | Some _ when (not s.plan) && in_plan ->
-            let back =
-              Option.first_some
-                t.before_plan
-                (List.find_map config.modes ~f:(fun (m : Codec.Mode.t) ->
-                   Option.some_if (not (String.Caseless.equal m.id "plan")) m.id))
-            in
-            t.before_plan <- None;
-            (match back with
-             | Some mode -> set_mode t mode
-             | None -> Ok ())
-          | _ -> Ok ())
-      in
-      t.plan <- Some s.plan;
       let set_option ~what (option : Codec.Config_option.t) value =
         match
           Codec.set_config_option t.codec ~config_id:option.id (`Id value)
@@ -611,10 +548,8 @@ let create
         ; lines = 0
         ; last_line = now
         ; last_turn_activity = now
-        ; before_plan = None
         ; model = None
         ; agent_default = None
-        ; plan = None
         ; login
         ; commands = []
         ; compacting = No
@@ -1021,7 +956,12 @@ let create
       in
       let models = models t in
       Adapter.Driver.stop t.driver;
-      { Adapter.Catalog.models; limits = None }
+      { Adapter.Catalog.models
+      ; limits = None
+      ; account =
+          Option.map t.login ~f:(fun l ->
+            Cli_credential.account (Antigravity_login.credential l))
+      }
     ;;
 
     let set_option t ~what (option : Codec.Config_option.t) value =
@@ -1083,7 +1023,6 @@ let create
                   ; mcp_servers = []
                   ; thinking = External_complete.Purpose.thinking input.purpose
                   ; approval = Ask
-                  ; plan = false
                   }
                 |> Adapter.Start_error.to_or_error)
             in

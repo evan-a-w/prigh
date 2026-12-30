@@ -99,16 +99,13 @@ type t =
   ; jobs : Job.t list
   ; automations : Automation.t list option [@sexp.option]
   ; budget_usd : float option
-  ; goal : Goal.t option
   ; reminders : Reminder.t list
   ; session_tree : Session_node.t list [@sexp.omit_nil]
   ; session_ancestors : Session_ancestor.t list [@sexp.omit_nil]
   ; resume_at : Time_ns.t option
   ; approval_mode : Approval_mode.t
-  ; plan_mode : bool
   ; no_host : string option [@sexp.option]
   ; computer_control : string option [@sexp.option]
-  ; plan : Plan.t option
   ; session_rules : string list
   ; allowed_calls : string list [@sexp.list]
   ; trim : Trim.t option [@sexp.option]
@@ -169,11 +166,6 @@ let of_json j =
     | None -> Ok None
     | Some _ -> Json.float_field j "budget_usd" >>| Option.some
   in
-  let%bind goal =
-    match Json.field j "goal" with
-    | None -> Ok None
-    | Some goal -> Goal.of_json goal >>| Option.some
-  in
   let%bind reminders =
     Json.optional_list_field j "reminders" ~f:Reminder.of_json
   in
@@ -190,18 +182,8 @@ let of_json j =
     | None -> Ok Approval_mode.Auto
     | Some mode -> Approval_mode.of_json mode
   in
-  let%bind plan_mode =
-    match Json.field j "plan_mode" with
-    | None -> Ok false
-    | Some _ -> Json.bool_field j "plan_mode"
-  in
   let%bind no_host = Json.string_opt_field j "no_host" in
   let%bind computer_control = Json.string_opt_field j "computer_control" in
-  let%bind plan =
-    match Json.field j "plan" with
-    | None -> Ok None
-    | Some plan -> Or_error.map (Plan.of_json plan) ~f:Option.some
-  in
   let%bind session_rules =
     Json.optional_list_field j "session_rules" ~f:Json.to_string_or_error
   in
@@ -235,16 +217,13 @@ let of_json j =
   ; jobs
   ; automations
   ; budget_usd
-  ; goal
   ; reminders
   ; session_tree
   ; session_ancestors
   ; resume_at
   ; approval_mode
-  ; plan_mode
   ; no_host
   ; computer_control
-  ; plan
   ; session_rules
   ; allowed_calls
   ; trim

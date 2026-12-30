@@ -4,9 +4,12 @@ open! Import
 (** Claude Code's built-in tools in prigh's neutral terms: what kind of
     call each is, a one-line title, and the file changes an edit made. *)
 
+(** Excluded at launch and ignored when replayed by older clients. *)
+val unsupported : string list
+
 (** [Bash] is a command, [Edit]/[MultiEdit]/[Write]/[NotebookEdit] change
     files, [Read], [Grep]/[Glob] search, [WebSearch]/[WebFetch],
-    [mcp__server__tool], [TodoWrite], and [Task]/[Agent] (renamed in newer
+    [mcp__server__tool], and [Task]/[Agent] (renamed in newer
     versions) a subagent. *)
 val kind : string -> Adapter_event.Tool_kind.t
 
@@ -21,6 +24,3 @@ val changes
   -> input:Json.t
   -> result:Json.t option
   -> Adapter_event.Change.t list
-
-(** [TodoWrite]'s todos as a plan ([None] when there are none). *)
-val plan_of_todos : Json.t -> Plan.t option

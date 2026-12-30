@@ -24,11 +24,6 @@ let builtin =
       ~hint:"[instructions]"
       "summarise older messages to free context"
   ; c
-      "goal"
-      ~hint:"[text|off|resume]"
-      "set a goal the agent keeps working toward until it is met; show, clear \
-       or resume it"
-  ; c
       "remind"
       ~hint:"[stop [N] TEXT | every N TEXT | rm NAME | off]"
       "remind the agent when it ends its turn (stop) or every N turns; list or \
@@ -42,10 +37,6 @@ let builtin =
       "thinking"
       ~hint:"[off|default|low|medium|high|xhigh|max]"
       "show or set the thinking level (the model's: default is the provider's)"
-  ; c
-      "plan"
-      ~hint:"[on|off]"
-      "toggle plan mode: the model investigates and plans, changing no files"
   ; c
       "review"
       ~hint:"[base] [instructions]"
@@ -87,23 +78,6 @@ let call ?(params = []) ?(turn = false) method_ ack =
 
 let const text _ = text
 let usd_to_string usd = sprintf "$%.2f" usd
-
-let describe_goal state =
-  match field "goal" state with
-  | `Object _ as goal ->
-    sprintf
-      "goal (%s, %s/%s continuations): %s%s"
-      (string_field "status" goal)
-      (Json.to_string (field "continuations" goal))
-      (Json.to_string (field "max_continuations" goal))
-      (string_field "text" goal)
-      (match
-         Json.string (field "summary" goal), Json.string (field "reason" goal)
-       with
-       | Some s, _ | None, Some s -> "\n" ^ s
-       | None, None -> "")
-  | _ -> "no goal; /goal TEXT sets one"
-;;
 
 let describe_budget state =
   let spent = Option.value (Json.float (field "cost_usd" state)) ~default:0. in
@@ -191,11 +165,6 @@ let parse ~state text =
          "compact"
          ~params:(opt_param "instructions")
          (const "context compacted")
-     | "goal", "" -> Reply (describe_goal state)
-     | "goal", "off" -> call "clear_goal" (const "goal cleared")
-     | "goal", "resume" -> call "resume_goal" ~turn:true (const "")
-     | "goal", text ->
-       call "set_goal" ~params:[ "text", str text ] ~turn:true (const "")
      | "remind", rest -> remind ~state rest
      | "budget", "" -> Reply (describe_budget state)
      | "budget", ("off" | "none") ->
@@ -228,18 +197,6 @@ let parse ~state text =
          "set_thinking"
          ~params:[ "thinking", str level ]
          (const ("thinking set to " ^ level))
-     | "plan", ("" | "on" | "off") ->
-       let on =
-         match rest with
-         | "on" -> true
-         | "off" -> false
-         | _ -> not (Json.exactly_equal (field "plan_mode" state) `True)
-       in
-       call
-         "set_mode"
-         ~params:[ ("plan_mode", if on then `True else `False) ]
-         (const (if on then "plan mode on" else "plan mode off"))
-     | "plan", _ -> Reply "usage: /plan [on|off]"
      | "review", _ ->
        call "review" ~params:(opt_param "args") ~turn:true (const "")
      | "init", "" -> call "init" ~turn:true (const "")

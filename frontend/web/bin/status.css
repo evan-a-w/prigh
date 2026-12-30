@@ -41,7 +41,7 @@
 .chrome-button.round:hover, .chrome-button.round[aria-expanded="true"] { color: var(--foreground); background: var(--muted); }
 .chrome-button.round .icon { width: 17px; height: 17px; }
 
-/* What applies (a goal, reminders, a resume, a transfer, the plan). */
+/* Reminders, scheduled resumes, Nix collections and transfers. */
 .status-notes { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: 12px; color: var(--muted-foreground); }
 .status-notes:empty { display: none; }
 
@@ -125,9 +125,8 @@
 /* {1 The session's chips}
 
    The thinking level and the mode: one family after the host, an icon and
-   a word each, quiet until pointed at. A mode where nothing asks, plan and
-   chat are lit. Their menus open over them, above the backdrop like the
-   model's. */
+   a word each, quiet until pointed at. Full access and chat are lit.
+   Their menus open over them, above the backdrop like the model's. */
 
 .composer-controls:has(+ .row-chips) { flex: 0 1 auto; }
 

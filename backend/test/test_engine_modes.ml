@@ -41,6 +41,11 @@ let fake_codex (p : Line_transport.Peer.t) =
                      [ `Object
                          [ "id", `String "gpt-6.2-sol"
                          ; "displayName", `String "GPT-6.2-Sol"
+                         ; "defaultReasoningEffort", `String "high"
+                         ; ( "supportedReasoningEfforts"
+                           , `Array
+                               [ `Object [ "reasoningEffort", `String "high" ] ]
+                           )
                          ; "isDefault", `True
                          ]
                      ; `Object
@@ -287,6 +292,19 @@ let%expect_test "list_models returns Native, Bridge, and Host across all modes" 
   let codex_loaded = next_change () in
   ignore (call_ok "list_models" : Json.t);
   Eio.Promise.await codex_loaded;
+  (match call_ok "list_models" with
+   | `Array items ->
+     let sol =
+       List.find_exn items ~f:(fun m ->
+         Option.equal
+           String.equal
+           (string_at [ "key" ] m)
+           (Some "codex/gpt-6.2-sol"))
+     in
+     printf
+       "Codex default: %s\n"
+       (Option.value_exn (string_at [ "thinking_default" ] sol))
+   | _ -> assert false);
   show_state "on host";
   model_summary ();
   [%expect
@@ -296,8 +314,58 @@ let%expect_test "list_models returns Native, Bridge, and Host across all modes" 
     native=true bridge=[backend:acp:antigravity/sol-6.2, backend:acp:antigravity/flash-3.8] host=[codex/default, acp:antigravity/default]
     on bridge: engine=composer adapter=backend:acp:antigravity model=backend:acp:antigravity/sol-6.2 host=backend
     native=true bridge=[backend:acp:antigravity/sol-6.2, backend:acp:antigravity/flash-3.8] host=[codex/default, acp:antigravity/default]
+    Codex default: high
     on host: engine=composer adapter=codex model=codex/gpt-6.2-sol host=backend
     native=true bridge=[backend:acp:antigravity/sol-6.2, backend:acp:antigravity/flash-3.8] host=[codex/gpt-6.2-sol, codex/gpt-6.2-mini, acp:antigravity/default]
+    |}]
+;;
+
+let%expect_test
+    "presets validate before switching and preserve unspecified access"
+  =
+  with_three_modes
+  @@ fun ~call ~call_ok ~show_state ~model_summary:_ ~next_change ->
+  ignore (call_ok "hello" : Json.t);
+  ignore (call_ok "new_session" : Json.t);
+  let loaded = next_change () in
+  ignore (call_ok "list_models" : Json.t);
+  Eio.Promise.await loaded;
+  let apply params =
+    let state = call_ok ~params "apply_model_preset" in
+    printf
+      "%s %s %s\n"
+      (Option.value_exn (string_at [ "model"; "key" ] state))
+      (Option.value_exn (string_at [ "thinking" ] state))
+      (Option.value_exn (string_at [ "approval_mode" ] state))
+  in
+  apply
+    {|{"model":"backend:acp:antigravity/sol-6.2","thinking":"off","access":"ask","compaction":80}|};
+  List.iter
+    [ {|"thinking":"medium","access":"auto"|}
+    ; {|"thinking":"bogus"|}
+    ; {|"thinking":"high","access":"invalid"|}
+    ; {|"thinking":"high","compaction":81|}
+    ]
+    ~f:(fun fields ->
+      let params = sprintf {|{"model":"deepseek/deepseek-v4-pro",%s}|} fields in
+      assert (
+        Json.member "ok" (call ~params "apply_model_preset")
+        |> function
+        | Some `False -> true
+        | _ -> false));
+  show_state "unchanged";
+  apply
+    {|{"model":"deepseek/deepseek-v4-pro","thinking":"default","compaction":60,"access":"auto"}|};
+  apply {|{"model":"deepseek/deepseek-flash","thinking":"default"}|};
+  apply
+    {|{"model":"deepseek/deepseek-flash","thinking":"low","access":"auto-edit"}|};
+  [%expect
+    {|
+    backend:acp:antigravity/sol-6.2 off ask
+    unchanged: engine=composer adapter=backend:acp:antigravity model=backend:acp:antigravity/sol-6.2 host=backend
+    deepseek/deepseek-v4-pro high auto
+    deepseek/deepseek-flash high auto
+    deepseek/deepseek-flash low auto-edit
     |}]
 ;;
 

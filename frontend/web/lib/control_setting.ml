@@ -44,6 +44,7 @@ type t =
   | Usage
   | Auto_resume
   | Nix_store
+  | Admin
   | Account
 [@@deriving sexp_of, equal, enumerate]
 
@@ -90,6 +91,7 @@ let name = function
   | Git_hosts -> "Git hosts"
   | Engines -> "Agent CLIs"
   | Usage -> "Usage limits"
+  | Admin -> "Admin"
   | Nix_store -> "Nix store"
   | Account -> "Account"
 ;;
@@ -118,7 +120,7 @@ let keywords = function
   | Thinking -> "reasoning effort level"
   | Verbosity -> "transcript detail quiet normal verbose session"
   | Host -> "tool host where tools run machine directory"
-  | Mode -> "approvals ask auto-edit smart auto plan confirm"
+  | Mode -> "approvals ask auto-edit smart auto confirm"
   | Context -> "tokens usage cost session statistics"
   | Default_model -> "default new sessions"
   | Default_thinking -> "default new sessions reasoning"
@@ -160,6 +162,7 @@ let keywords = function
   | Engines ->
     "engines composer adapters codex claude code acp installed logged in"
   | Usage -> "subscription quota rate limits claude chatgpt codex"
+  | Admin -> "daily backups schedule time restore"
   | Nix_store -> "garbage collect disk"
   | Account -> "sign out user"
 ;;
@@ -224,12 +227,13 @@ let page t : (Settings_section.t * string) option =
   | Git_hosts -> Some (Git_hosting, "Git hosting")
   | Engines -> Some (Engines, "Agent CLIs")
   | Usage -> Some (Usage, "Usage")
+  | Admin -> Some (Admin, "Admin")
   | Nix_store -> Some (Nix_store, "Nix store")
   | Account -> Some (Account, "Account")
 ;;
 
 let superuser_only = function
-  | Nix_store -> true
+  | Admin | Nix_store -> true
   | _ -> false
 ;;
 

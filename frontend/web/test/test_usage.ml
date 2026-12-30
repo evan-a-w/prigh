@@ -71,6 +71,7 @@ let%expect_test "Opening Usage asks once; loading, then each provider's windows"
     Subscription limits
     Read 10:00 (just now). Updated when you open this page or press Refresh.
     (Refresh)
+    Anthropic
     Claude
     5-hour session
     Resets in 2h 14m · 12:14
@@ -81,7 +82,8 @@ let%expect_test "Opening Usage asks once; loading, then each provider's windows"
     Weekly · Opus
     Reset time not reported
     1.5% used
-    ChatGPT Pro
+    OpenAI · Pro
+    ChatGPT
     5-hour session
     Resets in 42m · 10:42
     72% used
@@ -157,12 +159,11 @@ let%expect_test "A provider's error, a plan without windows, a failed call" =
     Subscription limits
     Read 10:00 (just now). Updated when you open this page or press Refresh.
     (Refresh)
+    Anthropic
     Claude
-    Could not read the limits
-    Claude refused the login (HTTP 401): sign in again with /login anthropic
-    ChatGPT Plus
-    No limits reported
-    The provider reported no usage windows for this plan.
+    Could not read the limits Claude refused the login (HTTP 401): sign in again with /login anthropic
+    OpenAI · Plus
+    ChatGPT reported no limits.
     (Focus dialog)
     (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
     (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
@@ -218,6 +219,98 @@ let%expect_test "/usage opens the section; switching users forgets it" =
     |}]
 ;;
 
+let%expect_test "independent CLI scopes keep their own windows and tiers" =
+  let h = opened () in
+  H.reply
+    h
+    "usage_limits"
+    {|{"fetched_at_ms":1791194400000,"providers":[
+      {"provider":"codex","name":"Codex","host_id":"a","host_name":"laptop","status":"limits","plan":"pro 20x","windows":[{"id":"weekly","label":"Weekly","used_percent":42}]},
+      {"provider":"codex","name":"Codex","host_id":"b","host_name":"office","status":"limits","plan":"unknown","windows":[{"id":"weekly","label":"Weekly","used_percent":42}]},
+      {"provider":"openai-codex","name":"ChatGPT","status":"limits","plan":"Plus/Pro","windows":[]},
+      {"provider":"claude","name":"Claude Code","host_id":"a","host_name":"laptop","status":"limits","plan":"max 5x","windows":[]}]}|};
+  H.text h ~selector:".settings-group-head";
+  H.text h ~selector:".usage-subscription";
+  H.text h ~selector:".usage-window";
+  [%expect {|
+    (Focus dialog)
+    (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
+    (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
+    At a limit
+    OpenAI
+    OpenAI · Pro 20x
+    Codex on laptop
+    OpenAI
+    Codex on office
+    OpenAI
+    ChatGPT reported no limits.
+    Anthropic · Max 5x
+    Claude Code on laptop reported no limits.
+    Weekly
+    Reset time not reported
+    42% used
+    Weekly
+    Reset time not reported
+    42% used
+    |}]
+;;
+
+let%expect_test "hosts and a linked account share one lab and one set of meters"
+  =
+  let h = H.create () in
+  H.quiet h (fun () ->
+    H.act
+      h
+      (Hello
+         { client_id = "c1"
+         ; namespace = None
+         ; user = None
+         ; superuser = false
+         ; features = [ "engines" ]
+         ; deployed = Prigh_protocol.Deployed_engines.harness_only
+         }));
+  H.act h (Settings_section Usage);
+  H.reply
+    h
+    "list_adapters"
+    {|{"adapters":[
+      {"adapter":"codex","label":"Codex","host":"a","host_name":"laptop","installed":true,"auth":"logged_in","checked_at":1791194400},
+      {"adapter":"codex","label":"Codex","host":"b","host_name":"office","installed":true,"auth":"logged_out","problem":"Run `codex login` on office","checked_at":1791194400}],
+      "adapter_logins":[{"adapter":"codex","provider":"openai-codex","login":"work","label":"Work","choices":[{"ref":"work","label":"Work"}]}]}|};
+  H.reply
+    h
+    "auth_status"
+    {|[{"provider":"openai-codex","name":"ChatGPT","methods":[{"method":"oauth","label":"Plus/Pro"}],"configured":{"method":"oauth","source":"oauth"},"accounts":[{"ref":"openai-codex/work","id":"work","label":"Work","method":"oauth","source":"oauth","default":true,"fallback":false}]}]|};
+  H.reply
+    h
+    "usage_limits"
+    {|{"fetched_at_ms":1791194400000,"providers":[{"provider":"openai-codex","name":"ChatGPT","status":"limits","plan":"pro","accounts":[{"ref":"openai-codex/work","id":"work","label":"Work","status":"limits","plan":"pro","windows":[{"id":"weekly","label":"Weekly","used_percent":70}]}]}]}|};
+  H.text h ~selector:".settings-group-head";
+  H.text h ~selector:".provider-login";
+  H.text h ~selector:".lab-host";
+  H.click h ~selector:".adapter-login-choice";
+  [%expect {|
+    (Focus dialog)
+    (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
+    (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
+    (Rpc (method_ list_adapters) (params ()) (tag Adapters_loaded))
+    At a limit
+    OpenAI
+    Work · OpenAI · Pro
+    Subscription, default.
+    (Manage)
+    Weekly Reset time not reported
+    70% used
+    Codex on laptop
+    Logged in
+    Codex on office
+    Run `codex login` on office
+    (Check login)
+    (Run "/adapters login codex")
+    (Focus picker-input)
+    |}]
+;;
+
 let%expect_test "until" =
   List.iter
     [ 0.; 0.5; 1.; 59.; 60.; 134.; 1440.; 1440. +. 240.; 2880. ]
@@ -267,13 +360,14 @@ let%expect_test
     Subscription limits
     Read 10:00 (just now). Updated when you open this page or press Refresh.
     (Refresh)
-    Codex Pro
+    OpenAI · Pro
+    Codex
     5-hour session
     Resets in 42m · 10:42
     42% used
+    Anthropic
     Claude Code
-    Could not read the limits
-    Claude Code on backend did not say: check that it is installed and logged in there (Settings → Engines)
+    Could not read the limits Claude Code on backend did not say: check that it is installed and logged in there (Settings → Engines)
     |}]
 ;;
 
@@ -348,15 +442,18 @@ let%expect_test "a card per login, by provider; shared ones from their owner" =
     Subscription limits
     Read 10:00 (just now). Updated when you open this page or press Refresh.
     (Refresh)
-    Claude
-    Personal
-    Subscription, default, takes over at usage limits. Max plan.
+    Anthropic
+    Personal · Anthropic · Max
+    Subscription, default, takes over at usage limits.
     (Share…) (Manage)
     5-hour session Resets in 1h 30m · 11:30
     42% used
+    Work · Anthropic · Pro
+    Subscription.
+    (Share…) (Manage)
+    OpenAI
     ChatGPT
-    Not signed in
-    Sign in with your ChatGPT subscription to see its limits: /login openai-codex.
+    Sign in to see your ChatGPT subscription limits.
     (Sign in)
     DeepSeek
     API key

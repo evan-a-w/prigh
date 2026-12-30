@@ -16,6 +16,7 @@ let methods =
   ; "steer"
   ; "follow_up"
   ; "abort"
+  ; "interrupt"
   ; "dequeue"
   ; "remove_queued"
   ; "steer_agent"
@@ -46,6 +47,7 @@ let methods =
   ; "get_tool_output"
   ; "get_entries"
   ; "set_model"
+  ; "apply_model_preset"
   ; "set_thinking"
   ; "list_models"
   ; "compact"
@@ -58,9 +60,6 @@ let methods =
   ; "review"
   ; "init"
   ; "set_budget"
-  ; "set_goal"
-  ; "clear_goal"
-  ; "resume_goal"
   ; "add_reminder"
   ; "remove_reminder"
   ; "clear_reminders"
@@ -153,6 +152,7 @@ let methods =
   @ Files_rpc.methods
   @ Review_rpc.methods
   @ Git_rpc.methods
+  @ [ "backup_status"; "set_backup_schedule" ]
   @ Nix_store_rpc.methods
 ;;
 
@@ -243,8 +243,9 @@ let index_param params =
 let unit_result r = Or_error.map r ~f:(fun () -> `Object [])
 
 (* [hello]'s reply's [features]: what this backend takes beyond the basics
-   ([pasted_text]: prompts' [pasted]). *)
-let backend_features = [ "pasted_text" ]
+   ([pasted_text]: prompts' [pasted]; [client_message_id]: idempotent sends
+   and session-scoped delivery confirmation). *)
+let backend_features = [ "pasted_text"; "client_message_id" ]
 
 (* A client's [hello] [features] with this takes [message_update]s as deltas
    (see [Stream_sync]); without it each carries the whole message so far. *)
@@ -577,6 +578,7 @@ type t =
   ; repos : Git_location.t option String.Table.t
     (** where the cwds of saved sessions that recorded none are in git, read
         from the backend's files once (see [with_repo]) *)
+  ; backups : Backups.t option
   ; nix_store : Nix_store.t option
   ; usage_http : Subscription_usage.Http.t
   ; temporaries : Temporary.t String.Table.t (** by session id *)
@@ -1131,6 +1133,7 @@ let can_evict t agent =
   && (not (Agent.is_running agent))
   && (not (Agent.has_running_background agent))
   && (not (Agent.has_undelivered_background agent))
+  && (not (Agent.has_queued agent))
   && (not (Hash_set.mem t.recovering (session_id agent)))
   && (not (Agent.resume_pending agent))
   && List.is_empty (clients_of t agent)
@@ -2407,6 +2410,31 @@ let find_catalog t agent (a : Adapter_id.t) =
   catalog_on t agent ~host:(Agent.active_host agent) a
 ;;
 
+(* A logged-out CLI can still return its stock models. Its own login
+   status says nothing about a separately selected prigh account. *)
+let adapter_blocked t agent a =
+  let host = process_host_of ~session_host:(Agent.active_host agent) a in
+  let adapter = Adapter_id.to_string a in
+  let login = session_catalog_login t agent ~adapter in
+  match
+    ( Adapter_catalog.failure t.catalogs ~host ~login adapter
+    , Adapter_catalog.find t.catalogs ~host ~login adapter )
+  with
+  | Some (Not_logged_in _ | Not_installed _), _ -> true
+  | _, Some { limits = Some Not_signed_in; _ } -> true
+  | _, Some { limits = Some (Failed message); _ }
+    when String.is_substring
+           (String.lowercase message)
+           ~substring:"codex account authentication required" -> true
+  | _ ->
+    Adapter_health.Cache.fresh t.adapter_health ~now:(t.now ()) ~host a
+    &&
+      (match Adapter_health.Cache.find t.adapter_health ~host a with
+      | Some { install = Not_installed _; _ } -> true
+      | Some { auth = Logged_out; _ } -> Option.is_none login
+      | _ -> false)
+;;
+
 (* The session's harness listed no models when asked last (Goose): it
    picks its own, and is not asked again. *)
 let lists_no_models t agent =
@@ -2480,22 +2508,32 @@ let adapter_models_for
     | { engine = Composer; adapter = Some cur } -> Adapter_id.equal cur a
     | _ -> false
   in
+  let blocked = adapter_blocked t agent a in
   let live_models = if is_current then Agent.external_models agent else None in
-  match live_models with
-  | Some (_ :: _ as models)
-    when not (List.for_all models ~f:External_model.is_placeholder) -> models
-  | _ ->
-    (match find_catalog t agent a with
-     | Some { models = _ :: _ as models; _ } -> models
-     | Some { models = []; _ } -> [ External_model.unlisted ~adapter ]
-     | None ->
-       if
-         probe
-         && (is_current || Adapter_id.on_backend a || probe_host)
-         && can_probe_adapter t agent a
-         && ((not is_current) || not (Agent.external_live agent))
-       then ensure_catalog_for t agent a;
-       [ External_model.pending ~adapter ])
+  if blocked
+  then (
+    if
+      probe
+      && (is_current || Adapter_id.on_backend a || probe_host)
+      && can_probe_adapter t agent a
+    then ensure_catalog_for t agent a;
+    [])
+  else (
+    match live_models with
+    | Some (_ :: _ as models)
+      when not (List.for_all models ~f:External_model.is_placeholder) -> models
+    | _ ->
+      (match find_catalog t agent a with
+       | Some { models = _ :: _ as models; _ } -> models
+       | Some { models = []; _ } -> [ External_model.unlisted ~adapter ]
+       | None ->
+         if
+           probe
+           && (is_current || Adapter_id.on_backend a || probe_host)
+           && can_probe_adapter t agent a
+           && ((not is_current) || not (Agent.external_live agent))
+         then ensure_catalog_for t agent a;
+         [ External_model.pending ~adapter ]))
 ;;
 
 let all_external_adapter_models ?probe ?probe_host t agent ~skip =
@@ -2550,7 +2588,11 @@ let current_config t agent =
 
 (* A composer session's harness login's usage, as the harness says (asked
    when it has not said lately). *)
-let harness_usage t agent : Subscription_usage.Harness_usage.t list =
+let usage_account adapter account =
+  Option.both (Cli_login.provider ~adapter) account
+;;
+
+let active_harness_usage t agent : Subscription_usage.Harness_usage.t list =
   match Agent.engine_choice agent with
   | { engine = Composer
     ; adapter = Some ((Codex | Claude | Backend (Codex | Claude)) as adapter_id)
@@ -2564,7 +2606,7 @@ let harness_usage t agent : Subscription_usage.Harness_usage.t list =
     in
     let name = Adapter_id.to_string adapter_id in
     ensure_catalog ~max_age:60. t agent;
-    if Option.is_none (Agent.external_limits agent)
+    if Option.is_none (Option.bind (Agent.external_limits agent) ~f:snd)
     then
       Adapter_catalog.await
         t.catalogs
@@ -2572,8 +2614,11 @@ let harness_usage t agent : Subscription_usage.Harness_usage.t list =
         ~login:(session_catalog_login t agent ~adapter:name)
         name;
     let label = Adapter_id.label adapter_id in
+    let account, limits =
+      Option.value (Agent.external_limits agent) ~default:(None, None)
+    in
     let status : Subscription_usage.Status.t =
-      match Agent.external_limits agent with
+      match limits with
       | Some status -> status
       | None ->
         Failed
@@ -2595,8 +2640,56 @@ let harness_usage t agent : Subscription_usage.Harness_usage.t list =
                (Provider_id.to_string provider)
                (login_label t provider ref_))
     in
-    [ { adapter = name; name = label; status } ]
+    [ { adapter = name
+      ; name = label
+      ; status
+      ; host_id = host
+      ; host_name = host_label
+      ; account = usage_account name account
+      }
+    ]
   | _ -> []
+;;
+
+(* Reading usage must not start CLIs on other machines. Include only recent
+   reports from catalogues already fetched on currently connected hosts. *)
+let harness_usage t agent =
+  let active = active_harness_usage t agent in
+  let cached =
+    List.concat_map (external_adapters t) ~f:(fun adapter_id ->
+      match Adapter_id.inner adapter_id with
+      | Codex | Claude ->
+        let adapter = Adapter_id.to_string adapter_id in
+        let login = session_catalog_login t agent ~adapter in
+        let locations =
+          if Adapter_id.on_backend adapter_id
+          then [ Agent.Host.backend_id, "backend" ]
+          else List.map (hosts t) ~f:(fun (h : Agent.Host.t) -> h.id, h.name)
+        in
+        List.filter_map locations ~f:(fun (host, host_name) ->
+          if
+            List.exists active ~f:(fun h ->
+              String.equal h.adapter adapter && String.equal h.host_id host)
+          then None
+          else (
+            match
+              ( Adapter_catalog.age t.catalogs ~host ~login adapter
+              , Adapter_catalog.find t.catalogs ~host ~login adapter )
+            with
+            | Some age, Some { limits = Some status; account; _ }
+              when Float.(age < 60.) ->
+              Some
+                { Subscription_usage.Harness_usage.adapter
+                ; name = Adapter_id.label adapter_id
+                ; status
+                ; host_id = host
+                ; host_name
+                ; account = usage_account adapter account
+                }
+            | _ -> None))
+      | Acp _ | Prigh | Backend _ -> [])
+  in
+  active @ cached
 ;;
 
 (* For a harness on the tool host, which has a shell of its own. How to use
@@ -2808,7 +2901,6 @@ let subagent_engines t agent =
       | Some [] | None ->
         Option.map (catalog_on t agent ~host adapter) ~f:(fun c -> c.models))
     ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
-    ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
     ~add_spend:(Agent.add_spend agent)
     ~notice:(Agent.notice agent)
     ~spawn:(fun ~sw ~host ~host_name ~adapter launch ->
@@ -3203,6 +3295,7 @@ let create
       ?custom_instructions
       ?mcp_settings
       ?mcp_auth
+      ?backups
       ?nix_store
       ?usage_http
       ~login
@@ -3320,6 +3413,7 @@ let create
     ; pg_indexed = None
     ; served = Promise.create ()
     ; repos = String.Table.create ()
+    ; backups
     ; nix_store
     ; usage_http =
         Option.value_or_thunk usage_http ~default:(fun () ->
@@ -4202,7 +4296,12 @@ let bool_param params name ~default =
 (* Older clients must not unknowingly start a tool-enabled session. *)
 let check_session_mode params =
   let%bind.Or_error chat = bool_param params "chat_mode" ~default:false in
-  if chat
+  let%bind.Or_error plan = bool_param params "plan_mode" ~default:false in
+  if plan
+  then
+    Or_error.error_string
+      "Plan mode was removed. Update your client and choose an access level."
+  else if chat
   then
     Or_error.error_string
       "Chat mode was removed. Update your client and choose an access level."
@@ -6282,6 +6381,7 @@ let set_model_for_adapter t agent ~id ~account (a : Adapter_id.t) =
       (match External_model.parse_spec id with
        | Some (Ok (parsed, raw_id))
          when Adapter_id.equal parsed a
+              && (not (List.is_empty models))
               && List.for_all models ~f:External_model.is_placeholder ->
          Ok (External_model.model ~adapter:(Adapter_id.to_string a) raw_id)
        | _ -> error)
@@ -6358,6 +6458,77 @@ let set_model_server t (client : Client.t) params =
              (match find_in_adapters (external_adapters t) with
               | Some a -> Some (set_model_for_adapter t agent ~id ~account a)
               | None -> None))))
+;;
+
+let apply_model_preset t agent params =
+  let open Or_error.Let_syntax in
+  let%bind id = string_param params "model" in
+  let%bind account = string_param_opt params "account" in
+  let%bind level = string_param params "thinking" in
+  let%bind thinking = Rpc_json.thinking_of_string level in
+  let%bind approval =
+    match%bind string_param_opt params "access" with
+    | None -> Ok None
+    | Some s -> Or_error.map (Approval_mode.of_string s) ~f:Option.some
+  in
+  let%bind compact_percent =
+    match param params "compaction" with
+    | None | Some `Null -> Ok None
+    | _ ->
+      let%bind n = int_param params "compaction" ~default:80 in
+      if n >= 1 && n <= 80
+      then Ok (Some n)
+      else
+        Or_error.error_string
+          "Choose an auto-compaction percentage from 1 to 80."
+  in
+  let%bind choice, model, account =
+    match External_model.parse_spec id with
+    | None ->
+      let%map model, account =
+        model_with_account ?member:t.member t.login id ~account
+      in
+      Engine_choice.harness, model, account
+    | Some parsed ->
+      let%bind adapter, _ = parsed in
+      let choice =
+        { Engine_choice.engine = Composer; adapter = Some adapter }
+      in
+      let who = Adapter_id.label adapter in
+      (match Engines.unavailable t.engines choice with
+       | Some why -> Or_error.error_string why
+       | None when Option.is_some account ->
+         Or_error.errorf
+           "%s manages its own login. Remove the account override."
+           who
+       | None ->
+         let models = adapter_models_for ~probe_host:true t agent adapter in
+         if List.for_all models ~f:External_model.is_placeholder
+         then
+           Or_error.errorf
+             "%s has no model list yet. Check its connection and retry."
+             who
+         else (
+           let%map model = resolve_external models id ~who in
+           choice, model, None))
+  in
+  let thinking =
+    match thinking with
+    | On None ->
+      Option.value
+        model.thinking_default
+        ~default:
+          (if Model.supports_thinking model
+           then Thinking.On None
+           else Thinking.Off)
+    | Off | On (Some _) -> thinking
+  in
+  let%bind thinking = Model.check_thinking model thinking in
+  let%map switched = switch_engine ~prewarm:false t agent choice in
+  Agent.set_model ?account ~thinking ?compact_percent agent model;
+  Option.iter approval ~f:(fun approval -> Agent.set_mode ~approval agent);
+  if switched && Option.is_some choice.adapter then Agent.prewarm agent;
+  state_json t (Agent.state agent)
 ;;
 
 let dispatch_server t (client : Client.t) ~meth ~params
@@ -6438,6 +6609,8 @@ let dispatch_server t (client : Client.t) ~meth ~params
   | "update_mcp_server"
   | "remove_mcp_server"
   | "set_mcp_server_enabled" -> Some (mcp_settings t ~meth ~params)
+  | "backup_status" | "set_backup_schedule" ->
+    Backups.dispatch t.backups ~signed_in:client.signed_in ~meth ~params
   | "nix_store_status" | "nix_store_gc" ->
     Nix_store_rpc.dispatch
       t.nix_store
@@ -6853,6 +7026,12 @@ let dispatch_server t (client : Client.t) ~meth ~params
          && (not (Agent.external_live agent))
          && not (lists_no_models t agent)
        then ensure_catalog t agent;
+       (* The current adapter's placeholder carries its loading/error state. *)
+       let models =
+         if adapter_blocked t agent a
+         then List.filter models ~f:External_model.is_placeholder
+         else models
+       in
        let extras =
          all_external_adapter_models ~probe_host t agent ~skip:(Some a)
          @ if harness_deployed t then harness_models () else []
@@ -6875,6 +7054,7 @@ let dispatch_server t (client : Client.t) ~meth ~params
        in
        Some (ok (`Array (List.map models ~f:Rpc_json.model))))
   | "set_model" -> set_model_server t client params
+  | "apply_model_preset" -> Some (apply_model_preset t agent params)
   | _ -> None
 ;;
 
@@ -6913,6 +7093,22 @@ let dispatch
     ok (`Object [])
   | ("prompt" | "steer" | "follow_up") as meth ->
     let open Or_error.Let_syntax in
+    let%bind expected_session = string_param_opt params "session" in
+    let%bind () =
+      match expected_session with
+      | Some expected when not (String.equal expected (session_id agent)) ->
+        Or_error.errorf
+          "session changed (attached to %s, message was for %s)"
+          (session_id agent)
+          expected
+      | Some _ | None -> Ok ()
+    in
+    let%bind client_message_id =
+      let%map id = string_param_opt params "client_message_id" in
+      Option.bind id ~f:(fun s ->
+        let s = String.strip s in
+        Option.some_if (not (String.is_empty s)) s)
+    in
     let%bind ui_action = ui_action_param params ~meth in
     let%bind text =
       match ui_action with
@@ -6932,10 +7128,19 @@ let dispatch
             ~images
             ~client
             ?ui_action
+            ?client_message_id
             agent
             text)
      | "steer" ->
-       unit_result (Agent.steer ~attachments ~pasted ~images ~client agent text)
+       unit_result
+         (Agent.steer
+            ~attachments
+            ~pasted
+            ~images
+            ~client
+            ?client_message_id
+            agent
+            text)
      | _ ->
        unit_result
          (Agent.follow_up
@@ -6944,6 +7149,7 @@ let dispatch
             ~images
             ~client
             ?ui_action
+            ?client_message_id
             agent
             text))
   | "list_skills" ->
@@ -6977,6 +7183,11 @@ let dispatch
     Or_error.map
       (Agent.mcp_sign_out agent ~source ~server)
       ~f:(mcp_listing_json agent)
+  | "interrupt" ->
+    let open Or_error.Let_syntax in
+    let%bind session_id = string_param params "session_id" in
+    let%bind interrupt_id = string_param params "interrupt_id" in
+    unit_result (Agent.interrupt agent ~session_id ~interrupt_id)
   | "abort" ->
     let restored = Agent.abort_queued agent in
     ok
@@ -7041,10 +7252,27 @@ let dispatch
     Or_error.map (Agent.remove_queued agent ~queue ~index ~text) ~f:queued_json
   | "steer_agent" ->
     let open Or_error.Let_syntax in
+    let%bind expected_session = string_param_opt params "session" in
+    let%bind () =
+      match expected_session with
+      | Some expected when not (String.equal expected (session_id agent)) ->
+        Or_error.errorf
+          "session changed (attached to %s, message was for %s)"
+          (session_id agent)
+          expected
+      | Some _ | None -> Ok ()
+    in
+    let%bind client_message_id =
+      let%map id = string_param_opt params "client_message_id" in
+      Option.bind id ~f:(fun s ->
+        let s = String.strip s in
+        Option.some_if (not (String.is_empty s)) s)
+    in
     let%bind agent_id = string_param params "agent_id" in
     let%bind text = string_param params "text" in
     let%bind kind = queue_param params "mode" ~default:Steer in
-    unit_result (Agent.steer_subagent agent ~agent_id ~kind text)
+    unit_result
+      (Agent.steer_subagent ?client_message_id agent ~agent_id ~kind text)
   | "dequeue_agent" ->
     Or_error.bind (string_param params "agent_id") ~f:(fun agent_id ->
       Or_error.map (Agent.dequeue_subagent agent ~agent_id) ~f:(function
@@ -7083,9 +7311,19 @@ let dispatch
                   ])))
   | "get_state" -> ok (state_json (Agent.state agent))
   | "get_pending" ->
+    let open Or_error.Let_syntax in
+    let%bind confirmed_client_message_ids =
+      match param params "client_message_ids" with
+      | None | Some `Null -> Ok None
+      | Some _ ->
+        let%map ids = string_list_param params "client_message_ids" in
+        Some (List.filter ids ~f:(Agent.has_client_message_id agent))
+    in
     let steer, follow_up = Agent.queued_texts agent in
     ok
       (Rpc_json.pending
+         ~confirmed_client_message_ids
+         ~interrupt_id:(Agent.interrupt_id agent)
          ~steer
          ~follow_up
          ~agents:(Agent.subagent_queues agent)
@@ -7215,11 +7453,6 @@ let dispatch
           Or_error.error_string "param \"usd\" must be a finite number")
      | Some _ ->
        Or_error.error_string "param \"usd\" must be a number of dollars or null")
-  | "set_goal" ->
-    Or_error.bind (string_param params "text") ~f:(fun text ->
-      unit_result (Agent.set_goal agent text))
-  | "clear_goal" -> unit_result (Agent.clear_goal agent)
-  | "resume_goal" -> unit_result (Agent.resume_goal agent)
   | "add_reminder" ->
     let open Or_error.Let_syntax in
     let%bind text = string_param params "text" in
@@ -7355,16 +7588,8 @@ let dispatch
       | None -> Ok None
       | Some s -> Or_error.map (Approval_mode.of_string s) ~f:Option.some
     in
-    let flag name =
-      match param params name with
-      | None | Some `Null -> Ok None
-      | Some `True -> Ok (Some true)
-      | Some `False -> Ok (Some false)
-      | Some _ -> Or_error.errorf "param %S must be a boolean" name
-    in
     let%bind () = check_session_mode params in
-    let%bind plan = flag "plan_mode" in
-    Agent.set_mode ?approval ?plan agent;
+    Option.iter approval ~f:(fun approval -> Agent.set_mode ~approval agent);
     ok (state_json (Agent.state agent))
   | "forget_allowed_call" ->
     let open Or_error.Let_syntax in

@@ -2,8 +2,7 @@ open! Core
 open! Import
 
 (** [render_ui]: the model shows components ({!Ui_components}) inline in the
-    chat. Frontends render them from the call's arguments (like
-    [update_plan]'s); the model gets a short acknowledgement, e.g. [Shown:
+    chat. Frontends render them from the call's arguments. The model gets a short acknowledgement, e.g. [Shown:
     chart "Build times", table "Slowest tests" (12 rows).], or an error
     listing every problem by JSON path, and then nothing is shown. Images
     are checked on the session's tool host (the context's [ui]): they must

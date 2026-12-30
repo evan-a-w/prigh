@@ -3,12 +3,12 @@ open! Import
 
 (** What both frontends show for the harness's additions to user messages
     ([P.Origin]): environment notes, attached files and the messages it
-    writes in the user's place (reports, hand-overs, goals, [/review], ...)
+    writes in the user's place (reports, hand-overs, [/review], ...)
     are quiet notes with a glyph, never the user's own words. *)
 
 (** One character standing for the kind of note: [⇄] tools moved, [⌂] the
-    directory, [✎] the editor, [◇] plan mode, [↩] reports, [↪] a hand-over,
-    [◎] a goal, [◷] a goal's continuation, [↻] a resume, [$] shell output,
+    directory, [✎] the editor, [↩] reports, [↪] a hand-over,
+    [↻] a resume, [$] shell output,
     [≡] the summary, [⚑] a review, [▤] [/init], [▢] another client, [↵] an answer
     given through a [render_ui] component, [→] a message sent to a
     running subagent. *)

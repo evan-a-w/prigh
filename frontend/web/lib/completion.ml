@@ -202,11 +202,6 @@ let argument_items
     simple
       (List.map Web_mode.defaults ~f:(fun mode ->
          Default_mode.to_string mode, Default_mode.describe mode))
-  | Plan ->
-    simple
-      [ "on", "read-only planning until you turn it off"
-      ; "off", "leave plan mode"
-      ]
   | Notify ->
     simple
       [ "on", "notify when the tab is hidden"
@@ -269,8 +264,6 @@ let argument_items
         ~detail:s.cwd
         ~search:(Session_list.title s ^ " " ^ s.path)
         (Session_list.title s))
-  | Goal ->
-    simple [ "off", "clear the goal"; "resume", "make a stopped goal active" ]
   | Resume ->
     simple
       [ "now", "retry the run at once"
@@ -468,7 +461,7 @@ let compute
                           items))
              | Snippet when String.exists prefix ~f:Char.is_whitespace -> None
              | _ when Prigh_ui.Commands.argument_finished rest -> None
-             | Goal | Budget ->
+             | Budget ->
                (* Free text: only an exact start of a keyword offers it, so
                   Enter sends what was typed. *)
                (match

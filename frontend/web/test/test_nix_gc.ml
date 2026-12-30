@@ -19,6 +19,34 @@ let superuser () =
   h
 ;;
 
+let%expect_test
+    "Admin is restricted and changing the daily backup time uses UTC"
+  =
+  let ordinary = H.create () in
+  H.act ordinary (Backup_save { enabled = true; time = "02:15" });
+  let h = superuser () in
+  H.act h (Settings_section Admin);
+  H.reply
+    h
+    "backup_status"
+    {|{"enabled":true,"time":"03:00","next":"2027-01-01 03:00 UTC","last":"No backups yet"}|};
+  H.text h ~selector:".backup-time";
+  H.act h (Backup_save { enabled = true; time = "02:15" });
+  [%expect
+    {|
+    (Focus dialog)
+    (Rpc (method_ backup_status) (params ())
+     (tag (Backups_loaded (saved false))))
+    (Rpc (method_ nix_store_status) (params ())
+     (tag (Nix_status (open_settings false))))
+    Daily time (UTC)
+    Next run · 2027-01-01 03:00 UTC
+    [03:00]
+    (Rpc (method_ set_backup_schedule) (params ((enabled true) (time 02:15)))
+     (tag (Backups_loaded (saved true))))
+    |}]
+;;
+
 let status_json =
   {|{"store_bytes":12884901888,"store_paths":4321,"fs_total_bytes":107374182400,
      "fs_free_bytes":42949672960,

@@ -3,11 +3,11 @@ open! Import
 
 (** An external harness's tool call as the prigh tool it amounts to, so that
     the session records it like a harness session's (the frontends' tool
-    cards, approval rules, search and plans then apply): a command is
+    cards, approval rules, and search then apply): a command is
     [bash {command}], a file change [edit]/[write]/[apply_patch], a read
     [read {path}], a search [grep]/[find], a web search [web_search] or
-    [web_fetch], an MCP tool [mcp__SERVER__TOOL], the harness's todo list
-    [update_plan], a child agent [subagent {task}]; anything else keeps the
+    [web_fetch], an MCP tool [mcp__SERVER__TOOL],
+    a child agent [subagent {task}]; anything else keeps the
     harness's own name and input. *)
 
 type t =
@@ -41,6 +41,3 @@ val result_text
   -> output:string
   -> changes:Adapter_event.Change.t list
   -> string
-
-(** The [update_plan] call recording [plan]. *)
-val of_plan : Plan.t -> t

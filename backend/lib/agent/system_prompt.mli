@@ -77,10 +77,6 @@ val cwd_changed_note : cwd:string -> string
     removes [computer] (then with its guidance). *)
 val tools_changed_note : added:string list -> removed:string list -> string
 
-(** When plan mode is switched on or off (before the next message, or
-    between turns of a run). *)
-val plan_mode_note : on:bool -> string
-
 (** Restore the model's host context on resuming a pre-removal Chat session. *)
 val legacy_chat_ended_note : host:string option -> cwd:string -> string
 

@@ -76,7 +76,7 @@ let%expect_test "state event and messages" =
   decode {|{"type":"event","event":"masked","masked":3,"tokens_saved":5934}|};
   decode {|{"type":"event","event":"notice","text":"n"}|};
   decode
-    {|{"type":"event","event":"queue_update","steer":2,"follow_up":1,"steer_texts":["a","b"],"follow_up_texts":["c"]}|};
+    {|{"type":"event","event":"queue_update","steer":2,"follow_up":1,"steer_texts":["a","b"],"follow_up_texts":["c"],"interrupt_id":"head"}|};
   [%expect
     {|
     (Event (
@@ -117,12 +117,9 @@ let%expect_test "state event and messages" =
         (subagents        ())
         (jobs             ())
         (budget_usd       ())
-        (goal             ())
         (reminders        ())
         (resume_at        ())
         (approval_mode Auto)
-        (plan_mode     false)
-        (plan          ())
         (session_rules ()))))
     (Event (Message_start (User ((text hi)))))
     (Event (
@@ -182,7 +179,11 @@ let%expect_test "state event and messages" =
       (masked       3)
       (tokens_saved 5934)))
     (Event (Notice n))
-    (Event (Queue_update (steer (a b)) (follow_up (c))))
+    (Event (
+      Queue_update
+      (steer (a b))
+      (follow_up    (c))
+      (interrupt_id (head))))
     |}]
 ;;
 
@@ -473,12 +474,9 @@ let%expect_test "tool host events and state hosts" =
         (subagents  ())
         (jobs       ())
         (budget_usd ())
-        (goal       ())
         (reminders  ())
         (resume_at  ())
         (approval_mode Auto)
-        (plan_mode     false)
-        (plan          ())
         (session_rules ()))))
     |}]
 ;;
@@ -511,13 +509,13 @@ let%expect_test "state lists background subagents (absent means none)" =
     |}]
 ;;
 
-let%expect_test "state: plan and no-host status ignore obsolete mode fields" =
+let%expect_test "state: obsolete fields leave approvals and host status intact" =
   let modes json =
     match Json.parse json |> Or_error.bind ~f:State.of_json with
     | Ok state ->
       print_s
         [%sexp
-          { plan_mode : bool = state.plan_mode
+          { approval_mode : Approval_mode.t = state.approval_mode
           ; no_host : string option = state.no_host
           }]
     | Error e -> print_s [%message "error" (e : Error.t)]
@@ -528,12 +526,12 @@ let%expect_test "state: plan and no-host status ignore obsolete mode fields" =
   modes (sprintf "{%s}" base);
   modes
     (sprintf
-       {|{%s,"plan_mode":true,"chat_mode":true,"no_host":"no tool host connected"}|}
+       {|{%s,"approval_mode":"ask","plan_mode":true,"plan":{},"goal":{},"chat_mode":true,"no_host":"no tool host connected"}|}
        base);
   [%expect
     {|
-    ((plan_mode false) (no_host ()))
-    ((plan_mode true) (no_host ("no tool host connected")))
+    ((approval_mode Auto) (no_host ()))
+    ((approval_mode Ask) (no_host ("no tool host connected")))
     |}]
 ;;
 
@@ -2775,7 +2773,7 @@ let%expect_test "state: the session's engine (absent means the harness)" =
   engine (sprintf "{%s}" base);
   engine
     (sprintf
-       {|{%s,"engine":"composer","adapter":"codex","capabilities":{"rewind":"by_handoff","compact":"auto_only","steer":"between_turns","plan_mode":false,"subagents":"observe","something_new":true},"unavailable":"the composer engine isn't available in this build of prigh yet"}|}
+       {|{%s,"engine":"composer","adapter":"codex","capabilities":{"rewind":"by_handoff","compact":"auto_only","steer":"between_turns","subagents":"observe","something_new":true},"unavailable":"the composer engine isn't available in this build of prigh yet"}|}
        base);
   engine
     (sprintf
@@ -2790,7 +2788,6 @@ let%expect_test "state: the session's engine (absent means the harness)" =
         (context_edit   true)
         (compact        Native)
         (steer          In_run)
-        (plan_mode      true)
         (btw            true)
         (subagents      Full)
         (model_fallback true)
@@ -2805,7 +2802,6 @@ let%expect_test "state: the session's engine (absent means the harness)" =
         (context_edit   true)
         (compact        Auto_only)
         (steer          Between_turns)
-        (plan_mode      false)
         (btw            true)
         (subagents      Observe)
         (model_fallback true)
@@ -2821,7 +2817,6 @@ let%expect_test "state: the session's engine (absent means the harness)" =
         (context_edit   true)
         (compact        Native)
         (steer          In_run)
-        (plan_mode      true)
         (btw            true)
         (subagents      Full)
         (model_fallback true)
@@ -3071,7 +3066,7 @@ let%expect_test "Engine_mode, Session_engine labels, and Deployed_engines" =
       }];
   [%expect
     {|
-    native (Native): prigh's built-in harness, calling the model directly | roundtrip=true
+    native (API): Prigh calls the model API directly | roundtrip=true
     bridge (Bridge): external agent running on the prigh server, bridging tools to the host over MCP | roundtrip=true
     host (Host): external agent running directly on the active tool host | roundtrip=true
     adapter=- -> mode=native
@@ -3080,7 +3075,7 @@ let%expect_test "Engine_mode, Session_engine labels, and Deployed_engines" =
     adapter=acp:antigravity -> mode=host
     adapter=codex -> mode=host
     adapter=claude -> mode=host
-    anthropic -> Claude Sonnet 4.6 @ native
+    anthropic -> Claude Sonnet 4.6 @ API
     backend:acp:antigravity -> Sol 6.2 @ bridge
     acp:antigravity -> Sol 6.2 @ host
     codex -> GPT-6.2-Sol @ host

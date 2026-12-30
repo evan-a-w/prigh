@@ -120,6 +120,8 @@ let%expect_test "state, models, thinking, errors" =
   call t h ~params:{|{"model": "deepseek-v4-pro"}|} "set_model";
   call t h "get_state";
   call t h "nope";
+  List.iter [ "set_goal"; "clear_goal"; "resume_goal" ] ~f:(fun meth ->
+    call t h meth);
   call t h ~params:{|{"text": 5}|} "prompt";
   print_endline
     (Json.to_string
@@ -130,7 +132,7 @@ let%expect_test "state, models, thinking, errors" =
   [%expect
     {|
     {"type":"response","id":"r1","ok":true,"result":"pong"}
-    {"type":"response","id":"r1","ok":true,"result":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}
+    {"type":"response","id":"r1","ok":true,"result":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}
     {"type":"response","id":"r1","ok":true,"result":{}}
     {"type":"response","id":"r1","ok":false,"error":"thinking must be one of: off, default, minimal, low, medium, high, xhigh, max"}
     {"type":"response","id":"r1","ok":true,"result":{}}
@@ -140,8 +142,11 @@ let%expect_test "state, models, thinking, errors" =
     {"type":"response","id":"r1","ok":false,"error":"model \"claude fabl\" is ambiguous; one of: anthropic/claude-fable-5, anthropic/claude-fable-5-1, anthropic/claude-fable-5-2"}
     {"type":"response","id":"r1","ok":true,"result":{}}
     {"type":"response","id":"r1","ok":true,"result":{}}
-    {"type":"response","id":"r1","ok":true,"result":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-v4-pro","provider":"deepseek","key":"deepseek/deepseek-v4-pro","name":"DeepSeek V4 Pro","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":false,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":1.32,"output":3.96,"cache_read":0.044}},"thinking":"high","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}
+    {"type":"response","id":"r1","ok":true,"result":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-v4-pro","provider":"deepseek","key":"deepseek/deepseek-v4-pro","name":"DeepSeek V4 Pro","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":false,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":1.32,"output":3.96,"cache_read":0.044}},"thinking":"high","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}
     {"type":"response","id":"r1","ok":false,"error":"unknown method \"nope\""}
+    {"type":"response","id":"r1","ok":false,"error":"unknown method \"set_goal\""}
+    {"type":"response","id":"r1","ok":false,"error":"unknown method \"clear_goal\""}
+    {"type":"response","id":"r1","ok":false,"error":"unknown method \"resume_goal\""}
     {"type":"response","id":"r1","ok":false,"error":"param \"text\" must be a string"}
     {"type":"response","id":7,"ok":false,"error":"request must have a string \"method\""}
     {"type":"response","id":null,"ok":false,"error":"request must have a string \"method\""}
@@ -171,7 +176,7 @@ let%expect_test "prompt emits events, get_messages/get_entries reflect the run" 
     {|
     {"type":"response","id":"r1","ok":true,"result":{}}
     {"type":"response","id":"r1","ok":false,"error":"a run is already in progress; use steer or follow_up"}
-    {"type":"event","event":"state","state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":true,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}
+    {"type":"event","event":"state","state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":true,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}
     {"type":"event","event":"agent_start"}
     {"type":"event","event":"message_start","message":{"role":"user","text":"[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nwhat is here?","origin":{"body":"what is here?","notes":[{"kind":"client","title":"Using another client","text":"[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]"}]}}}
     {"type":"event","event":"message_end","message":{"role":"user","text":"[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nwhat is here?","origin":{"body":"what is here?","notes":[{"kind":"client","title":"Using another client","text":"[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]"}]}}}
@@ -192,7 +197,7 @@ let%expect_test "prompt emits events, get_messages/get_entries reflect the run" 
     {"type":"event","event":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"Empty."}],"stop_reason":{"type":"end_turn"},"usage":{"input":10,"output":5,"cache_read":0},"model":"deepseek-flash"}}
     {"type":"event","event":"turn_end","assistant":{"role":"assistant","content":[{"type":"text","text":"Empty."}],"stop_reason":{"type":"end_turn"},"usage":{"input":10,"output":5,"cache_read":0},"model":"deepseek-flash"},"tool_results":[]}
     {"type":"event","event":"agent_end","messages":[{"role":"user","text":"[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nwhat is here?","origin":{"body":"what is here?","notes":[{"kind":"client","title":"Using another client","text":"[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]"}]}},{"role":"assistant","content":[{"type":"text","text":"Looking."},{"type":"tool_call","id":"c1","name":"ls","arguments":"{}"}],"stop_reason":{"type":"tool_use"},"usage":{"input":20,"output":8,"cache_read":5},"model":"deepseek-flash"},{"role":"tool_result","tool_call_id":"c1","tool_name":"ls","text":"sessions/\n","is_error":false},{"role":"assistant","content":[{"type":"text","text":"Empty."}],"stop_reason":{"type":"end_turn"},"usage":{"input":10,"output":5,"cache_read":0},"model":"deepseek-flash"}]}
-    {"type":"event","event":"state","state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":4,"usage":{"input":30,"output":13,"cache_read":5},"cost_usd":2.313e-05,"context_tokens":10,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}
+    {"type":"event","event":"state","state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":4,"usage":{"input":30,"output":13,"cache_read":5},"cost_usd":2.313e-05,"context_tokens":10,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}
     |}];
   call t h "get_messages";
   call t h "get_entries";
@@ -547,11 +552,11 @@ let%expect_test "sessions: list, new, switch, fork, rewind" =
   [%expect
     {|
     {"type":"response","id":"r1","ok":true,"result":{}}
-    {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}}
+    {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}}
     {"type":"response","id":"r1","ok":true,"result":[{"id":"<id>","path":"$DIR/sessions/<stamp>_<id>.jsonl","name":null,"description":null,"cwd":"$DIR","created_at":"<time>","updated_at":"<time>","first_prompt":"first","message_count":2,"failed":false,"pinned":false,"parent":null,"host":null,"repo":null,"worktrees":[],"bytes":<n>,"live":false,"running":false,"background":0,"archived":false}]}
-    {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":2,"usage":{"input":10,"output":5,"cache_read":0},"cost_usd":9e-06,"context_tokens":10,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}}
+    {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":2,"usage":{"input":10,"output":5,"cache_read":0},"cost_usd":9e-06,"context_tokens":10,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}}
     {"type":"response","id":"r1","ok":false,"error":"no session \"/nowhere.jsonl\""}
-    {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":2,"usage":{"input":10,"output":5,"cache_read":0},"cost_usd":9e-06,"context_tokens":10,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}}
+    {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":2,"usage":{"input":10,"output":5,"cache_read":0},"cost_usd":9e-06,"context_tokens":10,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}}
     {"type":"response","id":"r1","ok":false,"error":"(\"no such entry\" (to_ bogus))"}
     |}]
 ;;
@@ -683,6 +688,96 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test
+    "interrupt checks the session and queue head, then sends one batch"
+  =
+  let tool id =
+    Reply.tool_call ~id ~name:"bash" ~arguments:{|{"command":"echo wait"}|} ()
+  in
+  with_agent [ tool "c1"; tool "c2" ]
+  @@ fun t agent h ->
+  write t "a.txt" "attachment";
+  Agent.set_mode agent ~approval:Ask;
+  let first, mark_first = Eio.Promise.create () in
+  let second, mark_second = Eio.Promise.create () in
+  let starts = ref 0 in
+  Agent.subscribe agent ~f:(function
+    | Loop Agent_start -> incr starts
+    | Loop (Tool_confirm { call_id; _ }) ->
+      Eio.Promise.resolve
+        (if String.equal call_id "c1" then mark_first else mark_second)
+        ()
+    | _ -> ());
+  let session = Session.id (Agent.session agent) in
+  let interrupt session id =
+    call
+      t
+      h
+      "interrupt"
+      ~params:(sprintf {|{"session_id":"%s","interrupt_id":"%s"}|} session id)
+  in
+  let head () = Option.value_exn (Agent.interrupt_id agent) in
+  Or_error.ok_exn (Agent.prompt agent "start");
+  Eio.Promise.await first;
+  Or_error.ok_exn (Agent.follow_up ~client_message_id:"follow-1" agent "first");
+  assert (Option.is_none (Agent.interrupt_id agent));
+  Or_error.ok_exn (Agent.steer agent "same");
+  let old = head () in
+  Or_error.ok_exn (Agent.steer ~client_message_id:"steer-1" agent "same");
+  ignore
+    (Agent.remove_queued agent ~queue:Steer ~index:0 ~text:(Some "same")
+     |> Or_error.ok_exn
+     : Agent.Queued.t);
+  let id = head () in
+  Or_error.ok_exn (Agent.follow_up agent ~attachments:[ "a.txt" ] "third");
+  Or_error.ok_exn (Agent.steer agent ~pasted:[ "paste" ] "fourth");
+  interrupt "another" id;
+  interrupt session old;
+  interrupt session id;
+  interrupt session id;
+  Or_error.ok_exn (Agent.steer ~client_message_id:"steer-1" agent "same");
+  Eio.Promise.await second;
+  Or_error.ok_exn (Agent.follow_up ~client_message_id:"follow-1" agent "first");
+  Or_error.ok_exn (Agent.steer agent "same");
+  interrupt session id;
+  let restored = Agent.abort agent in
+  Agent.wait_idle agent;
+  printf "runs: %d, restored: %s\n" !starts (String.concat restored);
+  let ids =
+    List.filter_map (Agent.messages agent) ~f:(function
+      | Message.User u -> u.client_message_id
+      | _ -> None)
+  in
+  print_s [%sexp (ids : string list)];
+  List.iter
+    (List.drop (Agent.messages agent) 1)
+    ~f:(function
+      | User u -> print_endline u.text
+      | _ -> ());
+  [%expect
+    {|
+    {"type":"response","id":"r1","ok":false,"error":"session changed: check the queue in the intended session"}
+    {"type":"response","id":"r1","ok":false,"error":"turn or oldest steer changed: check the current queue"}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":false,"error":"turn or oldest steer changed: check the current queue"}
+    {"type":"response","id":"r1","ok":false,"error":"turn or oldest steer changed: check the current queue"}
+    runs: 2, restored: same
+    (follow-1 steer-1)
+    first
+    same
+    third
+
+    <file path="a.txt">
+    attachment
+    </file>
+    fourth
+
+    <pasted_text name="Pasted text #1" lines="1">
+    paste
+    </pasted_text>
+    |}]
+;;
+
 let%expect_test "abort returns restored messages and emits queue_update" =
   with_agent
     [ Reply.tool_call
@@ -706,19 +801,19 @@ let%expect_test "abort returns restored messages and emits queue_update" =
     {"type":"response","id":"r1","ok":true,"result":{}}
     {"type":"response","id":"r1","ok":true,"result":{}}
     {"type":"response","id":"r1","ok":true,"result":{"restored":["first steer","second follow up"],"pasted":[["a\nb"],["c"]]}}
-    {"type":"event","event":"state","state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":true,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}
+    {"type":"event","event":"state","state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":true,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}
     {"type":"event","event":"agent_start"}
     {"type":"event","event":"message_start","message":{"role":"user","text":"[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\ngo","origin":{"body":"go","notes":[{"kind":"client","title":"Using another client","text":"[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]"}]}}}
     {"type":"event","event":"message_end","message":{"role":"user","text":"[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\ngo","origin":{"body":"go","notes":[{"kind":"client","title":"Using another client","text":"[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]"}]}}}
     {"type":"event","event":"turn_start"}
     {"type":"event","event":"message_start","message":{"role":"assistant","content":[],"stop_reason":{"type":"end_turn"},"usage":{"input":0,"output":0,"cache_read":0},"model":"deepseek-flash"}}
-    {"type":"event","event":"queue_update","steer":1,"follow_up":0,"steer_texts":["first steer"],"follow_up_texts":[]}
-    {"type":"event","event":"queue_update","steer":1,"follow_up":1,"steer_texts":["first steer"],"follow_up_texts":["second follow up"]}
+    {"type":"event","event":"queue_update","steer":1,"follow_up":0,"steer_texts":["first steer"],"follow_up_texts":[],"interrupt_id":"<id>"}
+    {"type":"event","event":"queue_update","steer":1,"follow_up":1,"steer_texts":["first steer"],"follow_up_texts":["second follow up"],"interrupt_id":"<id>"}
     {"type":"event","event":"queue_update","steer":0,"follow_up":0,"steer_texts":[],"follow_up_texts":[]}
     {"type":"event","event":"message_end","message":{"role":"assistant","content":[],"stop_reason":{"type":"aborted"},"usage":{"input":20,"output":8,"cache_read":5},"model":"deepseek-flash"}}
     {"type":"event","event":"turn_end","assistant":{"role":"assistant","content":[],"stop_reason":{"type":"aborted"},"usage":{"input":20,"output":8,"cache_read":5},"model":"deepseek-flash"},"tool_results":[]}
     {"type":"event","event":"agent_end","messages":[{"role":"user","text":"[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\ngo","origin":{"body":"go","notes":[{"kind":"client","title":"Using another client","text":"[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]"}]}},{"role":"assistant","content":[],"stop_reason":{"type":"aborted"},"usage":{"input":20,"output":8,"cache_read":5},"model":"deepseek-flash"}]}
-    {"type":"event","event":"state","state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":2,"usage":{"input":20,"output":8,"cache_read":5},"cost_usd":1.413e-05,"context_tokens":20,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}
+    {"type":"event","event":"state","state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":2,"usage":{"input":20,"output":8,"cache_read":5},"cost_usd":1.413e-05,"context_tokens":20,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}
     |}]
 ;;
 
@@ -987,16 +1082,16 @@ let%expect_test "import, set_session_name, export, clone, set_cwd" =
   [%expect
     {|
     {"type":"response","id":"r1","ok":true,"result":{"path":"$DIR/sessions/<stamp>_<id>.jsonl"}}
-    {"type":"response","id":"r1","ok":true,"result":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":1,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}
+    {"type":"response","id":"r1","ok":true,"result":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":1,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}
     {"type":"response","id":"r1","ok":true,"result":{}}
-    {"type":"response","id":"r1","ok":true,"result":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":"imported","session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":1,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}
+    {"type":"response","id":"r1","ok":true,"result":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":"imported","session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":1,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}
     {"type":"response","id":"r1","ok":true,"result":{"path":"$DIR/sessions/exports/<stamp>_<id>.md"}}
     {"type":"response","id":"r1","ok":true,"result":{"path":"$DIR/sessions/exports/<stamp>_<id>.jsonl"}}
     {"type":"response","id":"r1","ok":false,"error":"unknown export format \"html\" (expected markdown or jsonl)"}
     {"type":"response","id":"r1","ok":false,"error":"(Sys_error \"/nowhere.jsonl: No such file or directory\")"}
-    {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":"imported","session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":1,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}}
+    {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":"imported","session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":1,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}}
     {"type":"response","id":"r1","ok":true,"result":{"cwd":"$DIR/sub","created":false}}
-    {"type":"response","id":"r1","ok":true,"result":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":"imported","session_description":null,"cwd":"$DIR/sub","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":1,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR/sub","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}
+    {"type":"response","id":"r1","ok":true,"result":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":"imported","session_description":null,"cwd":"$DIR/sub","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":1,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR/sub","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}
     |}]
 ;;
 
@@ -1022,11 +1117,11 @@ let%expect_test "config: get, set, invalid, and the config_changed event" =
   call t h ~params:{|{"call_id": "nope", "allow": true}|} "tool_confirm_respond";
   [%expect
     {|
-    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
-    {"type":"event","event":"config_changed","config":{"scoped_models":["a","b"],"approval_mode":"ask","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
+    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
+    {"type":"event","event":"config_changed","config":{"scoped_models":["a","b"],"approval_mode":"ask","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
     state: approval_mode=ask
-    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":["a","b"],"approval_mode":"ask","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
-    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":["a","b"],"approval_mode":"ask","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
+    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":["a","b"],"approval_mode":"ask","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
+    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":["a","b"],"approval_mode":"ask","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
     {"type":"response","id":"r1","ok":false,"error":"config.scoped_models must be an array of strings"}
     {"type":"response","id":"r1","ok":false,"error":"missing param \"config\""}
     {"type":"response","id":"r1","ok":false,"error":"no pending confirmation for tool call \"nope\""}
@@ -1061,7 +1156,7 @@ let%expect_test "shell runs a command, streams tool events, and adds to context"
     {"type":"event","event":"tool_end","call":{"id":"shell-0","name":"shell","arguments":"{\"command\":\"printf 'a\\\\nb'\"}"},"result":{"role":"tool_result","tool_call_id":"shell-0","tool_name":"shell","text":"a\nb","is_error":false}}
     {"type":"event","event":"message_start","message":{"role":"user","text":"$ printf 'a\\nb'\na\nb","origin":{"source":{"kind":"shell","title":"Output of $ printf 'a\\nb' added to the context"}}}}
     {"type":"event","event":"message_end","message":{"role":"user","text":"$ printf 'a\\nb'\na\nb","origin":{"source":{"kind":"shell","title":"Output of $ printf 'a\\nb' added to the context"}}}}
-    {"type":"event","event":"state","state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":1,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}
+    {"type":"event","event":"state","state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":1,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}
     {"type":"response","id":"r1","ok":true,"result":{"text":"a\nb","is_error":false}}
     {"type":"response","id":"r1","ok":true,"result":[{"role":"user","text":"$ printf 'a\\nb'\na\nb","origin":{"source":{"kind":"shell","title":"Output of $ printf 'a\\nb' added to the context"}},"at":<at>}]}
     |}]
@@ -1152,7 +1247,7 @@ let%expect_test "remove_queued removes a queued message by queue and index" =
     {"type":"response","id":"r1","ok":true,"result":{"text":"later","attachments":[]}}
     {"type":"response","id":"r1","ok":false,"error":"param \"queue\" is \"later\": use \"steer\" or \"follow_up\""}
     {"type":"response","id":"r1","ok":false,"error":"param \"index\" must be a natural number"}
-    {"type":"response","id":"r1","ok":true,"result":{"steer_texts":["steer one"],"follow_up_texts":[],"agents":[],"confirms":[],"questions":[]}}
+    {"type":"response","id":"r1","ok":true,"result":{"steer_texts":["steer one"],"follow_up_texts":[],"agents":[],"confirms":[],"questions":[],"interrupt_id":"<id>"}}
     |}]
 ;;
 
@@ -1292,7 +1387,7 @@ let%expect_test "remote tool host: exec round trip, switch, disconnect" =
     | _ -> ());
   [%expect
     {|
-    {"type":"response","id":"r2","ok":true,"result":{"client_id":"client-2","host_id":"client-2","namespace":null,"user":null,"superuser":false,"features":["pasted_text"],"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"/home/me/proj","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"client-2","active_host_name":"laptop","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"},{"id":"client-2","name":"laptop","cwd":"/home/me/proj","session_id":"<id>","session_name":null}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}}
+    {"type":"response","id":"r2","ok":true,"result":{"client_id":"client-2","host_id":"client-2","namespace":null,"user":null,"superuser":false,"features":["pasted_text","client_message_id"],"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"/home/me/proj","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"client-2","active_host_name":"laptop","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"},{"id":"client-2","name":"laptop","cwd":"/home/me/proj","session_id":"<id>","session_name":null}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}}
     client-2 /home/me/proj
     {"type":"response","id":"r1","ok":true,"result":{}}
     (host answered $instructions)
@@ -1418,7 +1513,7 @@ let%expect_test "remote tool host: attached to another session" =
   show_hosts "side" other;
   [%expect
     {|
-    {"type":"response","id":"r2","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"/home/me/proj","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"client-2","active_host_name":"laptop","hosts":[{"id":"backend","name":"<host>","cwd":"/home/me/proj","session_id":null,"session_name":null,"home":"$HOME"},{"id":"client-2","name":"laptop","cwd":"/home/me/proj","session_id":"<id>","session_name":null}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}}
+    {"type":"response","id":"r2","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"/home/me/proj","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"client-2","active_host_name":"laptop","hosts":[{"id":"backend","name":"<host>","cwd":"/home/me/proj","session_id":null,"session_name":null,"home":"$HOME"},{"id":"client-2","name":"laptop","cwd":"/home/me/proj","session_id":"<id>","session_name":null}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}}
     {"type":"response","id":"r2","ok":true,"result":{}}
     {"type":"response","id":"r2","ok":true,"result":{"cwd":"/home/me/proj","created":false}}
     main: active=client-2 hosts=(((id backend)(name <host>)(cwd $DIR)(session_id())(session_name())(home $HOME)(git_location))((id client-2)(name laptop)(cwd /home/me/proj)(session_id(<id>))(session_name(side))))
@@ -1698,10 +1793,10 @@ let%expect_test "change_default saves the current model and thinking level" =
     {|
     {"type":"response","id":"r1","ok":true,"result":{}}
     {"type":"response","id":"r1","ok":true,"result":{}}
-    {"type":"event","event":"config_changed","config":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":"deepseek/deepseek-v4-pro","default_thinking":"max","fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
-    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":"deepseek/deepseek-v4-pro","default_thinking":"max","fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
-    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":"deepseek/deepseek-v4-pro","default_thinking":"max","fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
-    {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-v4-pro","provider":"deepseek","key":"deepseek/deepseek-v4-pro","name":"DeepSeek V4 Pro","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":false,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":1.32,"output":3.96,"cache_read":0.044}},"thinking":"max","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}}
+    {"type":"event","event":"config_changed","config":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":"deepseek/deepseek-v4-pro","default_thinking":"max","fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
+    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":"deepseek/deepseek-v4-pro","default_thinking":"max","fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
+    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":"deepseek/deepseek-v4-pro","default_thinking":"max","fallback_models":[],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
+    {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-v4-pro","provider":"deepseek","key":"deepseek/deepseek-v4-pro","name":"DeepSeek V4 Pro","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":false,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":1.32,"output":3.96,"cache_read":0.044}},"thinking":"max","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}}
     (deepseek/deepseek-v4-pro (On (Max)))
     |}]
 ;;
@@ -1809,8 +1904,8 @@ let%expect_test "set_config: omitted fields keep their values" =
   Queue.clear h.sent;
   [%expect
     {|
-    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":["openai/gpt-6-sol","deepseek/deepseek-flash"],"default_cwd":"/srv","default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
-    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"ask","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":["openai/gpt-6-sol","deepseek/deepseek-flash"],"default_cwd":"/srv","default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
+    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":["openai/gpt-6-sol","deepseek/deepseek-flash"],"default_cwd":"/srv","default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
+    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"ask","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":["openai/gpt-6-sol","deepseek/deepseek-flash"],"default_cwd":"/srv","default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
     {"type":"response","id":"r1","ok":false,"error":"fallback_models: unknown model \"nope\"; did you mean: openai/o3 (o3), openai/gpt-5 (GPT-5), openai/o3-pro (o3-pro)"}
     |}]
 ;;
@@ -1851,13 +1946,13 @@ let%expect_test
   Queue.clear h.sent;
   [%expect
     {|
-    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":["deepseek/deepseek-flash"],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
+    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":["deepseek/deepseek-flash"],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
     (config_changed
      (snippets (((name review) (text  "Review the diff.\
                                      \nBe brief.")))))
-    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":["deepseek/deepseek-flash"],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[{"name":"review","text":"Review the diff.\nBe brief."}],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
+    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":["deepseek/deepseek-flash"],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[{"name":"review","text":"Review the diff.\nBe brief."}],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
     {"type":"response","id":"r1","ok":false,"error":"config.snippets[0].name \"two words\" must be one word: non-empty, without spaces"}
-    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":["deepseek/deepseek-flash"],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"goal_max_continuations":20,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[{"name":"review","text":"Review the diff.\nBe brief."}],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
+    {"type":"response","id":"r1","ok":true,"result":{"scoped_models":[],"approval_mode":"auto","permissions":{"allow":[],"ask":[],"deny":[]},"default_model":null,"default_thinking":null,"fallback_models":["deepseek/deepseek-flash"],"default_cwd":null,"default_host":null,"worktrees_dir":"~/.prigh/worktrees","max_budget_usd":null,"resume_on_limit_reset":true,"ask_user_timeout_seconds":300,"archive_after_days":7,"notify":"bell","snippets":[{"name":"review","text":"Review the diff.\nBe brief."}],"auto_background_seconds":30,"generate_model":null,"mask_observations":true,"computer_screenshots":3,"computer_screenshots_max":8,"computer_native":true,"computer_stop_on_input":true,"computer_stop_keybind":"Ctrl+Shift+Escape","computer_monitor":null,"compact_at_tokens":200000,"compaction_model":null,"naming_model":null,"approval_model":null,"memory_note_max_bytes":null,"memory_max_notes":null,"trace":"default"}}
     (Ok
      ((((name review) (text  "Review the diff.\
                             \nBe brief.")))
@@ -1865,21 +1960,13 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "budget, goal and resume: methods, state fields and events" =
-  with_agent
-    [ Reply.text "working"
-    ; Reply.tool_call
-        ~id:"g1"
-        ~name:Goal.tool_name
-        ~arguments:{|{"summary":"it works"}|}
-        ()
-    ; Reply.text "done"
-    ]
+let%expect_test "budget and resume: methods, state fields and events" =
+  with_agent []
   @@ fun t agent h ->
   let state_fields () =
     match Rpc_json.state (Agent.state agent) with
     | `Object fields ->
-      List.iter [ "budget_usd"; "goal"; "resume_at_ms" ] ~f:(fun name ->
+      List.iter [ "budget_usd"; "resume_at_ms" ] ~f:(fun name ->
         printf
           "%s: %s\n"
           name
@@ -1891,43 +1978,21 @@ let%expect_test "budget, goal and resume: methods, state fields and events" =
   call t h ~params:{|{"usd": "lots"}|} "set_budget";
   state_fields ();
   call t h ~params:{|{"usd": null}|} "set_budget";
-  call t h "clear_goal";
-  call t h ~params:{|{"text": "make it work"}|} "set_goal";
-  Agent.wait_idle agent;
-  state_fields ();
-  call t h "resume_goal";
-  call t h "clear_goal";
   call t h "cancel_resume";
   call t h "resume_now";
   state_fields ();
-  (* The events a frontend sees for a goal. *)
-  Queue.iter h.sent ~f:(fun json ->
-    match Json.member "event" json with
-    | Some (`String "notice") -> print_endline (mask t (Json.to_string json))
-    | _ -> ());
   [%expect
     {|
     {"type":"response","id":"r1","ok":true,"result":{}}
     {"type":"response","id":"r1","ok":false,"error":"a budget must be a positive number of dollars, e.g. /budget 5 (or /budget off)"}
     {"type":"response","id":"r1","ok":false,"error":"param \"usd\" must be a number of dollars or null"}
     budget_usd: 5
-    goal: null
     resume_at_ms: null
-    {"type":"response","id":"r1","ok":true,"result":{}}
-    {"type":"response","id":"r1","ok":false,"error":"there is no goal; /goal TEXT sets one"}
-    {"type":"response","id":"r1","ok":true,"result":{}}
-    budget_usd: null
-    goal: {"text":"make it work","status":"done","continuations":1,"max_continuations":20,"summary":"it works"}
-    resume_at_ms: null
-    {"type":"response","id":"r1","ok":true,"result":{}}
     {"type":"response","id":"r1","ok":true,"result":{}}
     {"type":"response","id":"r1","ok":false,"error":"no run is waiting for a usage limit to reset (one is scheduled when a run stops at a limit whose reset time the provider gives)"}
     {"type":"response","id":"r1","ok":false,"error":"no run is waiting for a usage limit to reset (one is scheduled when a run stops at a limit whose reset time the provider gives)"}
     budget_usd: null
-    goal: null
     resume_at_ms: null
-    {"type":"event","event":"notice","text":"goal complete: it works"}
-    {"type":"event","event":"notice","text":"goal stopped: the run failed: faux provider: no scripted reply; /goal resume continues it"}
     |}]
 ;;
 
@@ -2062,12 +2127,12 @@ let%expect_test "a session left to run a queued follow-up stays live" =
     {|
     {"type":"response","id":"r1","ok":true,"result":{}}
     {"type":"response","id":"r1","ok":true,"result":{}}
-    {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}}
+    {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":0,"usage":{"input":0,"output":0,"cache_read":0},"cost_usd":0,"context_tokens":0,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}}
     [Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]
 
     go: running in list_sessions: true
     next: running in list_sessions: true
-    {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":4,"usage":{"input":20,"output":10,"cache_read":0},"cost_usd":1.8e-05,"context_tokens":10,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"goal":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","plan_mode":false,"no_host":null,"computer_control":null,"plan":null,"session_rules":[]}}}
+    {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":4,"usage":{"input":20,"output":10,"cache_read":0},"cost_usd":1.8e-05,"context_tokens":10,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}}
     ("reopened anew" true)
     ("another client joins the live agent" true)
     |}]
@@ -2221,4 +2286,165 @@ let%expect_test "the namespace's events go only to clients that signed in" =
       ; stranger = (events stranger : string list)
       }];
   [%expect {| ((signed_in (state sessions_changed)) (stranger ())) |}]
+;;
+
+let%expect_test
+    "client_message_id deduplicates prompt, steer, follow_up and persists \
+     across session reload"
+  =
+  with_agent [ Reply.text "first answer"; Reply.text "second answer" ]
+  @@ fun t agent h ->
+  let sid = (Agent.state agent).session_id in
+  let path = (Agent.state agent).session_path in
+  (* Wrong session param is rejected cleanly. *)
+  call
+    t
+    h
+    ~params:{|{"text": "wrong", "client_message_id": "m1", "session": "other"}|}
+    "prompt";
+  (* Valid prompt with client_message_id and matching session succeeds. *)
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "hello", "client_message_id": "m1", "session": %S}|}
+         sid)
+    "prompt";
+  Agent.wait_idle agent;
+  (* Re-sending the same client_message_id is a no-op (no second reply consumed). *)
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "hello", "client_message_id": "m1", "session": %S}|}
+         sid)
+    "prompt";
+  Agent.wait_idle agent;
+  (* get_pending confirms m1 and does not confirm unknown ids. *)
+  call
+    t
+    h
+    ~params:{|{"client_message_ids": ["m1", "missing"]}|}
+    "get_pending";
+  (* Reload the session from disk: O(1) index rehydrates and still deduplicates m1. *)
+  Agent.new_session agent;
+  Or_error.ok_exn (Agent.switch_session agent ~path);
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "hello", "client_message_id": "m1", "session": %S}|}
+         sid)
+    "prompt";
+  Agent.wait_idle agent;
+  call
+    t
+    h
+    ~params:{|{"client_message_ids": ["m1", "missing"]}|}
+    "get_pending";
+  (* A new client_message_id runs normally (consumes second answer). *)
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "next", "client_message_id": "m2", "session": %S}|}
+         sid)
+    "prompt";
+  Agent.wait_idle agent;
+  let user_texts =
+    List.filter_map (Agent.messages agent) ~f:(function
+      | Message.User { text; client_message_id; _ } ->
+        Some (text, client_message_id)
+      | _ -> None)
+  in
+  print_s [%sexp (user_texts : (string * string option) list)];
+  [%expect {|
+    {"type":"response","id":"r1","ok":false,"error":"session changed (attached to <id>, message was for other)"}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":true,"result":{"steer_texts":[],"follow_up_texts":[],"agents":[],"confirms":[],"questions":[],"confirmed_client_message_ids":["m1"]}}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":true,"result":{"steer_texts":[],"follow_up_texts":[],"agents":[],"confirms":[],"questions":[],"confirmed_client_message_ids":["m1"]}}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    (( "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\
+      \n\
+      \nhello" (m1))
+     (next (m2)))
+    |}]
+;;
+
+let%expect_test "client_message_id deduplicates active-run steer and follow_up" =
+  with_agent
+    [ Reply.tool_call
+        ~id:"c1"
+        ~name:"bash"
+        ~arguments:{|{"command":"sleep 5"}|}
+        ()
+    ]
+  @@ fun t agent h ->
+  let sid = (Agent.state agent).session_id in
+  call
+    t
+    h
+    ~params:
+      (sprintf {|{"text": "go", "client_message_id": "p1", "session": %S}|} sid)
+    "prompt";
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "steer once", "client_message_id": "s1", "session": %S}|}
+         sid)
+    "steer";
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "steer once", "client_message_id": "s1", "session": %S}|}
+         sid)
+    "steer";
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "follow once", "client_message_id": "f1", "session": %S}|}
+         sid)
+    "follow_up";
+  call
+    t
+    h
+    ~params:
+      (sprintf
+         {|{"text": "follow once", "client_message_id": "f1", "session": %S}|}
+         sid)
+    "follow_up";
+  call
+    t
+    h
+    ~params:{|{"text": "wrong session", "client_message_id": "s2", "session": "other"}|}
+    "steer";
+  call
+    t
+    h
+    ~params:{|{"client_message_ids": ["p1", "s1", "f1", "s2"]}|}
+    "get_pending";
+  call t h "abort";
+  Agent.wait_idle agent;
+  [%expect {|
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":true,"result":{}}
+    {"type":"response","id":"r1","ok":false,"error":"session changed (attached to <id>, message was for other)"}
+    {"type":"response","id":"r1","ok":true,"result":{"steer_texts":["steer once"],"follow_up_texts":["follow once"],"agents":[],"confirms":[],"questions":[],"interrupt_id":"<id>","confirmed_client_message_ids":["p1","s1","f1"]}}
+    {"type":"response","id":"r1","ok":true,"result":{"restored":["steer once","follow once"]}}
+    |}]
 ;;

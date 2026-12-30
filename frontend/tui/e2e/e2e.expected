@@ -15,9 +15,9 @@
  (hosts
   (((id backend) (name <host>) (cwd $TMP) (session_id null)
     (session_name null) (home $TMP))))
- (subagents ()) (jobs ()) (budget_usd null) (goal null) (reminders ())
- (resume_at_ms null) (approval_mode auto) (plan_mode false) (no_host null)
- (computer_control null) (plan null) (session_rules ()))
+ (subagents ()) (jobs ()) (budget_usd null) (reminders ())
+ (resume_at_ms null) (approval_mode auto) (no_host null)
+ (computer_control null) (session_rules ()))
 <- prompt: ()
   event state running=true model=deepseek/deepseek-flash
   event user "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nhello there"
@@ -98,9 +98,9 @@
  (hosts
   (((id backend) (name <host>) (cwd $TMP) (session_id null)
     (session_name null) (home $TMP))))
- (subagents ()) (jobs ()) (budget_usd null) (goal null) (reminders ())
- (resume_at_ms null) (approval_mode auto) (plan_mode false) (no_host null)
- (computer_control null) (plan null) (session_rules ()))
+ (subagents ()) (jobs ()) (budget_usd null) (reminders ())
+ (resume_at_ms null) (approval_mode auto) (no_host null)
+ (computer_control null) (session_rules ()))
 <- session_stats: ((message_count 2) (turns 1) (tool_calls ())
  (usage ((input 10) (output 5) (cache_read 0))) (cost_usd 9e-06)
  (context_percent 0.001) (model_changes 2) (compactions 0) (masks 0)
@@ -265,19 +265,11 @@ btw backend exited
   event assistant_end End_turn
   event state running=false model=anthropic/claude-fable-5-1
 fallback backend exited
-<- set_mode: ((approval_mode Ask) (plan_mode false) (plan ()) (session_rules ()))
+<- set_mode: ((approval_mode Ask) (session_rules ()))
 <- prompt: ()
   event state running=false model=deepseek/deepseek-flash
   event state running=true model=deepseek/deepseek-flash
   event user "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\ngo"
-  event message_end
-  event message_start
-  event text_delta "planning"
-  event assistant_end Tool_use
-  event tool_start update_plan
-  event state running=true model=deepseek/deepseek-flash
-  event tool_end update_plan
-  event message_start
   event message_end
   event message_start
   event text_delta "running"
@@ -285,7 +277,7 @@ fallback backend exited
   event tool_start bash
   event tool_confirm bash echo e2e-ran
 <- get_pending: (Ok
- (((steer_texts ()) (follow_up_texts ()) (agents ())
+ (((steer_texts ()) (follow_up_texts ()) (interrupt_id ()) (agents ())
    (confirms
     (((call_id c1) (agent_id ()) (name bash) (summary "echo e2e-ran")
       (rules ("bash(echo:*)")))))
@@ -303,7 +295,8 @@ fallback backend exited
   event tool_start ask_user
   event ask_user q1 (1 questions)
 <- get_pending: (Ok
- (((steer_texts ()) (follow_up_texts ()) (agents ()) (confirms ())
+ (((steer_texts ()) (follow_up_texts ()) (interrupt_id ()) (agents ())
+   (confirms ())
    (questions
     (((call_id q1)
       (questions
@@ -322,12 +315,7 @@ fallback backend exited
   event text_delta "done"
   event assistant_end End_turn
   event state running=false model=deepseek/deepseek-flash
-<- get_state: ((approval_mode Ask) (plan_mode false)
- (plan
-  (((explanation ())
-    (steps
-     (((step look) (status Completed)) ((step ask) (status In_progress)))))))
- (session_rules ("bash(echo:*)")))
+<- get_state: ((approval_mode Ask) (session_rules ("bash(echo:*)")))
 approvals backend exited
 <- prompt: ()
   event state running=true model=deepseek/deepseek-flash

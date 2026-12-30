@@ -5,7 +5,7 @@ open! Import
     reasoning, tool host, folder, branch, activity, context and cost in the
     session's place, so that the chrome around its chat (the composer's
     chips, the line under it, the context ring) is the subagent's. The
-    session's modes, plan, goal, budget, reminders and its own subagents and
+    session's modes, budget, reminders and its own subagents and
     jobs belong to the main agent: none of them here. *)
 
 val of_agent

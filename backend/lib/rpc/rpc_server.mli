@@ -33,6 +33,12 @@ open! Import
     stays on disk, with its tool host, so it is on the same host when loaded
     again). *)
 
+(** [apply_model_preset] takes a qualified [model] key, [thinking] (a
+    concrete level or [default] resolved against the current catalogue),
+    optional [access] (approval mode), optional harness [account] and
+    [compaction] (1–80 percent). It validates the target before switching
+    engines and returns the resulting session state. Presets themselves
+    are stored through [set_prefs] and [get_prefs]. *)
 val methods : string list
 
 type t
@@ -114,6 +120,7 @@ val create
   -> ?mcp_auth:Mcp_auth.t
        (** the user's MCP sign-ins (the sessions' own), whose changes every
            client hears as [mcp_auth_changed] *)
+  -> ?backups:Backups.t
   -> ?nix_store:Nix_store.t
        (** for superusers' [nix_store_status] and [nix_store_gc] (without
            it they fail) *)

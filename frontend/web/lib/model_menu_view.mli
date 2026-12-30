@@ -14,5 +14,5 @@ val view
   -> Node.t
 
 (** What the access button says for a mode: ["Full access"] (auto),
-    ["Ask first"], ["Auto-edit"], ["Smart"], ["Plan"]. *)
+    ["Ask first"], ["Auto-edit"], ["Smart"]. *)
 val access_label : Session_mode.t -> string

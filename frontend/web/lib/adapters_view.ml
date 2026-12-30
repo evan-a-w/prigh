@@ -149,13 +149,23 @@ let refresh_row (m : App.Model.t) ~inject =
     ]
 ;;
 
-let login_row ~inject ~importing (l : Adapter_login.t) =
+let login_choice ~inject (l : Adapter_login.t) =
   let who = Session_engine.adapter_label l.adapter in
   let current =
     match l.login with
     | None -> who ^ "'s own"
     | Some c -> c.label
   in
+  select
+    ~cls:"adapter-login-choice"
+    ~title:(sprintf "Choose %s's login (/adapters login %s)" who l.adapter)
+    ~label:(sprintf "%s login: %s" who current)
+    ~on_click:(inject (Action.Run ("/adapters login " ^ l.adapter)))
+    current
+;;
+
+let login_row ~inject ~importing (l : Adapter_login.t) =
+  let who = Session_engine.adapter_label l.adapter in
   row
     ~cls:
       ("adapter-login adapter-login-"
@@ -173,12 +183,7 @@ let login_row ~inject ~importing (l : Adapter_login.t) =
          who
          who
          (Adapter_login.provider_name l))
-    [ select
-        ~cls:"adapter-login-choice"
-        ~title:(sprintf "Choose %s's login (/adapters login %s)" who l.adapter)
-        ~label:(sprintf "%s login: %s" who current)
-        ~on_click:(inject (Action.Run ("/adapters login " ^ l.adapter)))
-        current
+    [ login_choice ~inject l
     ; (if Option.equal String.equal importing (Some l.adapter)
        then
          button

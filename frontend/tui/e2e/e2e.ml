@@ -603,7 +603,7 @@ let main () =
         print_endline "fallback backend exited";
         return ()
     in
-    (* Approvals, the plan and questions: set_mode, a confirmation answered
+    (* Approvals and questions: set_mode, a confirmation answered
        with "always", get_pending as a reconnecting frontend sees it, and an
        ask_user answered. *)
     let approvals_script = Filename.concat tmp "approvals.json" in
@@ -611,7 +611,6 @@ let main () =
       approvals_script
       ~data:
         {|[
-  {"text":"planning","tool_calls":[{"id":"p1","name":"update_plan","arguments":{"plan":[{"step":"look","status":"completed"},{"step":"ask","status":"in_progress"}]}}]},
   {"text":"running","tool_calls":[{"id":"c1","name":"bash","arguments":{"command":"echo e2e-ran"}}]},
   {"text":"asking","tool_calls":[{"id":"q1","name":"ask_user","arguments":{"questions":[{"question":"Which?","options":[{"label":"x"},{"label":"y"}]}]}}]},
   {"text":"done"}
@@ -650,8 +649,6 @@ let main () =
           | Ok s ->
             [%sexp
               { approval_mode = (s.approval_mode : Approval_mode.t)
-              ; plan_mode = (s.plan_mode : bool)
-              ; plan = (s.plan : Plan.t option)
               ; session_rules = (s.session_rules : string list)
               }]
           | Error e -> [%sexp (e : Error.t)]

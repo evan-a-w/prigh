@@ -5,7 +5,6 @@ type t =
   { host : string
   ; cwd : string
   ; tools : string list
-  ; plan_mode : bool
   ; chat_mode : bool
         [@sexp.bool] [@jsonaf.default false] [@jsonaf_drop_default.equal]
   ; client : Client_kind.t option [@sexp.option] [@jsonaf.option]
@@ -14,6 +13,13 @@ type t =
         [@sexp.list] [@jsonaf.default []] [@jsonaf_drop_default.equal]
   }
 [@@deriving sexp, jsonaf, equal]
+
+let t_of_jsonaf = function
+  | `Object fields ->
+    t_of_jsonaf
+      (`Object (List.Assoc.remove fields "plan_mode" ~equal:String.equal))
+  | json -> t_of_jsonaf json
+;;
 
 let note (kind : Injected.Note.Kind.t) text = Some { Injected.Note.kind; text }
 
@@ -31,15 +37,7 @@ let mode_notes ~told now ~host_name =
                 (if String.is_empty host_name then now.host else host_name))
            ~cwd:now.cwd)
   in
-  let plan_mode =
-    if Bool.equal told.plan_mode now.plan_mode
-    then None
-    else
-      note
-        (Plan_mode { on = now.plan_mode })
-        (System_prompt.plan_mode_note ~on:now.plan_mode)
-  in
-  List.filter_opt [ chat; plan_mode ]
+  Option.to_list chat
 ;;
 
 let told_modes ~told now =
@@ -50,9 +48,8 @@ let told_modes ~told now =
     ; cwd = now.cwd
     ; tools = now.tools
     ; chat_mode = false
-    ; plan_mode = now.plan_mode
     }
-  else { told with plan_mode = now.plan_mode }
+  else told
 ;;
 
 let notes ~told now ~host_name =

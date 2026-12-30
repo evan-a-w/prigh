@@ -518,12 +518,10 @@ let%expect_test "claude: models from its handshake; switching them mid-session" 
     agent
     (List.find_exn models ~f:(fun m -> String.equal m.id "opus"));
   Or_error.ok_exn (Agent.set_thinking agent (On (Some High)));
-  Agent.set_mode agent ~plan:true;
   prompt agent "plan it";
   [%expect
     {|
     claude got set_model {"model":"opus"}
-    claude got set_permission_mode {"mode":"plan"}
     claude got set_max_thinking_tokens {"max_thinking_tokens":32000}
     claude got user "plan it"
     assistant (claude/opus, End_turn): "done"

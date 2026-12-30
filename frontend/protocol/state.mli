@@ -73,7 +73,6 @@ type t =
   ; jobs : Job.t list
   ; automations : Automation.t list option [@sexp.option]
   ; budget_usd : float option (** no turn starts once [cost_usd] reaches it *)
-  ; goal : Goal.t option
   ; reminders : Reminder.t list (** [/remind] *)
   ; session_tree : Session_node.t list [@sexp.omit_nil]
   ; session_ancestors : Session_ancestor.t list [@sexp.omit_nil]
@@ -81,14 +80,12 @@ type t =
   ; resume_at : Time_ns.t option
     (** when a run stopped by a usage limit resumes by itself *)
   ; approval_mode : Approval_mode.t
-  ; plan_mode : bool (** read-only planning, until the user turns it off *)
   ; no_host : string option
     (** why a message cannot run now (no tool host), and
         what to do *)
   ; computer_control : string option
     (** the host (its name) whose screen the user allowed prigh to control,
         while that lasts *)
-  ; plan : Plan.t option (** the model's [update_plan] *)
   ; session_rules : string list
     (** rules the user allowed for the session ("don't ask again") *)
   ; allowed_calls : string list

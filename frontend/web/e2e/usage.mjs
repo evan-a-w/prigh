@@ -116,6 +116,10 @@ const open = async (viewport, { phone = false, safe = false } = {}) => {
   page.on("pageerror", error => errors.push(`page: ${error.message}`));
   if (safe) {
     const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setEmulatedMedia", { features: [
+      { name: "display-mode", value: "standalone" },
+      { name: "prefers-reduced-motion", value: "reduce" },
+    ] });
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
   }
   return page;
@@ -140,6 +144,17 @@ const signIn = async p => {
 const run = async (p, command) => {
   await composer(p).fill(command);
   await composer(p).press("Control+Enter");
+};
+const checkProviders = async (p, label) => {
+  await run(p, "/auth");
+  const openai = p.locator(".auth-row").filter({ hasText: "OpenAI API" });
+  await openai.getByText("ChatGPT", { exact: true }).waitFor();
+  await openai.scrollIntoViewIfNeeded();
+  await screenshot(p, label);
+  if (await p.locator(".auth-list").evaluate(el => el.scrollWidth > el.clientWidth))
+    throw new Error("Providers overflow horizontally");
+  await p.keyboard.press("Escape");
+  await p.locator(".auth-dialog").waitFor({ state: "detached" });
 };
 const panel = p => p.locator(".settings-panel");
 const loaded = p => p.locator(".usage-refresh button:not([disabled])", { hasText: "Refresh" }).waitFor();
@@ -188,6 +203,7 @@ const targets = p =>
 const page = await open({ width: 1280, height: 800 });
 try {
   await signIn(page);
+  await checkProviders(page, "providers");
   await openUsage(page);
   section("opened");
   await show(page);
@@ -223,6 +239,7 @@ try {
     const phone = await open({ width: w, height: h }, { phone: true, safe });
     await signIn(phone);
     await phone.addStyleTag({ content: "*, *::before, *::after { animation: none !important; transition: none !important; }" });
+    await checkProviders(phone, `providers-${tag}`);
     await openUsage(phone);
     section(`phone ${tag}`);
     console.log(`fits: ${await fits(phone)}; targets: ${await targets(phone)}`);

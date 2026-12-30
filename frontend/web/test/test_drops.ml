@@ -31,6 +31,32 @@ let show h =
         ~lost:(m.drops.lost : int)]
 ;;
 
+let%expect_test "local send failures keep the original delivery retryable" =
+  List.iter
+    [ "not connected"; "websocket not open"; "send failed: NetworkError" ]
+    ~f:(fun reason ->
+      let h = session () in
+      Harness.quiet h (fun () ->
+        Harness.type_ h "keep this";
+        Harness.act h Send;
+        Harness.type_ h "next draft";
+        Harness.fail h "prompt" reason);
+      let m = Harness.model h in
+      let d = List.hd_exn m.pending.deliveries in
+      let retryable =
+        match d.status with
+        | Failed { safe_retry = true; _ } -> true
+        | _ -> false
+      in
+      printf "%s / %s / retryable=%b\n" d.text m.draft retryable);
+  [%expect
+    {|
+    keep this / next draft / retryable=true
+    keep this / next draft / retryable=true
+    keep this / next draft / retryable=true
+    |}]
+;;
+
 (* Connected again; the state comes, the connection goes before the
    session's messages do. *)
 let lost_while_loading h ~generation =

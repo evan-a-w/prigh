@@ -4,8 +4,7 @@ open! Core
 
 val all : Tool.t list
 
-(** The main agent's tools for the user and the session: [update_plan]
-    ({!Plan}) and [ask_user]. Not in [all]: tool hosts do not run them. *)
+(** [ask_user] and [render_ui]. Tool hosts do not run them. *)
 val interaction : Tool.t list
 
 (** Built-in tools that stand in for one of [all] for some models
@@ -38,7 +37,7 @@ val unavailable : depth:int -> string -> string option
 (** The tools available to an agent at [depth]: the parent's [parent] tools,
     restricted to [only] if given. The [subagent] tool (and
     [subagent_continue]) is dropped at depth 2 and beyond so that delegation
-    cannot recurse further, and the subagent controls ([subagent_status], ...), {!interaction}, [goal_complete] and [memory] at
+    cannot recurse further, and the subagent controls ([subagent_status], ...), {!interaction} and [memory] at
     depth 1 and beyond, where subagents run synchronously and nobody can be
     asked. There [bash] is {!Tool_bash.subagent_tool}. [only] with [bash]
     also gets the job tools ([job_output], [job_kill], ...) [parent] has:

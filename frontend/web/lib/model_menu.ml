@@ -9,26 +9,18 @@ module Tab = struct
 end
 
 type t =
-  { mode : Engine_mode.t
-  ; tab : Tab.t
+  { tab : Tab.t
   ; more : bool
   ; access_open : bool
-  ; engine_open : bool
+  ; editor : Preset_editor.t option
   }
 [@@deriving sexp_of, equal]
 
 let init =
-  { mode = Engine_mode.Native
-  ; tab = Favourites
-  ; more = false
-  ; access_open = false
-  ; engine_open = false
-  }
+  { tab = Favourites; more = false; access_open = false; editor = None }
 ;;
 
-let shown = 6
-
-let offered (models : Llm.t list) ~(auth : Auth_status.t list) ~current =
+let available ~(auth : Auth_status.t list) (l : Llm.t) =
   (* A provider prigh has no login for is a CLI's (Codex, Claude Code), which
      lists only what its own login offers. *)
   let signed_in provider =
@@ -39,9 +31,14 @@ let offered (models : Llm.t list) ~(auth : Auth_status.t list) ~current =
     | None -> true
     | Some s -> Option.is_some s.configured
   in
+  signed_in l.provider
+  && ((not (String.equal l.id "default"))
+      || Engine_mode.equal (Engine_mode.of_provider l.provider) Native)
+;;
+
+let offered (models : Llm.t list) ~auth ~current =
   List.filter models ~f:(fun model ->
-    Option.equal String.equal current (Some model.key)
-    || ((not model.legacy) && signed_in model.provider))
+    Option.equal String.equal current (Some model.key) || available ~auth model)
 ;;
 
 (* The first run of digits and dots: "GPT-6.2 Sol" is [6; 2]. *)
@@ -91,9 +88,27 @@ let newest_first models =
     | _ -> sorted, m)
 ;;
 
-let models_for_mode mode (models : Llm.t list) =
-  List.filter models ~f:(fun (m : Llm.t) ->
-    Engine_mode.equal (Engine_mode.of_provider m.provider) mode)
+let project models ~(presets : Model_preset.t list) ~current ~favourites =
+  let curated =
+    List.filter_map presets ~f:(fun p ->
+      Option.map (Preset_editor.model models p.model) ~f:(fun l ->
+        { l with name = p.name; provider = Preset_editor.maker l; key = p.id }))
+  in
+  let extras =
+    List.filter_map models ~f:(fun (l : Llm.t) ->
+      if
+        (Option.equal String.equal current (Some l.key)
+         || List.mem favourites l.key ~equal:String.equal)
+        && (not (String.equal l.id "default"))
+        && not
+             (List.exists presets ~f:(fun p ->
+                Option.exists
+                  (Preset_editor.model models p.model)
+                  ~f:(fun row -> String.equal row.key l.key)))
+      then Some { l with provider = Preset_editor.maker l }
+      else None)
+  in
+  curated @ extras
 ;;
 
 let providers (models : Llm.t list) =
@@ -104,61 +119,36 @@ let providers (models : Llm.t list) =
   |> List.rev
 ;;
 
-let tabs ~mode models =
-  let models = models_for_mode mode models in
+let tabs models =
   Tab.Favourites :: List.map (providers models) ~f:(fun p -> Tab.Provider p)
 ;;
 
-let tab_for_mode mode (models : Llm.t list) ~current =
-  let models = models_for_mode mode models in
-  match
-    List.find models ~f:(fun (l : Llm.t) ->
-      Option.equal String.equal current (Some l.key))
-  with
-  | Some l -> Tab.Provider l.provider
-  | None ->
-    (match providers models with
-     | p :: _ -> Provider p
-     | [] -> Favourites)
+let opening (models : Llm.t list) ~current =
+  let tab =
+    match
+      List.find models ~f:(fun l ->
+        Option.equal String.equal current (Some l.key))
+    with
+    | Some l -> Tab.Provider l.provider
+    | None -> List.nth (tabs models) 1 |> Option.value ~default:Tab.Favourites
+  in
+  { init with tab }
 ;;
 
-let opening (models : Llm.t list) ~mode ~current =
-  { init with mode; tab = tab_for_mode mode models ~current }
-;;
-
-let set_mode ?current (_t : t) mode models =
-  { init with mode; tab = tab_for_mode mode models ~current }
-;;
-
-let rows ?current t (models : Llm.t list) ~favourites =
-  let models = models_for_mode t.mode models in
+let rows ?current ~previous t (models : Llm.t list) ~favourites =
   match t.tab with
   | Favourites ->
     ( List.filter_map favourites ~f:(fun key ->
         List.find models ~f:(fun (l : Llm.t) -> String.equal l.key key))
     , 0 )
   | Provider p ->
-    let all =
-      newest_first
-        (List.filter models ~f:(fun (l : Llm.t) -> String.equal l.provider p))
+    let all = List.filter models ~f:(fun l -> String.equal l.provider p) in
+    let first, older =
+      List.partition_tf all ~f:(fun l ->
+        (not (List.mem previous l.key ~equal:String.equal))
+        || Option.equal String.equal current (Some l.key))
     in
-    if t.more
-    then all, 0
-    else (
-      let first = List.take all shown in
-      (* The session's model is in the list even when it is an old one. *)
-      let first =
-        match
-          List.find all ~f:(fun (l : Llm.t) ->
-            Option.equal String.equal current (Some l.key))
-        with
-        | Some l
-          when not
-                 (List.exists first ~f:(fun (f : Llm.t) ->
-                    String.equal f.key l.key)) -> first @ [ l ]
-        | _ -> first
-      in
-      first, Int.max 0 (List.length all - List.length first))
+    if t.more then first @ older, 0 else first, List.length older
 ;;
 
 let set_tab t tab =
@@ -166,7 +156,7 @@ let set_tab t tab =
 ;;
 
 let step t models delta =
-  let tabs = Array.of_list (tabs ~mode:t.mode models) in
+  let tabs = Array.of_list (tabs models) in
   let n = Array.length tabs in
   let i =
     Array.findi tabs ~f:(fun _ tab -> Tab.equal tab t.tab)

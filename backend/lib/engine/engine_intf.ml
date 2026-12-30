@@ -55,7 +55,6 @@ module Turn = struct
       ; prompts : Message.t list (** already in the session *)
       ; thinking : Thinking.t
       ; approval : Approval_mode.t
-      ; plan : bool (** plan mode *)
       ; model : string option
         (** the external harness's model to use: [None] for its default (or,
             in the harness, the session's) *)
@@ -111,7 +110,9 @@ module type Runner_api = sig
     :  ?close:(unit -> unit)
     -> ?on_backend:bool
     -> ?rewind:(Session.t -> to_:string -> unit Or_error.t)
-    -> ?limits:(unit -> Subscription_usage.Status.t option)
+    -> ?limits:
+         (unit
+          -> (Account_ref.t option * Subscription_usage.Status.t option) option)
     -> ?live:(unit -> bool)
     -> ?prewarm:(Services.t -> Turn.Input.t -> unit)
     -> ?compacted:(unit -> unit)
@@ -135,7 +136,9 @@ module type Runner_api = sig
   val context : t -> Context_size.t
 
   (** See [create]: [None] for the harness. *)
-  val limits : t -> Subscription_usage.Status.t option
+  val limits
+    :  t
+    -> (Account_ref.t option * Subscription_usage.Status.t option) option
 
   (** See [create]: [false] for the harness. *)
   val live : t -> bool

@@ -92,8 +92,6 @@ let%expect_test "every command does something (none is unknown)" =
     /code-font                 Settings
     /confirm                   picker: Mode, also for new sessions
     /mode                      picker: When tools ask first (Alt+M cycles)
-    /plan                      rpc set_mode
-    /todos                     toast: No plan: the model has not made one (it makes one with update_plan).
     /permissions               permissions dialog
     /notify                    toast: Notifications are on, but the browser has not been asked yet: /notify on asks it
     /usage                     Settings
@@ -141,7 +139,6 @@ let%expect_test "every command does something (none is unknown)" =
     /skill:                    loading Skills: rpc push_pref, rpc list_skills
     /mcp                       loading MCP servers: rpc push_pref, rpc list_mcp
     /budget                    toast: No budget ($0.00 spent): /budget DOLLARS stops the agent starting turns once the session has cost that much
-    /goal                      toast: No goal: /goal TEXT sets one, and the agent keeps working until it judges it met
     /remind                    toast: No reminders yet: /remind stop TEXT or /remind every N TEXT adds one
     /resume                    toast: No resume is scheduled: one is when a run stops at a usage limit whose reset time the provider gives; runs stopped by a usage limit resume by themselves when it resets (/resume off keeps them stopped)
     /downsize-images           rpc downsize_images
@@ -1547,9 +1544,10 @@ let%expect_test "/setusr: a superuser acts as another user, and back" =
       ((keys
         (web.theme web.accent web.radius web.font web.code-font web.notify
          web.verbosity web.terminal-open web.review web.code-size
-         favourite-models history web.migrated web.sidebar-width web.files-width
-         web.files-preview-width web.terminal-height web.review-chat-width
-         web.review-files-width web.review-margin-width web.editor-tree-width))))
+         web.model-presets favourite-models history web.migrated
+         web.sidebar-width web.files-width web.files-preview-width
+         web.terminal-height web.review-chat-width web.review-files-width
+         web.review-margin-width web.editor-tree-width))))
      (tag Prefs))
     Back to alice
     |}];
@@ -1601,9 +1599,10 @@ let%expect_test "/retry-backend-connection, /state, /clear, /quit" =
       ((keys
         (web.theme web.accent web.radius web.font web.code-font web.notify
          web.verbosity web.terminal-open web.review web.code-size
-         favourite-models history web.migrated web.sidebar-width web.files-width
-         web.files-preview-width web.terminal-height web.review-chat-width
-         web.review-files-width web.review-margin-width web.editor-tree-width))))
+         web.model-presets favourite-models history web.migrated
+         web.sidebar-width web.files-width web.files-preview-width
+         web.terminal-height web.review-chat-width web.review-files-width
+         web.review-margin-width web.editor-tree-width))))
      (tag Prefs))
     (Rpc (method_ get_messages_page)
      (params ((session /sessions/s1.jsonl) (limit 1000000)))
@@ -1635,9 +1634,8 @@ let%expect_test "/retry-backend-connection, /state, /clear, /quit" =
      (thinking default) (running false) (message_count 0)
      (usage ((input 0) (output 0) (cache_read 0))) (cost_usd 0)
      (context_tokens 0) (active_host backend) (active_host_name ()) (hosts ())
-     (subagents ()) (jobs ()) (budget_usd ()) (goal ()) (reminders ())
-     (resume_at ()) (approval_mode Auto) (plan_mode false) (plan ())
-     (session_rules ()))
+     (subagents ()) (jobs ()) (budget_usd ()) (reminders ()) (resume_at ())
+     (approval_mode Auto) (session_rules ()))
     (Done)
     |}];
   H.key h "Escape" ~target:Page;

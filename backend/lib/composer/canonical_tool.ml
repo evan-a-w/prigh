@@ -297,21 +297,6 @@ let file_change ~native_name input =
   | _ -> { name = native_name; arguments = input; native_name }
 ;;
 
-let plan_step json =
-  match
-    first_string json [ "step"; "content"; "text" ], string_field json "status"
-  with
-  | Some step, status ->
-    let status =
-      match Option.map status ~f:String.lowercase with
-      | Some ("in_progress" | "inprogress" | "active") -> "in_progress"
-      | Some ("completed" | "done" | "complete") -> "completed"
-      | _ -> "pending"
-    in
-    Some (`Object [ "step", str step; "status", str status ])
-  | None, _ -> None
-;;
-
 let codex_activity = "subAgentActivity"
 
 (* Codex v2 gives us /root/parent/child_name instead of the delegated prompt.
@@ -447,21 +432,6 @@ let of_start_with
     ; arguments = input
     ; native_name
     }
-  | Todo ->
-    (match
-       Option.first_some (list_field input "todos") (list_field input "plan")
-     with
-     | Some steps ->
-       { name = Plan.tool_name
-       ; arguments =
-           obj
-             [ Some ("plan", `Array (List.filter_map steps ~f:plan_step))
-             ; Option.map (string_field input "explanation") ~f:(fun e ->
-                 "explanation", str e)
-             ]
-       ; native_name
-       }
-     | None -> keep ())
   | Subagent when String.equal native_name codex_activity ->
     codex_subagent input
   | Subagent ->
@@ -526,22 +496,4 @@ let result_text t ~ok ~output ~(changes : Adapter_event.Change.t list) =
       ("Success. Updated the following files:" :: List.map changes ~f:label)
     ^ if List.is_empty diffs then "" else "\n\n" ^ String.concat diffs
   | _ -> output
-;;
-
-let of_plan (plan : Plan.t) =
-  { name = Plan.tool_name
-  ; arguments =
-      obj
-        [ Some
-            ( "plan"
-            , `Array
-                (List.map plan.steps ~f:(fun (s : Plan.Step.t) ->
-                   `Object
-                     [ "step", str s.step
-                     ; "status", str (Plan.Status.to_string s.status)
-                     ])) )
-        ; Option.map plan.explanation ~f:(fun e -> "explanation", str e)
-        ]
-  ; native_name = "plan"
-  }
 ;;

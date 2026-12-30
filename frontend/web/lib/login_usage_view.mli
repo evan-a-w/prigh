@@ -7,6 +7,9 @@ open! Import
     over 7 and 30 days (an API key's cost too), and for a login the user
     shares, each user's part ([account_usage]). *)
 
+(** A generic subscription label is replaced by the lab and reported tier. *)
+val named_by_lab : lab:string -> Prigh_ui.Provider_logins.Login.t -> bool
+
 (** A login's row, as Settings → Models → Providers and Settings → Usage
     list them under its provider's name: its label ("Team (from dave)",
     "Claude Pro/Max" for "Anthropic (Claude Pro/Max)"), what it is and its
@@ -15,6 +18,7 @@ open! Import
 val row
   :  App.Model.t
   -> inject:(App.Action.t -> unit Vdom.Effect.t)
+  -> lab:string
   -> Prigh_ui.Provider_logins.Login.t
   -> Vdom.Node.t
 

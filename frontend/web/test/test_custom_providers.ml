@@ -330,12 +330,16 @@ let%expect_test "custom providers in /auth, /login and /logout: edit and remove"
     (Focus dialog)
     Providers
     (Close (Esc))
-    Anthropic logged in with oauth (auth.json)
+    Anthropic Connected
+    Claude auth.json
     (Log out)
-    OpenAI API not logged in
+    OpenAI Not connected
+    OpenAI API Choose a login method
     (Log in)
-    DeepSeek not logged in
+    DeepSeek Not connected
+    DeepSeek Choose a login method
     (Log in)
+    A aiproxy Connected
     aiproxy custom, http://localhost:3000/v1, OpenAI chat completions (/chat/completions), no key
     (Edit) (Remove)
     Git hosting

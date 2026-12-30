@@ -14,9 +14,7 @@ let all =
   ]
 ;;
 
-(* What the main agent uses to talk to the user: [update_plan], [ask_user],
-   [render_ui]. *)
-let interaction = [ Plan.tool; Tool_ask_user.tool; Tool_render_ui.tool ]
+let interaction = [ Tool_ask_user.tool; Tool_render_ui.tool ]
 let variants = [ Tool_apply_patch.tool ]
 let builtin = all @ variants
 let find name = List.find builtin ~f:(fun t -> String.equal (Tool.name t) name)
@@ -68,13 +66,9 @@ let subagent_control =
   [ "subagent_status"; "subagent_cancel"; "subagent_message" ]
 ;;
 
-(* The session's plan, goal, plan mode, the user and their memory belong to
-   the main agent. *)
 let main_agent_only =
-  [ Plan.tool_name
-  ; Tool_ask_user.name
+  [ Tool_ask_user.name
   ; Tool_render_ui.name
-  ; Goal.tool_name
   ; Tool_memory.name
   ; Tool_custom_instructions.name
   ; Tool_review_reply.name
@@ -101,9 +95,9 @@ let unavailable ~depth name =
   else if depth >= 1 && mem main_agent_only name
   then
     Some
-      "it is the main agent's (the user's plan, questions, components, goal, \
-       memory and custom instructions), and you are a subagent: put what you \
-       need from the user in your report"
+      "it is the main agent's (the user's questions, components, memory and \
+       custom instructions), and you are a subagent: put what you need from \
+       the user in your report"
   else if depth >= 1 && mem between_sessions name
   then
     Some

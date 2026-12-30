@@ -35,6 +35,7 @@ module Entry = struct
           { model : string
           ; thinking : Thinking.t
           ; account : string option [@jsonaf.option] [@sexp.option]
+          ; compact_percent : int option [@jsonaf.option] [@sexp.option]
           }
       | Compaction of
           { summary : string
@@ -60,12 +61,10 @@ module Entry = struct
           ; host : Host.t option [@jsonaf.option] [@sexp.option]
           }
       | System_prompt of { text : string }
-      | Goal of { goal : Goal.t option }
       | Reminders of { reminders : Reminder.t list }
       | Budget of { usd : float option }
       | Approval of
           { mode : string
-          ; plan : bool
           ; chat : bool
                 [@sexp.bool]
                 [@jsonaf.default false]
@@ -133,6 +132,21 @@ module Entry = struct
       | Agent_compacted of
           { tokens_after : int option [@jsonaf.option] [@sexp.option] }
     [@@deriving sexp, jsonaf]
+
+    (* A saved read-only session must never fall back to its previous
+       (possibly unrestricted) approval mode. *)
+    let t_of_jsonaf = function
+      | `Array [ `String "Approval"; `Object fields ] ->
+        let fields =
+          match List.Assoc.find fields "plan" ~equal:String.equal with
+          | Some `True ->
+            List.Assoc.add fields ~equal:String.equal "mode" (`String "ask")
+          | _ -> fields
+        in
+        let fields = List.Assoc.remove fields "plan" ~equal:String.equal in
+        t_of_jsonaf (`Array [ `String "Approval"; `Object fields ])
+      | json -> t_of_jsonaf json
+    ;;
   end
 
   type t =
@@ -160,7 +174,6 @@ end
 module Mode = struct
   type t =
     { approval : string
-    ; plan : bool
     ; chat : bool
     }
   [@@deriving sexp_of, equal]
@@ -248,13 +261,13 @@ module Path_state = struct
     ; approval : Mode.t option
     ; told_environment : Told_environment.t option
     ; system_prompt : string option
-    ; goal : Goal.t option
     ; reminders : Reminder.t list
     ; budget : float option option
     ; model : (string * Thinking.t) option
     ; engine : (string * string option) option
     ; antigravity_login : string option
     ; account : string option
+    ; compact_percent : int option
     ; rev_allow_rules : string list
     ; rev_allowed_calls : Allowed_call.t list
     ; forgot_all : string option
@@ -271,13 +284,13 @@ module Path_state = struct
     ; approval = None
     ; told_environment = None
     ; system_prompt = None
-    ; goal = None
     ; reminders = []
     ; budget = None
     ; model = None
     ; engine = None
     ; antigravity_login = None
     ; account = None
+    ; compact_percent = None
     ; rev_allow_rules = []
     ; rev_allowed_calls = []
     ; forgot_all = None
@@ -437,7 +450,6 @@ let worth_saving (line : Line.t) =
           | Description _
           | Cwd _
           | System_prompt _
-          | Goal _
           | Reminders _
           | Budget _
           | Approval _
@@ -886,7 +898,6 @@ let step ~find position (s : Path_state.t) (e : Entry.t) : Path_state.t =
     | Description _
     | Cwd _
     | System_prompt _
-    | Goal _
     | Reminders _
     | Budget _
     | Approval _
@@ -938,15 +949,14 @@ let step ~find position (s : Path_state.t) (e : Entry.t) : Path_state.t =
   in
   match e.payload with
   | Masked { through } -> { s with masked_through = Some through }
-  | Approval { mode; plan; chat } ->
-    { s with approval = Some { approval = mode; plan; chat } }
+  | Approval { mode; chat } ->
+    { s with approval = Some { approval = mode; chat } }
   | Told_environment told -> { s with told_environment = Some told }
   | System_prompt { text } -> { s with system_prompt = Some text }
-  | Goal { goal } -> { s with goal }
   | Reminders { reminders } -> { s with reminders }
   | Budget { usd } -> { s with budget = Some usd }
-  | Model { model; thinking; account } ->
-    { s with model = Some (model, thinking); account }
+  | Model { model; thinking; account; compact_percent } ->
+    { s with model = Some (model, thinking); account; compact_percent }
   | Engine { engine; adapter; antigravity_login } ->
     { s with engine = Some (engine, adapter); antigravity_login }
   | Allow_rule { rule } ->
@@ -1109,7 +1119,6 @@ let add_entry t (entry : Entry.t) =
   | Name _
   | Description _
   | System_prompt _
-  | Goal _
   | Reminders _
   | Budget _
   | Approval _
@@ -1302,13 +1311,16 @@ let read_json t ~number ~offset json =
      | Some (id, parent, kind) ->
        Hashtbl.set t.unreadable ~key:id ~data:(parent_of parent);
        set_head t (Some id);
-       skip
-         t
-         ~number
-         (sprintf
-            "skipped a %S entry this version of prigh cannot read (written by \
-             a newer one?)"
-            kind)
+       (* Retired metadata still links its descendants to their parents. *)
+       if not (String.equal kind "Goal")
+       then
+         skip
+           t
+           ~number
+           (sprintf
+              "skipped a %S entry this version of prigh cannot read (written \
+               by a newer one?)"
+              kind)
      | None ->
        skip
          t
@@ -1413,11 +1425,12 @@ let append ?(at = Core_unix.gettimeofday ()) t payload =
 
 let append_message t ?at message = append ?at t (Message message)
 
-let set_model ?account t ~model ~thinking =
-  append t (Model { model; thinking; account })
+let set_model ?account ?compact_percent t ~model ~thinking =
+  append t (Model { model; thinking; account; compact_percent })
 ;;
 
 let account t = (derived t).state.account
+let compact_percent t = (derived t).state.compact_percent
 let set_name t ~name = append t (Name { name })
 
 let set_description ?(native = false) t ~text =
@@ -1426,10 +1439,9 @@ let set_description ?(native = false) t ~text =
 
 let set_cwd t ?host ~cwd () = append t (Cwd { cwd; host })
 let set_system_prompt t ~text = append t (System_prompt { text })
-let set_goal t goal = append t (Goal { goal })
 let set_reminders t reminders = append t (Reminders { reminders })
 let set_budget t ~usd = append t (Budget { usd })
-let set_approval t ~mode ~plan ~chat = append t (Approval { mode; plan; chat })
+let set_approval t ~mode ~chat = append t (Approval { mode; chat })
 let add_allow_rule t ~rule = append t (Allow_rule { rule })
 let add_allowed_call t call = append t (Allowed_call call)
 let forget_allowed_call t call = append t (Forget_allowed_call { call })
@@ -1666,7 +1678,6 @@ let context_cwds t =
       | Name _
       | Description _
       | System_prompt _
-      | Goal _
       | Reminders _
       | Budget _
       | Approval _
@@ -1789,7 +1800,6 @@ let messages_since_forget_all t =
 ;;
 
 let system_prompt t = (derived t).state.system_prompt
-let goal t = (derived t).state.goal
 let reminders t = (derived t).state.reminders
 
 let reminder_names t =
@@ -1808,8 +1818,7 @@ let last_model t ~f =
     (List.rev (active_path t))
     ~f:(fun (e : Entry.t) ->
       match e.payload with
-      | Model { model; thinking; account = _ } when f model ->
-        Some (model, thinking)
+      | Model { model; thinking; _ } when f model -> Some (model, thinking)
       | _ -> None)
 ;;
 
@@ -1818,7 +1827,7 @@ let last_account t ~f =
     (List.rev (active_path t))
     ~f:(fun (e : Entry.t) ->
       match e.payload with
-      | Model { model; account; thinking = _ } when f model -> Some account
+      | Model { model; account; _ } when f model -> Some account
       | _ -> None)
   |> Option.join
 ;;
@@ -2332,7 +2341,6 @@ let archived_and_activity t ~mtime =
         | Description _
         | Cwd _
         | System_prompt _
-        | Goal _
         | Reminders _
         | Budget _
         | Approval _
@@ -2791,7 +2799,6 @@ let to_markdown t =
     | Description _
     | Cwd _
     | System_prompt _
-    | Goal _
     | Reminders _
     | Budget _
     | Approval _
@@ -2864,7 +2871,6 @@ module For_testing = struct
         ~approval
         ~told_environment
         ~system_prompt
-        ~goal
         ~reminders
         ~budget
         ~model
@@ -2890,7 +2896,6 @@ module For_testing = struct
         (approval : Mode.t option)
         (told_environment : Told_environment.t option)
         (system_prompt : string option)
-        (goal : Goal.t option)
         (reminders : Reminder.t list)
         (budget : float option option)
         (model : (string * Thinking.t) option)
@@ -2918,7 +2923,6 @@ module For_testing = struct
       ~approval:(approval t)
       ~told_environment:(told_environment t)
       ~system_prompt:(system_prompt t)
-      ~goal:(goal t)
       ~reminders:(reminders t)
       ~budget:(budget t)
       ~model:(model t)
@@ -3047,8 +3051,7 @@ module For_testing = struct
       ~context_tokens:(context_tokens t path ~context:folded.context)
       ~approval:
         (path_last (function
-           | Approval { mode; plan; chat } ->
-             Some { Mode.approval = mode; plan; chat }
+           | Approval { mode; chat } -> Some { Mode.approval = mode; chat }
            | _ -> None))
       ~told_environment:
         (path_last (function
@@ -3058,11 +3061,6 @@ module For_testing = struct
         (path_last (function
            | System_prompt { text } -> Some text
            | _ -> None))
-      ~goal:
-        (path_last (function
-           | Goal { goal } -> Some goal
-           | _ -> None)
-         |> Option.join)
       ~reminders:
         (path_last (function
            | Reminders { reminders } -> Some reminders
@@ -3074,7 +3072,7 @@ module For_testing = struct
            | _ -> None))
       ~model:
         (path_last (function
-           | Model { model; thinking; account = _ } -> Some (model, thinking)
+           | Model { model; thinking; _ } -> Some (model, thinking)
            | _ -> None))
       ~account:
         (Option.join

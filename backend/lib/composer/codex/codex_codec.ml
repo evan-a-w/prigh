@@ -7,7 +7,6 @@ module Settings = struct
     ; model : string option
     ; thinking : Thinking.t
     ; approval : Approval_mode.t
-    ; plan : bool
     ; efforts : string list option
     ; sandbox : bool
     ; writable_roots : string list
@@ -221,9 +220,6 @@ type t =
   ; pending : Request_kind.t Int.Table.t
   ; server_requests : Pending.t String.Table.t
   ; mutable thread : string option
-  ; mutable thread_model : string option
-  ; mutable developer_instructions : string option
-  ; mutable in_plan_mode : bool
   ; mutable turn : Turn.t option
   ; finished_turns : String.Hash_set.t
   ; completed_items : String.Hash_set.t
@@ -241,9 +237,6 @@ let create () =
   ; pending = Int.Table.create ()
   ; server_requests = String.Table.create ()
   ; thread = None
-  ; thread_model = None
-  ; developer_instructions = None
-  ; in_plan_mode = false
   ; turn = None
   ; finished_turns = String.Hash_set.create ()
   ; completed_items = String.Hash_set.create ()
@@ -400,7 +393,6 @@ let codex_server ~name server =
 ;;
 
 let thread_params
-      t
       ?thread_id
       ?last_turn_id
       (s : Settings.t)
@@ -415,15 +407,7 @@ let thread_params
         ]
       | _ -> []
     in
-    (if
-       o.ephemeral
-       || List.Assoc.mem
-            o.config
-            "tools.update_plan.enabled"
-            ~equal:String.equal
-     then []
-     else [ "tools.update_plan.enabled", `True ])
-    @ writable_roots
+    writable_roots
     @ List.map o.mcp_servers ~f:(fun (name, server) ->
       "mcp_servers." ^ name, codex_server ~name server)
     @ o.config
@@ -443,7 +427,6 @@ let thread_params
                  ; "inputSchema", tool.input_schema
                  ])) )
   in
-  ignore t;
   obj
     [ opt "threadId" (fun id -> `String id) thread_id
     ; opt "lastTurnId" (fun id -> `String id) last_turn_id
@@ -483,32 +466,24 @@ let initialize t ~client_name ~client_version =
         ])
 ;;
 
-let remember_thread_options t (o : Thread_options.t) =
-  t.developer_instructions <- o.developer_instructions;
-  t.in_plan_mode <- false
-;;
-
 let start_thread t settings options =
-  remember_thread_options t options;
-  request t Thread_start "thread/start" (thread_params t settings options)
+  request t Thread_start "thread/start" (thread_params settings options)
 ;;
 
 let resume_thread t ~thread_id settings options =
-  remember_thread_options t options;
   request
     t
     Thread_resume
     "thread/resume"
-    (thread_params t ~thread_id settings options)
+    (thread_params ~thread_id settings options)
 ;;
 
 let fork_thread t ~thread_id ~last_turn_id settings options =
-  remember_thread_options t options;
   request
     t
     Thread_fork
     "thread/fork"
-    (thread_params t ~thread_id ?last_turn_id settings options)
+    (thread_params ~thread_id ?last_turn_id settings options)
 ;;
 
 let input_json : Input.t -> Json.t = function
@@ -537,50 +512,6 @@ let start_turn t (s : Settings.t) inputs =
     t.turn_error <- None;
     Hash_set.clear t.completed_items;
     let effort = effort ?supported:s.efforts s.thinking in
-    let model = Option.first_some s.model t.thread_model in
-    (* Codex's [collaborationMode] takes precedence over [developerInstructions]
-       from [thread/start], and [developer_instructions: null] replaces them
-       with Codex's built-in mode prompt. Send it only when entering plan mode
-       or leaving plan mode back to default (restoring [developer_instructions]
-       when leaving). *)
-    let collaboration =
-      match s.plan, t.in_plan_mode, model with
-      | true, _, Some model ->
-        t.in_plan_mode <- true;
-        Some
-          ( "collaborationMode"
-          , `Object
-              [ "mode", `String "plan"
-              ; ( "settings"
-                , `Object
-                    [ "model", `String model
-                    ; ( "reasoning_effort"
-                      , Option.value_map effort ~default:`Null ~f:(fun e ->
-                          `String e) )
-                    ; "developer_instructions", `Null
-                    ] )
-              ] )
-      | false, true, Some model ->
-        t.in_plan_mode <- false;
-        Some
-          ( "collaborationMode"
-          , `Object
-              [ "mode", `String "default"
-              ; ( "settings"
-                , `Object
-                    [ "model", `String model
-                    ; ( "reasoning_effort"
-                      , Option.value_map effort ~default:`Null ~f:(fun e ->
-                          `String e) )
-                    ; ( "developer_instructions"
-                      , Option.value_map
-                          t.developer_instructions
-                          ~default:`Null
-                          ~f:(fun i -> `String i) )
-                    ] )
-              ] )
-      | false, false, _ | _, _, None -> None
-    in
     Ok
       (request
          t
@@ -596,7 +527,6 @@ let start_turn t (s : Settings.t) inputs =
             ; opt "model" (fun m -> `String m) s.model
             ; opt "effort" (fun e -> `String e) effort
             ; Some ("summary", `String "auto")
-            ; collaboration
             ]))
 ;;
 
@@ -1349,7 +1279,7 @@ let item_completed t params =
   let id = Option.value (str "id" item) ~default:"" in
   match owner, str "type" item with
   | `Unknown, _ -> []
-  | `Main, Some ("agentMessage" | "plan") ->
+  | `Main, Some "agentMessage" ->
     if not (String.is_empty id) then Hash_set.add t.completed_items id;
     [ event
         (Text_done
@@ -1507,7 +1437,7 @@ let turn_completed t params =
   let uncompleted_messages () =
     List.filter_map (list "items" turn) ~f:(fun item ->
       match str "type" item with
-      | Some ("agentMessage" | "plan") ->
+      | Some "agentMessage" ->
         let item_id = Option.value (str "id" item) ~default:"" in
         let text = Option.value (str "text" item) ~default:"" in
         if
@@ -1582,7 +1512,7 @@ let notification t method_ params =
   | "turn/completed" -> turn_completed t params
   | "item/started" -> item_started t params
   | "item/completed" -> item_completed t params
-  | "item/agentMessage/delta" | "item/plan/delta" ->
+  | "item/agentMessage/delta" ->
     (match owner t params with
      | `Main ->
        [ event (Text_delta { item = item_id params; text = delta params }) ]
@@ -1608,27 +1538,6 @@ let notification t method_ params =
      | (`Main | `Subagent _), Some message ->
        [ event (Tool_update { id = item_id params; output = message ^ "\n" }) ]
      | _ -> [])
-  | "turn/plan/updated" ->
-    (match owner t params with
-     | `Main ->
-       let steps =
-         List.filter_map (list "plan" params) ~f:(fun step ->
-           match str "step" step with
-           | None -> None
-           | Some text ->
-             let status : Plan.Status.t =
-               match str "status" step with
-               | Some "completed" -> Completed
-               | Some "inProgress" -> In_progress
-               | _ -> Pending
-             in
-             Some { Plan.Step.step = text; status })
-       in
-       (match steps with
-        | [] -> []
-        | steps ->
-          [ event (Plan { explanation = str "explanation" params; steps }) ])
-     | `Subagent _ | `Unknown -> [])
   | "thread/tokenUsage/updated" ->
     (match owner t params with
      | `Main -> token_usage t params
@@ -1939,7 +1848,9 @@ let model_info json =
       |> Option.value ~default:""
   ; description = Option.value (str "description" json) ~default:""
   ; is_default = Option.value (bool "isDefault" json) ~default:false
-  ; hidden = Option.value (bool "hidden" json) ~default:false
+  ; hidden =
+      Option.value (bool "hidden" json) ~default:false
+      || not (Option.value (bool "isAvailable" json) ~default:true)
   ; efforts =
       List.filter_map
         (list "supportedReasoningEfforts" json)
@@ -2011,7 +1922,6 @@ let response t (kind : Request_kind.t) json =
         | Some thread_id ->
           let model = str "model" result in
           t.thread <- Some thread_id;
-          t.thread_model <- model;
           t.turn <- None;
           t.last_total <- None;
           Hash_set.clear t.completed_items;

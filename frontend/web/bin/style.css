@@ -488,7 +488,7 @@ kbd {
   .btn.ghost.round:not(:disabled):hover { background: var(--muted); color: var(--foreground); }
 }
 .chip-anchor.open > .btn.plus { background: var(--muted); color: var(--foreground); }
-.composer-buttons { display: flex; align-items: center; gap: 4px; flex-shrink: 0; margin-left: auto; }
+.composer-buttons { display: flex; flex-shrink: 0; }
 /* Send: a sodium disc; with nothing to send, an empty ring. Running with
    nothing typed, the disc stops. */
 /* In the composer's row: quieter and smaller than the page's round buttons.
@@ -514,9 +514,6 @@ kbd {
   .composer-stack { transition: none; }
 }
 
-/* Where the message goes: at the right, before the ring and send, on the
-   card's own surface (names are cut with an ellipsis; a narrow composer
-   shows the host as its server alone). */
 /* Settings of the message, quiet words until pointed at. Their chevrons
    (and a hover's wash) say they open something; the pickers are the
    commands' own. */
@@ -542,8 +539,6 @@ kbd {
 }
 .chip-button:focus-visible { outline-offset: 0; }
 .chip-button .icon { width: 13px; height: 13px; color: currentColor; flex-shrink: 0; }
-.chip-button .chevron { width: 11px; height: 11px; opacity: 0.6; transition: opacity 0.12s, transform 0.15s; }
-.chip-button:is(:hover, :focus-visible) .chevron { opacity: 1; }
 .model-chip { color: var(--muted-foreground); }
 .composer-controls .model-chip { color: var(--foreground); font-weight: 500; }
 .composer-controls .host-chip { color: var(--muted-foreground); }
@@ -551,7 +546,7 @@ kbd {
 .chip-anchor { position: relative; display: flex; min-width: 0; flex-shrink: 0; }
 .chip-anchor.model, .chip-anchor.model > .model-chip { flex-shrink: 1; }
 .chip-anchor.model .chip-label { min-width: 4ch; }
-/* Where tools run: its server icon always, the name cut before the model's. */
+/* Where tools run, with the server icon always visible. */
 .composer-controls .host-chip > .icon:first-child { display: inline-block; }
 .chip-anchor.host, .chip-anchor.host > .host-chip { flex-shrink: 6; min-width: 52px; }
 .chip-anchor.host .chip-label { max-width: 180px; }
@@ -738,7 +733,7 @@ kbd {
 .status-item.link { background: none; border: 0; padding: 0; color: var(--muted-foreground); cursor: pointer; font-size: 12px; border-radius: var(--r-chip); }
 .status-item.link:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }
 .status-item.link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.status-item.queued, .status-item.mode { color: var(--primary); }
+.status-item.queued { color: var(--primary); }
 .status-item.background.active { color: var(--primary); gap: 7px; }
 .status-item.transfers { color: var(--primary); gap: 7px; min-width: 0; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
 .status-item.transfers .lamp { margin-right: 7px; vertical-align: 1px; }
@@ -1117,9 +1112,10 @@ kbd {
    a phone's drawer) covers the chips too. */
 .composer-controls { position: relative; }
 .composer-controls.menu-open { z-index: var(--z-menu-anchor); }
+/* The phone sheet must also cover the other chip, now in a separate row. */
+.composer-controls.menu-open:has(> .chip-anchor.open) { z-index: var(--z-menu-surface); }
 .chip-anchor.open > .chip-button,
 .composer:focus-within .chip-anchor.open > .chip-button { background: var(--muted); color: var(--foreground); }
-.chip-anchor.open > .chip-button .chevron { opacity: 1; transform: rotate(180deg); }
 .chip-popover {
   position: absolute;
   left: var(--popover-shift, 0px);
@@ -1180,7 +1176,6 @@ kbd {
 .popover-empty { padding: 14px 12px; color: var(--muted-foreground); font-size: 12.5px; }
 @media (prefers-reduced-motion: reduce) {
   .chip-popover { animation: none; }
-  .chip-anchor.open > .chip-button .chevron { transition: none; }
 }
 /* A phone: the menus stay on what opened them, as wide as the screen
    allows (place_popover shifts them in); the header's span the header. */
@@ -1211,13 +1206,13 @@ kbd {
   .modal-backdrop:has(> .annotate-dialog) { padding: 0; }
 }
 
-/* Keep the whole "No host" label beside the model. */
+/* Keep the whole "No host" label beside the ring. */
 .chip-anchor.host:has(> .host-chip.warm),
 .composer-controls .host-chip.warm { flex-shrink: 0; }
 
 /* {1 The composer's row}
 
-   Keep the actions inside the field and the session settings below it. */
+   The workspace, host and context sit below the field. */
 .composer-footer {
   display: flex;
   align-items: center;
@@ -1263,9 +1258,7 @@ kbd {
   .composer-footer:has(.composer-where, .tray) .context-percent { font-size: 11px; }
 }
 @container composer (width < 350px) {
-  .composer-where .where-branch .truncate,
-  .composer-footer:has(.composer-where, .tray) .model-chip .provider-mark { display: none; }
-  .composer-footer:has(.composer-where, .tray) .model-chip { font-size: 12px; }
+  .composer-where .where-branch .truncate { display: none; }
   .composer-where .where-branch { justify-content: center; }
   .composer-where .where-branch .icon { margin-inline: 4px; }
 }
@@ -1457,18 +1450,78 @@ kbd {
 .model-menu-foot > .menu-keys { padding: 0; border-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-foot-controls { display: flex; align-items: center; gap: 2px; flex: none; min-width: 0; }
 .model-access { position: relative; flex: none; }
-.model-engine .model-access-button { width: 100px; justify-content: flex-start; }
-.model-engine .model-access-button .chevron { margin-left: auto; }
-.model-engine .model-access-button .chip-label { flex: 0 1 auto; min-width: 0; }
-.model-engine .model-access-button .chip-label { max-width: 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-engine .model-access-button .provider-mark, .model-engine .model-access-item .provider-mark { width: 14px; height: 14px; flex: none; }
-.model-engine .model-access-menu { width: 300px; }
-.model-engine .model-access-item .menu-label { display: inline-flex; align-items: center; gap: 6px; }
-.model-mode-active { font-size: 10.5px; font-weight: 500; padding: 1px 5px; border-radius: 999px; background: var(--accent); color: var(--muted-foreground); }
-.model-engine .model-access-item .menu-detail { white-space: normal; }
-.model-engine .model-access-item.trouble .menu-detail { color: var(--destructive); }
-.model-engine .model-access-item:disabled { opacity: 0.55; cursor: default; }
-.model-engine-busy { padding: 6px 8px; color: var(--muted-foreground); font-size: 12px; }
+.model-effort { color: var(--muted-foreground); font-size: 12px; text-align: right; max-width: 84px; white-space: normal; line-height: 1.25; }
+.model-foot-controls .preset-open { font-size: 20px; min-width: 44px; justify-content: center; padding-bottom: 9px; }
+.preset-editor {
+  position: fixed;
+  z-index: var(--z-modal);
+  inset: 0;
+  margin: auto;
+  width: min(1080px, 94vw);
+  height: min(840px, 92dvh);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-surface);
+  background: var(--graphite);
+  color: var(--chalk);
+  box-shadow: var(--float-shadow), 0 0 0 100vmax var(--backdrop);
+  font: 14px/1.4 var(--sans);
+  white-space: normal;
+  text-align: left;
+  cursor: auto;
+  overflow: hidden;
+}
+.pe-head, .pe-foot, .pe-options, .pe-button { display: flex; align-items: center; gap: 8px; }
+.pe-head, .pe-foot { justify-content: space-between; padding: 12px 20px; }
+.pe-head { border-bottom: 1px solid var(--rule); }
+.pe-foot { border-top: 1px solid var(--rule); }
+.pe-title { font-size: 18px; font-weight: 600; }
+.pe-body { display: grid; grid-template-columns: minmax(260px, 34%) minmax(0, 1fr); min-height: 0; }
+.pe-rail, .pe-catalogue { min-width: 0; display: flex; flex-direction: column; padding: 12px; gap: 10px; min-height: 0; }
+.pe-rail { border-right: 1px solid var(--rule); background: var(--well); }
+.pe-catalogue, .pe-settings { padding: clamp(20px, 3vw, 40px); }
+.pe-list, .pe-settings { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.pe-options { flex-wrap: wrap; }
+.pe-field { margin-bottom: 24px; }
+.pe-label { display: block; font-weight: 600; margin-bottom: 9px; }
+.pe-note { color: var(--muted-text); font-size: 12px; overflow-wrap: anywhere; }
+.pe-name { display: block; overflow-wrap: anywhere; }
+.pe-button, .preset-editor input[type=text] {
+  background: var(--slate);
+  color: var(--chalk);
+  padding: 8px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-control);
+  font: inherit;
+  min-height: 36px;
+}
+.preset-editor input[type=text] { width: 100%; background: var(--well); }
+.preset-editor input[type=range] { flex: 1; min-width: 90px; accent-color: var(--sodium); }
+.pe-button { cursor: pointer; justify-content: center; }
+.pe-row { width: 100%; text-align: left; }
+.pe-row > div { flex: 1; min-width: 0; }
+.pe-row > .pe-note { max-width: 36%; text-align: right; }
+.pe-list .pe-row { border-color: transparent; background: transparent; }
+.pe-button:disabled { opacity: .55; cursor: default; }
+.pe-button:hover:enabled { background: var(--slate-2); }
+.pe-button.on { background: var(--sodium-wash); color: var(--sodium); border-color: var(--sodium); }
+.pe-list .pe-button.on { border-color: transparent; box-shadow: inset 3px 0 var(--sodium); }
+.pe-button:focus-visible, .preset-editor input:focus-visible { outline: 2px solid var(--sodium); outline-offset: -2px; }
+.pe-save, .pe-save:hover:enabled { background: var(--sodium); color: var(--sodium-ink); font-weight: 600; flex: none; }
+.model-name:has(.preset-kind) { white-space: normal; overflow-wrap: anywhere; }
+.preset-kind { display: inline-flex; color: var(--muted-text); margin-left: 5px; vertical-align: -2px; }
+.preset-kind .icon { width: 14px; height: 14px; }
+.pe-heading, .pe-detail { display: flex; align-items: center; gap: 10px; }
+.pe-heading { margin-bottom: 20px; }
+.pe-heading .provider-mark { width: 22px; height: 22px; }
+.pe-detail { padding: 15px 0; justify-content: space-between; border-top: 1px solid var(--rule); }
+.pe-detail .pe-note { font-size: 14px; }
+.pe-summary > .pe-note { display: block; margin: -8px 0 16px; }
+.pe-summary .pe-fork { margin-top: 12px; }
+.pe-link { color: var(--sodium); }
+.pe-remove { color: var(--brick); }
 .model-access-button {
   display: inline-flex;
   align-items: center;

@@ -58,6 +58,11 @@ let fake_codex ~logged_in (p : Line_transport.Peer.t) =
                            )
                          ]
                      ; `Object
+                         [ "model", `String "not-entitled"
+                         ; "isAvailable", `False
+                         ]
+                     ; `Object [ "model", `String "hidden"; "hidden", `True ]
+                     ; `Object
                          [ "model", `String "gpt-6.2-mini"
                          ; "displayName", `String "GPT-6.2-Mini"
                          ; ( "supportedReasoningEfforts"
@@ -618,11 +623,11 @@ let%expect_test "claude: its models and plan limits from its own login" =
 ;;
 
 let%expect_test
-    "codex logged out: its models still, and what it said of its limits"
+    "codex logged out: hide stock models and retain its login advice"
   =
   with_server ~logged_in:false
   @@ fun ~call
-       ~models:_
+       ~models
        ~chip:_
        ~usage
        ~changed:_
@@ -631,6 +636,7 @@ let%expect_test
        ~save_login:_ ->
   ignore (call ~params:{|{"adapter": "codex"}|} "new_session" : Json.t);
   usage ();
+  models ();
   [%expect
     {|
     event: state, harness_models loading

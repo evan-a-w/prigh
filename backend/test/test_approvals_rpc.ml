@@ -116,14 +116,11 @@ let%expect_test "set_mode, confirmations with rules, the first answer wins" =
     ; Reply.text "done"
     ]
   @@ fun ~agent ~call ~show ~a:(a, a_sent) ~b:(b, b_sent) ->
-  let mode json =
-    print_s
-      [%sexp
-        (Json.to_string (field "approval_mode" json) : string)
-      , (Json.to_string (field "plan_mode" json) : string)]
-  in
+  let mode json = print_endline (Json.to_string (field "approval_mode" json)) in
   mode (field "result" (call a ~params:{|{"approval_mode": "ask"}|} "set_mode"));
-  mode (field "result" (call a ~params:{|{"plan_mode": true}|} "set_mode"));
+  show
+    (call a ~params:{|{"plan_mode": true, "approval_mode":"auto"}|} "set_mode");
+  show (call a ~params:{|{"plan_mode": true}|} "new_session");
   mode (field "result" (call a ~params:{|{"plan_mode": false}|} "set_mode"));
   show (call a ~params:{|{"approval_mode": "yolo"}|} "set_mode");
   show (call a ~params:{|{"plan_mode": "yes"}|} "set_mode");
@@ -170,9 +167,10 @@ let%expect_test "set_mode, confirmations with rules, the first answer wins" =
    | _ -> ());
   [%expect
     {|
-    ("\"ask\"" false)
-    ("\"ask\"" true)
-    ("\"ask\"" false)
+    "ask"
+    {"type":"response","id":"r","ok":false,"error":"Plan mode was removed. Update your client and choose an access level."}
+    {"type":"response","id":"r","ok":false,"error":"Plan mode was removed. Update your client and choose an access level."}
+    "ask"
     {"type":"response","id":"r","ok":false,"error":"unknown approval mode \"yolo\"; the modes are ask, auto-edit, auto, smart"}
     {"type":"response","id":"r","ok":false,"error":"param \"plan_mode\" must be a boolean"}
     {"type":"event","event":"tool_confirm","call_id":"c1","agent_id":null,"name":"bash","summary":"echo one","rules":["bash(echo:*)"]}
@@ -184,9 +182,7 @@ let%expect_test "set_mode, confirmations with rules, the first answer wins" =
     one
 
     [denied by user] Their reason: keep x
-    {"kind":"approval","mode":"ask","plan":false,"chat":false}
-    {"kind":"approval","mode":"ask","plan":true,"chat":false}
-    {"kind":"approval","mode":"ask","plan":false,"chat":false}
+    {"kind":"approval","mode":"ask","chat":false}
     {"kind":"allow_rule","rule":"bash(echo:*)"}
     |}]
 ;;

@@ -428,8 +428,8 @@ let%expect_test "get_outline: the user's messages, compactions and errors" =
     ~at:2.5
     (Message.user
        ~origin:
-         { Injected.empty with source = Some (Goal_start { goal = "ship it" }) }
-       "Your goal: ship it");
+         { Injected.empty with source = Some (Review { target = "changes" }) }
+       "Review changes");
   append
     (Message.Assistant
        { content = []
@@ -483,7 +483,7 @@ let%expect_test "get_outline: the user's messages, compactions and errors" =
     28 "user" "turn 8" at 1000
     32 "user" "turn 9" at 1000
     36 "user" "turn 10" at 1000
-    41 "user" "Goal: ship it" at 2500
+    41 "user" "Review of changes" at 2500
     42 "error" "overloaded" at 3000
     44 "user" "xxxxxxxxxxxxxxxxxxxx"... (240 bytes) at 3000
     |}];
@@ -502,7 +502,7 @@ let%expect_test "get_outline: the user's messages, compactions and errors" =
     {|
     0 "compaction" ""
     1 "user" "turn 10" at 1000
-    6 "user" "Goal: ship it" at 2500
+    6 "user" "Review of changes" at 2500
     7 "error" "overloaded" at 3000
     9 "user" "xxxxxxxxxxxxxxxxxxxx"... (240 bytes) at 3000
     |}]

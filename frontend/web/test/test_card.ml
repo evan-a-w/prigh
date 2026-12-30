@@ -9,17 +9,12 @@ open Agent_events
    composer's chip. Each [card] prints the lines as the user reads them,
    then what is lit (by its class). *)
 
-let plan =
-  {|{"steps":[{"step":"Look","status":"completed"},{"step":"Final nix GC","status":"in_progress"}]}|}
-;;
-
 let backend_only = {|[{"id":"backend","name":"container","cwd":"/work"}]|}
 
 let fields
       ?(hosts = backend_only)
       ?(active_host = "backend")
       ?branch
-      ?plan
       ?(running = false)
       ()
   =
@@ -35,17 +30,15 @@ let fields
   @ [ ( "git_branch"
       , Option.value_map branch ~default:`Null ~f:(fun b -> `String b) )
     ]
-  @ Option.value_map plan ~default:[] ~f:(fun p ->
-    [ "plan", Jsonaf.of_string p ])
 ;;
 
-let state h ?hosts ?active_host ?branch ?plan ?running () =
+let state h ?hosts ?active_host ?branch ?running () =
   H.event
     h
     (sprintf
        {|{"type":"event","event":"state","state":%s}|}
        (H.state_json
-          ~fields:(fields ?hosts ?active_host ?branch ?plan ?running ())
+          ~fields:(fields ?hosts ?active_host ?branch ?running ())
           ()))
 ;;
 
@@ -177,37 +170,29 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test
-    "the branch in the details; the host in the composer, the plan a note"
-  =
+let%expect_test "the branch in the details and the host in the composer" =
   let others =
     {|[{"id":"backend","name":"container","cwd":"/work"},{"id":"c7","name":"build-runner-eu-west-a-long-hostname","cwd":"/srv/work"}]|}
   in
   let branch = "feature/a-rather-long-branch-for-the-sidebar-card" in
-  let h =
-    H.create ~state:(H.state_json ~fields:(fields ~branch ~plan ()) ()) ()
-  in
-  (* A branch: a line of the details, whatever the hosts; the plan is a
-     note at the right of the chrome. *)
+  let h = H.create ~state:(H.state_json ~fields:(fields ~branch ()) ()) () in
   H.elements h ~selector:".chat-chrome > *";
   H.elements h ~selector:".chrome-tools > *";
   H.text h ~selector:".context-card .branch-line";
-  H.elements h ~selector:".status-notes .plan";
-  state h ~branch ~plan ~hosts:others ~active_host:"c7" ();
+  state h ~branch ~hosts:others ~active_host:"c7" ();
   H.text h ~selector:".context-card .branch-line";
   H.names h ~selector:".composer .host-chip";
   [%expect
     {|
     <Vdom.Node.none-widget class="">
     <div class="chrome-center flex items-center min-w-0">
-    <div class="chrome-tools flex gap-2 items-center ml-auto">
+    <div class="chrome-tools flex gap-0.5 items-center ml-auto">
     <div class="status-notes">
     <button class="[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0 active:not-aria-[haspopup]:translate-y-px aria-expanded:bg-muted aria-expanded:text-foreground aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-clip-padding border border-transparent dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:hover:bg-muted/50 disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 font-medium group/button hover:bg-muted hover:text-foreground in-data-[slot=button-group]:rounded-lg inline-flex items-center justify-center outline-none quick-trigger rounded-[min(var(--radius-md),12px)] rounded-lg select-none shrink-0 size-7 text-muted-foreground text-sm transition-all whitespace-nowrap">
     <Vdom.Node.none-widget class="">
     <div class="flex gap-0.5 items-center panel-toggles">
     <Vdom.Node.none-widget class="">
     Branch feature/a-rather-long-branch-for-the-sidebar-card
-    <button class="[&>svg]:pointer-events-none [&>svg]:size-3! [a]:hover:bg-muted [a]:hover:text-muted-foreground aria-invalid:border-destructive aria-invalid:ring-destructive/20 border border-border cursor-pointer dark:aria-invalid:ring-destructive/40 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 font-medium gap-1 group/badge h-5 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-start link loon max-w-[36ch] mode narrow:h-11 narrow:max-w-full narrow:text-sm overflow-hidden plan px-2 py-0.5 rounded-4xl shrink-0 status-item text-muted-foreground text-xs transition-all w-fit whitespace-nowrap">
     (Rpc (method_ list_worktrees) (params ())
      (tag (Worktrees (place  "s1\
                             \nc7\
@@ -246,13 +231,11 @@ let%expect_test
                             \nbackend\
                             \n/work") (purpose (Sidebar 4)))))
     |}];
-  (* Without the sidebar the chrome has its toggle and the settings, the
-     plan opens /todos; the host stays the composer's alone. *)
-  state h ~branch ~plan ~hosts:others ~active_host:"c7" ();
+  (* The host stays in the composer when the sidebar is hidden. *)
+  state h ~branch ~hosts:others ~active_host:"c7" ();
   H.quiet h (fun () -> H.act h Toggle_sidebar);
   H.text h ~selector:".chat-chrome";
   H.elements h ~selector:".chat-chrome .host-chip";
-  H.click h ~selector:".status-notes .plan";
   [%expect
     {|
     (Rpc (method_ list_worktrees) (params ())
@@ -261,12 +244,9 @@ let%expect_test
                             \n/work") (purpose (Sidebar 5)))))
     (Sessions (Ctrl+B))
     New session
-    (Plan: Final nix GC)
     (Session activity)
     (Files (Ctrl+Shift+F)) (Terminal (Ctrl+`)) (Review changes (Alt+R))
     (Settings (Ctrl+, or /settings))
-    (Run /todos)
-    (Focus dialog)
     |}]
 ;;
 

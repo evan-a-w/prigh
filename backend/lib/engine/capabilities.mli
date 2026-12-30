@@ -50,7 +50,6 @@ type t =
   ; context_edit : bool (** trim and delete what the model sees *)
   ; compact : Compact.t
   ; steer : Steer.t
-  ; plan_mode : bool
   ; btw : bool
   ; subagents : Subagents.t
   ; model_fallback : bool (** hand over to [fallback_models] *)
@@ -78,15 +77,12 @@ module Feature : sig
     | Downsize_images
     | Btw
     | Steer_subagent (** steer a subagent or edit its queue *)
-    | Plan_mode
   [@@deriving sexp_of, equal, enumerate]
 end
 
 val supports : t -> Feature.t -> bool
 
-(** The feature an RPC method needs, if it needs one. [set_mode] needs
-    [Plan_mode] only when it turns plan mode on, which the method alone does
-    not say: see [Engine_gate]. *)
+(** The feature an RPC method needs, if it needs one. *)
 val method_feature : string -> Feature.t option
 
 (** [Ok ()] when the engine supports the feature; else an error saying what

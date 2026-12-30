@@ -7,7 +7,7 @@ open! Import
     refuses a call by itself.
 
     The model sees the call (tool, arguments, host, directory), what the
-    user asked for (their own messages, the session's goal and plan) and,
+    user asked for (their own messages) and,
     for a subagent, the task it was given; never tool results, fetched
     pages or the assistant's text, so that text the agent read cannot talk
     it into allowing anything. It answers by calling its one tool,
@@ -36,15 +36,12 @@ module Input : sig
       (** the user's messages, oldest first (see {!requests}) *)
     ; task : string option
       (** a subagent's task, written by the agent that started it *)
-    ; goal : string option
-    ; plan : string option
-    ; plan_mode : bool
     }
   [@@deriving sexp_of]
 end
 
 (** The user's own messages in [messages], oldest first: the text they wrote
-    (and the goals, reviews and [/init]s they started), without the
+    (and the reviews and [/init]s they started), without the
     harness's notes, attachments, compaction summaries, command output or
     other sessions' questions. *)
 val user_messages : Message.t list -> string list

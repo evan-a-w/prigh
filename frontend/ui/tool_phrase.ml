@@ -97,12 +97,6 @@ let table =
         ~one:"fetched a page"
         ~many:"fetched # pages" )
   ; [ "web_search" ], web_search
-  ; ( [ "update_plan" ]
-    , Phrase.v
-        "plan"
-        ~doing:"Updating the plan"
-        ~one:"updated the plan"
-        ~many:"updated the plan # times" )
   ; ( [ "ask_user" ]
     , Phrase.v
         "ask_user"
@@ -169,12 +163,6 @@ let table =
         ~doing:"Stopping a job"
         ~one:"stopped a job"
         ~many:"stopped # jobs" )
-  ; ( [ "goal_complete" ]
-    , Phrase.v
-        "goal"
-        ~doing:"Completing the goal"
-        ~one:"completed the goal"
-        ~many:"completed the goal # times" )
   ; ( [ "memory" ]
     , Phrase.v
         "memory"

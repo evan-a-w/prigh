@@ -1,8 +1,7 @@
 open! Core
 module H = Harness
 
-(* Approval modes, plan mode, the plan, tool confirmations with rules and
-   reasons, and the model's questions. *)
+(* Approval modes, tool confirmations with rules and reasons, and questions. *)
 
 let run h command =
   H.type_ h command;
@@ -17,29 +16,14 @@ let status h =
 let modal h = H.text h ~selector:".modal"
 let toasts h = H.text h ~selector:".toast"
 
-let state
-      ?(mode = "auto")
-      ?(plan_mode = false)
-      ?plan
-      ?(rules = [])
-      ?(allowed_calls = [])
-      ()
-  =
+let state ?(mode = "auto") ?(rules = []) ?(allowed_calls = []) () =
   H.state_json
     ~fields:
-      ([ "approval_mode", `String mode
-       ; ("plan_mode", if plan_mode then `True else `False)
-       ; "session_rules", `Array (List.map rules ~f:(fun r -> `String r))
-       ; ( "allowed_calls"
-         , `Array (List.map allowed_calls ~f:(fun c -> `String c)) )
-       ]
-       @ Option.value_map plan ~default:[] ~f:(fun p ->
-         [ "plan", Jsonaf.of_string p ]))
+      [ "approval_mode", `String mode
+      ; "session_rules", `Array (List.map rules ~f:(fun r -> `String r))
+      ; "allowed_calls", `Array (List.map allowed_calls ~f:(fun c -> `String c))
+      ]
     ()
-;;
-
-let plan =
-  {|{"explanation":"first pass","steps":[{"step":"read the code","status":"completed"},{"step":"change it","status":"in_progress"},{"step":"test","status":"pending"}]}|}
 ;;
 
 (* The mode, as the context card names it (the pending one at once). *)
@@ -56,7 +40,7 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
   [%expect
     {|
     Cycle_mode
-    (Rpc (method_ set_mode) (params ((approval_mode smart) (plan_mode false)))
+    (Rpc (method_ set_mode) (params ((approval_mode smart)))
      (tag
       (Mode_set
        "Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))")))
@@ -78,20 +62,20 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
   [%expect
     {|
     Cycle_mode
-    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode false)))
+    (Rpc (method_ set_mode) (params ((approval_mode auto)))
      (tag (Mode_set "Mode: auto (tools run without asking)")))
     Mode Auto: never asks
     Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))
     |}];
   (* Not taken: said, and the backend's state shown again. *)
   H.fail h "set_mode" "no session";
-  H.reply h "get_state" (state ~mode:"auto" ~plan_mode:true ());
+  H.reply h "get_state" (state ~mode:"smart" ());
   mode_line h;
   toasts h;
   [%expect
     {|
     (Rpc (method_ get_state) (params ()) (tag State))
-    Mode Plan mode
+    Mode Smart: a model decides
     Mode: smart (edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model))
     Couldn't set the mode: no session (Dismiss)
     |}];
@@ -103,15 +87,15 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
     {|
     (Open_chip Model)
     Model_menu_access
-    (Smart Smart: a model decides) (Full access Auto: never asks)
+    (Smart Smart: a model decides ✓) (Full access Auto: never asks)
     |}];
   H.click h ~selector:".model-access-item" ~nth:1;
   mode_line h;
   [%expect
     {|
     Model_menu_access
-    (Set_mode ((approval Auto) (plan false)))
-    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode false)))
+    (Set_mode Auto)
+    (Rpc (method_ set_mode) (params ((approval_mode auto)))
      (tag (Mode_set "Mode: auto (tools run without asking)")))
     (Focus popover-filter)
     Mode Auto: never asks
@@ -121,7 +105,7 @@ let%expect_test "the mode chip, Alt+M, and set_mode's reply or failure" =
   [%expect {| Mode Auto: never asks |}]
 ;;
 
-let%expect_test "/mode NAME, /plan, /confirm" =
+let%expect_test "/mode NAME, /confirm" =
   let h = H.create ~state:(state ~mode:"ask" ()) () in
   mode_line h;
   [%expect {| Mode Asks: edits & commands |}];
@@ -141,46 +125,9 @@ let%expect_test "/mode NAME, /plan, /confirm" =
     {|
     (Rpc (method_ push_pref)
      (params ((key history) (value "/mode auto") (max 500))) (tag Ignore))
-    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode false)))
+    (Rpc (method_ set_mode) (params ((approval_mode auto)))
      (tag (Mode_set "Mode: auto (tools run without asking)")))
     Mode Auto: never asks
-    |}];
-  (* /plan toggles, keeping the approval mode to go back to. *)
-  run h "/plan";
-  mode_line h;
-  run h "/plan";
-  mode_line h;
-  run h "/plan on";
-  run h "/plan off";
-  run h "/plan maybe";
-  toasts h;
-  [%expect
-    {|
-    (Rpc (method_ push_pref) (params ((key history) (value /plan) (max 500)))
-     (tag Ignore))
-    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode true)))
-     (tag
-      (Mode_set
-       "Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)")))
-    Mode Plan mode
-    (Rpc (method_ push_pref) (params ((key history) (value /plan) (max 500)))
-     (tag Ignore))
-    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode false)))
-     (tag (Mode_set "Mode: auto (tools run without asking)")))
-    Mode Auto: never asks
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/plan on") (max 500))) (tag Ignore))
-    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode true)))
-     (tag
-      (Mode_set
-       "Mode: plan (read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first)")))
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/plan off") (max 500))) (tag Ignore))
-    (Rpc (method_ set_mode) (params ((approval_mode auto) (plan_mode false)))
-     (tag (Mode_set "Mode: auto (tools run without asking)")))
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/plan maybe") (max 500))) (tag Ignore))
-    Unknown argument “maybe”: use /plan on, /plan off, or /plan to toggle. (Dismiss)
     |}];
   (* /confirm sets the default for new sessions, which is this one's too. *)
   run h "/confirm on";
@@ -198,82 +145,11 @@ let%expect_test "/mode NAME, /plan, /confirm" =
   (* The arguments complete. *)
   H.type_ h "/mode ";
   H.text h ~selector:".popup";
-  H.type_ h "/plan ";
-  H.text h ~selector:".popup";
   [%expect
     {|
     Modes ↑↓ Tab Enter Esc   Ctrl+Enter as typed
     smart edits in the project run; the approval model lets other calls run or asks you, saying why (/approval-model)
     auto tools run without asking
-    Plan mode ↑↓ Tab Enter Esc   Ctrl+Enter as typed
-    on read-only planning until you turn it off
-    off leave plan mode
-    |}]
-;;
-
-let%expect_test "the plan: its chip in the chrome, /todos" =
-  let h = H.create () in
-  run h "/todos";
-  toasts h;
-  [%expect
-    {|
-    (Rpc (method_ push_pref) (params ((key history) (value /todos) (max 500)))
-     (tag Ignore))
-    (Expire_toast (id 0) (after_ms 4220))
-    No plan: the model has not made one (it makes one with update_plan).
-    |}];
-  H.event h (sprintf {|{"event":"state","state":%s}|} (state ~plan ()));
-  (* The plan's chip is a note at the chrome's right (in the ⋯ menu on a
-     phone). *)
-  H.elements h ~selector:".status-notes .plan";
-  [%expect
-    {| <button class="[&>svg]:pointer-events-none [&>svg]:size-3! [a]:hover:bg-muted [a]:hover:text-muted-foreground aria-invalid:border-destructive aria-invalid:ring-destructive/20 border border-border cursor-pointer dark:aria-invalid:ring-destructive/40 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 font-medium gap-1 group/badge h-5 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-start link loon max-w-[36ch] mode narrow:h-11 narrow:max-w-full narrow:text-sm overflow-hidden plan px-2 py-0.5 rounded-4xl shrink-0 status-item text-muted-foreground text-xs transition-all w-fit whitespace-nowrap"> |}];
-  H.quiet h (fun () -> H.act h Toggle_sidebar);
-  status h;
-  [%expect
-    {|
-    Mode Auto: never asks
-    (Plan: change it)
-    |}];
-  H.click h ~selector:".status-notes .plan";
-  modal h;
-  [%expect
-    {|
-    (Run /todos)
-    (Focus dialog)
-    Plan 1/3
-    (Close (Esc))
-    first pass
-    ✓ read the code
-    ▸ change it
-    ○ test
-    (Done)
-    |}];
-  (* Done: no chip, the plan is still there. *)
-  H.act h Close_dialog;
-  H.event
-    h
-    (sprintf
-       {|{"event":"state","state":%s}|}
-       (state
-          ~plan:
-            {|{"steps":[{"step":"read the code","status":"completed"},{"step":"test","status":"completed"}]}|}
-          ()));
-  status h;
-  run h "/todos";
-  modal h;
-  [%expect
-    {|
-    (Focus editor)
-    Mode Auto: never asks
-    (Rpc (method_ push_pref) (params ((key history) (value /todos) (max 500)))
-     (tag Ignore))
-    (Focus dialog)
-    Plan 2/2
-    (Close (Esc))
-    ✓ read the code
-    ✓ test
-    (Done)
     |}]
 ;;
 
@@ -502,52 +378,6 @@ let%expect_test "a confirmation: allow once, always, deny, deny with a reason" =
      (params ((call_id c3) (allow true) (agent_id a1))) (tag Answer))
     (Focus editor)
     (Expire_toast (id 2) (after_ms 2500))
-    |}]
-;;
-
-let%expect_test "plan mode: the composer says how to leave it" =
-  let placeholder h = H.show h ~selector:"#editor" in
-  let h = H.create ~state:(state ~plan_mode:true ()) () in
-  placeholder h;
-  H.quiet h (fun () -> H.act h (Set_narrow true));
-  placeholder h;
-  H.event h (sprintf {|{"event":"state","state":%s}|} (state ()));
-  placeholder h;
-  [%expect
-    {|
-    <textarea id="editor"
-              data-slot="input-group-control"
-              placeholder="Plan mode: /plan off or Alt+M to implement"
-              aria-label="Message"
-              dir="auto"
-              rows="1"
-              autocomplete="off"
-              enterkeyhint="send"
-              class="editor"
-              #value=""
-              @on_input> </textarea>
-    <textarea id="editor"
-              data-slot="input-group-control"
-              placeholder="Plan mode: /plan off to implement"
-              aria-label="Message"
-              dir="auto"
-              rows="1"
-              autocomplete="off"
-              enterkeyhint="send"
-              class="editor"
-              #value=""
-              @on_input> </textarea>
-    <textarea id="editor"
-              data-slot="input-group-control"
-              placeholder="Ask prigh…"
-              aria-label="Message"
-              dir="auto"
-              rows="1"
-              autocomplete="off"
-              enterkeyhint="send"
-              class="editor"
-              #value=""
-              @on_input> </textarea>
     |}]
 ;;
 
@@ -864,9 +694,10 @@ let%expect_test
       ((keys
         (web.theme web.accent web.radius web.font web.code-font web.notify
          web.verbosity web.terminal-open web.review web.code-size
-         favourite-models history web.migrated web.sidebar-width web.files-width
-         web.files-preview-width web.terminal-height web.review-chat-width
-         web.review-files-width web.review-margin-width web.editor-tree-width))))
+         web.model-presets favourite-models history web.migrated
+         web.sidebar-width web.files-width web.files-preview-width
+         web.terminal-height web.review-chat-width web.review-files-width
+         web.review-margin-width web.editor-tree-width))))
      (tag Prefs))
     (Rpc (method_ get_messages_page)
      (params ((session /sessions/s1.jsonl) (limit 1000000)))

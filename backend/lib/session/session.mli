@@ -46,6 +46,7 @@ module Entry : sig
           { model : string
           ; thinking : Thinking.t
           ; account : string option [@jsonaf.option] [@sexp.option]
+          ; compact_percent : int option [@jsonaf.option] [@sexp.option]
           }
       | Compaction of
           { summary : string
@@ -79,17 +80,14 @@ module Entry : sig
                 before hosts were recorded *)
           }
       | System_prompt of { text : string }
-      | Goal of { goal : Goal.t option } (** [None]: cleared *)
       | Reminders of { reminders : Reminder.t list }
       (** the session's reminders from here on, all of them *)
       | Budget of { usd : float option }
       (** the session's cost budget; [None]: none, overriding the default *)
       | Approval of
           { mode : string (** an [Approval_mode] *)
-          ; plan : bool
           ; chat : bool
-          }
-      (** Approval and plan mode. [chat] is only true in legacy sessions. *)
+          } (** Approval mode. [chat] is only true in legacy sessions. *)
       | Allow_rule of { rule : string }
       | Allowed_call of Allowed_call.t
       (** an [Approval_rule] the user allowed for the session *)
@@ -471,6 +469,9 @@ val last_model : t -> f:(string -> bool) -> (string * Thinking.t) option
     [f] accepts. *)
 val last_account : t -> f:(string -> bool) -> string option
 
+(** The active model entry's optional auto-compaction limit, in percent. *)
+val compact_percent : t -> int option
+
 (** {2 Engines}
 
     Which engine a session runs on (the last [Engine] entry on the active
@@ -549,11 +550,6 @@ val system_prompt : t -> string option
 
 val set_system_prompt : t -> text:string -> Entry.t
 
-(** The last [goal] entry on the active path. *)
-val goal : t -> Goal.t option
-
-val set_goal : t -> Goal.t option -> Entry.t
-
 (** The last [reminders] entry on the active path. *)
 val reminders : t -> Reminder.t list
 
@@ -571,7 +567,6 @@ val set_budget : t -> usd:float option -> Entry.t
 module Mode : sig
   type t =
     { approval : string (** an [Approval_mode] *)
-    ; plan : bool
     ; chat : bool
     }
   [@@deriving sexp_of, equal]
@@ -580,7 +575,7 @@ end
 (** The last [approval] entry on the active path. *)
 val approval : t -> Mode.t option
 
-val set_approval : t -> mode:string -> plan:bool -> chat:bool -> Entry.t
+val set_approval : t -> mode:string -> chat:bool -> Entry.t
 
 (** The last [told_environment] entry on the active path: what the model
     was last told about its environment. [None] in sessions from before it
@@ -643,6 +638,7 @@ val append_message : t -> ?at:float -> Message.t -> Entry.t
     [None]: its default). *)
 val set_model
   :  ?account:string
+  -> ?compact_percent:int
   -> t
   -> model:string
   -> thinking:Thinking.t

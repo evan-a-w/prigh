@@ -16,7 +16,6 @@ let default_names ~native_questions =
   ; Tool_worktree.name
   ; Tool_review_reply.name
   ; Tool_computer.name
-  ; Goal.tool_name
   ; Subagent_spec.name
   ]
   @ Subagent_spec.control_names
