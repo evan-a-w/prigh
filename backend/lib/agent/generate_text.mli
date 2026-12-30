@@ -5,7 +5,7 @@ open! Import
     ([generate_text]): a commit message, a pull request's title and body, a
     branch name, a session's title. Each kind gathers its own context (the
     staged diff on the tool host, the branch's commits, the repository's
-    conventions, the session's goal and plan, the conversation) and cleans
+    conventions, the session title, the conversation) and cleans
     the reply; adding a kind is a constructor and its {!Spec}. The model is
     the config's [generate_model], else the session's
     ({!Agent.generate_model}; a session's title: {!Agent.naming_model}),
@@ -15,7 +15,7 @@ open! Import
 module Kind : sig
   type t =
     | Commit_message
-    (** from the staged diff, the session's goal and plan,
+    (** from the staged diff, the session title,
                          and the recent commits' style *)
     | Pr
     (** title and body, from the commits and diff against the base and
@@ -39,7 +39,7 @@ module Target : sig
     ; base : string option (** [Pr]: the branch it merges into *)
     ; task : string option
       (** [Branch_name]: what the branch is for (default: the session's
-          goal, else its last request) *)
+          last request) *)
     }
   [@@deriving sexp_of]
 

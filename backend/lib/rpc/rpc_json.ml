@@ -360,29 +360,14 @@ let state (s : Agent.State.t) =
                 ; "exit", Option.value_map j.status ~default:`Null ~f:str
                 ])) )
      ; "budget_usd", Option.value_map s.budget_usd ~default:`Null ~f:float
-     ; ( "goal"
-       , Option.value_map s.goal ~default:`Null ~f:(fun (g : Goal.t) ->
-           `Object
-             ([ "text", str g.text
-              ; "status", str (Goal.Status.to_string g.status)
-              ; "continuations", int g.continuations
-              ; "max_continuations", int s.goal_max_continuations
-              ]
-              @
-              match g.status with
-              | Active -> []
-              | Done { summary } -> [ "summary", str summary ]
-              | Stopped { reason } -> [ "reason", str reason ])) )
      ; ( "reminders"
        , `Array (List.map s.reminders ~f:(reminder ~stops:s.reminder_stops)) )
      ; ( "resume_at_ms"
        , Option.value_map s.resume_at ~default:`Null ~f:(fun at -> ms at) )
      ; "approval_mode", str (Approval_mode.to_string s.approval_mode)
-     ; "plan_mode", bool s.plan_mode
      ; "no_host", Option.value_map s.no_host ~default:`Null ~f:str
      ; ( "computer_control"
        , Option.value_map s.computer_control ~default:`Null ~f:str )
-     ; "plan", Option.value_map s.plan ~default:`Null ~f:Plan.to_json
      ; "session_rules", `Array (List.map s.session_rules ~f:str)
      ]
      @ (if List.is_empty s.allowed_calls
@@ -552,7 +537,6 @@ let capabilities (c : Capabilities.t) =
            (match c.steer with
             | Between_turns -> "between_turns"
             | In_run -> "in_run") )
-     ; "plan_mode", bool c.plan_mode
      ; "btw", bool c.btw
      ; ( "subagents"
        , str
@@ -687,15 +671,10 @@ let entry (e : Session.Entry.t) =
       [ "kind", str "description"; "text", str text ]
     | Cwd { cwd; host = _ } -> [ "kind", str "cwd"; "cwd", str cwd ]
     | System_prompt _ -> [ "kind", str "system_prompt" ]
-    | Goal _ -> [ "kind", str "goal" ]
     | Reminders _ -> [ "kind", str "reminders" ]
     | Budget _ -> [ "kind", str "budget" ]
-    | Approval { mode; plan; chat } ->
-      [ "kind", str "approval"
-      ; "mode", str mode
-      ; "plan", bool plan
-      ; "chat", bool chat
-      ]
+    | Approval { mode; chat } ->
+      [ "kind", str "approval"; "mode", str mode; "chat", bool chat ]
     | Allow_rule { rule } -> [ "kind", str "allow_rule"; "rule", str rule ]
     | Allowed_call { call; by; reason = _ } ->
       [ "kind", str "allowed_call"
@@ -981,6 +960,11 @@ let agent_queues agents =
          ]))
 ;;
 
+let interrupt_field = function
+  | None -> []
+  | Some id -> [ "interrupt_id", str id ]
+;;
+
 let rec event ?now ?(resync = false) (e : Agent.Event.t) =
   let fields =
     match e with
@@ -1131,13 +1115,14 @@ let rec event ?now ?(resync = false) (e : Agent.Event.t) =
     | Notice text -> [ "event", str "notice"; "text", str text ]
     | Subagent_queues agents ->
       [ "event", str "agent_queues"; "agents", agent_queues agents ]
-    | Queue_update { steer; follow_up } ->
+    | Queue_update { steer; follow_up; interrupt_id } ->
       [ "event", str "queue_update"
       ; "steer", int (List.length steer)
       ; "follow_up", int (List.length follow_up)
       ; "steer_texts", `Array (List.map steer ~f:str)
       ; "follow_up_texts", `Array (List.map follow_up ~f:str)
       ]
+      @ interrupt_field interrupt_id
     | Tool_exec
         { host; session_id; exec_id; call_id; name; arguments; cwd; stdin } ->
       [ "event", str "tool_exec"
@@ -1210,6 +1195,7 @@ let pending
       ~confirmed_client_message_ids
       ~steer
       ~follow_up
+      ~interrupt_id
       ~agents
       ~confirms
       ~questions
@@ -1239,6 +1225,7 @@ let pending
                 ; "deadline_ms", Option.value_map q.deadline ~default:`Null ~f:ms
                 ])) )
      ]
+     @ interrupt_field interrupt_id
      @
      match confirmed_client_message_ids with
      | None -> []

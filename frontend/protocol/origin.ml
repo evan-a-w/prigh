@@ -5,12 +5,9 @@ module Kind = struct
     | Host
     | Cwd
     | Tools
-    | Plan_mode
     | Chat_mode
     | Delivery
     | Handover
-    | Goal
-    | Goal_continuation
     | Reminder
     | Resume
     | Shell
@@ -29,12 +26,9 @@ module Kind = struct
     | "host" -> Host
     | "cwd" -> Cwd
     | "tools" | "editor" -> Tools
-    | "plan_mode" -> Plan_mode
     | "chat_mode" -> Chat_mode
     | "delivery" -> Delivery
     | "handover" -> Handover
-    | "goal" -> Goal
-    | "goal_continuation" -> Goal_continuation
     | "reminder" -> Reminder
     | "resume" -> Resume
     | "shell" -> Shell

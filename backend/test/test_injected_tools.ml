@@ -41,7 +41,6 @@ let session_tools =
       ; "answer_session"
       ; "custom_instructions"
       ; "reply_to_comment"
-      ; "goal_complete"
       ]
 ;;
 
@@ -55,10 +54,9 @@ let%expect_test "default set" =
   [%expect
     {|
     (render_ui memory custom_instructions sessions ask_session answer_session
-     pull_request issue repo worktree reply_to_comment goal_complete subagent)
+     pull_request issue repo worktree reply_to_comment subagent)
     (render_ui memory custom_instructions sessions ask_session answer_session
-     pull_request issue repo worktree reply_to_comment goal_complete subagent
-     ask_user)
+     pull_request issue repo worktree reply_to_comment subagent ask_user)
     |}];
   let canonical server tool =
     print_s
@@ -182,7 +180,6 @@ let%expect_test "initialize and list" =
     repo: the repo tool
     worktree: the worktree tool
     reply_to_comment: the reply_to_comment tool
-    goal_complete: the goal_complete tool
     subagent: PREFERRED: Always use this prigh subagent tool (an
     |}]
 ;;
@@ -234,7 +231,7 @@ let%expect_test "errors" =
   [%expect
     {|
     > {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"bash","arguments":{"command":"ls"}}}
-    < {"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"unknown tool bash: prigh offers render_ui, memory, custom_instructions, sessions, ask_session, answer_session, pull_request, issue, repo, worktree, reply_to_comment, goal_complete, subagent"}}
+    < {"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"unknown tool bash: prigh offers render_ui, memory, custom_instructions, sessions, ask_session, answer_session, pull_request, issue, repo, worktree, reply_to_comment, subagent"}}
     > {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"memory","arguments":"recall"}}
     < {"jsonrpc":"2.0","id":8,"error":{"code":-32602,"message":"arguments must be an object"}}
     > {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{}}
@@ -379,13 +376,12 @@ let%expect_test "all_tools mode (backend-hosted)" =
     {|{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"bash","arguments":{"command":"uname -s"}}}|};
   [%expect
     {|
-    (bash read write edit ls grep find web_fetch web_search update_plan render_ui
+    (bash read write edit ls grep find web_fetch web_search render_ui worktree
+     memory pull_request sessions issue repo subagent ask_session answer_session
+     custom_instructions reply_to_comment)
+    (bash read write edit ls grep find web_fetch web_search ask_user render_ui
      worktree memory pull_request sessions issue repo subagent ask_session
-     answer_session custom_instructions reply_to_comment goal_complete)
-    (bash read write edit ls grep find web_fetch web_search update_plan ask_user
-     render_ui worktree memory pull_request sessions issue repo subagent
-     ask_session answer_session custom_instructions reply_to_comment
-     goal_complete)
+     answer_session custom_instructions reply_to_comment)
     (prigh bash (bash))
     (prigh read (read))
     (prigh edit (edit))
@@ -733,7 +729,8 @@ let%expect_test "notifications/cancelled cancels the call it names" =
           t
           {|{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"s"}}|})
     ];
-  [%expect {|
+  [%expect
+    {|
     > {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"memory","arguments":{}}}
     memory running
     > {"jsonrpc":"2.0","id":"s","method":"tools/call","params":{"name":"memory","arguments":{}}}

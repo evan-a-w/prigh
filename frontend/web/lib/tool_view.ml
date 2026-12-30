@@ -225,7 +225,6 @@ let tool_icon name : Html.Icon.t =
   | "grep" -> Text_search
   | "web_search" | "web_fetch" -> Globe
   | "subagent" | "subagent_status" | "subagent_cancel" -> Bot
-  | "update_plan" -> Toc
   | "ask_user" -> Help
   | "computer" -> Target
   | "worktree" -> Branch
@@ -381,34 +380,10 @@ let parsed_arguments (call : Tool_call.t) =
   Result.ok (Json.parse call.arguments)
 ;;
 
-let plan_of_arguments json = Option.join (Result.ok (Plan.of_arguments json))
-
 let questions_of_call call =
   Option.bind (parsed_arguments call) ~f:(fun json ->
     Result.ok (Json.list_field json "questions" ~f:Question.of_json))
   |> Option.value ~default:[]
-;;
-
-let plan_list (plan : Plan.t) =
-  Node.div
-    ~attrs:[ Attr.class_ "plan" ]
-    [ Option.value_map plan.explanation ~default:Node.none ~f:(fun e ->
-        Node.p ~attrs:[ Attr.class_ "plan-explanation" ] [ Node.text e ])
-    ; Node.ul
-        ~attrs:[ Attr.class_ "plan-steps" ]
-        (List.map plan.steps ~f:(fun step ->
-           let status, mark =
-             match step.status with
-             | Completed ->
-               "step-done", Html.mark ~cls:"done" ~label:"Done" Check
-             | In_progress ->
-               "step-now", Html.mark ~cls:"now" ~label:"In progress" Next
-             | Pending -> "step-todo", Html.mark ~cls:"todo" ~label:"To do" Ring
-           in
-           Node.li
-             ~attrs:[ Attr.class_ ("plan-step " ^ status) ]
-             [ mark; Node.text step.step ]))
-    ]
 ;;
 
 (* A call at rest is one line: its argument and the chips saying how it
@@ -872,42 +847,6 @@ let present
          | Some { is_error = true; _ } -> [ error_body ]
          | Some { text; _ } -> reports ~fold text)
     }
-  | "update_plan" ->
-    (match parsed_arguments call |> Option.bind ~f:plan_of_arguments with
-     | None ->
-       { arg = None
-       ; chips = []
-       ; details = []
-       ; body =
-           [ (match result with
-              | Some r -> output ~fold ~error:r.is_error ?elided:r.elided r.text
-              | None -> Node.none)
-           ]
-       }
-     | Some plan ->
-       (* The step it is on, else the next to do: the list opens. *)
-       let now =
-         List.find plan.steps ~f:(fun s ->
-           match s.status with
-           | In_progress -> true
-           | Completed | Pending -> false)
-         |> Option.first_some
-              (List.find plan.steps ~f:(fun s ->
-                 match s.status with
-                 | Pending -> true
-                 | Completed | In_progress -> false))
-       in
-       { arg = Option.map now ~f:(fun s -> span "arg step" s.step)
-       ; details = []
-       ; chips =
-           [ chip
-               (sprintf
-                  "%d/%d done"
-                  (Plan.completed plan)
-                  (List.length plan.steps))
-           ]
-       ; body = [ error_body; plan_list plan ]
-       })
   | "ask_user" ->
     (match result with
      | Some { is_error = false; text; _ } ->

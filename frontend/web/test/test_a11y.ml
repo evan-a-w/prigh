@@ -42,21 +42,20 @@ let%expect_test "the names of the controls" =
     button "Terminal" -- Terminal (Ctrl+`)
     button "Review changes" -- Review changes (Alt+R)
     button "Add files or images" -- Add files or images (or paste, or drop them here)
+    button "Model: Claude Opus 5.5, Medium" -- Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
     button "Send" -- Send (Enter)
     button "Folder: /work. Change it" -- Start in another folder (/cd)
     button "Branch: main. Change it" -- Work in another worktree (/worktree)
     [switch] button "Temporary" -- Make it temporary: not saved or listed (Ctrl+Shift+O)
     button "backend" -- Tools run on the backend (/host switches)
-    button "Model: Claude Opus 5.5, Medium" -- Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
     button "Context 0% full, $0.00: details"
     button "Details" -- The session's details (/session)
     textarea "Message"
     [separator] div "Resize the sessions sidebar" -- Drag to resize, double-click for the default size
     [link] span "New session"
     [region] div "Transcript"
-    [group] div "(no name)"
+    [group] div "Opus 5.5"
     [switch] button "Temporary" -- Make it temporary: not saved or listed (Ctrl+Shift+O)
-    [group] div "Host and model"
     [status] span "Ready"
     [dialog] div "Context and cost"
     |}];
@@ -151,16 +150,15 @@ let%expect_test "the names in dialogs, pickers and the transcript" =
     button "View or draw on [image: image/png, 8 B]" -- View it, or draw on it
     button "Remove image"
     button "Add files or images" -- Add files or images (or paste, or drop them here)
+    button "Model: Claude Opus 5.5, Medium" -- Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
     button "Send" -- Send (Enter)
     button "Folder: /work. Change it" -- /work. Start in another folder (/cd)
     button "Branch: main. Change it" -- main. Work in another worktree (/worktree)
     button "backend" -- Tools run on the backend (/host switches)
-    button "Model: Claude Opus 5.5, Medium" -- Claude Opus 5.5, reasoning Medium: models, reasoning and access (Ctrl+L)
     button "Context 0% full, $0.00: details"
     button "Details" -- The session's details (/session)
     textarea "Message"
-    [group] div "(no name)"
-    [group] div "Host and model"
+    [group] div "Opus 5.5"
     [status] span "Ready"
     [dialog] div "Context and cost"
     button "Dismiss"

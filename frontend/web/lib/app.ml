@@ -154,6 +154,7 @@ module Reply_tag = struct
     | Paths of string
     | Restored
     | Dequeued
+    | Interrupt_requested of string * string
     | Unqueued of string
     | Sessions_deleted
     | Moved_and_deleted of Switch_to.t
@@ -635,6 +636,7 @@ module Action = struct
     | Automation_edit of Automation_form.Action.t
     | Dequeue
     | Edit_queued of Recipient.t * Queued.Message.t
+    | Interrupt of string * string
     | Remove_queued of Recipient.t * Queued.Message.t
     | Remove_reminder of string
     | New_session_in of string
@@ -1278,6 +1280,13 @@ module Model = struct
     match t.subagent_chat with
     | Some id -> Agent id
     | None -> Main
+  ;;
+
+  let interrupt_target t =
+    match t.connection, t.state, t.session_gone, recipient t with
+    | Connected, Some s, None, Main when s.running ->
+      Option.map (Queued.interrupt_id t.queue) ~f:(fun id -> s.session_id, id)
+    | _ -> None
   ;;
 
   let shown_subagent t =
@@ -4351,8 +4360,7 @@ let set_mode (m : Model.t) (mode : Session_mode.t) =
   current_state m ~f:(fun s ->
     let m =
       { m with
-        state =
-          Some { s with approval_mode = mode.approval; plan_mode = mode.plan }
+        state = Some { s with approval_mode = mode }
       ; pending = { m.pending with mode = Some mode }
       }
     in
@@ -4374,7 +4382,7 @@ let modes_picker (state : State.t) =
   Picker.create
     ~title:"When tools ask first (Alt+M cycles)"
     (List.map Web_mode.choices ~f:(fun mode ->
-       let name = Web_mode.label (Approval mode.approval) in
+       let name = Web_mode.label (Approval mode) in
        Picker.Item.create
          ~id:(Session_mode.label mode)
          ~detail:(Session_mode.describe mode)
@@ -4704,8 +4712,8 @@ let annotated (m : Model.t) (image : Image.t) =
 
 let mode_by_name (m : Model.t) name =
   let name = Web_mode.argument name in
-  current_state m ~f:(fun s ->
-    match Session_mode.of_name ~current:(Session_mode.of_state s) name with
+  current_state m ~f:(fun _ ->
+    match Session_mode.of_name name with
     | Some mode -> set_mode m mode
     | None ->
       error
@@ -4714,39 +4722,6 @@ let mode_by_name (m : Model.t) name =
            "Unknown mode “%s”: use %s (/mode picks one)."
            name
            "smart or auto (full access)"))
-;;
-
-let plan_mode (m : Model.t) arg =
-  current_state m ~f:(fun s ->
-    let mode = Session_mode.of_state s in
-    match arg with
-    | "" ->
-      let on = not s.plan_mode in
-      set_mode m { mode with plan = on }
-    | "on" -> set_mode m { mode with plan = true }
-    | "off" -> set_mode m { mode with plan = false }
-    | other ->
-      error
-        m
-        (sprintf
-           "Unknown argument “%s”: use /plan on, /plan off, or /plan to toggle."
-           other))
-;;
-
-let show_plan (m : Model.t) =
-  match Option.bind m.state ~f:(fun s -> s.plan) with
-  | None ->
-    toast
-      m
-      "No plan: the model has not made one (it makes one with update_plan)."
-  | Some plan ->
-    open_dialog
-      m
-      (Text
-         { title =
-             sprintf "Plan %d/%d" (Plan.completed plan) (List.length plan.steps)
-         ; text = String.concat ~sep:"\n" (Plan_view.lines plan)
-         })
 ;;
 
 let show_permissions (m : Model.t) =
@@ -8317,8 +8292,6 @@ let run_command_unchecked (m : Model.t) ({ name; rest } : Slash.Parsed.t) =
   | "confirm", "" -> open_picker m (confirm_picker m)
   | "mode", "" -> mode_picker m
   | "mode", name -> mode_by_name m name
-  | "plan", arg -> plan_mode m arg
-  | "todos", _ -> show_plan m
   | "permissions", _ -> show_permissions m
   | "confirm", ("on" | "true") -> set_confirm m true
   | "confirm", ("off" | "false") -> set_confirm m false
@@ -8352,19 +8325,6 @@ let run_command_unchecked (m : Model.t) ({ name; rest } : Slash.Parsed.t) =
                         has cost that"
                        usd))
          ] ))
-  | "goal", "" ->
-    current_state m ~f:(fun s ->
-      toast m (String.capitalize (Prigh_ui.Loop_status.describe_goal s)))
-  | "goal", "off" -> m, [ rpc "clear_goal" [] ~tag:(Notice "Goal cleared") ]
-  | "goal", "resume" -> m, [ rpc "resume_goal" [] ~tag:(Notice "Goal resumed") ]
-  | "goal", text ->
-    (* Refused (the budget is spent), it goes back into the editor. *)
-    ( m
-    , [ rpc
-          "set_goal"
-          [ "text", str text ]
-          ~tag:(Sent { text = "/goal " ^ text; images = []; delivery_id = None })
-      ] )
   | "resume", rest -> resume_command m rest
   | "downsize-images", _ ->
     ( m
@@ -8719,7 +8679,6 @@ let command_feature ({ name; rest } : Slash.Parsed.t)
   | "compact", _ -> Some Compact
   | "downsize-images", _ -> Some Downsize_images
   | "btw", q when not (String.is_empty q) -> Some Btw
-  | "plan", ("" | "on") -> Some Plan_mode
   | _ -> None
 ;;
 
@@ -9333,6 +9292,17 @@ let delivery_recipient (d : In_flight.Delivery.t) : Recipient.t =
   match d.kind with
   | Prompt | Steer | Follow_up -> Recipient.Main
   | Agent_steer { agent; _ } -> Recipient.Agent agent
+;;
+
+let composer_sending (m : Model.t) =
+  let sid = session_id m in
+  List.exists m.pending.deliveries ~f:(fun (d : In_flight.Delivery.t) ->
+    String.equal sid d.session_id
+    && Recipient.equal (delivery_recipient d) (Model.recipient m)
+    &&
+    match d.status with
+    | Sending | Waiting_reconnect -> true
+    | Confirmed | Unconfirmed _ | Failed _ -> false)
 ;;
 
 let delivery_confirmed_in_reconcile
@@ -10292,6 +10262,15 @@ let sessions_listed (m : Model.t) sessions =
   }
 ;;
 
+let queue_of_pending (pending : Pending.t) =
+  fst
+    (Queued.update
+       Queued.empty
+       ~steer:pending.steer_texts
+       ~follow_up:pending.follow_up_texts
+       ~interrupt_id:pending.interrupt_id)
+;;
+
 let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
   match tag, result with
   | Agent_jobs seq, result ->
@@ -10479,8 +10458,8 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
       error m (sprintf "Couldn't send your answer: %s. It is asked again." e)
     in
     m, cmds @ [ rpc "get_pending" [] ~tag:Pending ]
-  | Resync_pending, Error e when is_background_drop_error e -> m, []
-  | Resync_pending, Error _ ->
+  | (Pending | Resync_pending), Error e when is_background_drop_error e -> m, []
+  | (Pending | Resync_pending), Error e ->
     let sid = session_id m in
     let pending =
       In_flight.reconcile_pending_arrived
@@ -10491,7 +10470,10 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
         ~follow_up_texts:[]
         ~agent_queues:[]
     in
-    finalize_reconcile { m with pending }, []
+    let m = finalize_reconcile { m with pending } in
+    (match tag with
+     | Pending -> error m (String.capitalize e)
+     | _ -> m, [])
   | Resync_pending, Ok json ->
     decode m json Pending.of_json ~f:(fun pending ->
       (* The backend's word on each confirmation (e.g. the rules to always
@@ -10531,11 +10513,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
           ; questions
           ; confirm_reason
           ; pending = in_flight
-          ; queue =
-              Queued.update
-                Queued.empty
-                ~steer:pending.steer_texts
-                ~follow_up:pending.follow_up_texts
+          ; queue = queue_of_pending pending
           ; agent_queues = pending.agents
           }
       in
@@ -10692,6 +10670,12 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
      | Some (Login flow) ->
        { m with dialog = Some (Login { flow with failed = Some e }) }, []
      | _ -> error m e)
+  | Interrupt_requested _, Error "backend closed" -> m, []
+  | Interrupt_requested (session, id), Error e ->
+    if String.equal session (session_id m)
+    then error { m with queue = Queued.interrupt_failed m.queue id } e
+    else m, []
+  | Interrupt_requested _, Ok _ -> m, []
   | (Dequeued | Unqueued _), Error e ->
     (* Shown removed at once: the backend's queue is the truth. *)
     let m, cmds = error m (String.capitalize e) in
@@ -11273,11 +11257,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
         finalize_reconcile
           { m with
             pending = in_flight
-          ; queue =
-              Queued.update
-                Queued.empty
-                ~steer:pending.steer_texts
-                ~follow_up:pending.follow_up_texts
+          ; queue = queue_of_pending pending
           ; agent_queues = pending.agents
           }
       in
@@ -11830,6 +11810,21 @@ let user_steer (u : Message.User.t) =
       | _ -> false))
 ;;
 
+let acknowledge_deliveries m delivered =
+  List.fold delivered ~init:(m, []) ~f:(fun (m, cmds) (q : Queued.Message.t) ->
+    match q.kind with
+    | Steer -> m, cmds
+    | Follow_up ->
+      let m, more =
+        toast
+          m
+          (sprintf
+             "Follow-up delivered: %s"
+             (clamp (Queued.Message.one_line q)))
+      in
+      m, cmds @ more)
+;;
+
 let main_event (m : Model.t) (event : Event.t) =
   match event with
   | State state when superseded m state -> m, []
@@ -11837,8 +11832,11 @@ let main_event (m : Model.t) (event : Event.t) =
   | Notice text -> toast m text
   | Masked { masked; tokens_saved } ->
     toast m (Event.masked_notice ~masked ~tokens_saved)
-  | Queue_update { steer; follow_up } ->
-    { m with queue = Queued.update m.queue ~steer ~follow_up }, []
+  | Queue_update { steer; follow_up; interrupt_id } ->
+    let queue, delivered =
+      Queued.update m.queue ~steer ~follow_up ~interrupt_id
+    in
+    acknowledge_deliveries { m with queue } delivered
   | Agent_queues agent_queues -> { m with agent_queues }, []
   | Subagent { agent_id; event = Message_start (User user); _ } ->
     (match user_steer user with
@@ -11857,13 +11855,10 @@ let main_event (m : Model.t) (event : Event.t) =
      | Some _ | None -> m, [])
   | Agent_end _ -> { m with queue = Queued.forget_delivering m.queue }, []
   | Message_start (User user) ->
-    (match Queued.delivered m.queue ~text:(Injected_note.typed user) with
-     | queue, Some { kind = Steer; _ } -> { m with queue }, []
-     | queue, Some q ->
-       toast
-         { m with queue }
-         (sprintf "Follow-up delivered: %s" (clamp (Queued.Message.one_line q)))
-     | _, None -> m, [])
+    let queue, delivered =
+      Queued.delivered m.queue ~text:(Injected_note.typed user)
+    in
+    acknowledge_deliveries { m with queue } (Option.to_list delivered)
   | Tool_confirm c -> add_waiting m ~confirms:[ c ] ~questions:[]
   | Tool_confirm_done { call_id; agent_id } ->
     if
@@ -14281,6 +14276,17 @@ let update_connected (m : Model.t) (action : Action.t) =
               })
        in
        m, cmds @ [ Command.Place_menu menu.anchor ])
+  | Interrupt (session, id) ->
+    (match Model.interrupt_target m with
+     | Some (current, token)
+       when String.equal current session && String.equal token id ->
+       ( { m with queue = Queued.interrupt m.queue }
+       , [ rpc
+             "interrupt"
+             [ "session_id", str session; "interrupt_id", str id ]
+             ~tag:(Interrupt_requested (session, id))
+         ] )
+     | _ -> m, [])
   | Remove_queued (recipient, q) -> unqueue m recipient q ~tag:(Unqueued q.text)
   | Toggle_sidebar when Model.focused m ->
     { m with review_drawer = not m.review_drawer }, []
@@ -14603,8 +14609,7 @@ let block_engine_refused ~before (m : Model.t) cmds =
   | Some (s : State.t) ->
     let reasons =
       List.filter_map cmds ~f:(function
-        | Command.Rpc { method_; params; _ } ->
-          Session_engine.refuse s.engine ~method_ ~params
+        | Command.Rpc { method_; _ } -> Session_engine.refuse s.engine ~method_
         | _ -> None)
     in
     (match reasons with

@@ -41,8 +41,6 @@ type t =
   ; max_budget_usd : float option
     (** the cost budget of sessions that set none ([/budget]); the CLI's
         [-max-budget-usd] overrides it *)
-  ; goal_max_continuations : int
-    (** automatic continuations a [/goal] gets before it stops *)
   ; resume_on_limit_reset : bool
     (** resume a run stopped by a usage limit when the limit resets *)
   ; ask_user_timeout_seconds : float

@@ -22,9 +22,9 @@ What you get:
   `/commit`, `/push`, and pull requests, issues and CI on GitHub and
   Forgejo/Gitea through your sign-in (no `gh` needed).
 - **Approval modes.** `ask`, `auto-edit`, `smart` (a model judges risky
-  calls), `auto` and read-only `plan`, refined by Claude
+  calls) and `auto`, refined by Claude
   Code-style allow/ask/deny rules.
-- **Long runs.** Automatic masking and compaction, budgets, `/goal`,
+- **Long runs.** Automatic masking and compaction, budgets,
   reminders, fallback models, resume after usage limits.
 - **Configuration, not plugins.** Skills, MCP servers, memory, snippets,
   `AGENTS.md`/`CLAUDE.md`.
@@ -393,7 +393,7 @@ Goose with `agents.goose`; Grok Build is not in nixpkgs.
 The 15 built-in presets are read-only and shared by all users. The menu
 shows those available on your account. Selecting one switches the session
 to **Full access** (`auto`), which allows tools to run without asking.
-Plan mode and permission rules still apply. Auto-compaction starts at 80%
+Permission rules still apply. Auto-compaction starts at 80%
 of the context window or the configured token cap, whichever comes first.
 
 | Engine | Built-in models | Provider reasoning default |
@@ -620,7 +620,9 @@ lists them.
 
 Enter sends a prompt, or steers the run if one is going (after its current
 tool calls). Alt+Enter queues a follow-up for when the turn ends. Esc
-aborts the turn. Subagents and jobs keep running.
+aborts the turn. Subagents and jobs keep running. In the web app, Interrupt
+on the oldest queued steer stops the turn and sends all pending steers and
+follow-ups together, in the order you sent them.
 
 ### Delegating to sessions
 
@@ -661,7 +663,7 @@ each frontend.
 | Ctrl+L | pick a model | model menu |
 | Ctrl+P / Alt+P | next / previous scoped model | same |
 | Ctrl+T (web: Alt+T) | cycle thinking level | same |
-| Alt+M | cycle mode: ask → auto-edit → smart → auto → plan | cycle Smart → Full access |
+| Alt+M | cycle mode: ask → auto-edit → smart → auto | cycle Smart → Full access |
 | Ctrl+O | cycle transcript verbosity | same |
 | Ctrl+F | search the transcript | the browser's find (the page holds the whole transcript) |
 | Ctrl+↑ / Ctrl+↓ | previous / next of your messages | same |
@@ -687,8 +689,8 @@ These are the main ones. `/help` lists them all, with their arguments.
 | Credentials | `/login`, `/logout`, `/auth`, `/accounts`, `/account` |
 | Sessions | `/new`, `/sessions`, `/switch`, `/name`, `/fork`, `/rewind`, `/tree`, `/clone`, `/pin`, `/archive`, `/delete`, `/export`, `/import`, `/temporary` (web) |
 | Context | `/compact`, `/trim`, `/delete`, `/compaction`, `/session`, `/trace` |
-| Long runs | `/goal`, `/budget`, `/remind`, `/resume`, `/usage` |
-| Modes | `/mode`, `/plan`, `/confirm`, `/permissions`, `/todos` |
+| Long runs | `/budget`, `/remind`, `/resume`, `/usage` |
+| Modes | `/mode`, `/confirm`, `/permissions` |
 | Agents | `/agents`, `/jobs`, `/queue`, `/btw`, `/abort` |
 | Where | `/host`, `/cd`, `/mkdir`, `/terminal` and `/files` (web), `/default-dir`, `/default-host` |
 | Git | `/diff`, `/review`, `/commit`, `/push`, `/worktree`, `/pr` |
@@ -704,7 +706,6 @@ These are the main ones. `/help` lists them all, with their arguments.
 | `auto-edit` | as `ask`, except that file edits run |
 | `smart` | the approval model judges what `ask` would hold; edits in the session's directory run |
 | `auto` | nothing (the default) |
-| `plan` | read-only: edits refused, other destructive calls ask; only you leave it |
 
 A confirmation offers `y` (allow once), `a` (always allow, for the rest of
 the session), `n` (deny) and `r` (deny with a reason). Rules in

@@ -106,7 +106,7 @@ be mirrored in `frontend/protocol/`.
 The methods are grouped in `Rpc_server` and a few helpers: session
 lifecycle (`new_session`, `switch_session`, `fork`, `clone`, `import`,
 `export`, `rewind`, `trim`), running (`prompt`, `steer`, `follow_up`,
-`abort`, `shell`), state and config (`get_state`, `set_model`, `set_cwd`,
+`abort`, `interrupt`, `shell`), state and config (`get_state`, `set_model`, `set_cwd`,
 `set_active_host`, `get_config`, `set_config`), transcripts
 (`get_messages_page`, `get_outline`, `search_sessions`), files
 (`Files_rpc`: `fs_*`), git (`Git_rpc`), review (`Review_rpc`), pull
@@ -199,15 +199,18 @@ request rejected as too long is masked, then compacted, and retried.
 
 `Agent` adds around it: `prompt`/`steer`/`follow_up`/`abort`/`dequeue`,
 `!cmd` shells, automatic compaction after a run, model hand-over to
-`fallback_models` when a usage limit is hit (`Usage_limit`), goals, reminders
+`fallback_models` when a usage limit is hit (`Usage_limit`), reminders
 and budgets, delivery of background work's reports, and eviction.
+`queue_update` and `get_pending` expose an optional `interrupt_id` for the
+current run's oldest steer. `interrupt` checks it and `session_id`, cancels
+that run and lets its successor take both queues in original send order.
+`abort` still restores the queue to the caller.
 
 | Feature | Modules |
 |---|---|
 | Compaction | `Compaction` (summarise older messages, keep a tail, pin the user's instructions), `Observation_mask` (cheap first tier: mask large tool results), `Compaction_settings`, `Context_overflow`; `Compaction_eval` tunes them |
 | Approvals | `Approval_mode` (`Ask`, `Auto_edit`, `Smart`, `Auto`), `Approval_rule` (Claude Code's `TOOL(PATTERN)`), `Approval` (`decide`), `Approval_judge` (the model judging calls in `Smart`), `Allowed_call` |
-| Plan mode | `Plan_mode` (refuses implementing calls), `Plan` (`update_plan`) |
-| Goal, reminders, resume | `Goal` (`/goal`), `Reminder` (`/remind`), resume after a usage limit (`Agent`) |
+| Reminders, resume | `Reminder` (`/remind`), resume after a usage limit (`Agent`) |
 | Review | `Review` (`/review`), `Review_comment`, `Review_state`, `Review_snapshot` |
 | Side requests | `Btw` (`/btw`), `Generate_text` (commit messages, PR text, titles), `Naming`, `Session_description`, `Subagent_name` |
 | User data | `Memory`/`Tool_memory` and `Custom_instructions` (on `Note_store`), `User_info`, `User_prefs` (`util/`) |
@@ -301,14 +304,14 @@ comes and goes stays listed and refuses (approval requests too) when it
 does not apply; Antigravity, which reads its tools at `session/new`,
 restarts and reloads its thread only when a tool is added, not when one is
 redefined (another host's MCP server). `bridge:claude` passes `--tools ""` and `--setting-sources=`
-in `Default` permission mode, prigh enforcing plan mode at the in-band MCP
-boundary, declining any built-in tool approval, and reloading its session
-when tools are added (in host mode Claude passes `--disallowed-tools
-Agent,Task` so subagents go through prigh's `subagent` MCP tool); `bridge:codex` disables Codex's built-in tools in thread config,
+in `Default` permission mode, declining any built-in tool approval and
+reloading its session when tools are added. In host mode Claude disables
+native delegation so subagents go through prigh's `subagent` MCP tool.
+`bridge:codex` disables Codex's built-in tools in thread config,
 forces a read-only sandbox, declines built-in tool approvals while accepting
 `prigh` MCP calls, and reloads its thread when tools are added (Codex also
 disables its built-in multi-agent tools in host mode so subagents go through
-prigh's `subagent` MCP tool, and omits `collaborationMode` outside plan mode
+prigh's `subagent` MCP tool, and omits `collaborationMode`
 so `developerInstructions` are preserved); `bridge:antigravity` runs
 `agy acp` with a minimal agent (`tools: []`, `excludeDefaultComponents`,
 `--include-default-customizations=false`, `--disable-telemetry`), reloads
@@ -326,8 +329,8 @@ Assist's `loadCodeAssist` and `retrieveUserQuotaSummary`.
 
 `Engine_gate` (`rpc/`) refuses, before dispatch, the methods the attached
 session's engine lacks (`Capabilities.method_feature`: fork, rewind, trim
-and delete, compact, `downsize_images`, `btw`, steering subagents, plan
-mode), with what to do instead, named after the adapter ("Codex sessions
+and delete, compact, `downsize_images`, `btw`, steering subagents),
+with what to do instead, named after the adapter ("Codex sessions
 can't rewind in place: fork from that message instead (/fork)"); the
 `Agent` vals behind them check too, and the frontends mirror the check
 (`Session_engine`) to hide or disable the controls.
@@ -353,12 +356,12 @@ The composer (`composer/`), from the bottom up:
 - **Codecs** (`codex/`, `claude/`, `acp/`): pure, no I/O. Each turns its
   CLI's lines into `Adapter_event`s (`engine/`: text and thinking deltas,
   tool start/update/end with a `Tool_kind` and diffs, approval requests,
-  questions, plans, usage and cost, turn end with its `Stop`, errors
+  questions, usage and cost, turn end with its `Stop`, errors
   classified as usage limits, auth, overload...) and builds the lines to
   send: `Codex_codec` for `codex app-server` (JSON-RPC: threads, turns,
   `turn/steer`, approvals, `item/tool/requestUserInput`), `Claude_codec`
   for `claude` stream-json and its control protocol (`can_use_tool`,
-  `AskUserQuestion`, `ExitPlanMode`, in-band `mcp_message`; argv from
+  `AskUserQuestion`, in-band `mcp_message`; argv from
   `Claude_launch`), `Acp_client_codec` for the client side of ACP v1. Their
   tests replay transcripts recorded by T3 Code (`test/fixtures/`, `NOTICE`).
 - **Adapters** (`Adapter_intf.S`, found by `Composer_adapters`):
@@ -366,7 +369,7 @@ The composer (`composer/`), from the bottom up:
   `Line_transport` (launch argv and environment, start or resume a thread,
   send, steer, interrupt, answer, `Capabilities`); `Prigh_adapter` runs the
   harness in the backend. `Acp_adapter` is strictly the spec: capabilities
-  from what the agent advertises (plan mode with a `plan` mode, images when
+  from what the agent advertises (images when
   it takes them), prigh's tools as a stdio MCP server in `session/new`'s
   `mcpServers`, a thread continued with `session/resume`, else
   `session/load` (loaded once the replay goes quiet, as some agents never
@@ -381,8 +384,7 @@ The composer (`composer/`), from the bottom up:
   the first turn and keeps it between turns, restarting it and resuming the
   recorded thread (a `Thread` entry per adapter and host) when it exited
   or its host went; routes approval requests through `Services.approve`,
-  questions and the plan a CLI proposes on leaving plan mode (Claude Code's
-  `ExitPlanMode`, Grok's `x.ai/exit_plan_mode`) through `ask_user`;
+  questions through `ask_user`;
   steers mid-turn where the CLI can (Codex; Antigravity with another
   `session/prompt`, Grok with `_x.ai/interject`, per `Acp_agent.Quirks`),
   between turns otherwise; and records the cost the CLI reports as spend
@@ -402,8 +404,8 @@ The composer (`composer/`), from the bottom up:
 - **`Composer_recorder`** turns the events into the `Agent_event`s and
   messages a harness run makes, each external tool under prigh's name for
   it (`Canonical_tool`: `Bash` and `commandExecution` are `bash`,
-  `fileChange` is `apply_patch`, `TodoWrite` is `update_plan`, `Task` a
-  nested subagent), so cards, diffs, approval rules, search and plans work
+  `fileChange` is `apply_patch`, `Task` a
+  nested subagent), so cards, diffs, approval rules and search work
   unchanged. Where the harness's model would be waited for, it emits
   `agent_waiting` (the CLI starting, asked, or silent between steps), which
   the frontends show as "Starting Codex…" or "Waiting for Codex…".
@@ -432,8 +434,7 @@ The composer (`composer/`), from the bottom up:
   where the session came from and how to read what was left out
   (`sessions` `read` at the head it was built at, which keeps indices and
   later deletions, on the current branch only), or only what that adapter
-  has not seen when switching back. The plan goes to a newcomer, else only
-  when it changed. A forked subagent's handoffs have a smaller budget and
+  has not seen when switching back. A forked subagent's handoffs have a smaller budget and
   point to the caller's session as of the fork, as far as the copy matches.
 - **`Checkpoint`** (`$checkpoint`) keeps each run's files under hidden refs:
   rewind restores them and rolls the agent's thread back; forks fork it.
@@ -547,7 +548,7 @@ The composer (`composer/`), from the bottom up:
   refuses writes over files changed since the agent last read them.
 - Web: `Tool_web_fetch` (`Html_text`), `Tool_web_search` (provider-side).
 - Interaction: `Tool_ask_user`, `Tool_render_ui` (`Ui_components`,
-  `Ui_expr`, `Ui_host`), `Tool_goal`, `Tool_memory`, `Tool_custom_instructions`.
+  `Ui_expr`, `Ui_host`), `Tool_memory`, `Tool_custom_instructions`.
 - Sessions: `Tool_sessions`, `Tool_ask_session`/`Tool_answer_session`
   (`Session_questions`).
 - Git hosting: `Tool_pull_request`, `Tool_issue`, `Tool_repo`,
@@ -568,7 +569,7 @@ entry has a `parent`, and the active conversation is the path from the root
 to `head`. Rewinding moves `head`; forking copies the active path to a new
 file. Besides messages, entries record model and thinking changes,
 compaction summaries, masking, names, descriptions, cwds with their host, the
-system prompt, goal, reminders, approval mode and rules, archiving, pinning,
+system prompt, reminders, approval mode and rules, archiving, pinning,
 spend, review changes and what the model was told, and for engines the session's engine (`Engine`), its external agent's threads (`Thread`) and turns (`External_turn`), and handoffs between adapters (`Handoff`). `Session.mli` lists them.
 
 Related: `Message_page`/`Outline`/`Trim_point` (paged transcripts and

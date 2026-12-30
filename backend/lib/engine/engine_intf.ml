@@ -55,7 +55,6 @@ module Turn = struct
       ; prompts : Message.t list (** already in the session *)
       ; thinking : Thinking.t
       ; approval : Approval_mode.t
-      ; plan : bool (** plan mode *)
       ; model : string option
         (** the external harness's model to use: [None] for its default (or,
             in the harness, the session's) *)

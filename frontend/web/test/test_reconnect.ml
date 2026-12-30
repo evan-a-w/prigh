@@ -709,7 +709,9 @@ let%expect_test "a message sent as the connection went" =
     Harness.quiet h (fun () ->
       Harness.act h Send;
       Harness.fail h "prompt" "backend closed";
-      Harness.act h Backend_closed;
+      Harness.act h Backend_closed);
+    Harness.names h ~selector:".composer-buttons button";
+    Harness.quiet h (fun () ->
       Harness.act h (Reply (Reconnect 1, Ok (Jsonaf.of_string "{}")));
       Harness.reply h "get_state" (Harness.state_json ());
       Harness.reply
@@ -727,6 +729,7 @@ let%expect_test "a message sent as the connection went" =
   lost_while_sending ~arrived:true;
   [%expect
     {|
+    button "Sending" -- Sending…
     first
     one
     second
@@ -738,6 +741,7 @@ let%expect_test "a message sent as the connection went" =
   lost_while_sending ~arrived:false;
   [%expect
     {|
+    button "Sending" -- Sending…
     first
     one
     second
@@ -1131,7 +1135,7 @@ let%expect_test "active turn steer and follow_up survive drops and reconcile cle
     |}]
 ;;
 
-let%expect_test "session switch isolates pending deliveries and reconciles on return" =
+let reconnect_in_other_session () =
   let h = session_with_ids ~id:"s1" ~path:"/tmp/s1.jsonl" () in
   Harness.type_ h "for session one";
   Harness.quiet h (fun () -> Harness.act h Send);
@@ -1150,6 +1154,41 @@ let%expect_test "session switch isolates pending deliveries and reconciles on re
       h
       "get_pending"
       {|{"confirms":[],"questions":[],"steer_texts":[],"follow_up_texts":[],"confirmed_client_message_ids":[]}|});
+  h, id
+;;
+
+let%expect_test "failed pending lookup on return releases the composer" =
+  let h, id = reconnect_in_other_session () in
+  Harness.quiet h (fun () ->
+    Harness.act h (Switch_session "/tmp/s1.jsonl");
+    Harness.reply
+      h
+      "switch_session"
+      (sprintf {|{"state":%s}|} (state_with ~id:"s1" ~path:"/tmp/s1.jsonl" ()));
+    Harness.reply
+      h
+      "get_messages_page"
+      (Harness.page (messages [ user "first"; assistant "one" ])));
+  let sending () =
+    printf "sending: %b\n" (App.composer_sending (Harness.model h))
+  in
+  sending ();
+  Harness.quiet h (fun () -> Harness.fail h "get_pending" "unavailable");
+  sending ();
+  assert (String.equal id (first_delivery_id h));
+  Harness.text h ~selector:".entries.echoes";
+  [%expect
+    {|
+    sending: true
+    sending: false
+    for session one
+    Not confirmed
+    (Retry) (Edit) (Dismiss)
+    |}]
+;;
+
+let%expect_test "session switch isolates pending deliveries and reconciles on return" =
+  let h, id = reconnect_in_other_session () in
   Harness.text h ~selector:".entries.echoes";
   (* Trying to retry s1's delivery while on s2 is ignored (session boundary guard). *)
   Harness.act h (Retry_delivery id);

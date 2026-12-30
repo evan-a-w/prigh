@@ -27,14 +27,11 @@ let of_string s =
   | s -> Option.map (P.Approval_mode.of_string s) ~f:(fun m -> Approval m)
 ;;
 
-let session_mode (c : P.Config.t) : Session_mode.t =
-  { approval = c.approval_mode; plan = false }
-;;
-
+let session_mode (c : P.Config.t) = c.approval_mode
 let summary (c : P.Config.t) = P.Approval_mode.to_string c.approval_mode
 
 let describe = function
-  | Approval approval -> Session_mode.describe { approval; plan = false }
+  | Approval approval -> Session_mode.describe approval
 ;;
 
 let arguments =

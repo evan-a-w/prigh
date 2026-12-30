@@ -8,7 +8,7 @@ open! Import
 val render_transcript : Message.t list -> string
 
 (** Whether a message is a user message the user wrote, rather than one the
-    harness wrote in their place (a summary, reminder, goal, report of
+    harness wrote in their place (a summary, reminder, report of
     background work...). *)
 val is_users_own : Message.t -> bool
 

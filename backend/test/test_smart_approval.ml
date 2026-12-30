@@ -624,8 +624,8 @@ let%expect_test
 ;;
 
 let%expect_test
-    "a held call the user allowed once is not asked about again; rules and \
-     plan mode still come first"
+    "a held call the user allowed once is not asked about again; rules still \
+     come first"
   =
   let hook =
     Reply.tool_call
@@ -644,8 +644,6 @@ let%expect_test
     ; Reply.text "ok"
     ; hook ~id:"c5" ()
     ; Reply.text "ok"
-    ; hook ~id:"c6" ()
-    ; Reply.text "ok"
     ]
   @@ fun t agent judged ->
   run agent "push it";
@@ -659,10 +657,7 @@ let%expect_test
   print_endline "--- an ask rule";
   set_rules agent ~deny:[] ~ask:[ "bash(git push:*)" ];
   run agent "once more";
-  print_endline "--- plan mode";
   run agent "add a hook";
-  Agent.set_mode agent ~plan:true;
-  run agent "add it again";
   print_s [%message "" ~judged:(Queue.length judged : int)];
   [%expect
     {|
@@ -678,10 +673,8 @@ let%expect_test
     --- an ask rule
     confirm c4 bash: git push [] Tool
     bash {"command":"git push"} -> ERROR fatal: not a git repository (or any of the parent directories): .git
-    --- plan mode
     confirm c5 write: .git/hooks/pre-commit [edit] (Judged(model deepseek/deepseek-flash)(reason"writes a git hook"))
     write {"path":".git/hooks/pre-commit","content":"x"} -> wrote 1 line to $DIR/.git/hooks/pre-commit
-    write {"path":".git/hooks/pre-commit","content":"x"} -> ERROR [plan mode] Plan mode is on: you are planning, not implementing, so files, worktrees and pull requests cannot be changed. Only the user turns plan mode off; do not try to get around this or ask them to. Keep investigating with read-only tools, then present the plan in your reply and wait.
     (judged 2)
     |}]
 ;;

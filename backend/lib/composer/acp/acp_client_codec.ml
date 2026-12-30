@@ -278,15 +278,9 @@ module Tool = struct
 end
 
 module Permission = struct
-  module Kind = struct
-    type t =
-      | Options of (string * string) list (** option id, kind *)
-      | Plan (** Grok's [x.ai/exit_plan_mode] *)
-  end
-
   type t =
     { id : Json.t
-    ; kind : Kind.t
+    ; options : (string * string) list (** option id, kind *)
     }
 end
 
@@ -691,16 +685,6 @@ let cancelled_outcome =
   `Object [ "outcome", `Object [ "outcome", `String "cancelled" ] ]
 ;;
 
-let plan_abandoned =
-  `Object
-    [ "outcome", `String "abandoned"
-    ; ( "feedback"
-      , `String
-          "The user stopped before deciding on your plan. Stop here and wait \
-           for them." )
-    ]
-;;
-
 let withdraw_permissions t ~reply =
   let waiting = Hashtbl.to_alist t.permissions in
   Hashtbl.clear t.permissions;
@@ -708,13 +692,7 @@ let withdraw_permissions t ~reply =
     (List.sort waiting ~compare:(fun (a, _) (b, _) -> String.compare a b))
     ~f:(fun (request_id, (p : Permission.t)) ->
       (if reply
-       then (
-         let outcome =
-           match p.kind with
-           | Options _ -> cancelled_outcome
-           | Plan -> plan_abandoned
-         in
-         [ Output.Send (result_line p.id outcome) ])
+       then [ Output.Send (result_line p.id cancelled_outcome) ]
        else [])
       @ [ Event (Request_withdrawn { request_id }) ])
 ;;
@@ -839,26 +817,7 @@ let set_config_option t ~config_id value =
 let reply_approval t ~request_id (reply : Adapter_event.Approval_reply.t) =
   match Hashtbl.find_and_remove t.permissions request_id with
   | None -> None
-  | Some { id; kind = Plan } ->
-    (* Grok's plan: carried out, changed as the user says, or dropped. *)
-    let outcome =
-      match reply with
-      | Allow | Allow_always -> `Object [ "outcome", `String "approved" ]
-      | Deny feedback ->
-        `Object
-          [ "outcome", `String "request_changes"
-          ; ( "feedback"
-            , `String
-                (Option.value
-                   feedback
-                   ~default:
-                     "The user wants to keep planning: stay in plan mode and \
-                      wait for what they want changed.") )
-          ]
-      | Cancel -> plan_abandoned
-    in
-    Some (result_line id outcome)
-  | Some { id; kind = Options options } ->
+  | Some { id; options } ->
     let of_kind kind =
       List.find_map options ~f:(fun (id, k) ->
         Option.some_if (String.equal k kind) id)
@@ -1677,28 +1636,6 @@ let on_tool_update t update =
   | Some (id, tool, started) -> started @ apply_tool t id tool update
 ;;
 
-let plan_status = function
-  | Some "in_progress" -> Plan.Status.In_progress
-  | Some "completed" -> Completed
-  | _ -> Pending
-;;
-
-let on_plan entries =
-  let steps =
-    List.mapi entries ~f:(fun i e ->
-      let content = String.strip (Option.value (str "content" e) ~default:"") in
-      { Plan.Step.step =
-          (if String.is_empty content
-           then sprintf "Step %d" (i + 1)
-           else content)
-      ; status = plan_status (str "status" e)
-      })
-  in
-  if List.is_empty steps
-  then []
-  else [ Output.Event (Plan { explanation = None; steps }) ]
-;;
-
 let on_usage t update =
   let int name =
     match field name update with
@@ -1803,8 +1740,6 @@ let on_update t params =
            | _ -> false)
        then turn.saw_text <- false;
        opened @ events)
-  | Some "plan" ->
-    if Option.is_some t.turn then on_plan (items "entries" update) else []
   | Some "usage_update" -> on_usage t update
   | Some "notice" ->
     let title = String.strip (Option.value (str "title" update) ~default:"") in
@@ -2158,10 +2093,7 @@ let on_permission t ~id params =
     [ Output.Send (result_line id cancelled_outcome) ]
   | _ ->
     let opened = ensure_autonomous_turn t in
-    Hashtbl.set
-      t.permissions
-      ~key:request_id
-      ~data:{ id; kind = Options options };
+    Hashtbl.set t.permissions ~key:request_id ~data:{ id; options };
     let started, kind, tool_id =
       match tool_of_update t tool_call with
       | Some (tool_id, tool, started) -> started, tool.kind, Some tool_id
@@ -2224,8 +2156,7 @@ let xai_questions params =
 ;;
 
 (* Grok's requests and notifications beyond ACP ([x.ai/...]): its questions
-   go to the user; its plan, when it leaves plan mode, is put to the
-   user as Claude Code's is (start working or keep planning); its
+   go to the user; its
    background tasks and subagents are noted. *)
 let on_xai t ~id name params =
   let params = xai_params params in
@@ -2239,28 +2170,6 @@ let on_xai t ~id name params =
        let questions = xai_questions params in
        Hashtbl.set t.questions ~key:request_id ~data:(id, questions);
        [ Output.Event (User_question { request_id; questions }) ])
-  | "exit_plan_mode", Some id ->
-    let plan =
-      match Option.map (str "planContent" params) ~f:String.strip with
-      | Some plan when not (String.is_empty plan) -> plan
-      | _ -> "(no plan written)"
-    in
-    (match t.turn with
-     | Some { cancelled = true; _ } | None ->
-       [ Output.Send (result_line id plan_abandoned) ]
-     | Some _ ->
-       let request_id = request_id_string id in
-       Hashtbl.set t.permissions ~key:request_id ~data:{ id; kind = Plan };
-       [ Output.Event
-           (Approval_request
-              { request_id
-              ; tool_id = str "toolCallId" params
-              ; kind = Other "ExitPlanMode"
-              ; summary = plan
-              ; input = params
-              ; offers_always = false
-              })
-       ])
   | ("task_backgrounded" | "task_completed"), None ->
     let update = obj (field "update" params) in
     let snapshot = obj (field "task_snapshot" update) in

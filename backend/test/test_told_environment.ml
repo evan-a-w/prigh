@@ -89,7 +89,6 @@ let%expect_test
   ignore
     (Or_error.ok_exn (Agent.set_cwd agent ~path:"sub") : Dir_change.Outcome.t);
   Agent.set_model agent gpt;
-  Agent.set_mode agent ~plan:true;
   Agent.new_session agent;
   send agent "elsewhere";
   Or_error.ok_exn (Agent.switch_session agent ~path:first);
@@ -99,20 +98,19 @@ let%expect_test
     {|
     one: Using another client
     elsewhere: Using another client
-    two: Working directory is now $DIR/sub; Tools changed: apply_patch, web_search added; edit removed; Plan mode on: the model was told to plan, not change files
+    two: Working directory is now $DIR/sub; Tools changed: apply_patch, web_search added; edit removed
     three: nothing told
     |}];
   (* Changed, then the backend restarts before the next message. *)
   ignore
     (Or_error.ok_exn (Agent.set_cwd agent ~path:t.dir) : Dir_change.Outcome.t);
-  Agent.set_mode agent ~plan:false;
   let agent = restart agent in
   send agent "four";
   let agent = restart agent in
   send agent "five";
   [%expect
     {|
-    four: Working directory is now $DIR; Plan mode off: the model was told it can change files
+    four: Working directory is now $DIR
     five: nothing told
     |}]
 ;;
@@ -126,12 +124,10 @@ let%expect_test "changes that cancel out tell nothing, across a restart too" =
   ignore
     (Or_error.ok_exn (Agent.set_cwd agent ~path:"sub") : Dir_change.Outcome.t);
   Agent.set_model agent gpt;
-  Agent.set_mode agent ~plan:true;
   let agent = restart agent in
   ignore
     (Or_error.ok_exn (Agent.set_cwd agent ~path:"..") : Dir_change.Outcome.t);
   Agent.set_model agent model;
-  Agent.set_mode agent ~plan:false;
   send agent "two";
   (* Partly: only the net change is told. *)
   Agent.set_model agent gpt;
@@ -192,7 +188,6 @@ let%expect_test
   send agent "two";
   Or_error.ok_exn (Agent.rewind agent ~to_:rewind_to.id);
   send agent "two again";
-  Agent.set_mode agent ~plan:true;
   Or_error.ok_exn (Agent.fork agent ());
   send agent "forked";
   [%expect
@@ -200,7 +195,7 @@ let%expect_test
     one: Using another client
     two: Working directory is now $DIR/sub
     two again: Working directory is now $DIR/sub
-    forked: Plan mode on: the model was told to plan, not change files
+    forked: nothing told
     |}]
 ;;
 
@@ -248,7 +243,6 @@ let%expect_test
   let first = Test_rpc.current h in
   send "one";
   call ~params:{|{"host": "host-laptop"}|} "set_active_host";
-  call ~params:{|{"plan_mode": true}|} "set_mode";
   call "new_session";
   send "elsewhere";
   Test_host_reconnect.show_sessions h;
@@ -265,7 +259,6 @@ let%expect_test
     prompt: ok
     one: Using another client
     set_active_host: ok
-    set_mode: ok
     new_session: ok
     prompt: ok
     elsewhere: Using another client
@@ -274,7 +267,7 @@ let%expect_test
     switch_session: ok
     reloaded: true
     prompt: ok
-    two: Tools now run on laptop; Working directory is now /home/me; Plan mode on: the model was told to plan, not change files
+    two: Tools now run on laptop; Working directory is now /home/me
     prompt: ok
     three: nothing told
     |}]

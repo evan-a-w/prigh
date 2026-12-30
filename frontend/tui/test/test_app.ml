@@ -226,7 +226,7 @@ let%expect_test
            ; elided = None
            }
        });
-  H.event h (Queue_update { steer = []; follow_up = [] });
+  H.event h (Queue_update { interrupt_id = None; steer = []; follow_up = [] });
   H.event h (Message_end (assistant "Sure, here they are:\nfirst line done"));
   H.event h (State (state ()));
   H.show h;
@@ -782,7 +782,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 88
+      ↕ 1–8 of 85
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -799,7 +799,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 88
+      ↕ 1–8 of 85
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -816,7 +816,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 88
+      ↕ 1–8 of 85
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -855,7 +855,6 @@ let%expect_test
       auto-edit
       smart
       auto
-      plan
     ────────────────────────────────────────────────────────────
     > /mode ▏
     DeepSeek V4.1 Flash  ctx:0.1%/1.0M  Tab accepts
@@ -3061,7 +3060,7 @@ let%expect_test "/auth, /help, /state, /clear, unknown method errors" =
     │    pick the models Ctrl+P cycles through                 │
     │ /change_default                                          │
     │    save the current model and thinking level as the      │
-    └───────── 1–11 of 421 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
+    └───────── 1–11 of 412 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
     ────────────────────────────────────────────────────────────
     > ▏
     DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
@@ -3718,7 +3717,10 @@ let%expect_test "abort restores queued messages" =
         (max   500)))
       (tag Ignore))
     |}];
-  H.event h (Queue_update { steer = [ "first"; "second" ]; follow_up = [] });
+  H.event
+    h
+    (Queue_update
+       { interrupt_id = None; steer = [ "first"; "second" ]; follow_up = [] });
   H.show h;
   [%expect
     {|
@@ -3749,7 +3751,7 @@ let%expect_test "abort restores queued messages" =
       second▏
     DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  ⠋ working · Esc aborts · Enter steers
     |}];
-  H.event h (Queue_update { steer = []; follow_up = [] });
+  H.event h (Queue_update { interrupt_id = None; steer = []; follow_up = [] });
   H.show h;
   [%expect
     {|
@@ -3996,7 +3998,9 @@ let%expect_test "abort restore is singular, prepends, and tolerates no field" =
         (max   500)))
       (tag Ignore))
     |}];
-  H.event h (Queue_update { steer = [ "queued" ]; follow_up = [] });
+  H.event
+    h
+    (Queue_update { interrupt_id = None; steer = [ "queued" ]; follow_up = [] });
   H.keys h "draft";
   H.reply h Abort_done {|{"restored":["queued"]}|};
   H.show h;
@@ -5072,7 +5076,10 @@ let%expect_test "Alt+Enter queues a follow-up; queued block and status" =
         (max   500)))
       (tag Ignore))
     |}];
-  H.event h (Queue_update { steer = []; follow_up = [ "after this" ] });
+  H.event
+    h
+    (Queue_update
+       { interrupt_id = None; steer = []; follow_up = [ "after this" ] });
   H.show h;
   [%expect
     {|
@@ -5102,7 +5109,11 @@ let%expect_test "Alt+Enter queues a follow-up; queued block and status" =
     |}];
   H.event
     h
-    (Queue_update { steer = []; follow_up = [ "after this"; "and more" ] });
+    (Queue_update
+       { interrupt_id = None
+       ; steer = []
+       ; follow_up = [ "after this"; "and more" ]
+       });
   H.show h;
   [%expect
     {|
@@ -5136,7 +5147,10 @@ let%expect_test "Alt+Up dequeues the last queued message into the editor" =
         (max   500)))
       (tag Ignore))
     |}];
-  H.event h (Queue_update { steer = []; follow_up = [ "queued text" ] });
+  H.event
+    h
+    (Queue_update
+       { interrupt_id = None; steer = []; follow_up = [ "queued text" ] });
   H.keys h "draft";
   H.key h (Key.alt Key.Code.Up);
   [%expect {| (Rpc (method_ dequeue) (params ()) (tag Dequeued)) |}];
@@ -5156,7 +5170,7 @@ let%expect_test "Alt+Up dequeues the last queued message into the editor" =
       draft▏
     DeepSeek V4.1 Flash  think:off  ctx:0.1%/1.0M  queued:1  ⠋ working · Esc aborts · Enter steers
     |}];
-  H.event h (Queue_update { steer = []; follow_up = [] });
+  H.event h (Queue_update { interrupt_id = None; steer = []; follow_up = [] });
   H.key h (Key.alt Key.Code.Up);
   [%expect {| (Rpc (method_ dequeue) (params ()) (tag Dequeued)) |}];
   H.reply h Dequeued {|null|};
@@ -5818,7 +5832,10 @@ let%expect_test
        ~context_tokens:61000
        ~cost_usd:0.1234
        ());
-  H.event h (Queue_update { steer = [ "check the tests" ]; follow_up = [] });
+  H.event
+    h
+    (Queue_update
+       { interrupt_id = None; steer = [ "check the tests" ]; follow_up = [] });
   H.event
     h
     (Subagent_start
@@ -7101,9 +7118,7 @@ let%expect_test "Alt+M cycles the mode; the status line shows it at once" =
     {|
     (Rpc
       (method_ set_mode)
-      (params (
-        (approval_mode auto-edit)
-        (plan_mode     false)))
+      (params ((approval_mode auto-edit)))
       (tag (
         Mode_set
         "mode: auto-edit \226\128\148 file edits run; bash, job_input and MCP tools ask first")))
@@ -7114,30 +7129,17 @@ let%expect_test "Alt+M cycles the mode; the status line shows it at once" =
     (state_json ());
   H.key h (Key.alt (Char "m"));
   H.key h (Key.alt (Char "m"));
-  H.key h (Key.alt (Char "m"));
   [%expect
     {|
     (Rpc
       (method_ set_mode)
-      (params (
-        (approval_mode auto)
-        (plan_mode     true)))
-      (tag (
-        Mode_set
-        "mode: plan \226\128\148 read-only planning, until you leave it (/plan off or Alt+M): no file edits; bash, job_input and MCP tools ask first")))
-    (Rpc
-      (method_ set_mode)
-      (params (
-        (approval_mode ask)
-        (plan_mode     false)))
+      (params ((approval_mode ask)))
       (tag (
         Mode_set
         "mode: ask \226\128\148 bash, job_input, edits and MCP tools ask first")))
     (Rpc
       (method_ set_mode)
-      (params (
-        (approval_mode auto-edit)
-        (plan_mode     false)))
+      (params ((approval_mode auto-edit)))
       (tag (
         Mode_set
         "mode: auto-edit \226\128\148 file edits run; bash, job_input and MCP tools ask first")))
@@ -8491,7 +8493,7 @@ let%expect_test
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 88
+      ↕ 1–8 of 85
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -8508,7 +8510,7 @@ let%expect_test
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 88
+      ↕ 1–8 of 85
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -8793,7 +8795,7 @@ let%expect_test
                                 │   /fallback [off|model...]      show or set the models that take over, in order, when a model's usa…
                                 │   /default-dir [off|path]       show or set the directory new sessions start in (on the default hos…
                                 │   /default-host [off|name]      show or set the tool host prigh-web's new sessions start on (a term…
-     Alt+L hides · ⇧Tab focuses │   ↕ 1–8 of 88
+     Alt+L hides · ⇧Tab focuses │   ↕ 1–8 of 85
     ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > /▏
     /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  Tab/Enter accept · Alt+S as typed
@@ -9944,7 +9946,10 @@ let%expect_test
   List.iter [ "b"; "c"; "d" ] ~f:(fun text ->
     H.keys h text;
     H.key h (Key.alt Enter));
-  H.event h (Queue_update { steer = [ "a" ]; follow_up = [ "b"; "c"; "d" ] });
+  H.event
+    h
+    (Queue_update
+       { interrupt_id = None; steer = [ "a" ]; follow_up = [ "b"; "c"; "d" ] });
   H.show h;
   [%expect
     {|
@@ -10003,7 +10008,10 @@ let%expect_test
     |}];
   (* The steer is delivered: it shows in the transcript and leaves the block. *)
   H.event h (Message_start (user "a"));
-  H.event h (Queue_update { steer = []; follow_up = [ "b"; "c"; "d" ] });
+  H.event
+    h
+    (Queue_update
+       { interrupt_id = None; steer = []; follow_up = [ "b"; "c"; "d" ] });
   H.show h;
   [%expect
     {|
@@ -10023,7 +10031,9 @@ let%expect_test
     |}];
   (* Alt+Up pops the newest. *)
   H.key h (Key.alt Key.Code.Up);
-  H.event h (Queue_update { steer = []; follow_up = [ "b"; "c" ] });
+  H.event
+    h
+    (Queue_update { interrupt_id = None; steer = []; follow_up = [ "b"; "c" ] });
   H.reply h Dequeued {|{"text":"d","attachments":[]}|};
   H.show h;
   [%expect
@@ -10074,7 +10084,10 @@ let%expect_test
   H.event
     h
     (Queue_update
-       { steer = [ "steer me" ]; follow_up = [ "first"; "second\nline" ] });
+       { interrupt_id = None
+       ; steer = [ "steer me" ]
+       ; follow_up = [ "first"; "second\nline" ]
+       });
   run h "/queue";
   H.show h;
   [%expect
@@ -10107,7 +10120,11 @@ let%expect_test
     |}];
   H.event
     h
-    (Queue_update { steer = [ "steer me" ]; follow_up = [ "second\nline" ] });
+    (Queue_update
+       { interrupt_id = None
+       ; steer = [ "steer me" ]
+       ; follow_up = [ "second\nline" ]
+       });
   H.reply h (Notice_on_success "removed from the queue: first") "{}";
   H.show h;
   [%expect
@@ -10137,7 +10154,10 @@ let%expect_test
         (text  "second\nline")))
       (tag Dequeued))
     |}];
-  H.event h (Queue_update { steer = [ "steer me" ]; follow_up = [] });
+  H.event
+    h
+    (Queue_update
+       { interrupt_id = None; steer = [ "steer me" ]; follow_up = [] });
   H.reply h Dequeued {|{"text":"second\nline","attachments":[]}|};
   H.show h;
   [%expect
@@ -10156,10 +10176,13 @@ let%expect_test
   (* Delivered or removed meanwhile: the backend says so. *)
   let h = connected ~width:80 ~height:16 () in
   H.event h (State (state ~running:true ()));
-  H.event h (Queue_update { steer = [ "steer me" ]; follow_up = [] });
+  H.event
+    h
+    (Queue_update
+       { interrupt_id = None; steer = [ "steer me" ]; follow_up = [] });
   run h "/queue";
   H.key h (Key.ctrl 'd');
-  H.event h (Queue_update { steer = []; follow_up = [] });
+  H.event h (Queue_update { interrupt_id = None; steer = []; follow_up = [] });
   H.reply_error
     h
     (Notice_on_success "removed from the queue: steer me")

@@ -1,4 +1,4 @@
-What waits for the user: confirmations, approvals, plan mode, questions.
+What waits for the user: confirmations, approvals, questions.
 Each command runs one scenario from harness.sh in a fresh tmux session and
 prints the captured panes.
 
@@ -142,49 +142,6 @@ prints the captured panes.
   ────────────────────── mode: auto-edit — file edits run; bash, job_input and MCP tools ask first ───
   >
   $TMP/cwd  deepseek-flash  think:default  mode:auto-edit  ctx:0.0%/1.0M  $0.00
-  $ bash ./harness.sh plan
-  === the plan, in plan mode
-    prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
-  
-  ◇ Plan mode on: the model was told to plan, not change files
-  ▢ Using prigh-tui
-  ▌ add a.txt
-    looking
-  ✕ write a.txt  1 line
-      [plan mode] Plan mode is on: you are planning, not implementing, so files, worktrees and pull
-      requests cannot be changed. Only the user turns plan mode off; do not try to get around this or
-      ask them to. Keep investigating with read-only tools, then present the plan in your reply and
-      wait.
-    Plan:
-    1. Write a.txt
-    2. Check it
-  ────────────────────────────────────────────────────────────────────────────────────────────────────
-  >
-  deepseek-flash  think:default  mode:plan  (/plan off or Alt+M leaves)  ctx:0.0%/1.0M  $0.00
-  === plan mode off, implemented
-    prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
-  
-  ◇ Plan mode on: the model was told to plan, not change files
-  ▢ Using prigh-tui
-  ▌ add a.txt
-    looking
-  ✕ write a.txt  1 line
-      [plan mode] Plan mode is on: you are planning, not implementing, so files, worktrees and pull
-      requests cannot be changed. Only the user turns plan mode off; do not try to get around this or
-      ask them to. Keep investigating with read-only tools, then present the plan in your reply and
-      wait.
-    Plan:
-    1. Write a.txt
-    2. Check it
-  
-  ◇ Plan mode off: the model was told it can change files
-  ▌ go ahead
-    implementing
-  ✓ write a.txt  1 line
-    all done
-  ────────────────────────────────────────────────────────────────────────────────────────────────────
-  >
-  $TMP/cwd  deepseek-flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
   $ bash ./harness.sh question
   === first question
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits

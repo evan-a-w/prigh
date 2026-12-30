@@ -1073,7 +1073,7 @@ let%expect_test "a session's files are resolved against its cwd at the time" =
 
 (* The user's earlier messages are pinned shortened, the newest first while
    they fit in about 6k tokens (m00 to m08 do not), the latest as it is; what
-   the harness wrote in their place (a reminder, a goal continuation, a
+   the harness wrote in their place (a reminder, a historical message, a
    report of background work) is not, but a message they sent while it
    worked is. *)
 let%expect_test "the user's own messages are pinned, shortened, within a budget"
@@ -1091,7 +1091,7 @@ let%expect_test "the user's own messages are pinned, shortened, within a budget"
     @ [ injected
           (Reminder { name = "check"; repeat = None; max = None })
           "reminder text"
-      ; injected (Goal_continuation { continuation = 1; max = 5 }) "carry on"
+      ; injected Legacy "carry on"
       ; Message.user "[job j1 exited 0] make\nok"
       ; Message.user
           ~origin:

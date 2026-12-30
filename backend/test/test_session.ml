@@ -13,6 +13,48 @@ let kinds t =
     | Tool_result r -> "tool:" ^ r.tool_name)
 ;;
 
+let%expect_test "retired metadata keeps the message chain and migrates access" =
+  with_dir
+  @@ fun dir ->
+  let check plan =
+    let path = Filename.concat dir "legacy.jsonl" in
+    Out_channel.write_lines
+      path
+      [ {|["Header",{"id":"abc","cwd":"/a","created_at":"2026-01-01 00:00:00.000000Z"}]|}
+      ; sprintf
+          {|["Entry",{"id":"a","parent":null,"payload":["Approval",{"mode":"auto","plan":%b}]}]|}
+          plan
+      ; {|["Entry",{"id":"b","parent":"a","payload":["Message",["User",{"text":"plan and goal"}]]}]|}
+      ; {|["Entry",{"id":"c","parent":"b","payload":["Goal",{"goal":{"text":"old task","status":["Active"],"continuations":3}}]}]|}
+      ; {|["Entry",{"id":"d","parent":"c","payload":["Told_environment",{"host":"here","cwd":"/a","tools":[],"plan_mode":true}]}]|}
+      ; {|["Entry",{"id":"e","parent":"d","payload":["Message",["User",{"text":"after","origin":{"source":["Goal_continuation",{"continuation":1,"max":20}],"notes":[{"kind":["Plan_mode",{"on":true}],"text":"legacy"}]}}]]}]|}
+      ];
+    let loaded = Or_error.ok_exn (Session.load path) in
+    let mode = Option.value_exn (Session.approval loaded) in
+    let told = Option.value_exn (Session.told_environment loaded) in
+    (match List.last_exn (Session.messages loaded) with
+     | User
+         { origin =
+             Some { source = Some Legacy; notes = [ { kind = Legacy; _ } ]; _ }
+         ; _
+         } -> ()
+     | _ -> failwith "missing historical provenance");
+    print_s
+      [%sexp
+        (mode.approval : string)
+      , (told.host : string)
+      , (kinds loaded : string list)
+      , (Session.skipped loaded : string list)]
+  in
+  check true;
+  check false;
+  [%expect
+    {|
+    (ask here ("user:plan and goal" user:after) ())
+    (auto here ("user:plan and goal" user:after) ())
+    |}]
+;;
+
 let assistant text =
   Message.Assistant
     { content = [ Text text ]

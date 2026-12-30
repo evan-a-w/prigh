@@ -25,7 +25,7 @@ module Picker_kind : sig
     | Agents
     | Jobs
     | Queue (** [/queue]: the queued steers and follow-ups *)
-    | Modes (** [/mode]: approval modes and plan mode *)
+    | Modes (** [/mode]: approval modes *)
     | Hosts
     | Skills
     | Snippets (** [/snippet]: Enter inserts the text *)

@@ -488,7 +488,7 @@ kbd {
   .btn.ghost.round:not(:disabled):hover { background: var(--muted); color: var(--foreground); }
 }
 .chip-anchor.open > .btn.plus { background: var(--muted); color: var(--foreground); }
-.composer-buttons { display: flex; align-items: center; gap: 4px; flex-shrink: 0; margin-left: auto; }
+.composer-buttons { display: flex; flex-shrink: 0; }
 /* Send: a sodium disc; with nothing to send, an empty ring. Running with
    nothing typed, the disc stops. */
 /* In the composer's row: quieter and smaller than the page's round buttons.
@@ -514,9 +514,6 @@ kbd {
   .composer-stack { transition: none; }
 }
 
-/* Where the message goes: at the right, before the ring and send, on the
-   card's own surface (names are cut with an ellipsis; a narrow composer
-   shows the host as its server alone). */
 /* Settings of the message, quiet words until pointed at. Their chevrons
    (and a hover's wash) say they open something; the pickers are the
    commands' own. */
@@ -549,7 +546,7 @@ kbd {
 .chip-anchor { position: relative; display: flex; min-width: 0; flex-shrink: 0; }
 .chip-anchor.model, .chip-anchor.model > .model-chip { flex-shrink: 1; }
 .chip-anchor.model .chip-label { min-width: 4ch; }
-/* Where tools run: its server icon always, the name cut before the model's. */
+/* Where tools run, with the server icon always visible. */
 .composer-controls .host-chip > .icon:first-child { display: inline-block; }
 .chip-anchor.host, .chip-anchor.host > .host-chip { flex-shrink: 6; min-width: 52px; }
 .chip-anchor.host .chip-label { max-width: 180px; }
@@ -736,7 +733,7 @@ kbd {
 .status-item.link { background: none; border: 0; padding: 0; color: var(--muted-foreground); cursor: pointer; font-size: 12px; border-radius: var(--r-chip); }
 .status-item.link:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }
 .status-item.link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.status-item.queued, .status-item.mode { color: var(--primary); }
+.status-item.queued { color: var(--primary); }
 .status-item.background.active { color: var(--primary); gap: 7px; }
 .status-item.transfers { color: var(--primary); gap: 7px; min-width: 0; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
 .status-item.transfers .lamp { margin-right: 7px; vertical-align: 1px; }
@@ -1115,6 +1112,8 @@ kbd {
    a phone's drawer) covers the chips too. */
 .composer-controls { position: relative; }
 .composer-controls.menu-open { z-index: var(--z-menu-anchor); }
+/* The phone sheet must also cover the other chip, now in a separate row. */
+.composer-controls.menu-open:has(> .chip-anchor.open) { z-index: var(--z-menu-surface); }
 .chip-anchor.open > .chip-button,
 .composer:focus-within .chip-anchor.open > .chip-button { background: var(--muted); color: var(--foreground); }
 .chip-popover {
@@ -1207,13 +1206,13 @@ kbd {
   .modal-backdrop:has(> .annotate-dialog) { padding: 0; }
 }
 
-/* Keep the whole "No host" label beside the model. */
+/* Keep the whole "No host" label beside the ring. */
 .chip-anchor.host:has(> .host-chip.warm),
 .composer-controls .host-chip.warm { flex-shrink: 0; }
 
 /* {1 The composer's row}
 
-   Keep the actions inside the field and the session settings below it. */
+   The workspace, host and context sit below the field. */
 .composer-footer {
   display: flex;
   align-items: center;
@@ -1259,9 +1258,7 @@ kbd {
   .composer-footer:has(.composer-where, .tray) .context-percent { font-size: 11px; }
 }
 @container composer (width < 350px) {
-  .composer-where .where-branch .truncate,
-  .composer-footer:has(.composer-where, .tray) .model-chip .provider-mark { display: none; }
-  .composer-footer:has(.composer-where, .tray) .model-chip { font-size: 12px; }
+  .composer-where .where-branch .truncate { display: none; }
   .composer-where .where-branch { justify-content: center; }
   .composer-where .where-branch .icon { margin-inline: 4px; }
 }

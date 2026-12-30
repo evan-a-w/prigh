@@ -83,7 +83,7 @@ type t =
   ; reconcile : Reconcile.t option
   ; model : string option
   ; thinking : string option
-  ; mode : Session_mode.t option
+  ; mode : Session_mode.t option (** approval mode *)
   ; filters : int
   ; resync_at_end : bool
   }

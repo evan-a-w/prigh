@@ -1621,20 +1621,15 @@ let%expect_test
   let adapter = Claude_adapter.create ~backend_hosted:true () in
   let (module A : Adapter.S) = adapter in
   printf
-    "id=%s display=%s all_tools=%b on_backend=%b native_questions=%b \
-     plan_mode=%b\n"
+    "id=%s display=%s all_tools=%b on_backend=%b native_questions=%b\n"
     A.id
     A.display_name
     A.all_tools
     A.on_backend
-    A.native_questions
-    A.capabilities.plan_mode;
+    A.native_questions;
   let launch =
     A.launch
-      { (Adapter.Start.default ~cwd:t.dir) with
-        plan = true
-      ; extra_dirs = [ "/extra" ]
-      }
+      { (Adapter.Start.default ~cwd:t.dir) with extra_dirs = [ "/extra" ] }
   in
   let has_pair a b =
     let rec go = function
@@ -1701,9 +1696,7 @@ let%expect_test
     Line_transport.Peer.write_line
       p
       {|{"type":"result","subtype":"success","is_error":false,"result":"turn 1 ok","session_id":"s-be","usage":{"input_tokens":1,"output_tokens":1}}|};
-    (* Turn 2: plan mode toggled on; no set_permission_mode
-       sent, the same tools, bash now callable; reply_to_comment still has
-       no comment to reply to *)
+    (* Turn 2: same tools, bash now callable, still no comment to reply to. *)
     (match read () with
      | Some j ->
        let typ =
@@ -1759,22 +1752,21 @@ let%expect_test
          ~default:[]
        |> List.map ~f:(fun (m : Model.t) -> m.provider, m.id)
        : (Provider_id.t * string) list)];
-  Agent.set_mode agent ~plan:true;
   prompt agent "second";
   Composer_runner.close composer;
   [%expect
     {|
-    id=backend:claude display=Claude Code all_tools=true on_backend=true native_questions=false plan_mode=true
+    id=backend:claude display=Claude Code all_tools=true on_backend=true native_questions=false
     tools_disabled=true perm_default=true has_add_dir=false
     waiting agent=Claude Code starting=true
     waiting agent=Claude Code starting=false
-    turn1 tools/list -> {"type":"control_response","response":{"subtype":"success","request_id":"m1","response":{"mcp_response":{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"bash","description":"the bash tool","inputSchema":{"type":"object"}},{"name":"reply_to_comment","description":"Reply to one of the user's review comments (sent to you as <comment> blocks); the reply shows threaded under the comment. To propose a change for the user to accept or reject instead of making it yourself, give edits on the comment's file (exact text replacements, as for the edit tool); it is applied only if they accept it. Set resolve when the comment needs nothing more.","inputSchema":{"type":"object","properties":{"id":{"type":"string","description":"The comment's id, e.g. c3"},"text":{"type":"string","description":"Your reply (markdown)"},"edits":{"type":"array","items":{"type":"object","properties":{"old_text":{"type":"string","description":"Exact text to replace (must be unique in the file)"},"new_text":{"type":"string","description":"Replacement text"}},"required":["old_text","new_text"],"additionalProperties":false},"description":"A change to propose on the comment's file"},"resolve":{"type":"boolean","description":"Mark the comment resolved"}},"required":["id","text"],"additionalProperties":false}},{"name":"goal_complete","description":"Mark the session's goal (set by the user with /goal) as achieved, ending the automatic continuations. Call it only when current evidence proves every requirement of the goal is met, not because you are stopping or stuck.","inputSchema":{"type":"object","properties":{"summary":{"type":"string","description":"One or two sentences on what was achieved"}},"required":["summary"],"additionalProperties":false}}]}}}}}
+    turn1 tools/list -> {"type":"control_response","response":{"subtype":"success","request_id":"m1","response":{"mcp_response":{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"bash","description":"the bash tool","inputSchema":{"type":"object"}},{"name":"reply_to_comment","description":"Reply to one of the user's review comments (sent to you as <comment> blocks); the reply shows threaded under the comment. To propose a change for the user to accept or reject instead of making it yourself, give edits on the comment's file (exact text replacements, as for the edit tool); it is applied only if they accept it. Set resolve when the comment needs nothing more.","inputSchema":{"type":"object","properties":{"id":{"type":"string","description":"The comment's id, e.g. c3"},"text":{"type":"string","description":"Your reply (markdown)"},"edits":{"type":"array","items":{"type":"object","properties":{"old_text":{"type":"string","description":"Exact text to replace (must be unique in the file)"},"new_text":{"type":"string","description":"Replacement text"}},"required":["old_text","new_text"],"additionalProperties":false},"description":"A change to propose on the comment's file"},"resolve":{"type":"boolean","description":"Mark the comment resolved"}},"required":["id","text"],"additionalProperties":false}}]}}}}}
     turn1 call reply_to_comment -> {"type":"control_response","response":{"subtype":"success","request_id":"m1c","response":{"mcp_response":{"jsonrpc":"2.0","id":12,"result":{"content":[{"type":"text","text":"the user has made no review comments in this session, so there is nothing to reply to: answer in your message instead"}],"isError":true}}}}}
     waiting agent=Claude Code starting=false
     (((Custom backend:claude) claude-sonnet-4-6))
     waiting agent=Claude Code starting=false
     turn2 first msg type=user
-    turn2 tools/list -> {"type":"control_response","response":{"subtype":"success","request_id":"m2","response":{"mcp_response":{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"bash","description":"the bash tool","inputSchema":{"type":"object"}},{"name":"reply_to_comment","description":"Reply to one of the user's review comments (sent to you as <comment> blocks); the reply shows threaded under the comment. To propose a change for the user to accept or reject instead of making it yourself, give edits on the comment's file (exact text replacements, as for the edit tool); it is applied only if they accept it. Set resolve when the comment needs nothing more.","inputSchema":{"type":"object","properties":{"id":{"type":"string","description":"The comment's id, e.g. c3"},"text":{"type":"string","description":"Your reply (markdown)"},"edits":{"type":"array","items":{"type":"object","properties":{"old_text":{"type":"string","description":"Exact text to replace (must be unique in the file)"},"new_text":{"type":"string","description":"Replacement text"}},"required":["old_text","new_text"],"additionalProperties":false},"description":"A change to propose on the comment's file"},"resolve":{"type":"boolean","description":"Mark the comment resolved"}},"required":["id","text"],"additionalProperties":false}},{"name":"goal_complete","description":"Mark the session's goal (set by the user with /goal) as achieved, ending the automatic continuations. Call it only when current evidence proves every requirement of the goal is met, not because you are stopping or stuck.","inputSchema":{"type":"object","properties":{"summary":{"type":"string","description":"One or two sentences on what was achieved"}},"required":["summary"],"additionalProperties":false}}]}}}}}
+    turn2 tools/list -> {"type":"control_response","response":{"subtype":"success","request_id":"m2","response":{"mcp_response":{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"bash","description":"the bash tool","inputSchema":{"type":"object"}},{"name":"reply_to_comment","description":"Reply to one of the user's review comments (sent to you as <comment> blocks); the reply shows threaded under the comment. To propose a change for the user to accept or reject instead of making it yourself, give edits on the comment's file (exact text replacements, as for the edit tool); it is applied only if they accept it. Set resolve when the comment needs nothing more.","inputSchema":{"type":"object","properties":{"id":{"type":"string","description":"The comment's id, e.g. c3"},"text":{"type":"string","description":"Your reply (markdown)"},"edits":{"type":"array","items":{"type":"object","properties":{"old_text":{"type":"string","description":"Exact text to replace (must be unique in the file)"},"new_text":{"type":"string","description":"Replacement text"}},"required":["old_text","new_text"],"additionalProperties":false},"description":"A change to propose on the comment's file"},"resolve":{"type":"boolean","description":"Mark the comment resolved"}},"required":["id","text"],"additionalProperties":false}}]}}}}}
     turn2 call bash -> {"type":"control_response","response":{"subtype":"success","request_id":"m3","response":{"mcp_response":{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"bash: {\"command\":\"pwd\"}"}],"isError":false}}}}}
     turn2 call reply_to_comment -> {"type":"control_response","response":{"subtype":"success","request_id":"m4","response":{"mcp_response":{"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"the user has made no review comments in this session, so there is nothing to reply to: answer in your message instead"}],"isError":true}}}}}
     waiting agent=Claude Code starting=false
@@ -1793,13 +1785,12 @@ let%expect_test
   let (module A : Adapter.S) = adapter in
   printf
     "id=%s display=%s all_tools=%b on_backend=%b native_questions=%b \
-     plan_mode=%b tools_fixed_at_open=%b\n"
+     tools_fixed_at_open=%b\n"
     A.id
     A.display_name
     A.all_tools
     A.on_backend
     A.native_questions
-    A.capabilities.plan_mode
     A.tools_fixed_at_open;
   let peer p =
     let read () =
@@ -1942,7 +1933,7 @@ let%expect_test
       ()
   in
   Agent.set_engine agent { engine = Composer; adapter = Some (Backend Codex) };
-  Agent.set_mode agent ~approval:Auto ~plan:true;
+  Agent.set_mode agent ~approval:Auto;
   Agent.subscribe agent ~f:(function
     | Loop (Tool_confirm _) -> incr confirms
     | Loop (Agent_waiting { agent; starting }) ->
@@ -1968,7 +1959,7 @@ let%expect_test
   printf "user confirms=%d\n" !confirms;
   [%expect
     {|
-    id=backend:codex display=Codex all_tools=true on_backend=true native_questions=false plan_mode=true tools_fixed_at_open=true
+    id=backend:codex display=Codex all_tools=true on_backend=true native_questions=false tools_fixed_at_open=true
     waiting agent=Codex starting=true
     thread/start sandbox=read-only approvalPolicy=untrusted update_plan=false shell=false multi_agent=false web_search="disabled"
     waiting agent=Codex starting=false
@@ -2371,7 +2362,6 @@ let%expect_test
       ~harness_model:(fun () -> Agent.harness_model agent)
       ~external_models:(fun ~host:_ _ -> None)
       ~approval_mode:(fun () -> (Agent.state agent).approval_mode)
-      ~plan_mode:(fun () -> (Agent.state agent).plan_mode)
       ~add_spend:(Agent.add_spend agent)
       ~notice:(Agent.notice agent)
       ~spawn:(fun ~sw:_ ~host:_ ~host_name:_ ~adapter:_ _ ->
@@ -2664,10 +2654,7 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test
-    "claude (Between_turns): steer stays queued during the turn and runs on \
-     the next turn"
-  =
+let claude_queued ~interrupt =
   let in_turn1, mark_in_turn1 = Eio.Promise.create () in
   let release_turn1, do_release_turn1 = Eio.Promise.create () in
   let turns = ref 0 in
@@ -2712,32 +2699,46 @@ let%expect_test
                      ; "model", `String "claude-sonnet-4-6"
                      ]);
                Eio.Promise.resolve mark_in_turn1 ();
-               Eio.Promise.await release_turn1);
-             write
-               (`Object
-                   [ "type", `String "assistant"
-                   ; "parent_tool_use_id", `Null
-                   ; "session_id", `String "s-1"
-                   ; ( "message"
-                     , `Object
-                         [ "id", `String (sprintf "m-%d" n)
-                         ; "role", `String "assistant"
-                         ; ( "content"
-                           , `Array
-                               [ `Object
-                                   [ "type", `String "text"
-                                   ; "text", `String (sprintf "reply %d" n)
-                                   ]
-                               ] )
-                         ] )
-                   ]);
-             write
-               (`Object
-                   [ "type", `String "result"
-                   ; "subtype", `String "success"
-                   ; "is_error", `False
-                   ; "session_id", `String "s-1"
-                   ])
+               if interrupt
+               then (
+                 let request = Option.value_exn (read ()) |> Json.to_string in
+                 assert (String.is_substring request ~substring:{|"interrupt"|}))
+               else Eio.Promise.await release_turn1);
+             if interrupt && n = 1
+             then
+               write
+                 (`Object
+                     [ "type", `String "result"
+                     ; "subtype", `String "error_during_execution"
+                     ; "is_error", `True
+                     ; "session_id", `String "s-1"
+                     ])
+             else (
+               write
+                 (`Object
+                     [ "type", `String "assistant"
+                     ; "parent_tool_use_id", `Null
+                     ; "session_id", `String "s-1"
+                     ; ( "message"
+                       , `Object
+                           [ "id", `String (sprintf "m-%d" n)
+                           ; "role", `String "assistant"
+                           ; ( "content"
+                             , `Array
+                                 [ `Object
+                                     [ "type", `String "text"
+                                     ; "text", `String (sprintf "reply %d" n)
+                                     ]
+                                 ] )
+                           ] )
+                     ]);
+               write
+                 (`Object
+                     [ "type", `String "result"
+                     ; "subtype", `String "success"
+                     ; "is_error", `False
+                     ; "session_id", `String "s-1"
+                     ]))
            | _ -> ());
           loop ()
       in
@@ -2749,8 +2750,37 @@ let%expect_test
   Eio.Fiber.yield ();
   let steers, _ = Agent.queued_texts agent in
   printf "queued_during_turn=%s\n" (String.concat ~sep:"," steers);
-  Eio.Promise.resolve do_release_turn1 ();
+  if interrupt
+  then (
+    Or_error.ok_exn (Agent.follow_up agent "then this");
+    Or_error.ok_exn
+      (Agent.interrupt
+         agent
+         ~session_id:(Session.id (Agent.session agent))
+         ~interrupt_id:(Option.value_exn (Agent.interrupt_id agent))))
+  else Eio.Promise.resolve do_release_turn1 ();
   Agent.wait_idle agent;
+  assert (!turns = 2)
+;;
+
+let%expect_test "claude: interrupt delivers both queues in one new turn" =
+  claude_queued ~interrupt:true;
+  [%expect
+    {|
+    user: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nfirst"
+    spawn #1: claude --output-format
+    queued_during_turn=queued for next turn
+    user: "queued for next turn"
+    user: "then this"
+    assistant (claude/claude-sonnet-4-6, End_turn): "reply 2"
+    |}]
+;;
+
+let%expect_test
+    "claude (Between_turns): steer stays queued during the turn and runs on \
+     the next turn"
+  =
+  claude_queued ~interrupt:false;
   [%expect
     {|
     user: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nfirst"

@@ -37,7 +37,6 @@ module Make (Config : sig
     ; context_edit = false
     ; compact = Native
     ; steer = In_run
-    ; plan_mode = true
     ; btw = false
     ; subagents = Observe
     ; model_fallback = false
@@ -59,14 +58,17 @@ module Make (Config : sig
      In host mode, disable Codex's built-in multi-agent tools so it delegates
      through prigh's own [subagent] MCP tool. *)
   let thread_config =
+    [ "tools.update_plan.enabled", `False
+    ; "features.goals", `False
+    ; "features.multi_agent", `False
+    ; "features.multi_agent_v2", `False
+    ]
+    @
     if backend_hosted
     then
-      [ "tools.update_plan.enabled", `False
-      ; "web_search", `String "disabled"
+      [ "web_search", `String "disabled"
       ; "features.shell_tool", `False
       ; "features.unified_exec", `False
-      ; "features.multi_agent", `False
-      ; "features.multi_agent_v2", `False
       ; "features.view_image", `False
       ; "features.sleep_tool", `False
       ; "features.hooks", `False
@@ -75,9 +77,8 @@ module Make (Config : sig
       ; "features.browser_use", `False
       ; "features.computer_use", `False
       ; "features.image_generation", `False
-      ; "features.goals", `False
       ]
-    else [ "features.multi_agent", `False; "features.multi_agent_v2", `False ]
+    else []
   ;;
 
   let launch (start : Adapter.Start.t) : Adapter.Launch.t =
@@ -124,7 +125,6 @@ module Make (Config : sig
     ; model = s.model
     ; thinking = s.thinking
     ; approval = (if backend_hosted then Approval_mode.Ask else s.approval)
-    ; plan = (if backend_hosted then false else s.plan)
     ; efforts = efforts models s
     ; sandbox = (if backend_hosted then true else sandbox)
     ; writable_roots = (if backend_hosted then [] else s.extra_dirs)
@@ -554,7 +554,6 @@ module Make (Config : sig
                   { model = chosen
                   ; thinking = External_complete.Purpose.thinking input.purpose
                   ; approval = Ask
-                  ; plan = false
                   ; extra_dirs = []
                   }
               in

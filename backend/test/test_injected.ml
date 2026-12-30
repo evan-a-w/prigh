@@ -157,9 +157,6 @@ let%expect_test "pasted texts: recorded, between the typed text and the files" =
 ;;
 
 let%expect_test "messages of the harness's" =
-  let goal =
-    { Goal.text = "all tests pass"; status = Active; continuations = 3 }
-  in
   List.iter
     [ "[subagent a1 finished] fix the parser\n\
        report\n\n\
@@ -168,8 +165,6 @@ let%expect_test "messages of the harness's" =
     ; "[prigh: openai/gpt-5.5 cannot continue (HTTP 429: usage limit \
        (reached), so), so anthropic/claude-opus-4-6 takes over this \
        conversation from here. Carry on with the task where it left off.]"
-    ; Goal.start_message goal
-    ; Goal.continuation_message goal ~max_continuations:20
     ; "[prigh: the usage limit has reset. Carry on with the interrupted task \
        where it left off.]"
     ]
@@ -187,10 +182,6 @@ let%expect_test "messages of the harness's" =
       (Handover (from openai/gpt-5.5) (to_ anthropic/claude-opus-4-6)
        (error "HTTP 429: usage limit (reached), so"))))
     {"source":{"kind":"handover","title":"Handed over from openai/gpt-5.5 to anthropic/claude-opus-4-6"}}
-    ((source (Goal_start (goal "all tests pass"))))
-    {"source":{"kind":"goal","title":"Goal: all tests pass"}}
-    ((source (Goal_continuation (continuation 3) (max 20))))
-    {"source":{"kind":"goal_continuation","title":"Goal: continuing (3/20)"}}
     ((source Resume))
     {"source":{"kind":"resume","title":"Usage limit reset: carrying on"}}
     ((source Summary))
@@ -319,12 +310,9 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "goals, shell output and a legacy session line" =
+let%expect_test "shell output and a legacy session line" =
   with_agent [ Reply.text "working"; Reply.text "done" ]
   @@ fun t agent ->
-  Or_error.ok_exn (Agent.set_goal agent "write the docs");
-  Agent.wait_idle agent;
-  Or_error.ok_exn (Agent.clear_goal agent);
   ignore
     (Or_error.ok_exn (Agent.shell agent ~command:"echo hi" ~add_to_context:true)
      : Tool_result.t);
@@ -340,9 +328,6 @@ let%expect_test "goals, shell output and a legacy session line" =
     (Jsonaf.to_string ([%jsonaf_of: Message.t] (Message.user "unchanged")));
   [%expect
     {|
-    {"role":"user","text":"[prigh goal] Work on this goal until it is fully achieved:\n\n<goal>\nwrite the docs\n</goal>\n\nYou keep working across turns: when you end a turn while the goal is active, you are asked to continue. Once current evidence (files, command output, tests) proves every part of it is done, call goal_complete with a short summary of what was achieved.","origin":{"source":{"kind":"goal","title":"Goal: write the docs"}}}
-    {"role":"user","text":"[prigh goal: continuation 1 of 20] Continue working toward the goal:\n\n<goal>\nwrite the docs\n</goal>\n\nCheck the current state rather than relying on memory, then take the next concrete step toward the full goal; do not narrow it to what is easy. If every requirement is met and verified, call goal_complete with a short summary instead. If you are blocked on something only the user can resolve, say so plainly and end your turn.","origin":{"source":{"kind":"goal_continuation","title":"Goal: continuing (1/20)"}}}
-    {"role":"user","text":"[prigh goal: continuation 2 of 20] Continue working toward the goal:\n\n<goal>\nwrite the docs\n</goal>\n\nCheck the current state rather than relying on memory, then take the next concrete step toward the full goal; do not narrow it to what is easy. If every requirement is met and verified, call goal_complete with a short summary instead. If you are blocked on something only the user can resolve, say so plainly and end your turn.","origin":{"source":{"kind":"goal_continuation","title":"Goal: continuing (2/20)"}}}
     {"role":"user","text":"$ echo hi\nhi\n","origin":{"source":{"kind":"shell","title":"Output of $ echo hi added to the context"}}}
       (recognised differently without the record)
     {"role":"user","text":"[Environment: the tool host is now old, so tools run there and its filesystem may differ from the one described above. x]\n\nhello","origin":{"body":"hello","notes":[{"kind":"host","title":"Tools now run on old","text":"[Environment: the tool host is now old, so tools run there and its filesystem may differ from the one described above. x]"}]}}
@@ -404,43 +389,5 @@ let%expect_test
     none
     none
     none
-    |}]
-;;
-
-let%expect_test
-    "plan mode notes: with a message, before a goal's, and between turns"
-  =
-  with_agent
-    [ Reply.text "looked"
-    ; Reply.tool_call
-        ~id:"g1"
-        ~name:"goal_complete"
-        ~arguments:{|{"summary":"shipped"}|}
-        ()
-    ; Reply.text "done"
-    ; Reply.tool_call ~id:"c1" ~name:"bash" ~arguments:{|{"command":"true"}|} ()
-    ; Reply.text "ok"
-    ]
-  @@ fun t agent ->
-  Agent.set_mode agent ~plan:true;
-  Or_error.ok_exn (Agent.prompt agent "look around");
-  Agent.wait_idle agent;
-  Agent.set_mode agent ~plan:false;
-  Or_error.ok_exn (Agent.set_goal agent "ship it");
-  Agent.wait_idle agent;
-  Agent.subscribe agent ~f:(function
-    | Loop (Tool_end { call; _ }) when String.equal call.name "bash" ->
-      Agent.set_mode agent ~plan:true
-    | _ -> ());
-  Or_error.ok_exn (Agent.prompt agent "go");
-  Agent.wait_idle agent;
-  print_users t agent;
-  [%expect
-    {|
-    {"role":"user","text":"[Plan mode is on: you are planning, not implementing. Investigate with read-only tools (bash only for read-only commands; the user confirms each one) and ask the user about anything unclear with ask_user. Keep the steps in update_plan. When the plan is ready, present it as your reply (concise: the steps and the files they touch), then stop and wait. Do not implement any of it: do not change files, worktrees or pull requests (they are refused) and do not run commands that change anything. Only the user turns plan mode off, when they want the plan implemented: do not try to leave plan mode or ask them to.]\n[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nlook around","origin":{"body":"look around","notes":[{"kind":"plan_mode","title":"Plan mode on: the model was told to plan, not change files","text":"[Plan mode is on: you are planning, not implementing. Investigate with read-only tools (bash only for read-only commands; the user confirms each one) and ask the user about anything unclear with ask_user. Keep the steps in update_plan. When the plan is ready, present it as your reply (concise: the steps and the files they touch), then stop and wait. Do not implement any of it: do not change files, worktrees or pull requests (they are refused) and do not run commands that change anything. Only the user turns plan mode off, when they want the plan implemented: do not try to leave plan mode or ask them to.]"},{"kind":"client","title":"Using another client","text":"[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]"}]}}
-      (recognised differently without the record)
-    {"role":"user","text":"[Plan mode is off: you can change files and run commands again, as the user's approval mode allows.]\n\n[prigh goal] Work on this goal until it is fully achieved:\n\n<goal>\nship it\n</goal>\n\nYou keep working across turns: when you end a turn while the goal is active, you are asked to continue. Once current evidence (files, command output, tests) proves every part of it is done, call goal_complete with a short summary of what was achieved.","origin":{"source":{"kind":"goal","title":"Goal: ship it"},"notes":[{"kind":"plan_mode","title":"Plan mode off: the model was told it can change files","text":"[Plan mode is off: you can change files and run commands again, as the user's approval mode allows.]"}]}}
-    {"role":"user","text":"go"}
-    {"role":"user","text":"[Plan mode is on: you are planning, not implementing. Investigate with read-only tools (bash only for read-only commands; the user confirms each one) and ask the user about anything unclear with ask_user. Keep the steps in update_plan. When the plan is ready, present it as your reply (concise: the steps and the files they touch), then stop and wait. Do not implement any of it: do not change files, worktrees or pull requests (they are refused) and do not run commands that change anything. Only the user turns plan mode off, when they want the plan implemented: do not try to leave plan mode or ask them to.]","origin":{"body":"","notes":[{"kind":"plan_mode","title":"Plan mode on: the model was told to plan, not change files","text":"[Plan mode is on: you are planning, not implementing. Investigate with read-only tools (bash only for read-only commands; the user confirms each one) and ask the user about anything unclear with ask_user. Keep the steps in update_plan. When the plan is ready, present it as your reply (concise: the steps and the files they touch), then stop and wait. Do not implement any of it: do not change files, worktrees or pull requests (they are refused) and do not run commands that change anything. Only the user turns plan mode off, when they want the plan implemented: do not try to leave plan mode or ask them to.]"}]}}
     |}]
 ;;

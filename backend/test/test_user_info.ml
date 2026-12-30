@@ -665,7 +665,6 @@ let%expect_test
   @@ fun t ~make ~restart:_ ~send ->
   let info = info t in
   let agent = make ~user_info:info () in
-  Agent.set_mode agent ~plan:true;
   Or_error.ok_exn (User_info.set info (form ~name:"Lloyd" ()));
   send agent "one";
   [%expect
