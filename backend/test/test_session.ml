@@ -1100,6 +1100,7 @@ let%expect_test "find_summary: exact id, unique prefix, ambiguous, missing" =
     ; archived = None
     ; pinned = false
     ; last_activity = 0.
+    ; work = Session_tree.idle
     ; resume_at = None
     ; bytes = 0
     ; repo = None

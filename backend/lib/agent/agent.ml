@@ -2872,11 +2872,21 @@ let mcp_tools t =
   | None -> []
 ;;
 
+let permitted_tools t tools =
+  match (Session.work t.session).tools with
+  | None -> tools
+  | Some names ->
+    List.filter tools ~f:(fun tool ->
+      List.mem names (Tool.name tool) ~equal:String.equal)
+;;
+
+let tools t =
+  Tools.for_model t.model (permitted_tools t (own_tools t @ mcp_tools t))
+;;
+
 (* Built once per conversation and recorded in the session, so the prompt
    prefix stays cacheable; later cwd/host changes reach the model as notes on
    the next user message instead. *)
-let tools t = Tools.for_model t.model (own_tools t @ mcp_tools t)
-
 let build_system_prompt
       ?(cancel = Cancellation.never)
       (now : Told_environment.t)
@@ -3374,7 +3384,7 @@ let loop_config ?cancel t =
   { Agent_loop.Config.model = t.model
   ; thinking = t.thinking
   ; system = Some (system_prompt ?cancel t)
-  ; tools = tools t @ goal_tools t @ reply_tools t
+  ; tools = permitted_tools t (tools t @ goal_tools t @ reply_tools t)
   ; max_turns = None
   ; max_tokens = None
   ; retries = Agent_loop.Config.default_retries
@@ -4037,6 +4047,70 @@ let close_interrupted t =
       broadcast t (Loop (Message_end m)))
 ;;
 
+let managed t =
+  Option.is_some (Option.bind t.questions ~f:Session_questions.service)
+;;
+
+let report_status t status reason =
+  Session.set_work t.session { (Session.work t.session) with status; reason };
+  state_changed t
+;;
+
+let complete_work t outcome =
+  let session = t.session in
+  let work = Session.work session in
+  let status, reason, text =
+    match (outcome : Session_questions.Outcome.t) with
+    | Aborted -> Session_tree.Status.Blocked, "Stopped", ""
+    | Failed error -> Blocked, error, ""
+    | (Said _ | Silent) as result ->
+      let text =
+        match result with
+        | Said s -> s
+        | _ -> ""
+      in
+      if Background_tasks.has_running t.background
+      then (
+        let status =
+          match work.status with
+          | Blocked | Partially_blocked -> Session_tree.Status.Partially_blocked
+          | Working | Done -> Working
+        in
+        status, work.reason, text)
+      else if
+        Session_tree.Status.equal work.status Working
+        && String.is_empty work.reason
+      then Done, "", text
+      else work.status, work.reason, text
+  in
+  Session.set_work session { work with status; reason };
+  match t.questions, (Session.node session).parent with
+  | Some questions, Some parent
+    when not (Background_tasks.has_running t.background) ->
+    let from =
+      { Session_questions.Party.id = Session.id session
+      ; name = Session.name session
+      }
+    in
+    let report =
+      String.concat
+        ~sep:"\n"
+        (List.filter
+           [ Session_tree.Status.label status; reason; text ]
+           ~f:(Fn.non String.is_empty))
+    in
+    (match
+       Session_questions.send questions ~from ~session:parent ~text:report
+     with
+     | Ok () -> ()
+     | Error e ->
+       broadcast
+         t
+         (Notice
+            ("Parent could not receive the report: " ^ Error.to_string_hum e)))
+  | _ -> ()
+;;
+
 (* A bug in a run's bookkeeping fails the run, not the backend (the agent's
    switch is the server's), and does not leave the session running forever. *)
 let run_failed t ~(run : Run.t) ~resolve exn =
@@ -4050,6 +4124,8 @@ let run_failed t ~(run : Run.t) ~resolve exn =
     t.computer_needs_reset <- true;
     ignore (Computer_consent.revoke t.computer_consent : bool);
     ignore (Promise.try_resolve resolve () : bool);
+    if managed t && not t.shutting_down
+    then complete_work t (Failed (Exn.to_string exn));
     broadcast t (Notice ("run failed: " ^ Exn.to_string exn));
     state_changed t)
 ;;
@@ -4254,7 +4330,9 @@ let external_tools t =
 ;;
 
 let run_tools t =
-  if own_loop t then tools t @ reply_tools t else external_tools t
+  if own_loop t
+  then permitted_tools t (tools t @ reply_tools t)
+  else permitted_tools t (external_tools t)
 ;;
 
 let turn_input t ~context ~prompts ~kind : Engine_intf.Turn.Input.t =
@@ -4390,6 +4468,11 @@ and run_now ~kind ~tried ~then_ t prompts =
   let run = { Run.cancel; finished } in
   t.run <- Some run;
   let session = t.session in
+  if managed t
+  then
+    Session.set_work
+      session
+      { (Session.work session) with status = Working; reason = "" };
   let prompts =
     match kind with
     | Autonomous | Compact _ -> prompts
@@ -4932,6 +5015,13 @@ and run_now ~kind ~tried ~then_ t prompts =
                ~status:
                  (if Cancellation.is_cancelled cancel then Cancelled else Ok);
              let stops = t.engine_stop_seq in
+             if
+               managed t
+               && current
+               && (not t.shutting_down)
+               && Option.is_none next
+               && not resuming
+             then complete_work t (run_outcome ~cancelled added);
              finish ~idle:(Option.is_none next);
              if summarised && Option.is_none next && t.engine_stop_seq = stops
              then prewarm t;
@@ -5707,6 +5797,24 @@ let check_mail t =
         then signal_steer t
         else if Option.is_none t.busy
         then start_run t [])
+;;
+
+let resume_work t =
+  if
+    managed t
+    && (not (is_busy t))
+    && Option.is_none t.resume
+    && Session_tree.Status.active (Session.work t.session).status
+    && Option.is_none (cannot_start t)
+  then
+    start_run
+      t
+      [ Background_tasks.reports_message
+          [ "[session restarted] Continue the unfinished work. Check what \
+             already completed before repeating any action. "
+            ^ (Session.work t.session).reason
+          ]
+      ]
 ;;
 
 let has_running_subagents t =

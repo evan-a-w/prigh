@@ -28,6 +28,17 @@ module Job : sig
   [@@deriving sexp_of, equal]
 end
 
+module Session_node : sig
+  type t =
+    { id : string
+    ; parent : string option
+    ; name : string
+    ; status : string
+    ; reason : string
+    }
+  [@@deriving sexp_of, equal]
+end
+
 type t =
   { session_id : string
   ; session_path : string
@@ -56,6 +67,7 @@ type t =
   ; budget_usd : float option (** no turn starts once [cost_usd] reaches it *)
   ; goal : Goal.t option
   ; reminders : Reminder.t list (** [/remind] *)
+  ; session_tree : Session_node.t list [@sexp.omit_nil]
   ; resume_at : Time_ns.t option
     (** when a run stopped by a usage limit resumes by itself *)
   ; approval_mode : Approval_mode.t

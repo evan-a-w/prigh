@@ -1,7 +1,9 @@
 open! Core
 open! Import
 
-(** A tool that delegates a task to a nested agent with its own context,
+(** Legacy standalone runner for callers without a session server. The CLI
+    and RPC servers use {!for_sessions}. This runner delegates a task to
+    a nested agent with its own context,
     tool set, model, engine and turn budget. At depth 0 with
     [Tool.context.background] set it starts the agent in the background and
     returns its id; otherwise it blocks and returns the final reply.
@@ -71,3 +73,13 @@ val create
 (** [subagent_status], [subagent_cancel], [subagent_message] and
     [subagent_continue], which act on the context's background subagents. *)
 val control_tools : Tool.t list
+
+(** Delegation, model discovery, progress and inter-session messaging.
+    The current session can itself be a child at any depth. *)
+val for_sessions
+  :  current:(unit -> Agent.t option)
+  -> questions:Session_questions.t
+  -> models:Model_registry.t
+  -> sessions_dir:string
+  -> worktrees_dir:(unit -> string)
+  -> Tool.t list

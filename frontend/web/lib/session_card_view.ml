@@ -43,8 +43,69 @@ let has_running_job m =
   List.exists (jobs m) ~f:(fun (j : Agents.Job.t) -> j.info.running)
 ;;
 
+let related (m : Model.t) =
+  match m.state, m.subagent_chat with
+  | Some state, None -> state.session_tree
+  | _ -> []
+;;
+
+let family_rows m ~inject =
+  let open State.Session_node in
+  let row self node =
+    let current = String.equal node.id self.id in
+    let label =
+      if current
+      then "This session"
+      else if Option.equal String.equal self.parent (Some node.id)
+      then "↑ Parent · " ^ node.name
+      else "↳ " ^ node.name
+    in
+    let tone =
+      match node.status with
+      | "Blocked" -> "text-destructive"
+      | "Working" | "Partially blocked" -> "text-primary"
+      | _ -> "text-muted-foreground"
+    in
+    let content =
+      [ div
+          ~cls:"flex gap-2 items-baseline"
+          [ span ~cls:"flex-1 text-left truncate text-foreground" label
+          ; span ~cls:tone node.status
+          ]
+      ; (if String.is_empty node.reason
+         then Node.none
+         else
+           span
+             ~cls:"block text-left text-muted-foreground text-xs break-words"
+             node.reason)
+      ]
+    in
+    if current
+    then div ~cls:"px-2 py-2 font-medium" content
+    else
+      Node.button
+        ~attrs:
+          [ Attr.class_
+              "related-session w-full rounded-md px-2 py-1 min-h-11 \
+               hover:bg-muted"
+          ; Attr.type_ "button"
+          ; Attr.title node.name
+          ; Attr.on_click (fun _ -> inject (Action.Switch_session node.id))
+          ]
+        content
+  in
+  match related m with
+  | [] -> []
+  | self :: _ as nodes ->
+    [ div
+        ~cls:"session-tree border-b border-border pb-1"
+        (List.map nodes ~f:(row self))
+    ]
+;;
+
 let something (m : Model.t) =
-  Option.is_some m.subagent_chat
+  (not (List.is_empty (related m)))
+  || Option.is_some m.subagent_chat
   || Option.is_some (Automation_view.entries m)
   || not
        (List.is_empty (agents m)
@@ -512,68 +573,69 @@ let sections (m : Model.t) ~inject =
       ~default:"The session's own chat"
       ~f:(Session_title.of_state m)
   in
-  [ (if not in_subagent
-     then Node.none
-     else (
-       let rows =
-         parent_row ~inject ~label:"Root" ~title:session None
-         :: List.map (parents m) ~f:(fun (a : Agents.Agent.t) ->
-           parent_row
-             ~inject
-             ~label:(Agents.Agent.title a)
-             ~title:(String.strip a.task)
-             (Some a.id))
-       in
-       section
-         m
-         ~inject
-         ~which:Parents
-         ~count:(Some (List.length rows))
-         ~glyph:Arrow_up
-         ~name:"Parents"
-         rows))
-  ; (if List.is_empty agents
-     then Node.none
-     else (
-       let active =
-         List.count agents ~f:(fun ((a : Agents.Agent.t), _) ->
-           Agents.Status.equal a.status Running)
-       in
-       section
-         m
-         ~inject
-         ~which:Subagents
-         ~glyph:Bot
-         ~name:"Subagents"
-         ~count:(Option.some_if (active > 0) active)
-         (subagent_rows m ~inject agents)))
-  ; (if List.is_empty jobs
-     then Node.none
-     else (
-       let active =
-         List.count jobs ~f:(fun (j : Agents.Job.t) -> j.info.running)
-       in
-       section
-         m
-         ~inject
-         ~which:Jobs
-         ~glyph:Square_terminal
-         ~name:"Jobs"
-         ~count:(Option.some_if (active > 0) active)
-         (job_rows m ~inject jobs)))
-  ; Automation_view.row m ~inject ~cls:heading
-  ; (if List.is_empty worktrees || in_subagent
-     then Node.none
-     else
-       section
-         m
-         ~inject
-         ~which:Worktrees
-         ~count:(Some (List.length worktrees))
-         ~glyph:Git_branch
-         ~name:"Worktrees"
-         (List.map worktrees ~f:(worktree_row m ~inject)))
-  ]
+  family_rows m ~inject
+  @ [ (if not in_subagent
+       then Node.none
+       else (
+         let rows =
+           parent_row ~inject ~label:"Root" ~title:session None
+           :: List.map (parents m) ~f:(fun (a : Agents.Agent.t) ->
+             parent_row
+               ~inject
+               ~label:(Agents.Agent.title a)
+               ~title:(String.strip a.task)
+               (Some a.id))
+         in
+         section
+           m
+           ~inject
+           ~which:Parents
+           ~count:(Some (List.length rows))
+           ~glyph:Arrow_up
+           ~name:"Parents"
+           rows))
+    ; (if List.is_empty agents
+       then Node.none
+       else (
+         let active =
+           List.count agents ~f:(fun ((a : Agents.Agent.t), _) ->
+             Agents.Status.equal a.status Running)
+         in
+         section
+           m
+           ~inject
+           ~which:Subagents
+           ~glyph:Bot
+           ~name:"Subagents"
+           ~count:(Option.some_if (active > 0) active)
+           (subagent_rows m ~inject agents)))
+    ; (if List.is_empty jobs
+       then Node.none
+       else (
+         let active =
+           List.count jobs ~f:(fun (j : Agents.Job.t) -> j.info.running)
+         in
+         section
+           m
+           ~inject
+           ~which:Jobs
+           ~glyph:Square_terminal
+           ~name:"Jobs"
+           ~count:(Option.some_if (active > 0) active)
+           (job_rows m ~inject jobs)))
+    ; Automation_view.row m ~inject ~cls:heading
+    ; (if List.is_empty worktrees || in_subagent
+       then Node.none
+       else
+         section
+           m
+           ~inject
+           ~which:Worktrees
+           ~count:(Some (List.length worktrees))
+           ~glyph:Git_branch
+           ~name:"Worktrees"
+           (List.map worktrees ~f:(worktree_row m ~inject)))
+    ]
 ;;
 
 let quick_row ~cls ~attrs ~on_click ~icon ~label ~time ~running =
@@ -770,8 +832,12 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
         ]
     in
     [ header ]
+    @ family_rows m ~inject
     @ (if idle
-       then [ span ~cls:"quick-empty" "Nothing running" ]
+       then
+         if List.is_empty (related m)
+         then [ span ~cls:"quick-empty" "Nothing running" ]
+         else []
        else
          List.map (newest_first active ~at:agent_time) ~f:agent
          @ List.map (newest_first running ~at:job_time) ~f:job)
@@ -803,7 +869,16 @@ let quick_look (m : Model.t) ~inject =
     in
     let counts =
       List.filter_map
-        [ List.length active, "agent"; List.length running, "job" ]
+        [ ( List.length active
+            + List.count (related m) ~f:(fun n ->
+              Option.equal
+                String.equal
+                n.parent
+                (Option.map m.state ~f:(fun s -> s.session_id))
+              && not (String.equal n.status "Done"))
+          , "agent" )
+        ; List.length running, "job"
+        ]
         ~f:(fun (n, noun) ->
           if n = 0
           then None
@@ -820,10 +895,16 @@ let quick_look (m : Model.t) ~inject =
           p
           (Loon.Button.view
              ~variant:Ghost
-             ~size:(if String.is_empty counts then Icon_sm else Sm)
+             ~size:
+               (if String.is_empty counts && List.is_empty (related m)
+                then Icon_sm
+                else Sm)
              ~class_:"quick-trigger text-muted-foreground hover:text-foreground"
              ~attrs:[ Attr.title title; Attr.create "aria-label" title ]
              [ Icon.view Activity
+             ; (match related m with
+                | [] -> Node.none
+                | self :: _ -> span self.status)
              ; (if String.is_empty counts then Node.none else span counts)
              ])
       ; Loon.Popover.content

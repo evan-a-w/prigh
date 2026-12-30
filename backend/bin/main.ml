@@ -257,9 +257,6 @@ let common_params =
        model and thinking level. *)
     let new_agent ?session ~cwd () =
       let agent_ref = ref None in
-      let current f default () =
-        Option.value_map !agent_ref ~default ~f:(fun a -> f (Agent.state a))
-      in
       let worktrees_dir () =
         match !agent_ref with
         | Some agent -> (Agent.config agent).worktrees_dir
@@ -273,11 +270,6 @@ let common_params =
         Option.bind !agent_ref ~f:(fun agent ->
           (Agent.config agent).memory_max_notes)
       in
-      let compaction () =
-        match !agent_ref with
-        | Some agent -> Agent.compaction_settings agent
-        | None -> Compaction_settings.window_only
-      in
       let current_party () =
         Option.map !agent_ref ~f:(fun agent ->
           let session = Agent.session agent in
@@ -289,31 +281,16 @@ let common_params =
         Option.map (current_party ()) ~f:(fun party -> party.id)
       in
       let auto_describe = Option.is_none faux_script && not faux in
-      let name_task ~task ~siblings ~cancel =
-        Option.bind !agent_ref ~f:(fun agent ->
-          Agent.name_subagent agent ~task ~siblings ~cancel)
-      in
       let tool_hosts () =
         Option.value_map !agent_ref ~default:[] ~f:Agent.tool_hosts
       in
-      let subagent =
-        Tool_subagent.create
-          ~hosts:tool_hosts
-          ~engines:(fun () -> Option.bind !agent_ref ~f:Agent.subagent_engines)
-          ?name_task:(Option.some_if auto_describe name_task)
+      let delegation =
+        Tool_subagent.for_sessions
+          ~current:(fun () -> !agent_ref)
+          ~questions
           ~models
+          ~sessions_dir
           ~worktrees_dir
-          ~compaction
-          ~complete_external:(fun () ->
-            Option.bind !agent_ref ~f:Agent.complete_summary)
-          ~user_info:(fun () -> User_info.text user_info)
-          ~custom_instructions:(fun () ->
-            Custom_instructions.for_model custom_instructions)
-          ~provider:(Agent.following_account (fun () -> !agent_ref) provider)
-          ~current_model:(current (fun s -> s.model) Model.default)
-          ~current_thinking:(current (fun s -> s.thinking) Thinking.default)
-          ~home
-          ()
       in
       let agent =
         Agent.create
@@ -331,7 +308,7 @@ let common_params =
              then []
              else
                Tools.all
-               @ (subagent :: Tool_subagent.control_tools)
+               @ delegation
                @ [ Tool_worktree.create
                      ~worktrees_dir
                      ~hosts:tool_hosts
@@ -431,7 +408,7 @@ let run_command =
        @@ fun env ->
        Eio.Switch.run
        @@ fun sw ->
-       let { Setup.session; cwd; new_agent; models; _ } =
+       let { Setup.session; cwd; new_agent; models; world; questions; _ } =
          make_agent ~env ~sw ()
        in
        Model_registry.subscribe models ~f:(fun p ->
@@ -439,6 +416,27 @@ let run_command =
        List.iter (Model_registry.problems models) ~f:(fun p ->
          eprintf "%s\n%!" (cli_hints p));
        let agent = new_agent ?session ~cwd () in
+       let login =
+         Login_manager.create
+           ~env
+           ~sw
+           ~getenv:world.getenv
+           ~models
+           ~store:world.store
+           ()
+       in
+       let server =
+         Rpc_server.create
+           ~env
+           ~sw
+           ~login
+           ~default_agent:agent
+           ~sessions_dir:world.sessions_dir
+           ~cwd
+           ~new_agent
+           ()
+       in
+       Rpc_server.serve_questions server questions;
        let flush_out () = Out_channel.flush stdout in
        let note fmt =
          ksprintf (fun s -> if not quiet then eprintf "%s\n%!" s) fmt
@@ -529,12 +527,13 @@ let run_command =
        Agent.subscribe agent ~f:(handle ~in_subagent:false);
        Agent.set_unattended agent (fun () -> Some "prigh run is headless");
        Or_error.ok_exn (Agent.prompt agent prompt);
-       Agent.wait_idle agent;
+       Rpc_server.wait_idle server;
        (* A run stopped by a usage limit resumes when it resets. *)
        while Option.is_some (Agent.state agent).resume_at do
          Eio.Time.sleep (Eio.Stdenv.clock env) 1.;
-         Agent.wait_idle agent
+         Rpc_server.wait_idle server
        done;
+       Rpc_server.shutdown server;
        let state = Agent.state agent in
        note
          "[%s] tokens: in=%d (cached %d) out=%d cost=$%.4f session=%s"

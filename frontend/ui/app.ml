@@ -2131,8 +2131,24 @@ let agent_status_text (a : Agent_view.t) =
   | Failed _ -> "failed"
 ;;
 
+let related m =
+  match m.state with
+  | Some { session_tree = _ :: nodes; _ } -> nodes
+  | _ -> []
+;;
+
 let agents_picker m =
-  if List.is_empty m.agents
+  if not (List.is_empty (related m))
+  then (
+    let items =
+      List.map (related m) ~f:(fun (node : P.State.Session_node.t) ->
+        Picker.Item.create
+          ~id:node.id
+          ~detail:(String.concat ~sep:" " [ node.id; node.status; node.reason ])
+          node.name)
+    in
+    open_picker m Agents (Picker.create ~title:"Related sessions" items), [])
+  else if List.is_empty m.agents
   then notice m "no subagents", []
   else (
     let items =
@@ -6347,6 +6363,15 @@ let picker_selected m (kind : Mode.Picker_kind.t) (item : Picker.Item.t) =
      | _ -> m, [])
   | Tree _ ->
     m, [ rpc "rewind" ~params:[ "to", str item.id ] ~tag:Reload_messages ]
+  | Agents
+    when List.exists (related m) ~f:(fun node -> String.equal item.id node.id)
+    ->
+    ( m
+    , [ rpc
+          "switch_session"
+          ~params:[ "path", str item.id ]
+          ~tag:Reload_messages
+      ] )
   | Agents -> set_focus m (`Agent item.id), []
   | Jobs -> job_output m item.id
   | Queue -> unqueue m item.id ~edit:true

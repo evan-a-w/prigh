@@ -117,6 +117,7 @@ let of_agent (s : State.t) ~models (a : Agents.Agent.t) ~transcript ~cost_usd =
   ; budget_usd = None
   ; goal = None
   ; reminders = []
+  ; session_tree = []
   ; resume_at = None
   ; plan_mode = false
   ; no_host = None

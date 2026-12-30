@@ -122,11 +122,10 @@ try {
   await editor().press("Enter");
   await page.locator(".chat", { hasText: "There are 42 modules." }).first().waitFor();
   await idle();
-  // Completed work alone keeps the icon available, without a badge.
   await open();
-  await popup.locator(".quick-history").waitFor();
-  if ((await trigger.innerText()).trim() || await popup.locator(".session-card-agent").count())
-    throw new Error("Quick look shows ended agents by default");
+  await popup.locator(".related-session", {hasText:"Done"}).waitFor();
+  if (/\d+ agent/.test(await trigger.innerText()))
+    throw new Error("Completed child counted as active");
   await screenshot("idle");
   await dismiss();
 
@@ -193,37 +192,19 @@ try {
   await popup.locator(".session-card-worktree").first().waitFor();
   await dismiss();
 
-  // A subagent's chat in the session's place: the composer writes to it;
-  // the breadcrumb says where it is.
-  const composerBox = () => page.evaluate(() => JSON.stringify(document.querySelector(".composer-box").getBoundingClientRect()));
-  const sessionComposer = await composerBox();
+  // A child has the same composer and settings as its parent.
   await open();
-  await popup.locator(".quick-history").click();
-  await popup.locator(".quick-finished").click();
-  await popup.locator(".session-card-agent").first().click();
-  await page.locator(".subagent-chat").waitFor();
-  await popup.waitFor();
-  await dismiss();
-  await page.locator(".subagent-chat", { hasText: "There are 42 modules." }).first().waitFor();
-  section("a subagent's chat");
-  console.log(clean(await page.locator("#chat").innerText()));
-  console.log(`breadcrumb: ${clean(await page.locator(".session-crumbs").innerText()).replace(/\n/g, " ")}`);
-  console.log(`composer: ${await page.locator(".composer textarea").count()}, ` +
-    `focus in the editor: ${await page.evaluate(() => document.activeElement?.matches(".composer textarea"))}`);
-  console.log(await page.evaluate(() => {
-    const prompt = document.querySelector(".subagent-chat .msg.user");
-    const bubble = prompt && [prompt, ...prompt.querySelectorAll("*")].find(e =>
-      getComputedStyle(e).backgroundColor !== "rgba(0, 0, 0, 0)");
-    return `its task as a filled prompt: ${!!bubble}`;
-  }));
-  console.log(`the composer where it is in the session's chat: ${await composerBox() === sessionComposer}`);
-  await screenshot("a subagent's chat");
-  await page.keyboard.press("Escape");
-  await page.waitForSelector(".subagent-chat", { state: "detached" });
-  await editor().waitFor();
-  section("Esc: back to the session");
-  console.log(`the session's transcript: ${await page.locator(".chat", { hasText: "Count the modules with a subagent" }).count() > 0}, ` +
-    `focus in the editor: ${await page.evaluate(() => document.activeElement?.matches(".composer textarea"))}`);
+  await popup.locator(".related-session").first().click();
+  await page.locator("#chat .note-text", {hasText:"Count the modules"}).waitFor();
+  await page.locator("#chat", {hasText:"There are 42 modules."}).waitFor();
+  section("child session");
+  console.log("composer:", await editor().count());
+  console.log("visible task:", await page.locator("#chat .note-text").first().isVisible());
+  await screenshot("child session");
+  await open();
+  await popup.locator(".related-session", {hasText:"Parent"}).click();
+  await page.locator("#chat", {hasText:"Count the modules with a subagent"}).waitFor();
+  console.log("returned to parent");
 
   // The old Panel / Quick look preference is gone.
   await page.keyboard.press("Control+,");

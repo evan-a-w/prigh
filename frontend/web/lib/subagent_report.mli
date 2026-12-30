@@ -12,5 +12,5 @@ type t =
 val of_string : string -> t
 
 (** The agent id in a background [subagent] call's result,
-    [started agent a1 (...); ...]. *)
+    [Started session ID (...)] or the legacy [started agent a1 (...); ...]. *)
 val started : string -> string option
