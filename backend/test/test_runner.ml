@@ -99,8 +99,8 @@ let%expect_test "an agent's runs go to its runner" =
     ((engine Composer)
      (capabilities
       ((fork By_handoff) (rewind Unsupported) (context_edit true)
-       (compact Auto_only) (steer In_run) (btw true)
-       (subagents Observe) (model_fallback true) (images true) (ask_user true))))
+       (compact Auto_only) (steer In_run) (btw true) (subagents Observe)
+       (model_fallback true) (images true) (ask_user true))))
     |}];
   Or_error.ok_exn (Agent.prompt agent "first");
   Agent.wait_idle agent;
@@ -132,8 +132,8 @@ let%expect_test "without a runner, the agent is the harness" =
     ((engine Harness)
      (capabilities
       ((fork Native) (rewind Native) (context_edit true) (compact Native)
-       (steer In_run) (btw true) (subagents Full)
-       (model_fallback true) (images true) (ask_user true))))
+       (steer In_run) (btw true) (subagents Full) (model_fallback true)
+       (images true) (ask_user true))))
     |}]
 ;;
 

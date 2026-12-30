@@ -1433,11 +1433,11 @@ let%expect_test "writable_roots apply to workspaceWrite sandbox only" =
     print_line (Or_error.ok_exn (C.start_turn codec s [ Text "go" ])));
   [%expect
     {|
-    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"read-only"}}
+    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"read-only","config":{}}}
     -> {"id":1,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"go"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"readOnly"},"summary":"auto"}}
     -> {"id":0,"method":"thread/start","params":{"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"workspace-write","config":{"sandbox_workspace_write.writable_roots":["/home/u/.prigh/worktrees","/home/u/.prigh/worktrees/app/feat"]}}}
     -> {"id":1,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"go"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"workspaceWrite","writableRoots":["/home/u/.prigh/worktrees","/home/u/.prigh/worktrees/app/feat"]},"summary":"auto"}}
-    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"danger-full-access"}}
+    -> {"id":0,"method":"thread/start","params":{"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"danger-full-access","config":{}}}
     -> {"id":1,"method":"turn/start","params":{"threadId":"th-1","input":[{"type":"text","text":"go"}],"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandboxPolicy":{"type":"dangerFullAccess"},"summary":"auto"}}
     |}]
 ;;
@@ -1979,7 +1979,7 @@ let%expect_test "a fork becomes the codec's thread; compaction" =
   print_s [%sexp (C.thread_id codec : string option)];
   [%expect
     {|
-    -> {"id":2,"method":"thread/fork","params":{"threadId":"th-1","lastTurnId":"tu-1","excludeTurns":true,"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"danger-full-access"}}
+    -> {"id":2,"method":"thread/fork","params":{"threadId":"th-1","lastTurnId":"tu-1","excludeTurns":true,"cwd":"/work","approvalPolicy":"untrusted","approvalsReviewer":"user","sandbox":"danger-full-access","config":{}}}
     (Thread_started (thread_id th-2) (model (gpt-5.5)))
     (response
      (response (Thread (kind Thread_fork) (thread_id th-2) (model (gpt-5.5)))))

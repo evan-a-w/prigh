@@ -265,8 +265,7 @@ let%expect_test "the budget stops a run between turns and refuses prompts" =
     tool filler: xxxxxxxxxx
     request: 8 messages, last user "more"
     assistant: done
-    ((running false) (cost_usd 0.9001) (budget_usd ())
-     (resume_scheduled false))
+    ((running false) (cost_usd 0.9001) (budget_usd ()) (resume_scheduled false))
     |}]
 ;;
 
@@ -277,10 +276,7 @@ let%expect_test
   @@ fun _t agent _make ->
   show_state agent;
   [%expect
-    {|
-    ((running false) (cost_usd 0) (budget_usd (3))
-     (resume_scheduled false))
-    |}];
+    {| ((running false) (cost_usd 0) (budget_usd (3)) (resume_scheduled false)) |}];
   with_agent ~config:[ "max_budget_usd", `Number "3" ] ~max_budget_usd:1.5 []
   @@ fun _t agent _make ->
   show_state agent;
@@ -288,10 +284,8 @@ let%expect_test
   show_state agent;
   [%expect
     {|
-    ((running false) (cost_usd 0) (budget_usd (1.5))
-     (resume_scheduled false))
-    ((running false) (cost_usd 0) (budget_usd ())
-     (resume_scheduled false))
+    ((running false) (cost_usd 0) (budget_usd (1.5)) (resume_scheduled false))
+    ((running false) (cost_usd 0) (budget_usd ()) (resume_scheduled false))
     |}]
 ;;
 
@@ -507,13 +501,11 @@ let%expect_test "a run stopped by a usage limit resumes when it resets" =
     request: 3 messages, last user "[Client: the user is on another client, which cannot display"
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached) (resets at <time>)
     notice: deepseek/deepseek-flash: the usage limit is reached; the run resumes when it resets at <time> (in 1h 01m): /resume now retries at once, /resume cancel stays stopped
-    ((running false) (cost_usd 0) (budget_usd ())
-     (resume_scheduled true))
+    ((running false) (cost_usd 0) (budget_usd ()) (resume_scheduled true))
     true
     request: 5 messages, last user "[prigh: the usage limit has reset. Carry on with the interru"
     assistant: carried on
-    ((running false) (cost_usd 0.0001) (budget_usd ())
-     (resume_scheduled false))
+    ((running false) (cost_usd 0.0001) (budget_usd ()) (resume_scheduled false))
     |}]
 ;;
 
@@ -556,8 +548,7 @@ let%expect_test
     resume in 120s
     request: 5 messages, last user "[prigh: the usage limit has reset. Carry on with the interru"
     assistant: carried on
-    ((running false) (cost_usd 0) (budget_usd ())
-     (resume_scheduled false))
+    ((running false) (cost_usd 0) (budget_usd ()) (resume_scheduled false))
     |}]
 ;;
 
@@ -603,12 +594,10 @@ let%expect_test
     notice: deepseek/deepseek-flash: the usage limit is reached; the run resumes when it resets at <time> (in 10m): /resume now retries at once, /resume cancel stays stopped
     ((true))
     (true)
-    ((running false) (cost_usd 0) (budget_usd ())
-     (resume_scheduled true))
+    ((running false) (cost_usd 0) (budget_usd ()) (resume_scheduled true))
     request: 3 messages, last user "[prigh: the usage limit has reset. Carry on with the interru"
     assistant: carried on
-    ((running false) (cost_usd 0) (budget_usd ())
-     (resume_scheduled false))
+    ((running false) (cost_usd 0) (budget_usd ()) (resume_scheduled false))
     ((true) ())
     |}];
   (* A time that passed while nothing ran is dropped. *)
@@ -621,8 +610,7 @@ let%expect_test
       (Session.resume_at (Or_error.ok_exn (Session.load path)) : float option)];
   [%expect
     {|
-    ((running false) (cost_usd 0) (budget_usd ())
-     (resume_scheduled false))
+    ((running false) (cost_usd 0) (budget_usd ()) (resume_scheduled false))
     ()
     |}]
 ;;
@@ -648,8 +636,7 @@ let%expect_test "a resume whose session was deleted meanwhile does not run" =
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached) (resets at <time>)
     notice: deepseek/deepseek-flash: the usage limit is reached; the run resumes when it resets at <time> (in 10m): /resume now retries at once, /resume cancel stays stopped
     notice: the usage limit has reset, but this session was deleted, so its run does not resume
-    ((running false) (cost_usd 0) (budget_usd ())
-     (resume_scheduled false))
+    ((running false) (cost_usd 0) (budget_usd ()) (resume_scheduled false))
     false
     |}]
 ;;
@@ -689,23 +676,20 @@ let%expect_test
     request: 1 messages, last user "[Client: the user is on another client, which cannot display"
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached) (resets at <time>)
     notice: deepseek/deepseek-flash: the usage limit is reached; the run resumes when it resets at <time> (in 10m): /resume now retries at once, /resume cancel stays stopped
-    ((running false) (cost_usd 0) (budget_usd ())
-     (resume_scheduled false))
+    ((running false) (cost_usd 0) (budget_usd ()) (resume_scheduled false))
     (Error
      "no run is waiting for a usage limit to reset (one is scheduled when a run stops at a limit whose reset time the provider gives)")
     request: 3 messages, last user "two"
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached) (resets at <time>)
     notice: deepseek/deepseek-flash: the usage limit is reached; the run resumes when it resets at <time> (in 10m): /resume now retries at once, /resume cancel stays stopped
     notice: the automatic resume is cancelled
-    ((running false) (cost_usd 0) (budget_usd ())
-     (resume_scheduled false))
+    ((running false) (cost_usd 0) (budget_usd ()) (resume_scheduled false))
     request: 5 messages, last user "three"
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached) (resets at <time>)
     notice: deepseek/deepseek-flash: the usage limit is reached; the run resumes when it resets at <time> (in 10m): /resume now retries at once, /resume cancel stays stopped
     request: 7 messages, last user "[prigh: the usage limit has reset. Carry on with the interru"
     assistant: now
-    ((running false) (cost_usd 0) (budget_usd ())
-     (resume_scheduled false))
+    ((running false) (cost_usd 0) (budget_usd ()) (resume_scheduled false))
     |}]
 ;;
 
@@ -745,13 +729,10 @@ let%expect_test
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached) (resets at <time>)
     notice: deepseek/deepseek-flash: the usage limit is reached; the run resumes when it resets at <time> (in 10m): /resume now retries at once, /resume cancel stays stopped
     notice: automatic resume after a usage limit is off (/resume on): the run stays stopped; send a message to carry on
-    ((running false) (cost_usd 0) (budget_usd ())
-     (resume_scheduled false))
-    ((running false) (cost_usd 0) (budget_usd ())
-     (resume_scheduled false))
+    ((running false) (cost_usd 0) (budget_usd ()) (resume_scheduled false))
+    ((running false) (cost_usd 0) (budget_usd ()) (resume_scheduled false))
     ()
-    ((running false) (cost_usd 0) (budget_usd ())
-     (resume_scheduled false))
+    ((running false) (cost_usd 0) (budget_usd ()) (resume_scheduled false))
     ()
     |}]
 ;;
@@ -769,8 +750,7 @@ let%expect_test
     request: 1 messages, last user "[Client: the user is on another client, which cannot display"
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached)
     notice: deepseek/deepseek-flash: the usage limit is reached and the provider did not say when it resets, so the run will not resume by itself; send a message to try again, or /model picks another model
-    ((running false) (cost_usd 0) (budget_usd ())
-     (resume_scheduled false))
+    ((running false) (cost_usd 0) (budget_usd ()) (resume_scheduled false))
     |}];
   let resets_at = Core_unix.gettimeofday () +. 600. in
   with_agent
@@ -784,7 +764,6 @@ let%expect_test
     {|
     request: 1 messages, last user "[Client: the user is on another client, which cannot display"
     assistant:  ERROR HTTP 429: The usage limit has been reached (usage limit reached) (resets at <time>)
-    ((running false) (cost_usd 0) (budget_usd ())
-     (resume_scheduled false))
+    ((running false) (cost_usd 0) (budget_usd ()) (resume_scheduled false))
     |}]
 ;;

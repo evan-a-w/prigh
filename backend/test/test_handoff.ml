@@ -125,7 +125,7 @@ let%expect_test "first switch: Codex to Claude Code, everything" =
   [%expect
     {|
     ((strategy Full) (covered ((0 5))) (included (0 1 2 3 4 5)) (omitted ())
-     (tokens 287))
+     (tokens 272))
     ---
     Context handoff (the session so far):
     prigh session <id> moves from Codex to you (Claude Code) on host laptop, working directory /proj.
