@@ -749,6 +749,70 @@ let keep_days (n : Nix_gc.t) =
   | _ -> 14
 ;;
 
+let backups (m : App.Model.t) ~inject =
+  let refresh =
+    button
+      ~cls:"small ghost narrow:min-h-11"
+      ~title:"Refresh backup status"
+      ~on_click:(inject (Action.Settings_section Admin))
+      [ Node.text "Refresh" ]
+  in
+  match m.backups with
+  | None ->
+    [ row
+        ~cls:"backup-status"
+        ~name:"Daily backups"
+        ~about:"Checking schedule…"
+        []
+    ]
+  | Some (Error message) ->
+    [ row ~cls:"backup-status" ~name:"Daily backups" ~about:message [ refresh ]
+    ]
+  | Some (Ok s) ->
+    [ row
+        ~cls:"backup-enabled"
+        ~name:"Daily backups"
+        ~about:
+          "Keep the last seven successful copies in the backend’s \
+           ~/.prigh-backups directory."
+        [ switch
+            ~label:"Daily backups"
+            ~title:(if s.enabled then "Pause backups" else "Resume backups")
+            ~on:s.enabled
+            ~on_click:
+              (inject
+                 (Action.Backup_save { enabled = not s.enabled; time = s.time }))
+            ()
+        ]
+    ; row
+        ~cls:"backup-time"
+        ~name:"Daily time (UTC)"
+        ~about:("Next run · " ^ s.next)
+        [ Node.input
+            ~attrs:
+              [ Attr.class_
+                  (input_cls "h-9 w-[142px] narrow:min-h-11 narrow:text-base")
+              ; Attr.type_ "time"
+              ; Attr.create "aria-label" "Daily time (UTC)"
+              ; Attr.value s.time
+              ; Attr.on_change (fun _ time ->
+                  inject (Action.Backup_save { enabled = s.enabled; time }))
+              ]
+            ()
+        ]
+    ; row ~cls:"backup-status" ~name:"Last result" ~about:s.last [ refresh ]
+    ; row
+        ~cls:"backup-coverage"
+        ~name:"What’s included"
+        ~about:
+          "Saved sessions, automations, settings, memory and credentials for \
+           all backend users. Protect these copies like live data. Projects, \
+           tool host uploads, temporary chats and rebuildable PostgreSQL \
+           indexes are excluded."
+        []
+    ]
+;;
+
 let nix_store (m : App.Model.t) ~inject =
   let run command = inject (Action.Run command) in
   let n = m.nix_gc in
@@ -1785,6 +1849,7 @@ let content (m : App.Model.t) (section : Section.t) ~inject =
        ])
   | Mcp -> Mcp_settings_view.groups m ~inject
   | Git_hosting -> [ group ~title:"Hosts" (git_hosts m ~inject) ]
+  | Admin -> if App.superuser m then [ group (backups m ~inject) ] else []
   | Nix_store -> [ group (nix_store m ~inject) ]
   | Engines -> Adapters_view.groups m ~inject
   | Usage ->
@@ -1804,6 +1869,7 @@ let section_icon : Section.t -> Icon.t = function
   | Custom_instructions -> Toc
   | Mcp -> Plug
   | Git_hosting -> Repo
+  | Admin -> Shield
   | Nix_store -> Package
   | Usage -> Gauge
   | Account -> User
@@ -1816,6 +1882,7 @@ let nav_groups : (string * Section.t list) list =
   ; "Models", [ Models; Engines; Usage ]
   ; "You", [ Memory; About_you; Custom_instructions ]
   ; "Integrations", [ Mcp; Git_hosting; Nix_store ]
+  ; "Server", [ Admin ]
   ]
 ;;
 
@@ -1924,6 +1991,7 @@ let phone_home (m : App.Model.t) ~inject =
     | Custom_instructions -> "How agents should respond"
     | Mcp -> "Servers and tools"
     | Git_hosting -> "Accounts and repositories"
+    | Admin -> "Daily backups"
     | Nix_store -> "Shared packages"
     | Account -> "Sign-in details"
   in

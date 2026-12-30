@@ -212,7 +212,8 @@ immediate discovery, write imports to a temporary file in the sessions
 directory and rename it to its final `.jsonl` name once complete.
 Search updates its index at startup and on demand.
 
-Keep backing up the sessions volume. JSONL is authoritative and the indexes
+Copy [daily backups](BACKUPS.md) from `/home/prigh/.prigh-backups` on
+`prigh-home` to separate protected storage. JSONL is authoritative and the indexes
 can be rebuilt in an empty database. If PostgreSQL is unavailable Prigh
 logs a warning and uses files. The next listing after the 30-second retry
 interval reconciles metadata. Remove the setting and restart to roll back.

@@ -310,6 +310,10 @@ hosts each user connects), `-superusers NAME,...` may act as others
 (`/setusr`) and clean the Nix store (`/nix-gc`), and `-host-tokens
 NAME=TOKEN,...` sign in as NAME but never as a superuser, for tool hosts.
 
+Every `prigh serve` installation takes [daily backups](BACKUPS.md) at 03:00 UTC
+by default. Superusers can change the time, pause or check results under
+Settings → Admin. The seven local copies include credentials.
+
 ### Engines
 
 Sessions run in one of three execution modes:
