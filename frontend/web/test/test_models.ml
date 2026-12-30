@@ -9,6 +9,7 @@ let%expect_test
   [%expect
     {|
     (backend)
+    ·
     (Opus 5.5)
     |}];
   H.act h (Run "/model");
@@ -171,6 +172,7 @@ let%expect_test "thinking: a picker and /thinking, when the model supports it" =
   [%expect
     {|
     (backend)
+    ·
     (DeepSeek Chat)
     |}];
   H.type_ h "/thinking high";
