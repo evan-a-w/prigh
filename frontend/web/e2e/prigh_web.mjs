@@ -42,7 +42,7 @@ const script = [
 // After the restart.
 const script2 = [
   { text: "back again" },
-  // A background subagent that runs a synchronous one, and a background job;
+  // Two generations of child sessions and a background job,
   // the main agent sleeps meanwhile, so the order is fixed.
   {
     text: "delegating",
@@ -301,18 +301,6 @@ const showChips = async (label, cover) => {
   }, cover);
   section(label);
   console.log(seen.join("\n"));
-  await screenshot(label);
-};
-
-// A subagent's chat in the session's place: which, its transcript, the
-// breadcrumb and the composer, elapsed times replaced.
-const showSubagent = async label => {
-  section(label);
-  const times = t => clean(t).replace(/\b\d+(m \d\d)?s\b/g, "<T>");
-  console.log(`on show: ${await page.locator(".subagent-chat").getAttribute("data-subagent")}`);
-  console.log(times(await page.locator(".subagent-chat").innerText()));
-  console.log(`breadcrumb: ${times(await page.locator(".session-crumbs").innerText()).replace(/\n/g, " ")}`);
-  console.log(`composer: ${await page.locator(".composer textarea").getAttribute("placeholder")}`);
   await screenshot(label);
 };
 
@@ -835,37 +823,32 @@ try {
   await idle();
   await showTurn("after reconnecting");
 
-  // 8. Subagents (one nested in a background one) are chats: a line in the
-  //    transcript opens its chat in the session's place, Alt+N its Nth
-  //    subagent's; the breadcrumb shows its lineage;
-  //    Esc goes to the parent's chat.
+  // 8. Walk down two levels of sessions and back up without the sidebar.
   await send("survey it");
   await bodyHas("Started a survey and a job.");
   await idle();
-  await page.locator("#quick-look-trigger").click();
-  await page.locator(".quick-history").click();
-  await page.locator(".quick-finished").click();
-  await page.locator(".session-card-agent", { hasText: "Survey the project" }).first().waitFor();
-  await page.keyboard.press("Escape");
-  await page.locator("#quick-look-content").waitFor({ state: "hidden" });
-  await page.locator("#chat .tool-subagent .tool-head[data-agent=a1]").click();
-  await page.waitForSelector(".subagent-chat[data-subagent=a1] .entries");
-  await showSubagent("its line opens its chat");
+  const rootSession = page.url();
+  const openParent = async () => {
+    await page.locator("#quick-look-trigger").click();
+    await page.locator(".related-session", {hasText:"Parent"}).click();
+  };
+  section("child sessions");
+  await page.locator("#chat .tool-subagent .tool-head[data-agent]").click();
+  await page.locator("#chat .note-text", {hasText:"Survey the project"}).first().waitFor();
+  await page.locator("#chat .tool-subagent .tool-head[data-agent]").waitFor();
+  const survey = page.url();
+  console.log("child has its own address:", survey !== rootSession);
+  await screenshot("child session");
   await page.keyboard.press("Alt+1");
-  await page.waitForSelector(".subagent-chat[data-subagent='a1/n1'] .entries");
-  await showSubagent("Alt+1: its own subagent's chat");
-  await page.keyboard.press("Escape");
-  await page.waitForSelector(".subagent-chat[data-subagent=a1]");
-  console.log(`Esc: back to ${await page.locator(".subagent-chat").getAttribute("data-subagent")}`);
-  await page.keyboard.press("Escape");
-  await page.waitForSelector(".subagent-chat", { state: "detached" });
-  console.log(`Esc: back to the session's chat: ${await page.locator("#chat", { hasText: "Started a survey and a job." }).count() === 1}`);
-  await page.keyboard.press("Alt+1");
-  await page.waitForSelector(".subagent-chat[data-subagent=a1] .entries");
-  console.log(`Alt+1 from the session: ${await page.locator(".subagent-chat").getAttribute("data-subagent")}`);
-  await page.locator(".session-crumbs button.chrome-title-text").click();
-  await page.waitForSelector(".subagent-chat", { state: "detached" });
-  console.log(`the breadcrumb's session: back to its chat: ${await page.locator("#chat", { hasText: "Started a survey and a job." }).count() === 1}`);
+  await page.locator("#chat .note-text", {hasText:"Count the files"}).first().waitFor();
+  console.log("grandchild has its own address:", ![survey, rootSession].includes(page.url()));
+  await screenshot("grandchild session");
+  await openParent();
+  await page.waitForURL(survey);
+  await openParent();
+  await page.waitForURL(rootSession);
+  await page.locator("#chat", {hasText:"Started a survey and a job."}).waitFor();
+  console.log("back to the root");
 
   // 9. The terminal: a shell on the backend, in the session's directory.
   //    Its keys are the shell's (Esc too); closing and reopening it, or

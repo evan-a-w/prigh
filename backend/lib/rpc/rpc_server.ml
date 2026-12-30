@@ -501,6 +501,9 @@ type t =
   ; namespace : string option
   ; backend_host : bool
   ; sessions_dir : string
+  ; family : Session_tree.Node.t String.Table.t
+  ; children : String.Set.t String.Table.t
+  ; recovering : String.Hash_set.t
   ; automations : Automations.t
   ; cwd : string
   ; new_agent : ?session:Session.t -> cwd:string -> unit -> Agent.t
@@ -593,6 +596,26 @@ let tell_problems (client : Client.t) problems =
 ;;
 
 let session_id agent = Session.id (Agent.session agent)
+
+let children t id =
+  Option.value (Hashtbl.find t.children id) ~default:String.Set.empty
+;;
+
+let record_node t (node : Session_tree.Node.t) =
+  Hashtbl.set t.family ~key:node.id ~data:node;
+  Option.iter node.parent ~f:(fun id ->
+    Hashtbl.set t.children ~key:id ~data:(Set.add (children t id) node.id))
+;;
+
+let forget_node t id =
+  Hash_set.remove t.recovering id;
+  Option.iter (Hashtbl.find_and_remove t.family id) ~f:(fun node ->
+    Option.iter node.parent ~f:(fun p ->
+      let remaining = Set.remove (children t p) id in
+      if Set.is_empty remaining
+      then Hashtbl.remove t.children p
+      else Hashtbl.set t.children ~key:p ~data:remaining))
+;;
 
 (* After the response that opened the session, so that the client's reset
    for the new session does not clear it. *)
@@ -702,13 +725,29 @@ let remove_leftovers t agent ~id leftovers =
    runs in it stops, and what it made goes (but worktrees with uncommitted
    changes, which [notify] hear of). What could not be deleted on a host
    that is gone stays in the ledger, for when it is back. *)
-let end_temporary t agent ~notify =
+let temporary_group t agent =
+  match Hashtbl.find t.temporaries (session_id agent) with
+  | None -> [ agent ]
+  | Some temp ->
+    Hashtbl.fold t.temporaries ~init:[] ~f:(fun ~key ~data group ->
+      if String.equal temp.key data.key
+      then Option.to_list (Hashtbl.find t.agents key) @ group
+      else group)
+;;
+
+let temporary_away t agent =
+  List.for_all (temporary_group t agent) ~f:(fun a ->
+    List.is_empty (clients_of t a))
+;;
+
+let end_one_temporary t agent ~notify =
   let id = session_id agent in
   if Option.exists (Hashtbl.find t.agents id) ~f:(phys_equal agent)
   then (
     Hashtbl.remove t.agents id;
     Hashtbl.remove t.listed id;
     Hashtbl.remove t.catalog_keys id;
+    forget_node t id;
     Hashtbl.remove t.temporaries id;
     Fiber.fork ~sw:t.sw (fun () ->
       Guarded.run ~what:"ending a temporary session" (fun () ->
@@ -723,6 +762,11 @@ let end_temporary t agent ~notify =
         in
         List.iter notify ~f:(fun (c : Client.t) ->
           if Hashtbl.mem t.clients c.id then c.send event))))
+;;
+
+let end_temporary t agent ~notify =
+  List.iter (temporary_group t agent) ~f:(fun a ->
+    end_one_temporary t a ~notify:(if phys_equal a agent then notify else []))
 ;;
 
 (* A temporary session without a client waits [temporary_grace] for one
@@ -740,8 +784,7 @@ let await_return t agent =
         match temp.away with
         | Some token' when phys_equal token token' ->
           temp.away <- None;
-          if List.is_empty (clients_of t agent)
-          then end_temporary t agent ~notify:[]
+          if temporary_away t agent then end_temporary t agent ~notify:[]
         | Some _ | None -> ());
       `Stop_daemon)
 ;;
@@ -930,7 +973,8 @@ let list_sessions t client =
   let counts = lazy (client_counts t) in
   `Array
     (List.map
-       (listings ~sessions:catalog_sessions t client)
+       (List.filter (listings ~sessions:catalog_sessions t client) ~f:(fun l ->
+          Session_tree.visible l.summary.work))
        ~f:(listing_json t ~counts))
 ;;
 
@@ -978,6 +1022,10 @@ let sessions_changed ?(changed = []) ?(removed = []) t =
     in
     Option.iter t.catalog ~f:(fun db ->
       Pg_catalog.change db ~changed:summaries ~removed:(removed @ gone));
+    List.iter removed ~f:(forget_node t);
+    let summaries =
+      List.filter summaries ~f:(fun s -> Session_tree.visible s.work)
+    in
     let removed =
       ( "removed"
       , `Array
@@ -1014,6 +1062,7 @@ let can_evict t agent =
   && (not (Agent.is_running agent))
   && (not (Agent.has_running_background agent))
   && (not (Agent.has_undelivered_background agent))
+  && (not (Hash_set.mem t.recovering (session_id agent)))
   && (not (Agent.resume_pending agent))
   && List.is_empty (clients_of t agent)
 ;;
@@ -1056,7 +1105,7 @@ let await_external_idle t agent =
 
 let maybe_evict t agent =
   if Agent.temporary agent
-  then (if List.is_empty (clients_of t agent) then await_return t agent)
+  then (if temporary_away t agent then await_return t agent)
   else if can_evict t agent
   then
     if Agent.external_live agent && Float.(t.external_idle_grace > 0.)
@@ -1107,11 +1156,24 @@ let returning t =
 ;;
 
 (* Snapshots the agents: setting hosts emits state changes, which may evict. *)
+let recover t agent =
+  let id = session_id agent in
+  if Hash_set.mem t.recovering id && not (Agent.is_running agent)
+  then (
+    Hash_set.remove t.recovering id;
+    Agent.resume_work agent;
+    if
+      (not (Agent.is_running agent))
+      && Session_tree.Status.active (Session.work (Agent.session agent)).status
+    then Hash_set.add t.recovering id)
+;;
+
 let publish_hosts t =
   let hosts = hosts t in
   let returning = returning t in
   List.iter (Hashtbl.data t.agents) ~f:(fun agent ->
-    Agent.set_hosts agent hosts ~returning)
+    Agent.set_hosts agent hosts ~returning;
+    recover t agent)
 ;;
 
 (* Why an execution failed when its host went away with it. *)
@@ -1359,6 +1421,34 @@ let session_login_fields t ~adapter ~pin =
 
 (* A session's state, with the label of prigh's login its CLI runs on and
    where its harness is with listing its models. *)
+let family t id =
+  let open Session_tree.Node in
+  let find key =
+    match Hashtbl.find t.agents key with
+    | Some agent -> Some (Session.node (Agent.session agent))
+    | None -> Hashtbl.find t.family key
+  in
+  match find id with
+  | None -> []
+  | Some node ->
+    let parent = Option.bind node.parent ~f:find in
+    let children = Set.to_list (children t id) |> List.filter_map ~f:find in
+    (node :: Option.to_list parent) @ children
+;;
+
+let family_json t id =
+  `Array
+    (List.map (family t id) ~f:(fun n ->
+       `Object
+         [ "id", `String n.id
+         ; "name", `String n.name
+         ; ( "parent"
+           , Option.value_map n.parent ~default:`Null ~f:(fun p -> `String p) )
+         ; "status", `String (Session_tree.Status.label n.work.status)
+         ; "reason", `String n.work.reason
+         ]))
+;;
+
 let state_json t (s : Agent.State.t) =
   let json =
     match Rpc_json.state s with
@@ -1367,6 +1457,12 @@ let state_json t (s : Agent.State.t) =
       `Object
         (("automations", Automations.json t.automations s.session_id) :: fields)
     | json -> json
+  in
+  let json =
+    match json with
+    | `Object fields when Hashtbl.mem t.family s.session_id ->
+      `Object (("session_tree", family_json t s.session_id) :: fields)
+    | _ -> json
   in
   match s.engine, json with
   | { engine = Composer; adapter = Some a }, `Object fields ->
@@ -1441,7 +1537,31 @@ let note_catalog_key t agent =
   | _ -> ()
 ;;
 
+let update_family t agent =
+  let node = Session.node (Agent.session agent) in
+  if
+    (node.work.delegated
+     || Hashtbl.mem t.family node.id
+     || not (Session_tree.equal Session_tree.idle node.work))
+    && not
+         (Option.exists
+            (Hashtbl.find t.family node.id)
+            ~f:(Session_tree.Node.equal node))
+  then (
+    record_node t node;
+    Set.iter (children t node.id) ~f:(fun id ->
+      Option.iter (Hashtbl.find t.agents id) ~f:(fun child ->
+        send_state t child (Agent.state child)));
+    Option.iter node.parent ~f:(fun id ->
+      Option.iter (Hashtbl.find t.agents id) ~f:(fun parent ->
+        record_node t (Session.node (Agent.session parent));
+        send_state t parent (Agent.state parent))))
+;;
+
 let route t agent (event : Agent.Event.t) =
+  (match event with
+   | State_changed _ -> update_family t agent
+   | _ -> ());
   let now = Eio.Time.now (Eio.Stdenv.clock (Agent.env agent)) in
   let json = Rpc_json.event ~now event in
   let json =
@@ -3029,6 +3149,9 @@ let create
     ; namespace
     ; backend_host
     ; sessions_dir
+    ; family = String.Table.create ()
+    ; children = String.Table.create ()
+    ; recovering = String.Hash_set.create ()
     ; automations = Automations.create ~sessions_dir
     ; cwd
     ; new_agent
@@ -3173,14 +3296,17 @@ let preferred_host t (client : Client.t) =
 let attach t (client : Client.t) agent =
   let previous = client.agent in
   cancel_external_idle t agent;
-  Option.iter
-    (Hashtbl.find t.temporaries (session_id agent))
-    ~f:(fun temp -> temp.away <- None);
+  if Agent.temporary agent
+  then
+    List.iter (temporary_group t agent) ~f:(fun a ->
+      Option.iter
+        (Hashtbl.find t.temporaries (session_id a))
+        ~f:(fun temp -> temp.away <- None));
   Stream_sync.reset client.streams;
   if not (phys_equal previous agent)
   then (
     client.agent <- agent;
-    if Agent.temporary previous && List.is_empty (clients_of t previous)
+    if Agent.temporary previous && temporary_away t previous
     then end_temporary t previous ~notify:[ client ]
     else maybe_evict t previous);
   publish_hosts t;
@@ -3277,17 +3403,57 @@ let fresh_agent t = register t (t.new_agent ~cwd:t.cwd ())
    loaded again, so that they resume on time with nobody attached. *)
 let restore_resumes ?yield t =
   let now = t.now () in
-  List.iter (saved_sessions ?yield t) ~f:(fun summary ->
+  let saved = saved_sessions ?yield t in
+  let parents =
+    List.filter_map saved ~f:(fun s ->
+      if s.work.delegated then s.parent else None)
+    |> String.Set.of_list
+  in
+  let known = String.Set.of_list (Hashtbl.keys t.family) in
+  List.iter saved ~f:(fun summary ->
+    if
+      summary.work.delegated
+      || Set.mem parents summary.id
+      || not (Session_tree.equal summary.work Session_tree.idle)
+    then (
+      let node =
+        Session_tree.node
+          ~id:summary.id
+          ~parent:summary.parent
+          ~name:summary.name
+          summary.work
+      in
+      if not (Hashtbl.mem t.family node.id) then record_node t node));
+  Hashtbl.iteri t.agents ~f:(fun ~key:id ~data:agent ->
+    if (not (Set.mem known id)) && Hashtbl.mem t.family id
+    then send_state t agent (Agent.state agent));
+  List.iter saved ~f:(fun summary ->
+    let active =
+      Session_tree.Status.active summary.work.status
+      && not (Set.mem known summary.id)
+    in
+    let resume agent =
+      if active && not (Agent.resume_pending agent || Agent.is_running agent)
+      then (
+        Hash_set.add t.recovering summary.id;
+        recover t agent)
+    in
     match summary.resume_at with
-    | Some at when Float.( > ) at now && not (Hashtbl.mem t.agents summary.id)
-      ->
+    | _ when Hashtbl.mem t.agents summary.id ->
+      resume (Hashtbl.find_exn t.agents summary.id)
+    | at
+      when (active || Option.exists at ~f:(fun at -> Float.(at > now)))
+           && not (Hashtbl.mem t.agents summary.id) ->
       (match load_session t summary.path with
        | Ok session ->
          (* Someone may have opened or deleted it while it was read. *)
          if
            (not (Hashtbl.mem t.agents summary.id))
            && Sys_unix.file_exists_exn summary.path
-         then ignore (start_agent t session None : Agent.t)
+         then (
+           let agent = start_agent t session None in
+           resume agent)
+         else Option.iter (Hashtbl.find t.agents summary.id) ~f:resume
        | Error error ->
          eprintf
            "prigh: session %s will not resume: %s\n%!"
@@ -3546,31 +3712,38 @@ let saved_path t key =
 (* Finds a live session by id or path, or loads it from disk for [client]
    (taking it out of [t.loaded]: its agent owns it now). *)
 let find_agent t (client : Client.t) key =
-  match find_live t key with
-  | Some agent -> Ok agent
-  | None ->
-    Or_error.bind (saved_path t key) ~f:(fun path ->
-      let session =
-        File_cache.find_or_read t.loaded path ~read:(load_session t)
-      in
-      (* Another client may have opened it while it was being read, or
+  match
+    ( Hashtbl.find t.temporaries (session_id client.agent)
+    , Hashtbl.find t.temporaries key )
+  with
+  | Some source, Some target when String.equal source.key target.key ->
+    find_temporary t ~session:key ~key:source.key
+  | _ ->
+    (match find_live t key with
+     | Some agent -> Ok agent
+     | None ->
+       Or_error.bind (saved_path t key) ~f:(fun path ->
+         let session =
+           File_cache.find_or_read t.loaded path ~read:(load_session t)
+         in
+         (* Another client may have opened it while it was being read, or
          deleted it from disk, or this client may have disconnected. *)
-      match session with
-      | Error _ as err -> err
-      | Ok session ->
-        let id = Session.id session in
-        (match find_live t id with
-         | Some agent -> Ok agent
-         | None ->
-           if not (Hashtbl.mem t.clients client.id)
-           then Or_error.error_string "client disconnected"
-           else if not (Sys_unix.file_exists_exn path)
-           then (
-             File_cache.remove t.loaded path;
-             Or_error.errorf "session %S was deleted" key)
-           else (
-             File_cache.remove t.loaded path;
-             Ok (start_agent t session (loaded_start t client session)))))
+         match session with
+         | Error _ as err -> err
+         | Ok session ->
+           let id = Session.id session in
+           (match find_live t id with
+            | Some agent -> Ok agent
+            | None ->
+              if not (Hashtbl.mem t.clients client.id)
+              then Or_error.error_string "client disconnected"
+              else if not (Sys_unix.file_exists_exn path)
+              then (
+                File_cache.remove t.loaded path;
+                Or_error.errorf "session %S was deleted" key)
+              else (
+                File_cache.remove t.loaded path;
+                Ok (start_agent t session (loaded_start t client session))))))
 ;;
 
 (* The live session with this id, a temporary one too, else the saved one,
@@ -3604,11 +3777,110 @@ let wake_agent t ~session =
 ;;
 
 let wake_session t ~session =
-  Or_error.map (wake_agent t ~session) ~f:Agent.check_mail
+  Or_error.bind (wake_agent t ~session) ~f:(fun agent ->
+    match (Agent.state agent).unavailable with
+    | Some reason -> Or_error.error_string reason
+    | None ->
+      Agent.check_mail agent;
+      Ok ())
+;;
+
+let session_models t agent =
+  let registry = Login_manager.models t.login in
+  Model_registry.reload registry;
+  let current = Model.key (Agent.state agent).model in
+  let row engine model m =
+    `Object
+      [ "engine", `String (Engine_choice.key engine)
+      ; "model", `String model
+      ; ( "thinking"
+        , `Array
+            (List.map (Model.thinking_options m) ~f:(fun v ->
+               `String (Thinking.to_string v))) )
+      ]
+  in
+  let direct =
+    if not (harness_deployed t)
+    then []
+    else (
+      let providers = String.Table.create () in
+      List.filter_map (Model_registry.models registry) ~f:(fun m ->
+        let key = Model.key m in
+        if
+          String.equal key current
+          || Hashtbl.find_or_add
+               providers
+               (Provider_id.to_string m.provider)
+               ~default:(fun () -> direct_available t m)
+        then Some (row Engine_choice.harness key m)
+        else None))
+  in
+  let adapters =
+    List.concat_map (external_adapters t) ~f:(fun adapter ->
+      let engine =
+        { Engine_choice.engine = Composer; adapter = Some adapter }
+      in
+      match
+        List.filter
+          (adapter_models_for ~probe_host:true t agent adapter)
+          ~f:(Fn.non External_model.is_placeholder)
+      with
+      | [] ->
+        [ `Object
+            [ "engine", `String (Engine_choice.key engine)
+            ; ( "catalogue"
+              , `String
+                  "Unavailable. Omit model and thinking or check again later." )
+            ]
+        ]
+      | ms -> List.map ms ~f:(fun m -> row engine m.id m))
+  in
+  Json.to_string (`Array (direct @ adapters))
+;;
+
+let rec wait_idle t =
+  List.iter (Hashtbl.data t.agents) ~f:Agent.wait_idle;
+  if
+    Hashtbl.exists t.agents ~f:(fun agent ->
+      Agent.is_running agent || Agent.has_running_background agent)
+  then wait_idle t
 ;;
 
 let serve_questions t questions =
-  Session_questions.set_wake questions (wake_session t)
+  Session_questions.set_wake questions (wake_session t);
+  let spawn session ~text =
+    let open Or_error.Let_syntax in
+    let%bind parent =
+      Or_error.of_option
+        (Session.parent session)
+        ~error:(Error.of_string "Missing parent")
+    in
+    let%bind caller = wake_agent t ~session:parent in
+    let from =
+      { Session_questions.Party.id = parent
+      ; name = Session.name (Agent.session caller)
+      }
+    in
+    Option.iter (Hashtbl.find t.temporaries parent) ~f:(fun temp ->
+      Hashtbl.set
+        t.temporaries
+        ~key:(Session.id session)
+        ~data:{ Temporary.key = temp.key; away = None; written = [] });
+    let agent = start_agent t session None in
+    update_family t agent;
+    Session_questions.send questions ~from ~session:(Session.id session) ~text
+  in
+  let models ~session =
+    Or_error.map (wake_agent t ~session) ~f:(session_models t)
+  in
+  let cancel id =
+    match Hashtbl.find t.agents id with
+    | Some agent when Agent.is_running agent ->
+      ignore (Agent.abort agent : string list);
+      Ok ()
+    | _ -> Or_error.error_string "Session is already idle"
+  in
+  Session_questions.serve questions { spawn; models; cancel; family = family t }
 ;;
 
 (* A session's messages to read: the live session's, else from disk without
@@ -4429,7 +4701,12 @@ let search_sessions t params =
   let open Or_error.Let_syntax in
   let%bind query = string_param params "query" in
   let%map limit = int_param params "limit" ~default:50 in
-  let hits = search_hits t ~query ~limit in
+  let hits =
+    List.filter (search_hits t ~query ~limit) ~f:(fun hit ->
+      not
+        (Option.exists (Hashtbl.find t.family hit.id) ~f:(fun node ->
+           node.work.delegated)))
+  in
   `Object
     [ "query", `String query
     ; "hits", `Array (List.map hits ~f:Session_search.Hit.to_json)
@@ -5277,12 +5554,14 @@ let keep_session t (client : Client.t) =
   then
     Or_error.error_string "this session is not temporary: it is saved already"
   else (
-    let id = session_id agent in
-    Hashtbl.remove t.temporaries id;
-    Temporary_ledger.remove ~dir:t.ledger_dir ~id;
-    Agent.keep agent;
-    Hashtbl.set t.listed ~key:id ~data:(Listed.of_agent agent);
-    sessions_changed t ~changed:[ Agent.session agent ];
+    let group = temporary_group t agent in
+    List.iter group ~f:(fun a ->
+      let id = session_id a in
+      Hashtbl.remove t.temporaries id;
+      Temporary_ledger.remove ~dir:t.ledger_dir ~id;
+      Agent.keep a;
+      Hashtbl.set t.listed ~key:id ~data:(Listed.of_agent a));
+    sessions_changed t ~changed:(List.map group ~f:Agent.session);
     Ok (attached_state t client))
 ;;
 
@@ -6130,7 +6409,13 @@ let dispatch_server t (client : Client.t) ~meth ~params
       (Or_error.bind (string_param params "path") ~f:(fun key ->
          Or_error.map (find_agent t client key) ~f:(fun target ->
            attach t client target;
-           attached_state t client)))
+           match
+             ( attached_state t client
+             , Hashtbl.find t.temporaries (session_id target) )
+           with
+           | `Object fields, Some temp ->
+             `Object (("temporary_key", `String temp.key) :: fields)
+           | state, _ -> state)))
   | "list_sessions" -> Some (ok (list_sessions t client))
   | "search_sessions" -> Some (search_sessions t params)
   | "list_worktrees" -> Some (list_worktrees t client params)

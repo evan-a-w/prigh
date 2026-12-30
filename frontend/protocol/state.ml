@@ -40,6 +40,27 @@ module Job = struct
   ;;
 end
 
+module Session_node = struct
+  type t =
+    { id : string
+    ; parent : string option
+    ; name : string
+    ; status : string
+    ; reason : string
+    }
+  [@@deriving sexp_of, equal]
+
+  let of_json j =
+    let open Or_error.Let_syntax in
+    let%bind id = Json.string_field j "id" in
+    let%bind parent = Json.string_opt_field j "parent" in
+    let%bind name = Json.string_field j "name" in
+    let%bind status = Json.string_field j "status" in
+    let%map reason = Json.string_field j "reason" in
+    { id; parent; name; status; reason }
+  ;;
+end
+
 type t =
   { session_id : string
   ; session_path : string
@@ -65,6 +86,7 @@ type t =
   ; budget_usd : float option
   ; goal : Goal.t option
   ; reminders : Reminder.t list
+  ; session_tree : Session_node.t list [@sexp.omit_nil]
   ; resume_at : Time_ns.t option
   ; approval_mode : Approval_mode.t
   ; plan_mode : bool
@@ -139,6 +161,9 @@ let of_json j =
   let%bind reminders =
     Json.optional_list_field j "reminders" ~f:Reminder.of_json
   in
+  let%bind session_tree =
+    Json.optional_list_field j "session_tree" ~f:Session_node.of_json
+  in
   let%bind resume_at = Json.time_ms_opt_field j "resume_at_ms" in
   (* Older backends have none of these. *)
   let%bind approval_mode =
@@ -193,6 +218,7 @@ let of_json j =
   ; budget_usd
   ; goal
   ; reminders
+  ; session_tree
   ; resume_at
   ; approval_mode
   ; plan_mode

@@ -1349,6 +1349,7 @@ val engine_busy : string
     for. *)
 val temporary_shown : Model.t -> bool
 
+val child_sessions : Model.t -> State.Session_node.t list
 val init : Model.t
 val update : Model.t -> Action.t -> Model.t * Command.t list
 

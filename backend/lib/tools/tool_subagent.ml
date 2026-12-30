@@ -46,7 +46,7 @@ let sync_description =
      any further."
 ;;
 
-let spec =
+let spawn_spec ~sessions =
   { Tool_spec.name
   ; parallel_safe = true
   ; on_host = false
@@ -57,70 +57,78 @@ let spec =
   ; parameters =
       Tool_args.schema
         ~required:[ "task" ]
-        [ ( "task"
-          , `String
-          , "Complete description of the task, including relevant paths and \
-             constraints (with fork, it already knows your conversation: say \
-             what to do)" )
-        ; ( "name"
-          , `String
-          , "A short name for it, two to five words saying what it does and \
-             how it differs from your other subagents, e.g. \"Fix completion \
-             after a space\" (shown to the user wherever subagents are listed)"
-          )
-        ; ( "fork"
-          , `Boolean
-          , "Start it with your conversation so far (default false: a blank \
-             context). Fork when it builds on what you explored; not for \
-             independent work such as a review or a second opinion" )
-        ; ( "tools"
-          , `Array (`Object [ "type", `String "string" ])
-          , "Subset of this agent's tool names to give the subagent (default: \
-             all of them)" )
-        ; ( "engine"
-          , `String
-          , "Engine or adapter to run the subagent on (e.g. \"harness\", \
-             \"codex\", \"claude\", \"acp:antigravity\"). Defaults to this \
-             agent's engine. Only set this when the user explicitly asked for \
-             that engine or adapter" )
-        ; ( "model"
-          , `String
-          , "Model for the subagent: on the harness, a model key, id, name or \
-             unambiguous prefix; on an external engine, one of that engine's \
-             model ids or names (default: this agent's model on the same \
-             engine, else the target engine's default). Only pass a different \
-             model when the user explicitly asked for it" )
-        ; ( "thinking"
-          , `String
-          , "Thinking: off, default (the provider's) or an effort level the \
-             model takes (minimal|low|medium|high|xhigh|max) (default: this \
-             agent's)" )
-        ; ( "host"
-          , `String
-          , "A connected tool host (by name or id) for it to work on: all its \
-             tools run there (default: where yours run). Only set this when \
-             the user explicitly asked for work on that machine" )
-        ; ( "cwd"
-          , `String
-          , "Working directory (default: this agent's; with host, that host's \
-             home, and a relative cwd is from there)" )
-        ; ( "worktree"
-          , `String
-          , "Run it in a fresh git worktree of the working directory's \
-             repository, on a new branch: a branch name, or \"auto\" for one \
-             named after its name. Use it for changes to review and merge \
-             separately, or to keep parallel work apart; its report says where \
-             the branch is (default: none, it works in the working directory)" )
-        ; ( "max_turns"
-          , `Integer
-          , sprintf "Maximum number of turns (default %d)" max_turns )
-        ; ( "context"
-          , `String
-          , "Extra text supplied to the subagent as a system block, e.g. a plan"
-          )
-        ]
+        ([ ( "task"
+           , `String
+           , "Complete description of the task, including relevant paths and \
+              constraints (with fork, it already knows your conversation: say \
+              what to do)" )
+         ; ( "name"
+           , `String
+           , "A short name for it, two to five words saying what it does and \
+              how it differs from your other subagents, e.g. \"Fix completion \
+              after a space\" (shown to the user wherever subagents are \
+              listed)" )
+         ; ( "fork"
+           , `Boolean
+           , "Start it with your conversation so far (default false: a blank \
+              context). Fork when it builds on what you explored; not for \
+              independent work such as a review or a second opinion" )
+         ; ( "tools"
+           , `Array (`Object [ "type", `String "string" ])
+           , "Subset of this agent's tool names to give the subagent (default: \
+              all of them)" )
+         ; ( "engine"
+           , `String
+           , "Engine or adapter to run the subagent on (e.g. \"harness\", \
+              \"codex\", \"claude\", \"acp:antigravity\"). Defaults to this \
+              agent's engine. Only set this when the user explicitly asked for \
+              that engine or adapter" )
+         ; ( "model"
+           , `String
+           , "Model for the subagent: on the harness, a model key, id, name or \
+              unambiguous prefix; on an external engine, one of that engine's \
+              model ids or names (default: this agent's model on the same \
+              engine, else the target engine's default). Only pass a different \
+              model when the user explicitly asked for it" )
+         ; ( "thinking"
+           , `String
+           , "Thinking: off, default (the provider's) or an effort level the \
+              model takes (minimal|low|medium|high|xhigh|max) (default: this \
+              agent's)" )
+         ; ( "host"
+           , `String
+           , "A connected tool host (by name or id) for it to work on: all its \
+              tools run there (default: where yours run). Only set this when \
+              the user explicitly asked for work on that machine" )
+         ; ( "cwd"
+           , `String
+           , "Working directory (default: this agent's; with host, that host's \
+              home, and a relative cwd is from there)" )
+         ; ( "worktree"
+           , `String
+           , "Run it in a fresh git worktree of the working directory's \
+              repository, on a new branch: a branch name, or \"auto\" for one \
+              named after its name. Use it for changes to review and merge \
+              separately, or to keep parallel work apart; its report says \
+              where the branch is (default: none, it works in the working \
+              directory)" )
+         ]
+         @ (if sessions
+            then []
+            else
+              [ ( "max_turns"
+                , `Integer
+                , sprintf "Maximum number of turns (default %d)" max_turns )
+              ])
+         @ [ ( "context"
+             , `String
+             , "Extra text supplied to the subagent as a system block, e.g. a \
+                plan" )
+           ])
   }
 ;;
+
+let spec = spawn_spec ~sessions:false
 
 module Fork = struct
   type source =
@@ -264,7 +272,7 @@ let prepare
       ~default_engine
       ~current_model
       ~current_thinking
-      ~make_nested
+      ?make_nested
       (context : Tool.Context.t)
       args
   =
@@ -474,22 +482,25 @@ let prepare
     | _ -> false
   in
   let tools, refused =
-    if shared
-    then Subagent_fork.shared_tools context.tools ~depth
-    else (
-      let parent_tools =
-        match target with
-        | Harness { model } -> Tools.for_model model context.tools
-        | External _ -> context.tools
-      in
-      match Tools.for_context ~parent:parent_tools ~depth ?only () with
-      | Ok tools ->
-        ( List.map tools ~f:(fun (tool : Tool.t) ->
-            if String.equal (Tool.name tool) spec.name
-            then make_nested ~default_engine:choice
-            else tool)
-        , [] )
-      | Error e -> raise (Tool_args.Invalid (Error.to_string_hum e)))
+    match make_nested with
+    | None -> [], []
+    | Some make_nested ->
+      if shared
+      then Subagent_fork.shared_tools context.tools ~depth
+      else (
+        let parent_tools =
+          match target with
+          | Harness { model } -> Tools.for_model model context.tools
+          | External _ -> context.tools
+        in
+        match Tools.for_context ~parent:parent_tools ~depth ?only () with
+        | Ok tools ->
+          ( List.map tools ~f:(fun (tool : Tool.t) ->
+              if String.equal (Tool.name tool) spec.name
+              then make_nested ~default_engine:choice
+              else tool)
+          , [] )
+        | Error e -> raise (Tool_args.Invalid (Error.to_string_hum e)))
   in
   (* The computer is the active host's screen. *)
   let tools =
@@ -1657,3 +1668,241 @@ let continue_tool =
 ;;
 
 let control_tools = [ status_tool; cancel_tool; message_tool; continue_tool ]
+
+let for_sessions ~current ~questions ~models ~sessions_dir ~worktrees_dir =
+  let tool spec f =
+    let run context args =
+      match current (), Session_questions.service questions with
+      | Some agent, Some service ->
+        Tool.Result.ok (f agent service context args)
+      | _ -> raise (Tool_args.Invalid "Session service unavailable")
+    in
+    { Tool.spec; run }
+  in
+  let spawn =
+    tool
+      { (spawn_spec ~sessions:true) with
+        description =
+          "Create an independent child session. Returns its session id \
+           immediately. Its report arrives here automatically. Call \
+           subagent_models for valid engine, model and thinking combinations. \
+           Omit them to inherit."
+      }
+      (fun parent service context args ->
+         let state = Agent.state parent in
+         let source = Agent.session parent in
+         let p =
+           prepare
+             ~models
+             ~hosts:(fun () -> Agent.tool_hosts parent)
+             ~engines_opt:(Agent.subagent_engines parent)
+             ~default_engine:None
+             ~current_model:(fun () -> state.model)
+             ~current_thinking:(fun () -> state.thinking)
+             context
+             args
+         in
+         let tools =
+           match Tool_args.string_list_opt args "tools" with
+           | None -> (Session.work source).tools
+           | Some names ->
+             List.iter names ~f:(fun name ->
+               if
+                 not
+                   (List.exists context.tools ~f:(fun t ->
+                      String.equal name (Tool.name t)))
+               then raise (Tool_args.Invalid ("Unavailable tool: " ^ name)));
+             Some names
+         in
+         let context =
+           match p.host with
+           | None -> { context with host = None }
+           | Some h ->
+             { context with host = Some h.id; home = (fun () -> h.home) }
+         in
+         let p = or_invalid_e (make_worktree ~worktrees_dir context p) in
+         let child =
+           Session.create
+             ~dir:sessions_dir
+             ~cwd:p.cwd
+             ~parent:(Session.id source)
+             ~temporary:(Session.temporary source)
+             ()
+         in
+         let id = Session.id child in
+         Session.set_work
+           child
+           { status = Blocked; reason = "Starting"; delegated = true; tools };
+         let record entry = ignore (entry : Session.Entry.t) in
+         record (Session.set_name child ~name:p.name);
+         let host =
+           match p.host with
+           | Some h -> { Session.Host.id = h.id; name = h.name; pinned = true }
+           | None ->
+             { Session.Host.id = state.active_host
+             ; name =
+                 Option.value state.active_host_name ~default:state.active_host
+             ; pinned = true
+             }
+         in
+         record (Session.set_cwd child ~host ~cwd:p.cwd ());
+         record (Session.set_engine child p.choice);
+         let model =
+           match p.target with
+           | Harness { model } -> Model.key model
+           | External { display_model; _ } -> display_model
+         in
+         record (Session.set_model child ~model ~thinking:p.thinking);
+         record
+           (Session.set_approval
+              child
+              ~mode:(Approval_mode.to_string state.approval_mode)
+              ~plan:state.plan_mode
+              ~chat:false);
+         Option.iter p.fork ~f:(fun fork ->
+           List.iter
+             (fork_messages fork.source ~call_id:context.call_id)
+             ~f:(fun msg -> record (Session.append_message child msg)));
+         Option.iter p.created ~f:(fun c ->
+           record
+             (Session.add_agent_worktree
+                source
+                { agent = id
+                ; task = p.task
+                ; path = c.worktree.path
+                ; branch = Option.value c.worktree.branch ~default:"HEAD"
+                ; root = c.root
+                ; host = Option.map p.host ~f:(fun h -> h.name)
+                }));
+         let text =
+           String.concat
+             ~sep:"\n\n"
+             (Option.to_list p.extra_context @ [ p.task ])
+         in
+         or_invalid_e (service.spawn child ~text);
+         sprintf "Started session %s (%s) in %s" id p.name p.cwd)
+  in
+  let control name description parameters =
+    tool (control_spec ~name ~description parameters)
+  in
+  let catalogue =
+    control
+      "subagent_models"
+      "List available engine/model combinations and the thinking values for \
+       each on this host."
+      (Tool_args.schema [])
+      (fun agent service _ _ ->
+         or_invalid_e
+           (service.models ~session:(Session.id (Agent.session agent))))
+  in
+  let status agent (service : Session_questions.Service.t) _ _ =
+    let id = Session.id (Agent.session agent) in
+    service.family id
+    |> List.map ~f:(fun (node : Session_tree.Node.t) ->
+      let relation =
+        if String.equal node.id id
+        then "self"
+        else if Option.equal String.equal node.parent (Some id)
+        then "child"
+        else "parent"
+      in
+      sprintf
+        "%s %s %s: %s %s"
+        relation
+        node.id
+        node.name
+        (Session_tree.Status.label node.work.status)
+        node.work.reason)
+    |> String.concat ~sep:"\n"
+  in
+  let report =
+    control
+      "session_status"
+      "Show this session, parent and children. Optionally report status for \
+       this turn. End with a reason for outstanding work. Completed replies \
+       default to done."
+      (Tool_args.schema
+         [ "status", `String, "working, partially_blocked, blocked or done"
+         ; "reason", `String, "Short progress or blocker description"
+         ])
+      (fun agent service context args ->
+         Option.iter (Tool_args.string_opt args "status") ~f:(fun value ->
+           let work =
+             match value with
+             | "working" -> Session_tree.Status.Working
+             | "partially_blocked" -> Partially_blocked
+             | "blocked" -> Blocked
+             | "done" -> Done
+             | _ ->
+               raise
+                 (Tool_args.Invalid
+                    "Use working, partially_blocked, blocked or done")
+           in
+           let reason =
+             String.strip
+               (Option.value (Tool_args.string_opt args "reason") ~default:"")
+           in
+           if
+             (not (Session_tree.Status.equal work Done))
+             && String.is_empty reason
+           then raise (Tool_args.Invalid "Give a reason for outstanding work");
+           Agent.report_status agent work reason);
+         status agent service context args)
+  in
+  let command name description =
+    let cancel = String.equal name cancel_name in
+    let required =
+      if String.equal name message_name then [ "id"; "text" ] else [ "id" ]
+    in
+    control
+      name
+      description
+      (Tool_args.schema
+         ~required
+         ([ "id", `String, "Session id" ]
+          @ if cancel then [] else [ "text", `String, "Message" ]))
+      (fun agent service _ args ->
+         let source = Agent.session agent in
+         let from =
+           { Session_questions.Party.id = Session.id source
+           ; name = Session.name source
+           }
+         in
+         let session = Tool_args.string args "id" in
+         if
+           not
+             (List.exists (service.family from.id) ~f:(fun node ->
+                String.equal node.id session
+                && (not (String.equal session from.id))
+                && ((not cancel)
+                    || Option.equal String.equal node.parent (Some from.id))))
+         then
+           raise
+             (Tool_args.Invalid "Unknown related session. Check session_status.");
+         if cancel
+         then or_invalid_e (service.cancel session)
+         else
+           or_invalid_e
+             (Session_questions.send
+                questions
+                ~from
+                ~session
+                ~text:
+                  (Option.value
+                     (Tool_args.string_opt args "text")
+                     ~default:"Continue."));
+         "Sent to " ^ session)
+  in
+  [ spawn
+  ; catalogue
+  ; report
+  ; control
+      status_name
+      "Show self, parent and children with status."
+      (Tool_args.schema [])
+      status
+  ; command cancel_name "Stop a child session's current turn."
+  ; command message_name "Message a parent or child session, waking it if idle."
+  ; command continue_name "Resume a related session with an optional message."
+  ]
+;;

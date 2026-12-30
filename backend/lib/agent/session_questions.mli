@@ -40,8 +40,20 @@ module Outcome : sig
   [@@deriving sexp_of]
 end
 
+module Service : sig
+  type t =
+    { spawn : Session.t -> text:string -> unit Or_error.t
+    ; models : session:string -> string Or_error.t
+    ; family : string -> Session_tree.Node.t list
+    ; cancel : string -> unit Or_error.t
+    }
+end
+
 type t
 
+val serve : t -> Service.t -> unit
+val service : t -> Service.t option
+val send : t -> from:Party.t -> session:string -> text:string -> unit Or_error.t
 val create : unit -> t
 
 (** How many questions of one session may be open at once. *)

@@ -3046,7 +3046,15 @@ let switch_session (m : Model.t) path =
   if Option.equal String.equal current (Some path)
   then m, session_focus m
   else (
-    let m, fetch = fetch_newest m path in
+    (* Hidden sessions are addressed by id. Cache the page under its path
+       once the switch returns that path. *)
+    let m, fetch =
+      if
+        Option.exists m.state ~f:(fun s ->
+          List.exists s.session_tree ~f:(fun n -> String.equal n.id path))
+      then m, []
+      else fetch_newest m path
+    in
     ( { m with pending = { m.pending with session = Some (Switching path) } }
     , [ rpc "switch_session" [ "path", str path ] ~tag:Reload_state ]
       @ fetch
@@ -3691,18 +3699,23 @@ let toggle_session_card (m : Model.t) =
 (* The composer writes to the subagent on show ([Model.recipient]); its
    draft is the session's. *)
 let open_subagent_chat (m : Model.t) id =
-  match Agents.find_agent m.agents id with
-  | None -> error m (sprintf "No subagent %s in this session." id)
-  | Some _ ->
-    let m, fetch = fetch_transcript m id in
-    ( { m with
-        subagent_chat = Some id
-      ; agent_jobs = []
-      ; agent_poll = None
-      ; session_card = leave_activity m
-      ; status_tray = false
-      }
-    , fetch @ [ focus_editor ] )
+  if
+    Option.exists m.state ~f:(fun s ->
+      List.exists s.session_tree ~f:(fun node -> String.equal id node.id))
+  then switch_session { m with session_card = leave_activity m } id
+  else (
+    match Agents.find_agent m.agents id with
+    | None -> error m (sprintf "No subagent %s in this session." id)
+    | Some _ ->
+      let m, fetch = fetch_transcript m id in
+      ( { m with
+          subagent_chat = Some id
+        ; agent_jobs = []
+        ; agent_poll = None
+        ; session_card = leave_activity m
+        ; status_tray = false
+        }
+      , fetch @ [ focus_editor ] ))
 ;;
 
 let close_subagent_chat (m : Model.t) =
@@ -3746,10 +3759,19 @@ let subagent_fixed ?error (m : Model.t) what =
 
 (* The subagents of the chat on show: the session's top-level ones, or the
    subagent's own. *)
+let child_sessions (m : Model.t) =
+  Option.value_map m.state ~default:[] ~f:(fun state ->
+    List.filter state.session_tree ~f:(fun node ->
+      Option.equal String.equal node.parent (Some state.session_id)))
+;;
+
 let open_subagent_n (m : Model.t) n =
-  match List.nth (Agents.children m.agents m.subagent_chat) (n - 1) with
-  | Some a -> open_subagent_chat m a.id
-  | None -> m, []
+  match List.nth (child_sessions m) (n - 1) with
+  | Some node -> switch_session m node.id
+  | None ->
+    (match List.nth (Agents.children m.agents m.subagent_chat) (n - 1) with
+     | Some a -> open_subagent_chat m a.id
+     | None -> m, [])
 ;;
 
 (* ---- writing to a subagent *)
@@ -8360,22 +8382,31 @@ let run_command_unchecked (m : Model.t) ({ name; rest } : Slash.Parsed.t) =
   | "terminal", dir -> open_terminal (with_terminal_dir m (Some dir))
   | "agents", "" -> show_session_card m
   | "agents", _ ->
-    (match words with
-     | ("steer" | "follow-up") :: _ -> agents_message m rest
-     | [ "cancel"; arg ] -> with_item m arg ~f:stop_command
-     | [ "cancel" ] ->
-       error m "Usage: /agents cancel <n|id> (/agents lists them)"
-     | _ ->
-       with_item m rest ~f:(fun m -> function
-         | Agent id -> open_subagent_chat m id
-         | Job id ->
-           error
-             m
-             (sprintf
-                "%s is a background job: the session card lists it (/jobs), \
-                 /jobs kill %s stops it."
-                id
-                id)))
+    let children = child_sessions m in
+    let target =
+      match Int.of_string_opt rest with
+      | Some n when n > 0 -> List.nth children (n - 1)
+      | _ -> List.find children ~f:(fun node -> String.equal node.id rest)
+    in
+    (match target with
+     | Some node -> switch_session m node.id
+     | None ->
+       (match words with
+        | ("steer" | "follow-up") :: _ -> agents_message m rest
+        | [ "cancel"; arg ] -> with_item m arg ~f:stop_command
+        | [ "cancel" ] ->
+          error m "Usage: /agents cancel <n|id> (/agents lists them)"
+        | _ ->
+          with_item m rest ~f:(fun m -> function
+            | Agent id -> open_subagent_chat m id
+            | Job id ->
+              error
+                m
+                (sprintf
+                   "%s is a background job: the session card lists it (/jobs), \
+                    /jobs kill %s stops it."
+                   id
+                   id))))
   | "jobs", "" -> show_session_card m
   | "jobs", _ ->
     (match words with
@@ -9035,7 +9066,10 @@ let start_commands (m : Model.t) =
 let superseded (m : Model.t) (state : State.t) =
   match m.pending.session with
   | Some (Switching path) ->
-    not (String.equal path state.session_path || is_current m state.session_path)
+    not
+      (String.equal path state.session_id
+       || String.equal path state.session_path
+       || is_current m state.session_path)
   | Some Starting | None -> false
 ;;
 
@@ -12977,7 +13011,10 @@ let update_connected (m : Model.t) (action : Action.t) =
     new_temporary_session { m with dialog = None } ~temporary:false
   (* [update] has them *)
   | Leave_keep | Leave_delete -> m, []
-  | Switch_session path -> switch_session m path
+  | Switch_session path ->
+    switch_session
+      { m with session_card = Session_card.apply m.session_card (Sheet false) }
+      path
   | Open_session_window id -> m, [ Command.Open_window id ]
   | Follow_session_link { id; new_window } ->
     follow_session_link m ~id ~new_window

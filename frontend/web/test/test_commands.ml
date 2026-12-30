@@ -1321,6 +1321,36 @@ let subagent ?result id task =
        sprintf {|{"text":"%s","is_error":false}|} text))
 ;;
 
+let%expect_test
+    "a child opens as the active session even though it is absent from the \
+     sidebar"
+  =
+  let tree =
+    Jsonaf.of_string
+      {|[
+    {"id":"s1","name":"Parent","parent":null,"status":"Working","reason":""},
+    {"id":"child","name":"Review","parent":"s1","status":"Blocked","reason":"Need input"}
+  ]|}
+  in
+  let h =
+    H.create ~state:(H.state_json ~fields:[ "session_tree", tree ] ()) ()
+  in
+  H.quiet h (fun () ->
+    run h "/agents 1";
+    let state =
+      H.state_json
+        ~fields:
+          [ "session_id", `String "child"
+          ; "session_path", `String "saved/child.jsonl"
+          ]
+        ()
+    in
+    H.reply h "switch_session" (sprintf {|{"state":%s}|} state));
+  let state = Option.value_exn (H.model h).state in
+  printf "Opened %s at %s\n" state.session_id state.session_path;
+  [%expect {| Opened child at saved/child.jsonl |}]
+;;
+
 let%expect_test "/agents [n|id|cancel <n|id>]: the agents panel" =
   let h = H.create () in
   run h "/agents cancel 1";

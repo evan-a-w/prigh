@@ -111,6 +111,7 @@ module Entry : sig
           }
       (** spend the messages do not record: a subagent's response, a
           compaction, a [btw] answer *)
+      | Session_work of Session_tree.t
       | Resume_at of { at : float option }
       (** a run scheduled to resume when a usage limit resets (seconds since
           the epoch); [None]: no longer *)
@@ -375,7 +376,10 @@ val trimmed_messages : t -> (string option * Timed_message.t) list
 
 (** What the range [entry] (see {!Hidden.t.entry}) keeps out of the context,
     oldest first; empty if it is not in effect. *)
-val hidden_messages : t -> entry:string -> (string option * Timed_message.t) list
+val hidden_messages
+  :  t
+  -> entry:string
+  -> (string option * Timed_message.t) list
 
 (** Drops everything before the message [before] from the context: it must
     be a user message or a reply in {!messages} other than the first, not
@@ -454,7 +458,6 @@ val identified_messages_at
 val read_back : t -> Read_back.t option
 
 val transcript : t -> Transcript.t
-
 val model : t -> (string * Thinking.t) option
 
 (** The account of the latest model choice. *)
@@ -591,6 +594,7 @@ val set_told_environment : t -> Told_environment.t -> Entry.t
 val review : t -> Review_state.t
 
 val record_review : t -> Review_state.Change.t -> Entry.t
+
 (** Where the session's cwd is in git, as last recorded for that cwd:
     [None] when nothing was (an older session, a host that cannot tell),
     [Some None] outside a repository. *)
@@ -643,8 +647,10 @@ val set_model
   -> model:string
   -> thinking:Thinking.t
   -> Entry.t
+
 val set_name : t -> name:string -> Entry.t
 val set_description : ?native:bool -> t -> text:string -> Entry.t
+
 (** Archiving a pinned session unpins it too. *)
 val set_archived : t -> archived:bool -> Entry.t
 
@@ -654,6 +660,7 @@ val pinned : t -> bool
 (** Pinning a session archived by hand unarchives it too (which counts as
     activity, as unarchiving does). Returns the [Pinned] entry. *)
 val set_pinned : t -> pinned:bool -> Entry.t
+
 val add_spend
   :  ?purpose:string
   -> t
@@ -671,6 +678,12 @@ val spend_for : t -> purpose:string -> int * float
 (** Every reply's model and usage, on every branch, oldest first: for
     pricing each at its model's price. *)
 val replies : t -> (string * Usage.t) list
+
+(** Delegation and last reported progress, independent of conversation rewinds. *)
+val work : t -> Session_tree.t
+
+val set_work : t -> Session_tree.t -> unit
+val node : t -> Session_tree.Node.t
 
 (** The last [Resume_at] entry's time, on any branch. *)
 val resume_at : t -> float option
@@ -743,6 +756,7 @@ module Summary : sig
     ; last_activity : float
       (** seconds since the epoch: the last message's time (else the file's
           mtime), or a later unarchiving *)
+    ; work : Session_tree.t [@sexp.default Session_tree.idle]
     ; resume_at : float option (** {!resume_at} *)
     ; bytes : int (** {!disk_usage} *)
     ; repo : Git_location.t option option (** {!repo} *)

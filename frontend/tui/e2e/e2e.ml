@@ -186,10 +186,6 @@ let rec drain client ~stop =
     drain client ~stop
 ;;
 
-(* Background subagents run concurrently with the main agent, so the two event
-   streams are printed separately (each is deterministic on its own), and state
-   events, whose position depends on timing, are left out. Stops once a
-   delivered report has been answered and nothing is left. *)
 (* Until the job's report has been delivered and the agent is idle again. *)
 let drain_jobs client ~release =
   let delivered = ref false in
@@ -226,37 +222,30 @@ let drain_jobs client ~release =
   go ()
 ;;
 
+(* The sessions share a faux provider. Either can claim the first reply.
+   Check the report and final relationship independently of their order. *)
 let drain_background client =
-  let subagent_lines = Queue.create () in
   let delivered = ref false in
   let rec go () =
     match%bind Pipe.read (Client.incoming client) with
     | `Eof -> return ()
-    | `Ok (Event (State s)) ->
-      if !delivered && (not s.running) && List.is_empty s.subagents
-      then (
-        printf "  event state running=false subagents=[]\n";
-        return ())
-      else go ()
-    | `Ok (Event e) ->
-      (match e with
-       | Message_start (User { text = t; _ })
-         when String.is_prefix t ~prefix:"[subagent " -> delivered := true
-       | _ -> ());
-      (match e, summarise e with
-       | (Subagent_start _ | Subagent _ | Subagent_end _), Some line ->
-         Queue.enqueue subagent_lines line
-       | _, Some line -> printf "  event %s\n" (normalise line)
-       | _, None -> ());
+    | `Ok (Event (State s)) when !delivered && not s.running ->
+      List.iter s.session_tree ~f:(fun node ->
+        printf
+          "  %s: %s\n"
+          (if Option.equal String.equal node.parent (Some s.session_id)
+           then "child"
+           else "parent")
+          node.status);
+      return ()
+    | `Ok (Event (Message_start (User { text; _ })))
+      when String.is_prefix text ~prefix:"[session " ->
+      delivered := true;
+      printf "  report: %s\n" (normalise text);
       go ()
-    | `Ok other ->
-      print_s [%sexp (other : Client.Incoming.t)];
-      go ()
+    | `Ok _ -> go ()
   in
-  let%map () = go () in
-  print_endline "  subagent events:";
-  Queue.iter subagent_lines ~f:(fun line ->
-    printf "  event %s\n" (normalise line))
+  go ()
 ;;
 
 (* A missing delivery shows up as a diff rather than a hung test. *)
@@ -377,8 +366,8 @@ let main () =
     let script_json =
       {|[
   {"text":"delegating","tool_calls":[{"id":"s1","name":"subagent","arguments":{"task":"say hi","tools":["read"]}}]},
-  {"text":"child says hi"},
-  {"text":"parent done"},
+  {"text":"hello"},
+  {"text":"hello"},
   {"text":"got the report"}
 ]|}
     in

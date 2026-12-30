@@ -1,11 +1,5 @@
-// Steering a background subagent from its chat: opening it (its line in
-// the transcript) puts it in the session's place, and the composer writes
-// to it; Esc goes back to the session's chat, where the composer is the
-// main agent's, and Alt+1 opens it again. Enter steers it and Alt+Enter
-// queues a follow-up, both listed above the composer until they reach it;
-// its transcript then has them; once it has finished, a message carries it
-// on. Run by prigh_web.sh; prints normalised snapshots (the expected output
-// is in ENGINE.expected) and, with SHOTS, screenshots.
+// Exercise normal queue editing, follow-up, parent reporting and further
+// prompts in a child opened from its tool call or with Alt+1.
 //
 // The subagent's bash call, and the main agent's, wait for a file the
 // script creates, so that what runs when is fixed (the two share the faux
@@ -51,10 +45,8 @@ writeFileSync(
     { text: "Looking around.", tool_calls: [{ id: "b1", name: "bash", arguments: { command: waitFor("sub-go") } }] },
     { text: "Using the tests, as asked." },
     { text: "Summary: **3** files, all tested." },
-    // The main agent again, the report delivered meanwhile.
-    { text: "The survey is in." },
-    // The subagent, carried on after it finished by a message in its chat.
     { text: "Carrying on: the docs are fine too." },
+    { text: "The survey is in." },
   ]),
 );
 
@@ -107,14 +99,13 @@ const show = async (label, selector) => {
   console.log(clean(texts.join("\n")) || "(nothing)");
 };
 const composer = page.locator(".composer textarea");
-const recipient = async () => {
-  const shown = await page.evaluate(() => document.querySelector(".subagent-chat")?.dataset.subagent);
-  const crumbs = clean(await page.locator(".session-crumbs").innerText()).replace(/\n/g, " ");
-  return `${shown ? `${shown}'s chat` : "the session's chat"} (${crumbs}); ${await composer.getAttribute("placeholder")}`;
+const parent = async () => {
+  await page.locator(".quick-trigger").click();
+  await page.locator(".related-session").filter({hasText:"Parent"}).click();
+  await page.locator("#chat .tool-subagent").waitFor();
 };
-const subagentChat = page.locator(".subagent-chat[data-subagent=a1]");
-const subagentHas = text => page.waitForFunction(t =>
-  document.querySelector(".subagent-chat[data-subagent=a1]")?.innerText.includes(t), text);
+const chatHas = text => page.waitForFunction(t =>
+  document.querySelector("#chat")?.innerText.includes(t), text);
 
 try {
   await page.goto(url);
@@ -124,97 +115,59 @@ try {
 
   await composer.fill("survey the project");
   await composer.press("Enter");
-  // The subagent waits in its bash call; its line in the transcript opens
-  // its chat.
-  // A subagent's start: longer than a step on a busy machine.
-  await page.locator("#chat .tool-subagent .tool-head[data-agent=a1]").click({ timeout: 90000 });
-  await subagentChat.waitFor();
-  await subagentHas("sub-go");
-  section("its line opens its chat: the composer writes to it");
-  console.log(await recipient());
-  console.log(`stop button: ${await page.locator(".composer .stop").count()}`);
-  await screenshot("a1's chat");
-
-  // Esc goes back to the session's chat; Alt+1 opens it again.
-  await composer.click();
-  await page.keyboard.press("Escape");
-  await subagentChat.waitFor({ state: "detached" });
-  section("Esc");
-  console.log(await recipient());
-  console.log(`still running: ${await page.locator(".composer .stop").count() === 1}`);
+  await page.locator("#chat .tool-subagent .tool-head[data-agent]").click();
+  await chatHas("Looking around.");
+  const child = page.url();
+  section("open child");
+  console.log("running:", await page.locator(".composer .stop").count());
+  await screenshot("child");
+  await parent();
   await page.keyboard.press("Alt+1");
-  await subagentChat.waitFor();
-  console.log(`Alt+1: ${await recipient()}`);
+  await chatHas("Looking around.");
+  console.log("same session:", page.url() === child);
 
   // A steer and a follow-up, queued while it waits.
   await composer.fill("use the tests");
   await composer.press("Enter");
   await composer.fill("then summarise");
   await composer.press("Alt+Enter");
-  await page.waitForFunction(() => document.querySelectorAll(".queued.to-agent").length === 2);
+  await page.waitForFunction(() => document.querySelectorAll(".queued").length === 2);
   await show("queued for it", ".queue");
   await screenshot("queued for a1");
 
   // Edit takes the follow-up back; sent again.
-  await page.locator(".queued.to-agent .queued-edit").nth(1).click();
+  await page.locator(".queued .queued-edit").nth(1).click();
   await page.waitForFunction(() => document.querySelector(".composer textarea").value === "then summarise");
-  await page.waitForFunction(() => document.querySelectorAll(".queued.to-agent").length === 1);
+  await page.waitForFunction(() => document.querySelectorAll(".queued").length === 1);
   section("edited");
   console.log(`in the editor: ${await composer.inputValue()}`);
   await composer.press("Alt+Enter");
-  await page.waitForFunction(() => document.querySelectorAll(".queued.to-agent").length === 2);
+  await page.waitForFunction(() => document.querySelectorAll(".queued").length === 2);
 
   // It carries on: the steer, then the follow-up, reach it.
   writeFileSync(join(cwd, "sub-go"), "");
   await page.waitForFunction(() => !document.querySelector(".queued"));
   await page.waitForFunction(() => !document.querySelector(".composer .stop"));
-  await subagentHas("all tested");
-  section("delivered, it finished");
-  console.log(await recipient());
-  const openNotes = () => page.evaluate(() => {
-    document.querySelectorAll(".subagent-chat details.note").forEach(d => { d.open = true; });
-  });
-  await openNotes();
-  await show("its transcript", ".subagent-chat .entries");
-  await screenshot("a1 steered and finished");
+  await chatHas("all tested");
+  section("delivered");
+  const chat = await page.locator("#chat").innerText();
+  for (const text of ["use the tests", "Using the tests, as asked.", "then summarise", "Summary: 3 files, all tested."])
+    console.log(text, chat.includes(text));
+  await screenshot("child finished");
 
-  // Its report not yet with the main agent (busy in its own call), it
-  // takes no message: what to do instead, the draft kept.
+  // Even while the caller is busy, the child can take another prompt.
   await composer.fill("check the docs too");
   await composer.press("Enter");
-  await page.waitForFunction(() =>
-    [...document.querySelectorAll(".toast")].some(e => e.innerText.includes("Couldn't send it to a1")));
-  section("its report on its way");
-  console.log((await page.locator(".toast").allInnerTexts()).filter(t => t.includes("Couldn't")).join("\n"));
-  console.log(`in the editor: ${await composer.inputValue()}`);
-  await screenshot("report on its way");
-
-  // The main agent gets the report.
-  await page.keyboard.press("Escape");
-  await subagentChat.waitFor({ state: "detached" });
+  await chatHas("Carrying on");
+  await parent();
   writeFileSync(join(cwd, "main-go"), "");
-  await page.waitForFunction(() => document.getElementById("chat").innerText.includes("The survey is in."));
+  await chatHas("The survey is in.");
   await page.waitForFunction(() => !document.querySelector(".composer .stop"));
-  section("the main agent got the report");
-  console.log(`in the editor: ${await composer.inputValue()}`);
-
-  // Then a message in its chat carries it on: it runs again, and does not
-  // report to the main agent again.
-  await page.keyboard.press("Alt+1");
-  await subagentChat.waitFor();
-  await composer.press("Enter");
-  await subagentHas("Carrying on");
-  await page.waitForFunction(() => !document.querySelector(".composer .stop"));
-  section("carried on");
-  console.log(`in the editor: ${JSON.stringify(await composer.inputValue())}`);
-  await openNotes();
-  await show("its transcript", ".subagent-chat .entries");
-  await screenshot("a1 carried on");
-  await page.keyboard.press("Escape");
-  await subagentChat.waitFor({ state: "detached" });
-  section("the session's chat");
-  const turns = await page.evaluate(() => document.getElementById("chat").innerText.split("The survey is in.").length - 1);
-  console.log(`the main agent's replies after the report: ${turns}; running: ${await page.locator(".composer .stop").count()}`);
+  section("reports");
+  const reports = await page.locator("#chat .note-text").allTextContents();
+  for (const text of ["all tested", "the docs are fine too"])
+    console.log(text, reports.some(line => line.includes(text)));
+  await screenshot("reports");
 
   section("errors");
   console.log(errors.length ? errors.join("\n") : "none");

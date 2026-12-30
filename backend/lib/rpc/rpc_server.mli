@@ -145,11 +145,13 @@ val create
     live (with no client, as {!restore_resumes} does). *)
 val serve_questions : t -> Session_questions.t -> unit
 
-(** Loads the sessions that recorded a resume after a usage limit still to
-    come ([Session.resume_at]), so that they resume on time with nobody
-    attached; one that cannot be loaded is skipped with a line on stderr.
-    [yield] goes to {!Session.list_with}. *)
+(** Rebuilds the family index and resumes working and partially blocked
+    sessions, including sessions opened during startup. Pending usage
+    limits retain their timer. [yield] goes to {!Session.list_with}. *)
 val restore_resumes : ?yield:(unit -> unit) -> t -> unit
+
+(** For a headless run. Child reports can wake a previously idle parent. *)
+val wait_idle : t -> unit
 
 (** Deletes what temporary sessions made that a backend stopped before
     deleting ([Temporary_ledger]), on the hosts connected now (the others'

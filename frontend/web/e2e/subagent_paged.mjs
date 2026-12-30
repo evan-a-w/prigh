@@ -1,8 +1,7 @@
 // A subagent whose call is in a page not loaded: the main agent delegates,
 // then works on for more messages than a page holds; reloaded, the page has
-// only the newest of them, and the subagent's chat (opened with /agents 1,
-// its line not being loaded) shows its transcript all the same (fetched on
-// its own). Run by
+// only the newest of them. The activity panel still opens the child as
+// an independent session, with its own composer and a link back. Run by
 // prigh_web.sh; prints normalised results (the expected output is in
 // ENGINE.expected).
 //
@@ -111,9 +110,10 @@ try {
 
   await composer.fill("count the files");
   await composer.press("Enter");
-  // The subagent done: its line settles to a tick (its report is in its chat).
-  // A subagent's whole run: longer than a step on a busy machine.
-  await page.waitForFunction(() => document.querySelector("#chat .tool-subagent.ok"), null, { timeout: 90000 });
+  await page.locator(".quick-trigger").click();
+  await page.locator(".related-session").filter({ hasText: "Done" }).waitFor();
+  await screenshot("session-tree");
+  await page.keyboard.press("Escape");
   writeFileSync(join(cwd, "main-go"), "");
   while (!existsSync(join(cwd, "at-end"))) await new Promise(r => setTimeout(r, 100));
 
@@ -123,14 +123,57 @@ try {
   console.log(`the call is loaded: ${await chatHas("Delegating the count.")}`);
   console.log(`older messages to load: ${await page.locator("#chat [data-older]").count() > 0}`);
 
+  const parent = page.url();
+  if (engineName === "chromium") {
+    for (const [width, height, standalone] of [[390, 844, false], [320, 640, false], [390, 844, true]]) {
+      const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+      try {
+        const phone = await context.newPage();
+        phone.setDefaultTimeout(15000);
+        if (standalone) {
+          await phone.addInitScript(() => {
+            const match = window.matchMedia.bind(window);
+            window.matchMedia = q => q === "(display-mode: standalone)" ? match("all") : match(q);
+          });
+          const cdp = await context.newCDPSession(phone);
+          await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
+        }
+        await phone.goto(parent);
+        await phone.locator("form input[type=password]").fill(token);
+        await phone.locator("form button[type=submit]").click();
+        await phone.getByRole("button", { name: "Panels and settings" }).tap();
+        await phone.locator(".chrome-menu .session-card-toggle").tap();
+        const row = phone.locator(".related-session");
+        await row.tap({trial:true});
+        const box = await row.boundingBox();
+        if (box.height < 44 || box.x < 0 || box.x + box.width > width || box.y + box.height > height)
+          throw new Error(`Child row off screen or too small at ${width}: ${JSON.stringify(box)}`);
+        if (process.env.SHOTS) await phone.screenshot({path: join(process.env.SHOTS, `family-${width}-${standalone}.png`)});
+        await row.tap();
+        await phone.waitForFunction(() =>
+          document.querySelector("#chat")?.innerText.includes("3 files")
+          && !document.querySelector("#chat")?.innerText.includes("Waiting."));
+        await phone.locator(".session-card.sheet").waitFor({ state: "hidden" });
+        await phone.locator(".composer textarea").tap({ trial:true });
+        if (process.env.SHOTS) await phone.screenshot({path: join(process.env.SHOTS, `child-${width}-${standalone}.png`)});
+      } catch (error) {
+        if (process.env.SHOTS) await phone.screenshot({path: join(process.env.SHOTS, "phone-failure.png")});
+        throw error;
+      } finally { await context.close(); }
+    }
+  }
   await composer.fill("/agents 1");
   await composer.press("Enter");
-  await page.waitForFunction(() => document.querySelector(".subagent-chat .entries")?.innerText.includes("3 files"));
+  await page.waitForFunction(() => document.querySelector("#chat")?.innerText.includes("3 files") && !document.querySelector("#chat")?.innerText.includes("Waiting."));
   section("its transcript");
-  console.log(clean(await page.locator(".subagent-chat").innerText()));
+  const task = page.locator("#chat details.note[open]").filter({hasText:"Count the files"}).first();
+  console.log(clean(await task.locator(".note-text").innerText()));
+  console.log(clean(await task.locator("time").innerText()));
+  console.log(clean((await page.locator("#chat").innerText()).split("Count the files").at(-1)));
   await screenshot("its transcript");
-  await page.keyboard.press("Escape");
-  await page.locator(".subagent-chat").waitFor({ state: "detached" });
+  await page.locator(".quick-trigger").click();
+  await page.locator(".related-session").filter({hasText:"Parent"}).click();
+  await page.waitForFunction(() => document.getElementById("chat").innerText.includes("Waiting."));
 
   writeFileSync(join(cwd, "end"), "");
   await page.waitForFunction(() => document.getElementById("chat").innerText.includes("All done."));

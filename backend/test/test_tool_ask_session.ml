@@ -42,7 +42,7 @@ module World = struct
     }
   ;;
 
-  let create sandbox ~sw =
+  let create ?children sandbox ~sw =
     let questions = Session_questions.create () in
     let scripts = String.Table.create () in
     let gate = Eio.Promise.create () in
@@ -57,6 +57,7 @@ module World = struct
       }
     in
     let sessions_dir = sessions_dir sandbox in
+    let login = Test_rpc.login_manager sandbox ~sw in
     let new_agent ?session ~cwd () =
       let agent_ref = ref None in
       let current () =
@@ -66,21 +67,42 @@ module World = struct
           ; name = Session.name session
           })
       in
+      let delegation =
+        match children with
+        | None -> []
+        | Some replies ->
+          Option.iter session ~f:(fun s ->
+            if
+              (Session.work s).delegated
+              && not (Hashtbl.mem scripts (Session.id s))
+            then
+              Hashtbl.set
+                scripts
+                ~key:(Session.id s)
+                ~data:(Faux_provider.create (replies s)));
+          Tool_subagent.for_sessions
+            ~current:(fun () -> !agent_ref)
+            ~questions
+            ~models:(Login_manager.models login)
+            ~sessions_dir
+            ~worktrees_dir:(fun () -> sandbox.dir)
+      in
       let agent =
         Agent.create
           ~env:sandbox.env
           ~sw
           ~provider
           ~tools:
-            [ Tool_ls.tool
-            ; gate_tool gate
-            ; Tool_ask_session.create
-                ~sessions_dir:(fun () -> sessions_dir)
-                ~current
-                ~questions
-                ()
-            ; Tool_answer_session.create ~current ~questions ()
-            ]
+            (delegation
+             @ [ Tool_ls.tool
+               ; gate_tool gate
+               ; Tool_ask_session.create
+                   ~sessions_dir:(fun () -> sessions_dir)
+                   ~current
+                   ~questions
+                   ()
+               ; Tool_answer_session.create ~current ~questions ()
+               ])
           ~sessions_dir
           ~home:sandbox.dir
           ?session
@@ -95,7 +117,7 @@ module World = struct
       Rpc_server.create
         ~env:sandbox.env
         ~sw
-        ~login:(Test_rpc.login_manager sandbox ~sw)
+        ~login
         ~sessions_dir
         ~cwd:sandbox.dir
         ~new_agent
@@ -209,12 +231,12 @@ let at_the_gate agent () =
   | Some (User _ | Tool_result _) | None -> false
 ;;
 
-let with_world f =
+let with_world ?children f =
   with_sandbox
   @@ fun sandbox ->
   Eio.Switch.run
   @@ fun sw ->
-  let world = World.create sandbox ~sw in
+  let world = World.create ?children sandbox ~sw in
   f world;
   Rpc_server.shutdown world.server
 ;;
@@ -719,5 +741,220 @@ let%expect_test
     ask_session: as a subagent: sessions ask and answer each other through the main agent, and you are a subagent: read the other session with the sessions tool, or put the question in your report; changes work: true
     answer_session: as a subagent: sessions ask and answer each other through the main agent, and you are a subagent: read the other session with the sessions tool, or put the question in your report; changes work: false
     sessions: as a subagent: available; changes work: false
+    |}]
+;;
+
+let%expect_test
+    "delegation creates a switchable session with independent settings"
+  =
+  with_world ~children:(fun _ ->
+    [ Reply.tool_call
+        ~id:"status"
+        ~name:"session_status"
+        ~arguments:{|{"status":"blocked","reason":"Need input"}|}
+        ()
+    ; Reply.text "Child report"
+    ])
+  @@ fun w ->
+  let client, parent =
+    World.session
+      w
+      "Parent"
+      [ Reply.tool_call
+          ~id:"catalogue"
+          ~name:"subagent_models"
+          ~arguments:"{}"
+          ()
+      ; Reply.tool_call
+          ~id:"spawn"
+          ~name:"subagent"
+          ~arguments:{|{"task":"Check this","name":"Review"}|}
+          ()
+      ; Reply.text "Waiting"
+      ; Reply.text "Received"
+      ]
+  in
+  Or_error.ok_exn (Agent.prompt parent "delegate");
+  wait_for_message ~what:"report" parent ~substring:"Child report";
+  let service = Option.value_exn (Session_questions.service w.questions) in
+  let current = (Agent.state parent).model in
+  let option =
+    Json.to_string
+      (`Object
+          [ "engine", `String "harness"
+          ; "model", `String (Model.key current)
+          ; ( "thinking"
+            , `Array
+                (List.map (Model.thinking_options current) ~f:(fun v ->
+                   `String (Thinking.to_string v))) )
+          ])
+  in
+  printf
+    "catalogue matches the validator: %b\n"
+    (List.exists (Agent.messages parent) ~f:(function
+       | Tool_result r ->
+         String.equal r.tool_name "subagent_models"
+         && String.is_substring r.text ~substring:option
+       | _ -> false));
+  let child = List.nth_exn (service.family (id parent)) 1 in
+  printf
+    "%s: %s (%s)\n"
+    child.name
+    (Session_tree.Status.label child.work.status)
+    child.work.reason;
+  let rpc meth params =
+    Rpc_server.handle
+      w.server
+      client
+      (`Object
+          [ "id", `String "r"
+          ; "method", `String meth
+          ; "params", `Object params
+          ])
+    |> Json.to_string
+  in
+  printf
+    "hidden: %b\n"
+    (not (String.is_substring (rpc "list_sessions" []) ~substring:child.id));
+  ignore (rpc "switch_session" [ "path", `String child.id ] : string);
+  let agent = Rpc_server.agent_of_client w.server client in
+  let original = Model.key (Agent.state parent).model in
+  let model =
+    List.find_exn Model.all ~f:(fun m ->
+      not (String.equal (Model.key m) original))
+  in
+  ignore (rpc "set_model" [ "model", `String (Model.key model) ] : string);
+  let restored =
+    Or_error.ok_exn (Session.load (Session.path (Agent.session agent)))
+  in
+  printf
+    "opened: %b, linked: %b, persisted: %b, parent unchanged: %b\n"
+    (String.equal (id agent) child.id)
+    (Option.equal
+       String.equal
+       (Session.node restored).parent
+       (Some (id parent)))
+    (Option.exists (Session.model restored) ~f:(fun (key, _) ->
+       String.equal key (Model.key model)))
+    (String.equal (Model.key (Agent.state parent).model) original);
+  [%expect
+    {|
+    catalogue matches the validator: true
+    Review: Blocked (Need input)
+    hidden: true
+    opened: true, linked: true, persisted: true, parent unchanged: true
+    |}]
+;;
+
+let%expect_test "failed wake rolls back the exact message" =
+  let q = Session_questions.create () in
+  let from = { Session_questions.Party.id = "parent"; name = None } in
+  Session_questions.set_wake q (fun ~session:_ ->
+    Or_error.error_string "offline");
+  let sent = Session_questions.send q ~from ~session:"child" ~text:"old" in
+  printf
+    "failed: %b, queued: %b\n"
+    (Result.is_error sent)
+    (Session_questions.has_mail q ~session:"child");
+  [%expect {| failed: true, queued: false |}]
+;;
+
+let%expect_test
+    "recovery resumes unfinished work once and leaves blocked and done \
+     sessions alone"
+  =
+  with_world
+  @@ fun w ->
+  let saved status =
+    let s =
+      Session.create ~dir:(World.sessions_dir w.sandbox) ~cwd:w.sandbox.dir ()
+    in
+    ignore
+      (Session.append_message s (Message.user "old task") : Session.Entry.t);
+    Session.set_work s { Session_tree.idle with status; reason = "progress" };
+    Hashtbl.set
+      w.scripts
+      ~key:(Session.id s)
+      ~data:(Faux_provider.create [ Reply.text "Resumed" ]);
+    s
+  in
+  let working = saved Working in
+  let partial = saved Partially_blocked in
+  let blocked = saved Blocked in
+  let done_ = saved Done in
+  let client = Rpc_server.connect w.server ~send:ignore in
+  ignore
+    (Rpc_server.handle
+       w.server
+       client
+       (`Object
+           [ "id", `String "r"
+           ; "method", `String "switch_session"
+           ; "params", `Object [ "path", `String (Session.id working) ]
+           ])
+     : Json.t);
+  let load s = Or_error.ok_exn (Session.load (Session.path s)) in
+  Rpc_server.restore_resumes w.server;
+  wait_until ~what:"recovery" (fun () ->
+    List.for_all [ working; partial ] ~f:(fun s ->
+      Session_tree.Status.equal (Session.work (load s)).status Done));
+  Rpc_server.restore_resumes w.server;
+  List.iter [ working; partial; blocked; done_ ] ~f:(fun s ->
+    let s = load s in
+    printf
+      "%s: %d messages\n"
+      (Session_tree.Status.label (Session.work s).status)
+      (List.length (Session.messages s)));
+  [%expect
+    {|
+    Done: 3 messages
+    Done: 3 messages
+    Blocked: 1 messages
+    Done: 1 messages
+    |}]
+;;
+
+let%expect_test "delegation through three generations uses the same factory" =
+  let delegate name =
+    Reply.tool_call
+      ~id:"spawn"
+      ~name:"subagent"
+      ~arguments:(sprintf {|{"task":"Next","name":"%s"}|} name)
+      ()
+  in
+  let children s =
+    let steps =
+      match Session.name s with
+      | Some "First" -> [ delegate "Second" ]
+      | Some "Second" -> [ delegate "Third" ]
+      | _ -> []
+    in
+    steps @ List.init 8 ~f:(fun _ -> Reply.text "Report")
+  in
+  with_world ~children
+  @@ fun w ->
+  let _, root =
+    World.session
+      w
+      "Root"
+      (delegate "First" :: List.init 10 ~f:(fun _ -> Reply.text "OK"))
+  in
+  Or_error.ok_exn (Agent.prompt root "delegate");
+  Rpc_server.wait_idle w.server;
+  let service = Option.value_exn (Session_questions.service w.questions) in
+  let rec show id =
+    let nodes = service.family id in
+    let self = List.hd_exn nodes in
+    print_endline self.name;
+    List.iter nodes ~f:(fun n ->
+      if Option.equal String.equal n.parent (Some id) then show n.id)
+  in
+  show (id root);
+  [%expect
+    {|
+    Root
+    First
+    Second
+    Third
     |}]
 ;;
