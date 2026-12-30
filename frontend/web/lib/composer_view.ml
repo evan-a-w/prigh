@@ -353,7 +353,7 @@ let control (m : App.Model.t) chip render ~inject =
       ~attrs:
         [ classes
             [ "composer-controls" ]
-            [ "menu-open", Session_chips_view.menu_open m [ chip ] ]
+            [ "menu-open", Session_chips_view.menu_open m [ Model; Host ] ]
         ]
       [ Session_chips_view.anchor m chip (render m state ~fixed ~inject) ~inject
       ]

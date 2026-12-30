@@ -29,7 +29,7 @@ const cwd = join(dir, "cwd");
 mkdirSync(home, { recursive: true });
 mkdirSync(cwd, { recursive: true });
 const sizes = [[1280, 800], [390, 844], [320, 640]];
-if (engineName === "chromium") sizes.push([390, 844, true]);
+if (engineName === "chromium") sizes.push([390, 844, true], [700, 800]);
 const gates = ["sub-go", "main-go", ...sizes.map((_, i) => `hold-${i}`)];
 
 writeFileSync(
@@ -180,17 +180,23 @@ async function exerciseComposer(chat, i, touch, standalone) {
   await editor.press("Enter");
   await check("stop");
   await chat.locator(".queued.steer").nth(1).waitFor();
+  const queued = async () => {
+    const order = await chat.locator(".queued .queued-text").allTextContents();
+    if (order.join() !== texts.join()) throw new Error("Queue out of order: " + order);
+    const interrupt = chat.locator('button[aria-label="Interrupt"]');
+    const box = await interrupt.boundingBox();
+    if (!box || (touch && (box.height < 44 || box.width < 44)) ||
+        !await interrupt.evaluate(b => b.title === "Interrupt" && !!b.closest(".queued.steer:first-child")))
+      throw new Error("Expected one interrupt on the oldest steer");
+  };
+  await queued();
+  await shot("queue");
   await chat.evaluate(() => window.dropSocket());
   await chat.locator(".composer.offline").waitFor();
   await check("stop");
   await chat.locator(".composer:not(.offline) .queued-interrupt").waitFor();
   await check("stop");
-  const interrupts = chat.locator('button[aria-label="Interrupt"]');
-  const box = await interrupts.boundingBox();
-  if (!box || (touch && (box.height < 44 || box.width < 44)) ||
-      !await interrupts.evaluate(b => b.title === "Interrupt" && b.closest(".queued.steer:first-child")))
-    throw new Error("Expected one interrupt on the oldest steer");
-  await shot("queue");
+  await queued();
   await tap(".queued-interrupt");
   await chat.locator("#chat").getByText(`Resumed ${i}.`, { exact: true }).first().waitFor();
   await check("send");
@@ -198,7 +204,10 @@ async function exerciseComposer(chat, i, touch, standalone) {
   const delivered = messages.flatMap(m => texts.filter(t => m.includes(t)));
   if (delivered.join() !== texts.join() || await chat.locator(".queued").count())
     throw new Error("Steers lost, reordered or duplicated: " + delivered);
-  await shot("finished");
+  if (process.env.SHOTS) {
+    await chat.evaluate(() => document.querySelectorAll(".toast").forEach(t => t.click()));
+    await shot("finished");
+  }
 }
 
 try {

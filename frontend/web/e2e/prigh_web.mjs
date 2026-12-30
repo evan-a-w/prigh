@@ -987,9 +987,9 @@ try {
   await bodyHas("reconnecting");
   await startServer(`127.0.0.1:${port}`, join(dir, "script3.json"));
   await bodyLacks("Connection lost");
-  // The model and where tools run in the composer's lower tier; the
-  // thinking level and the mode in the header's status, each a picker.
-  await show("the model and host controls", ".composer-controls");
+  section("the model and host controls");
+  console.log(clean((await page.locator(".composer-controls").allInnerTexts()).join("\n")));
+  await screenshot("the model and host controls");
   // /host opens the host picker (the session's card names the host only
   // when there is another to choose).
   await composer().fill("/host");

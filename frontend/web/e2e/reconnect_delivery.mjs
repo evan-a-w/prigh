@@ -161,6 +161,12 @@ const wsInterceptorScript = () => {
 };
 
 const errors = [];
+const signIn = async page => {
+  await page.goto(url);
+  await page.locator("form input[type=password]").fill(token);
+  await page.locator("form button[type=submit]").click();
+};
+
 const watchErrors = page => {
   page.on("console", m => {
     if (
@@ -181,7 +187,7 @@ try {
   watchErrors(page);
   await page.addInitScript(wsInterceptorScript);
 
-  await page.goto(`${url}/?token=${encodeURIComponent(token)}`);
+  await signIn(page);
   const composer = page.locator(".composer textarea");
   await composer.waitFor();
   const idle = () => page.waitForFunction(() => !document.querySelector(".streaming, .btn.stop"));
@@ -258,6 +264,9 @@ try {
   await composer.fill("Draft through repeat drops");
   await composer.press("Enter");
   await page.locator(".entries.echoes .delivery-unconfirmed").waitFor();
+  // Move off the toast so the reconnect notice can expire above the actions.
+  await page.mouse.move(0, 0);
+  await page.locator(".toast", { hasText: "Reconnected" }).waitFor({ state: "hidden" });
   await page.locator(".entries.echoes .delivery-action", { hasText: "Edit" }).click();
   const restoredDraft = await composer.inputValue();
   const echoesAfterEdit = await page.locator(".entries.echoes .msg.user.sending").count();
@@ -279,17 +288,13 @@ try {
   await page.locator(".entries.echoes .delivery-unconfirmed").waitFor();
 
   // Open a brand new session B (new-session screen).
-  await page.locator(".new-session").click();
-  await page.waitForFunction(
-    () =>
-      !document.querySelector(".new-session.opening, .session-item.selected") &&
-      !!document.querySelector(".hero"),
-  );
+  await page.locator(".sidebar").getByRole("button", { name: "New session", exact: true }).click();
+  await page.locator(".chat .empty").waitFor();
   const echoesInB = await page.locator(".entries.echoes .msg.user.sending").count();
   console.log(`echoes leaked into session B: ${echoesInB}`);
 
   // Return to session A via sidebar and retry there.
-  await page.locator(".sidebar .session-item").filter({ hasText: "Hello session A" }).first().click();
+  await page.locator(".sidebar .session").filter({ hasText: "Hello session A" }).first().click();
   await page.locator(".entries.echoes .delivery-unconfirmed").waitFor();
   const textBackInA = await page.locator(".entries.echoes .bubble").innerText();
   console.log(`back in session A: ${textBackInA}`);
@@ -326,7 +331,7 @@ try {
     }
     watchErrors(pPage);
     await pPage.addInitScript(wsInterceptorScript);
-    await pPage.goto(`${url}/?token=${encodeURIComponent(token)}`);
+    await signIn(pPage);
     const pComposer = pPage.locator(".composer textarea");
     await pComposer.waitFor();
     await pPage.evaluate(() => {
@@ -356,6 +361,5 @@ try {
     throw new Error(`browser errors:\n${errors.join("\n")}`);
   }
 } finally {
-  await browser.close();
-  await end(server);
+  await end(() => server.kill(), () => browser.close());
 }
