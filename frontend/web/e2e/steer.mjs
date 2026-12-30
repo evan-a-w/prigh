@@ -140,6 +140,10 @@ async function exerciseComposer(chat, i, touch, standalone) {
       if (buttons.length !== 3 || !plus.matches(".plus") || !model.matches(".model-chip") ||
           !primary.matches(".send, .stop") || document.querySelector(".composer-footer .composer-controls > span"))
         return failure = "Unexpected controls: " + buttons.map(b => b.className);
+      if (window.expectDrop && row.closest(".composer.offline")) {
+        window.sawOffline = true;
+        if (!primary.matches(".stop")) failure = "Stop disappeared while offline";
+      }
       const a = model.getBoundingClientRect(), b = primary.getBoundingClientRect();
       const pos = [a.left, a.width, b.left, b.width, b.height];
       baseline ??= pos;
@@ -191,10 +195,14 @@ async function exerciseComposer(chat, i, touch, standalone) {
   };
   await queued();
   await shot("queue");
-  await chat.evaluate(() => window.dropSocket());
-  await chat.locator(".composer.offline").waitFor();
-  await check("stop");
+  await chat.evaluate(() => {
+    window.expectDrop = true;
+    window.dropSocket();
+  });
+  // A fast reconnect can clear the offline class between Playwright polls.
+  await chat.waitForFunction(() => window.sawOffline);
   await chat.locator(".composer:not(.offline) .queued-interrupt").waitFor();
+  await chat.evaluate(() => { window.expectDrop = false; });
   await check("stop");
   await queued();
   await tap(".queued-interrupt");

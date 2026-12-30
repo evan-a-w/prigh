@@ -1112,6 +1112,8 @@ kbd {
    a phone's drawer) covers the chips too. */
 .composer-controls { position: relative; }
 .composer-controls.menu-open { z-index: var(--z-menu-anchor); }
+/* The phone sheet must also cover the other chip, now in a separate row. */
+.composer-controls.menu-open:has(> .chip-anchor.open) { z-index: var(--z-menu-surface); }
 .chip-anchor.open > .chip-button,
 .composer:focus-within .chip-anchor.open > .chip-button { background: var(--muted); color: var(--foreground); }
 .chip-popover {
