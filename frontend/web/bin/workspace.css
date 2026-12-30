@@ -275,7 +275,7 @@ body:is(.resizing-x, .resizing-y) :is(.terminal-body, iframe, img) { pointer-eve
 }
 .tick::before {
   content: "";
-  width: var(--tick-width, 10px);
+  width: var(--tick-width, 14px);
   height: 2px;
   border-radius: 1px;
   background: color-mix(in srgb, var(--primary) 55%, transparent);

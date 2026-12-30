@@ -2173,10 +2173,7 @@ module Check = struct
   type t =
     { decide : unit -> Approval.Decision.t
     ; elsewhere : bool
-    ; other_engine : bool
-    ; held : unit -> string option
-      (** why a call elsewhere or on another engine asks whatever the mode:
-          the user has not permitted its host or engine *)
+    ; held : unit -> string option (** why the remote host needs approval *)
     ; name : string (** as the user sees it: [on_host] for a call elsewhere *)
     ; summary : string
     ; input : Approval_judge.Input.t Lazy.t
@@ -2209,42 +2206,6 @@ let host_permitted t ~id ~name =
     String.equal a.call.host id && String.equal a.by Allowed_call.you)
 ;;
 
-(* The other engine a [subagent] call asks to run on, when it differs from
-   the session's own; an unknown one is the tool's to report. *)
-let other_engine t tool args =
-  if String.equal (Tool.name tool) Subagent_spec.name
-  then (
-    match Subagent_spec.wanted_engine args, t.subagent_engines with
-    | Some raw, Some ext ->
-      (match Engines.resolve ext.deployed raw with
-       | Ok choice when not (Engine_choice.equal choice (engine_choice t)) ->
-         Some choice
-       | Ok _ | Error _ -> None)
-    | _ -> None)
-  else None
-;;
-
-(* Whether the user has explicitly asked for [choice] in this session: one
-   of their messages names it, or they let a subagent call on it run. *)
-let engine_permitted t (choice : Engine_choice.t) =
-  List.exists
-    (Approval_judge.user_messages (Session.messages_since_forget_all t.session))
-    ~f:(Approval.names_host ~names:(Engine_choice.names choice))
-  || Hashtbl.exists t.allowed_calls ~f:(fun (a : Allowed_call.t) ->
-    String.equal a.by Allowed_call.you
-    && String.equal a.call.tool Subagent_spec.name
-    &&
-    match Json.parse a.call.arguments, t.subagent_engines with
-    | Ok args, Some ext ->
-      (match Subagent_spec.wanted_engine args with
-       | Some raw ->
-         (match Engines.resolve ext.deployed raw with
-          | Ok c -> Engine_choice.equal c choice
-          | Error _ -> false)
-       | None -> false)
-    | _ -> false)
-;;
-
 (* A call [on_host] runs on another host ([context.host]) asks (or, in smart
    mode, is judged) until the user permits that host ([host_permitted]),
    read-only or not and in every mode; then it follows the mode, but no
@@ -2275,29 +2236,14 @@ let check t (context : Tool.Context.t) tool args : Check.t =
   let host_name =
     Option.value_map host ~default:host_id ~f:(fun (h : Host.t) -> h.name)
   in
-  let diff_engine = other_engine t tool args in
   let held () =
-    let host_reason =
-      match elsewhere with
-      | Some id when not (host_permitted t ~id ~name:host_name) ->
-        Some
-          (sprintf
-             "runs on %s, which you haven't named in this session"
-             host_name)
-      | Some _ | None -> None
-    in
-    let engine_reason =
-      match diff_engine with
-      | Some choice when not (engine_permitted t choice) ->
-        Some
-          (sprintf
-             "runs on %s, which you haven't asked for in this session"
-             (Engine_choice.display_name choice))
-      | Some _ | None -> None
-    in
-    match List.filter_opt [ host_reason; engine_reason ] with
-    | [] -> None
-    | reasons -> Some (String.concat ~sep:"; " reasons)
+    match elsewhere with
+    | Some id when not (host_permitted t ~id ~name:host_name) ->
+      Some
+        (sprintf
+           "runs on %s, which you haven't named in this session"
+           host_name)
+    | Some _ | None -> None
   in
   let worktrees =
     match elsewhere with
@@ -2335,16 +2281,13 @@ let check t (context : Tool.Context.t) tool args : Check.t =
       , (match Computer_action.of_json args with
          | Ok action -> "first: " ^ Computer_action.describe action
          | Error _ -> "") )
-    | None when Option.is_some diff_engine ->
+    | None when String.equal name Subagent_spec.name ->
       let task =
         match Json.member "task" args with
         | Some (`String s) -> String.strip s
         | _ -> ""
       in
-      ( name
-      , if String.is_empty task
-        then ""
-        else sprintf "%S" (String.prefix task 80) )
+      name, String.prefix task 80
     | None -> name, Agent_loop.tool_summary ~name args
   in
   let task =
@@ -2361,7 +2304,6 @@ let check t (context : Tool.Context.t) tool args : Check.t =
   in
   { decide
   ; elsewhere = Option.is_some elsewhere
-  ; other_engine = Option.is_some diff_engine
   ; held
   ; name = shown_name
   ; summary
@@ -2425,9 +2367,7 @@ let judge_turn t (context : Tool.Context.t) ~model =
 
 let approve_on_host t : Tool.approver =
   fun context tool args ->
-  let ({ decide; elsewhere; other_engine; held; name; summary; input; call }
-        : Check.t)
-    =
+  let ({ decide; elsewhere; held; name; summary; input; call } : Check.t) =
     check t context tool args
   in
   let ask ?(kind = Confirm_kind.Tool) rules =
@@ -2442,7 +2382,7 @@ let approve_on_host t : Tool.approver =
       | Allow -> true
       | Ask _ | Judge _ | Deny _ -> false
     in
-    let rules = if elsewhere || other_engine then [] else rules in
+    let rules = if elsewhere then [] else rules in
     match confirm t context ~kind ~name ~summary ~rules ~recheck with
     | None -> Some Tool_refusal.Cancelled
     | Some (Error _) -> assert false (* no timeout *)
@@ -2452,9 +2392,7 @@ let approve_on_host t : Tool.approver =
       (match decide () with
        | Deny text -> Some (Tool_refusal.Refused text)
        | Allow | Ask _ | Judge _ ->
-         (* which permits its host ([host_permitted]) or engine
-            ([engine_permitted]) *)
-         if elsewhere || other_engine
+         if elsewhere
          then
            remember_allowed
              t

@@ -566,13 +566,26 @@ aborts the turn. Subagents and jobs keep running.
 
 ### Delegating to sessions
 
-Open Activity to see each child’s status and reason. Open a child to
+The sidebar shows Working, Partially blocked or Blocked for unfinished
+sessions. Work in any descendant counts as Working. If any part of the
+tree is blocked while another part is working, the row shows Partially
+blocked. A blocked child alone never marks its parent Blocked. Open
+Activity to see each child’s own status and reason. Open a child to
 change its model or thinking level, steer its current turn or queue a
-follow-up. Its parent is listed in the same panel. In the terminal,
-`/agents` opens the related session picker.
+follow-up. Its parent is listed in the same panel. In the web header,
+select any ancestor before the current session’s name to open it, even
+if it’s hidden from the sidebar. Links such as `?session=ID` also open
+hidden sessions you have access to. Use Back and Forward in the browser
+to retrace session switches. In the terminal, `/agents` opens the related
+session picker. In a child session, use `/unhide`
+to include it in the session list and search results. `/hide` hides it again.
+Both commands preserve its parent link and conversation. Reopen a finished
+child from Activity → History → Finished, even when it is hidden.
 
 The model can call `subagent_models` before delegating to get the available
-engine, model and thinking combinations. `session_status` lists the parent
+engine, model and thinking combinations. Choosing another model or engine
+follows the usual tool permissions. Remote hosts still require permission.
+`session_status` lists the parent
 and children and lets the model explain unfinished work. Child replies
 wake the parent, and `subagent_message` works in either direction. The
 session log preserves delivered messages. Messages still waiting in the

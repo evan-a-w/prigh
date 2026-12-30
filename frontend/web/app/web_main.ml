@@ -512,7 +512,14 @@ let sync_title (m : App.Model.t) =
     Page_notifications.set_title title)
 ;;
 
-let perform client settings ctx (model : App.Model.t) (command : App.Command.t) =
+let perform
+      client
+      settings
+      ctx
+      ~push_session
+      (model : App.Model.t)
+      (command : App.Command.t)
+  =
   let inject = Bonsai.Apply_action_context.inject ctx in
   let eff =
     match command with
@@ -569,7 +576,7 @@ let perform client settings ctx (model : App.Model.t) (command : App.Command.t) 
     | Set_url_session session ->
       Effect.of_sync_fun
         (fun () ->
-           Browser.replace_query_param "session" session;
+           Browser.set_query_param ~push:push_session "session" session;
            (* Acting as another user, the session is not this account's. *)
            match
              ( model.account
@@ -766,7 +773,20 @@ let component client settings ~init ~current (local_ graph) =
           Editor_size.fit
             ~grown:(String.is_prefix model'.draft ~prefix:model.draft);
         sync_title model';
-        List.iter commands ~f:(perform client settings ctx model');
+        (* Record confirmed switches only. On Back or Forward the URL
+           already names the destination, so no entry is added. *)
+        let push_session =
+          match model.pending.session with
+          | Some (Switching _) -> not (App.temporary model)
+          | _ -> false
+        in
+        (match action, model'.state with
+         | Reply (Reload_state, Error _), Some state ->
+           Browser.set_query_param ~push:false "session" state.session_id
+         | Close_dialog, Some state when Option.is_some model.leaving ->
+           Browser.set_query_param ~push:false "session" state.session_id
+         | _ -> ());
+        List.iter commands ~f:(perform client settings ctx ~push_session model');
         model')
       graph
   in
@@ -1238,6 +1258,16 @@ let install_listeners ~schedule ~current =
   Menu_listeners.install ();
   Chat_listeners.install ~schedule;
   Session_link_listeners.install ~schedule;
+  ignore
+    (Dom_html.addEventListener
+       Dom_html.window
+       (Dom_html.Event.make "popstate")
+       (Dom.handler (fun _ ->
+          Option.iter (url_session ()) ~f:(fun id ->
+            schedule (App.Action.Follow_session_link { id; new_window = false }));
+          Js._true))
+       Js._false
+     : Dom_html.event_listener_id);
   Annotate_widget.install ~schedule;
   Downsize.install ~schedule;
   Viewer_widget.install ~schedule;

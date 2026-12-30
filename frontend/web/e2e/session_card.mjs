@@ -40,6 +40,30 @@ git(repo, "commit", "-q", "-m", "start");
 git(repo, "worktree", "add", "-q", "-b", "feat/ui", feat);
 writeFileSync(join(feat, "README.md"), "# Repo\n\nChanged.\n");
 
+// A restored chain long enough to scroll on either phone. Its intermediate
+// sessions are hidden, so their links must work without sidebar entries.
+const sessions = join(home, ".prigh", "sessions");
+mkdirSync(sessions, { recursive: true });
+const chain = ["Review the module dependency graph", "Imports", "Cycles", "Check libraries", "Report"];
+const sessionId = i => `abcde0000000000${i}`;
+chain.forEach((name, i) => {
+  const id = sessionId(i);
+  const lines = [["Header", { id, cwd: repo, created_at: "2026-10-01 10:00:00.000000Z",
+    parent: i ? sessionId(i - 1) : undefined }]];
+  let parent = null;
+  for (const payload of [
+    ["Name", { name }],
+    ["Message", ["User", { text: name }]],
+    ["Session_work", { status: ["Done"], reason: "", delegated: i > 0 }],
+  ]) {
+    const entry = `${id.slice(1)}${lines.length}`;
+    lines.push(["Entry", { id: entry, parent, at: 1790848800 + lines.length, payload }]);
+    parent = entry;
+  }
+  writeFileSync(join(sessions, `20261001-100000000_${id}.jsonl`),
+    lines.map(line => JSON.stringify(line)).join("\n") + "\n");
+});
+
 const server = spawn(
   backend,
   ["serve", "-web", "127.0.0.1:0", "-web-root", site, "-faux-script", join(dir, "script.json"),
@@ -123,11 +147,21 @@ try {
   await page.locator(".chat", { hasText: "There are 42 modules." }).first().waitFor();
   await idle();
   await open();
+  await popup.getByRole("button", {name:"Subagents", exact:true}).waitFor();
   await popup.locator(".related-session", {hasText:"Done"}).waitFor();
   if (/\d+ agent/.test(await trigger.innerText()))
     throw new Error("Completed child counted as active");
   await screenshot("idle");
-  await dismiss();
+  await popup.locator(".related-session", { hasText: "Count the modules" }).click();
+  await page.locator("#chat .note-text", { hasText: "Count the modules" }).waitFor();
+  const childRow = page.locator(".sidebar .session.selected .session-title", { hasText: "Count the modules" });
+  await command("/unhide");
+  await childRow.waitFor();
+  await command("/hide");
+  await childRow.waitFor({ state: "detached" });
+  await open();
+  await popup.locator(".related-session", { hasText: "Parent" }).click();
+  await page.locator("#chat", { hasText: "Count the modules with a subagent" }).waitFor();
 
   await command("!&echo started; sleep 600");
   await trigger.filter({ hasText: "1 job" }).waitFor();
@@ -192,19 +226,31 @@ try {
   await popup.locator(".session-card-worktree").first().waitFor();
   await dismiss();
 
-  // A child has the same composer and settings as its parent.
+  // A hidden child is still reachable from History after reloading the parent.
+  await page.reload();
+  await page.locator("#chat", { hasText: "Count the modules with a subagent" }).waitFor();
   await open();
-  await popup.locator(".related-session").first().click();
+  await popup.locator(".quick-history").click();
+  await popup.locator(".quick-finished").click();
+  const finishedChild = popup.locator(".session-card-agent", {hasText:"Count the modules"});
+  await finishedChild.waitFor();
+  await screenshot("finished child history");
+  await finishedChild.click();
   await page.locator("#chat .note-text", {hasText:"Count the modules"}).waitFor();
   await page.locator("#chat", {hasText:"There are 42 modules."}).waitFor();
   section("child session");
   console.log("composer:", await editor().count());
   console.log("visible task:", await page.locator("#chat .note-text").first().isVisible());
   await screenshot("child session");
-  await open();
-  await popup.locator(".related-session", {hasText:"Parent"}).click();
+  const childUrl = page.url();
+  await page.reload();
+  const owner = page.locator(".session-crumbs a[data-session-link]");
+  await owner.waitFor();
+  await owner.click();
   await page.locator("#chat", {hasText:"Count the modules with a subagent"}).waitFor();
   console.log("returned to parent");
+  if (await page.locator(".session-crumbs a, .session-crumbs [data-slot=breadcrumb-separator]").count())
+    throw new Error("Root header should contain only the current title");
 
   // The old Panel / Quick look preference is gone.
   await page.keyboard.press("Control+,");
@@ -259,6 +305,51 @@ try {
     await p.keyboard.press("Escape");
     await p.waitForSelector(".session-card.sheet", { state: "detached" });
     console.log("Esc closes it");
+    await p.goto(childUrl);
+    const parentLink = p.locator(".session-crumbs a[data-session-link]");
+    await parentLink.waitFor();
+    if (await parentLink.evaluate(a => {
+      const link = a.getBoundingClientRect();
+      const title = document.querySelector(".chrome-title-text").getBoundingClientRect();
+      return link.width < 44 || link.height < 44 || title.width < 1 ||
+        title.right > document.querySelector(".chrome-right").getBoundingClientRect().left;
+    })) throw new Error("Child breadcrumb does not fit the phone strip");
+    await screenshot(`phone ${w}x${h} child`, p);
+    await parentLink.tap();
+    await p.locator("#chat", { hasText: "Count the modules with a subagent" }).waitFor();
+    const deep = new URL(childUrl);
+    deep.searchParams.set("session", sessionId(chain.length - 1));
+    await p.goto(deep.href);
+    const owners = p.locator(".session-owners a");
+    await owners.nth(chain.length - 2).waitFor();
+    if ((await owners.allTextContents()).join("/") !== chain.slice(0, -1).join("/"))
+      throw new Error("Ancestor order changed on reload");
+    await owners.last().scrollIntoViewIfNeeded();
+    if (engineName === "chromium") {
+      await p.waitForFunction(() => {
+        const list = document.querySelector(".session-owners > ol");
+        const style = getComputedStyle(list);
+        return list.scrollLeft >= 24 && style.maskImage !== "none" &&
+          parseFloat(style.maskPosition) === 0;
+      });
+    }
+    await screenshot(`phone ${w}x${h} nested`, p);
+    if (await p.evaluate(() => {
+      const title = document.querySelector(".chrome-title-text").getBoundingClientRect();
+      const links = [...document.querySelectorAll(".session-owners a")];
+      const last = links.at(-1).getBoundingClientRect();
+      const items = [...document.querySelectorAll(".session-owners a, .session-owners [data-slot=breadcrumb-separator]")];
+      const overlap = items.some((item, i) => i > 0 &&
+        item.getBoundingClientRect().left < items[i - 1].getBoundingClientRect().right - 0.5);
+      return document.documentElement.scrollWidth > innerWidth || title.width < 1 ||
+        title.right > document.querySelector(".chrome-right").getBoundingClientRect().left ||
+        overlap || last.right > title.left || links.some(a => {
+          const r = a.getBoundingClientRect();
+          return r.width < 44 || r.height < 44;
+        });
+    })) throw new Error("Deep breadcrumbs do not fit the phone strip");
+    await owners.last().tap();
+    await p.locator(".chrome-title-text", { hasText: chain.at(-2) }).waitFor();
     await phone.close();
   }
 

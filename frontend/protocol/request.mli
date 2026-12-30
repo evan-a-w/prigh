@@ -31,6 +31,7 @@ module Method : sig
         { path : string (** a session's path or id *)
         ; archived : bool
         }
+    | Set_hidden of bool (** Hide or show the current child in session lists. *)
     | Set_pinned of
         { path : string (** a session's path or id *)
         ; pinned : bool
@@ -232,8 +233,7 @@ module Method : sig
     | Set_session_login of
         { adapter : string
         ; login : string option (** a login's ref; [None]: follow Settings *)
-        }
-    (** Override the adapter login for the current session only. *)
+        } (** Override the adapter login for the current session only. *)
     | Import_adapter_login of
         { adapter : string
         ; host : string option (** id or name; [None]: the session's *)
@@ -241,10 +241,11 @@ module Method : sig
         }
     (** {!Adapter_login.Import}: moves the host's own CLI login into
         prigh; without [confirm] only finds it, for the user to consent *)
-    (** moves the attached session to [adapter] (or ["harness"]), with a
-        handoff; replies with its {!State} *)
     | Backup_status
-    | Set_backup_schedule of { enabled : bool; time : string }
+    | Set_backup_schedule of
+        { enabled : bool
+        ; time : string
+        }
     | Nix_store_status (** superusers: {!Nix_store_status} *)
     | Nix_store_gc of { delete_generations : Nix_generations.t option }
     (** superusers: {!Nix_gc_progress} events, then a {!Nix_gc_report}; can

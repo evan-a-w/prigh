@@ -306,6 +306,24 @@ let%expect_test "P on a session, /pin and /unpin" =
     |}]
 ;;
 
+let%expect_test "/hide and /unhide work even without a sidebar entry" =
+  let h = H.create ~sessions:"[]" () in
+  List.iter [ "/hide"; "/unhide" ] ~f:(fun command ->
+    H.type_ h command;
+    H.act h Send);
+  [%expect
+    {|
+    (Rpc (method_ push_pref) (params ((key history) (value /hide) (max 500)))
+     (tag Ignore))
+    (Rpc (method_ set_hidden) (params ((hidden true)))
+     (tag (Notice "Child session hidden. Reopen it from /agents.")))
+    (Rpc (method_ push_pref) (params ((key history) (value /unhide) (max 500)))
+     (tag Ignore))
+    (Rpc (method_ set_hidden) (params ((hidden false)))
+     (tag (Notice "Child session shown in the session list")))
+    |}]
+;;
+
 let%expect_test "a backend that cannot pin: no menu item, P says so" =
   let sessions =
     String.substr_replace_all sessions ~pattern:{|"pinned":false,|} ~with_:""
