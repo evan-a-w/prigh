@@ -345,6 +345,8 @@ let every =
       "unpin"
       "[session]"
       "unpin a session (the current one without an argument)"
+  ; c "hide" "" "hide this child session from the session list"
+  ; c "unhide" "" "show this child session in the session list"
   ; c "delete-archived" "" "delete every archived session, after a confirmation"
   ; c
       "auto-archive"

@@ -8,6 +8,8 @@ export const animationsOver = (target, selector) => target.waitForFunction(selec
   const root = selector ? document.querySelector(selector) : document;
   if (!root) return false;
   return root.getAnimations(selector ? { subtree: true } : undefined).every(a => {
+    // Scroll progress can stay at zero indefinitely, even without overflow.
+    if (typeof ScrollTimeline !== "undefined" && a.timeline instanceof ScrollTimeline) return true;
     const timing = a.effect?.getComputedTiming();
     if (timing?.iterations === Infinity) return true;
     if (a.playState === "finished") return timing?.fill === "forwards" || timing?.fill === "both";

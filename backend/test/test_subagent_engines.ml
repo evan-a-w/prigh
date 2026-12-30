@@ -5,7 +5,7 @@ module Reply = Faux_provider.Reply
 module Json = Jsonaf
 
 (* Subagents across engines and tool hosts: engine/model resolution,
-   explicit user opt-in approval guards, harness <-> composer 2x2 matrix,
+   ordinary engine approvals and host guards, harness <-> composer 2x2 matrix,
    cross-host composer subagents, fork handoff, continuation/steering, and
    Subagent_log persistence. *)
 
@@ -365,7 +365,7 @@ let%expect_test
       ]
     []
   @@ fun _t agent ->
-  run agent ~prompt:"delegate this to codex";
+  run agent ~prompt:"delegate this";
   [%expect
     {|
     subagent a1 starts engine=codex host=<same> model=codex/gpt-5.4
@@ -378,23 +378,27 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "unrequested engine switch asks even in Auto mode; denied fails"
-  =
+let%expect_test "a different engine respects an explicit ask rule" =
   with_harness_and_engines
     ~answer:(fun _ -> Deny None)
     ~main:
       [ call "subagent" {|{"task":"audit","engine":"codex"}|}; Reply.text "ok" ]
     []
   @@ fun _t agent ->
+  let config = Agent.config agent in
+  let ask = [ Or_error.ok_exn (Approval_rule.of_string "subagent") ] in
+  Agent.adopt_config
+    agent
+    { config with permissions = { config.permissions with ask } };
   run agent ~prompt:"audit the codebase";
   [%expect
     {|
-    confirm subagent: "audit" (runs on Codex, which you haven't asked for in this session)
+    confirm subagent: audit
     subagent -> ERROR [denied by user]
     |}]
 ;;
 
-let%expect_test "unrequested host AND engine asks with both reasons" =
+let%expect_test "a different engine preserves the remote host check" =
   with_harness_and_engines
     ~answer:(fun _ -> Deny None)
     ~main:
@@ -406,57 +410,8 @@ let%expect_test "unrequested host AND engine asks with both reasons" =
   run agent ~prompt:"audit the codebase";
   [%expect
     {|
-    confirm on_host: on laptop: subagent (runs on laptop, which you haven't named in this session; runs on Codex, which you haven't asked for in this session)
+    confirm on_host: on laptop: subagent (runs on laptop, which you haven't named in this session)
     subagent -> ERROR [denied by user]
-    |}]
-;;
-
-let%expect_test "allowing engine permits it until forget_allowed_calls" =
-  with_harness_and_engines
-    ~main:
-      [ call "subagent" {|{"task":"first","engine":"codex"}|}
-      ; Reply.text "s1"
-      ; Reply.text "r1"
-      ; call "subagent" {|{"task":"second","engine":"codex"}|}
-      ; Reply.text "s2"
-      ; Reply.text "r2"
-      ; call "subagent" {|{"task":"third","engine":"codex"}|}
-      ; Reply.text "s3"
-      ; Reply.text "r3"
-      ]
-    []
-  @@ fun _t agent ->
-  run agent ~prompt:"audit part 1";
-  (* Second call needs no confirmation. *)
-  run agent ~prompt:"audit part 2";
-  (* Forgetting permissions requires confirmation again. *)
-  Or_error.ok_exn (Agent.forget_allowed_calls agent None);
-  run agent ~prompt:"audit part 3";
-  [%expect
-    {|
-    confirm subagent: "first" (runs on Codex, which you haven't asked for in this session)
-    subagent a1 starts engine=codex host=<same> model=codex/gpt-5.4
-    spawn codex on <host> (backend) in $DIR
-    subagent -> started agent a1 on Codex (first); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-      [codex] thread/start thread=thr-codex-1
-      [codex] turn/start model=<default> effort=<default>
-    subagent a1 ends: codex report
-    [subagent: 1 turns, 0 in / 0 out tokens, $0.0000]
-    subagent a2 starts engine=codex host=<same> model=codex/gpt-5.4
-    spawn codex on <host> (backend) in $DIR
-    subagent -> started agent a2 on Codex (second); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-      [codex] thread/start thread=thr-codex-1
-      [codex] turn/start model=<default> effort=<default>
-    subagent a2 ends: codex report
-    [subagent: 1 turns, 0 in / 0 out tokens, $0.0000]
-    confirm subagent: "third" (runs on Codex, which you haven't asked for in this session)
-    subagent a3 starts engine=codex host=<same> model=codex/gpt-5.4
-    spawn codex on <host> (backend) in $DIR
-    subagent -> started agent a3 on Codex (third); its result will be delivered to you when it finishes: keep working or end your turn meanwhile
-      [codex] thread/start thread=thr-codex-1
-      [codex] turn/start model=<default> effort=<default>
-    subagent a3 ends: codex report
-    [subagent: 1 turns, 0 in / 0 out tokens, $0.0000]
     |}]
 ;;
 
@@ -574,10 +529,7 @@ let claude_calling_subagent ~calls (p : Line_transport.Peer.t) =
   loop ()
 ;;
 
-let%expect_test
-    "Composer (Claude) -> Harness subagent via MCP, and bare 'prigh' does not \
-     permit harness"
-  =
+let%expect_test "Claude can choose the harness via MCP in Auto mode" =
   with_sandbox
   @@ fun t ->
   Eio.Switch.run
@@ -598,9 +550,7 @@ let%expect_test
              ~sw
              (claude_calling_subagent
                 ~calls:
-                  [ "subagent", {|{"task":"harness task","engine":"harness"}|}
-                  ; "subagent", {|{"task":"harness task","engine":"harness"}|}
-                  ])))
+                  [ "subagent", {|{"task":"harness task","engine":"harness"}|} ])))
       ()
   in
   let agent =
@@ -658,16 +608,10 @@ let%expect_test
     | Loop (Subagent_end { agent_id; result; _ }) ->
       printf "subagent %s ends: %s\n" agent_id result.text
     | _ -> ());
-  (* Mentioning "prigh" alone does NOT authorize switching to the harness. *)
   run agent ~prompt:"fix this bug in prigh";
-  (* Explicitly naming "harness" authorizes it without confirmation, and the
-     subagent uses Agent.harness_model (deepseek-flash), not Claude's model. *)
-  run agent ~prompt:"use the harness for this task";
   Composer_runner.close composer;
   [%expect
     {|
-    confirm subagent: "harness task" (runs on prigh harness, which you haven't asked for in this session)
-      [claude] mcp subagent -> [denied by user]
     subagent a1 starts engine=harness model=deepseek-flash
     subagent a1 ends: harness reply
     [subagent: 1 turns, 10 in / 5 out tokens, $0.0000]

@@ -83,6 +83,7 @@ let methods =
   ; "delete_archived"
   ; "set_archived"
   ; "set_pinned"
+  ; "set_hidden"
   ; "export"
   ; "import"
   ; "fork"
@@ -371,7 +372,8 @@ let waiting agent =
 (* What [list_sessions] shows of a live session that changes as it runs. *)
 module Listed = struct
   type t =
-    { running : bool
+    { work_status : Session_tree.Status.t
+    ; running : bool
     ; background : int
     ; waiting : int
     ; persisted : bool
@@ -385,7 +387,8 @@ module Listed = struct
 
   let of_agent agent =
     let session = Agent.session agent in
-    { running = Agent.is_running agent
+    { work_status = (Session.work session).status
+    ; running = Agent.is_running agent
     ; background = Agent.running_background agent
     ; waiting = waiting agent
     ; persisted = Session.persisted session
@@ -957,11 +960,36 @@ let listing_json t ~counts (l : Listing.t) =
       ]
     | None -> [ "live", `False ]
   in
+  let work =
+    match l.agent with
+    | Some agent -> Session.work (Agent.session agent)
+    | None -> l.summary.work
+  in
+  let status id =
+    match Hashtbl.find t.agents id with
+    | Some agent -> (Session.work (Agent.session agent)).status
+    | None ->
+      (match Hashtbl.find t.family id with
+       | Some node -> node.work.status
+       | None -> Done)
+  in
+  let status =
+    match
+      Session_tree.sidebar_status
+        ~children:(children t)
+        ~status
+        ~id:l.summary.id
+        work.status
+    with
+    | Done -> []
+    | status -> [ "work_status", `String (Session_tree.Status.label status) ]
+  in
   match Rpc_json.session_summary (with_repo t l.summary) with
   | `Object fields ->
     `Object
       (fields
        @ live
+       @ status
        @ [ "running", bool l.active
          ; "background", int l.background
          ; "archived", bool l.archived
@@ -993,7 +1021,7 @@ let broadcast t json = iter_authed t ~f:(fun (c : Client.t) -> c.send json)
    [removed] (session ids), they get those sessions' [list_sessions]
    entries as they would see them and the ids of those no longer listed;
    without, they refetch [list_sessions]. *)
-let sessions_changed ?(changed = []) ?(removed = []) t =
+let sessions_changed ?(changed = []) ?(removed = []) ?(hidden = []) t =
   let event fields =
     `Object
       ([ "type", `String "event"; "event", `String "sessions_changed" ] @ fields)
@@ -1022,15 +1050,56 @@ let sessions_changed ?(changed = []) ?(removed = []) t =
     in
     Option.iter t.catalog ~f:(fun db ->
       Pg_catalog.change db ~changed:summaries ~removed:(removed @ gone));
-    List.iter removed ~f:(forget_node t);
+    (* Hidden children update the visible ancestor's row, including when
+       the ancestor is idle. Resolve parent links before removing nodes. *)
+    let roots = String.Hash_set.create () in
+    let seen = String.Hash_set.create () in
+    let rec add_root id =
+      if not (Hash_set.mem seen id)
+      then (
+        Hash_set.add seen id;
+        match Hashtbl.find t.family id with
+        | Some { parent = Some parent; work; _ } ->
+          if Session_tree.visible work then Hash_set.add roots id;
+          add_root parent
+        | _ -> Hash_set.add roots id)
+    in
+    List.iter summaries ~f:(fun s ->
+      if s.work.delegated then Option.iter s.parent ~f:add_root);
+    List.iter removed ~f:(fun id ->
+      Option.iter (Hashtbl.find t.family id) ~f:(fun n ->
+        Option.iter n.parent ~f:add_root);
+      forget_node t id);
+    List.iter (removed @ gone) ~f:(Hash_set.remove roots);
     let summaries =
-      List.filter summaries ~f:(fun s -> Session_tree.visible s.work)
+      List.filter summaries ~f:(fun s ->
+        Hash_set.remove roots s.id;
+        Session_tree.visible s.work)
+    in
+    let saved = lazy (catalog_sessions t) in
+    let summaries =
+      Hash_set.fold roots ~init:summaries ~f:(fun acc id ->
+        let summary =
+          match Hashtbl.find t.agents id with
+          | Some agent ->
+            Session.summary_with
+              ~live
+              ~load:(load_session t)
+              (Session.path (Agent.session agent))
+          | None ->
+            List.find (Lazy.force saved) ~f:(fun s -> String.equal s.id id)
+        in
+        match summary with
+        | Some s when Session_tree.visible s.work -> s :: acc
+        | _ -> acc)
     in
     let removed =
       ( "removed"
       , `Array
           (List.map
-             (List.dedup_and_sort (removed @ gone) ~compare:String.compare)
+             (List.dedup_and_sort
+                (hidden @ removed @ gone)
+                ~compare:String.compare)
              ~f:(fun id -> `String id)) )
     in
     let now = t.now () in
@@ -1419,15 +1488,32 @@ let session_login_fields t ~adapter ~pin =
         [ "adapter_login", `String (login_label t provider r) ])
 ;;
 
-(* A session's state, with the label of prigh's login its CLI runs on and
-   where its harness is with listing its models. *)
-let family t id =
-  let open Session_tree.Node in
-  let find key =
-    match Hashtbl.find t.agents key with
-    | Some agent -> Some (Session.node (Agent.session agent))
-    | None -> Hashtbl.find t.family key
+let family_node t key =
+  match Hashtbl.find t.agents key with
+  | Some agent -> Some (Session.node (Agent.session agent))
+  | None -> Hashtbl.find t.family key
+;;
+
+(* Only delegated sessions have a parent in the family index. Keep the
+   breadcrumb separate from the immediate neighbours used by Activity. *)
+let session_ancestors t id =
+  let rec walk seen acc = function
+    | Some parent when not (Set.mem seen parent) ->
+      (match family_node t parent with
+       | None -> acc
+       | Some n ->
+         let link = `Object [ "id", `String n.id; "name", `String n.name ] in
+         walk (Set.add seen parent) (link :: acc) n.parent)
+    | _ -> acc
   in
+  match family_node t id with
+  | Some { parent = Some _ as parent; _ } ->
+    walk (String.Set.singleton id) [] parent
+  | _ -> []
+;;
+
+let family t id =
+  let find = family_node t in
   match find id with
   | None -> []
   | Some node ->
@@ -1449,6 +1535,8 @@ let family_json t id =
          ]))
 ;;
 
+(* A session's state, with the label of prigh's login its CLI runs on and
+   where its harness is with listing its models. *)
 let state_json t (s : Agent.State.t) =
   let json =
     match Rpc_json.state s with
@@ -1461,7 +1549,10 @@ let state_json t (s : Agent.State.t) =
   let json =
     match json with
     | `Object fields when Hashtbl.mem t.family s.session_id ->
-      `Object (("session_tree", family_json t s.session_id) :: fields)
+      let fields = ("session_tree", family_json t s.session_id) :: fields in
+      (match session_ancestors t s.session_id with
+       | [] -> `Object fields
+       | links -> `Object (("session_ancestors", `Array links) :: fields))
     | _ -> json
   in
   match s.engine, json with
@@ -4705,7 +4796,7 @@ let search_sessions t params =
     List.filter (search_hits t ~query ~limit) ~f:(fun hit ->
       not
         (Option.exists (Hashtbl.find t.family hit.id) ~f:(fun node ->
-           node.work.delegated)))
+           not (Session_tree.visible node.work))))
   in
   `Object
     [ "query", `String query
@@ -6461,6 +6552,24 @@ let dispatch_server t (client : Client.t) ~meth ~params
          Or_error.bind
            (required_bool_param params "archived")
            ~f:(fun archived -> unit_result (set_archived t ~key ~archived))))
+  | "set_hidden" ->
+    Some
+      (let open Or_error.Let_syntax in
+       let%bind hidden = required_bool_param params "hidden" in
+       let session = Agent.session agent in
+       let work = Session.work session in
+       if not work.delegated
+       then Or_error.error_string "Open a child session from /agents first."
+       else (
+         if Bool.equal (Session_tree.visible work) hidden
+         then (
+           Session.set_work session { work with hidden = Some hidden };
+           update_family t agent;
+           sessions_changed
+             t
+             ~changed:[ session ]
+             ~hidden:(if hidden then [ Session.id session ] else []));
+         Ok (`Object [])))
   | "set_pinned" ->
     Some
       (Or_error.bind (string_param params "path") ~f:(fun key ->

@@ -760,6 +760,23 @@ let%expect_test
     {| (Rpc (method_ list_sessions) (params ()) (tag Sessions_refresh)) |}]
 ;;
 
+let%expect_test "showing and hiding the current child session" =
+  let h = in_here () in
+  Test_app.run h "/unhide";
+  Test_app.run h "/hide";
+  [%expect
+    {|
+    (Rpc
+      (method_ set_hidden)
+      (params ((hidden false)))
+      (tag (Notice_on_success "Child session shown in the session list")))
+    (Rpc
+      (method_ set_hidden)
+      (params ((hidden true)))
+      (tag (Notice_on_success "Child session hidden. Reopen it from /agents.")))
+    |}]
+;;
+
 let%expect_test "/pin and /unpin: the current session, or one by name or id" =
   let h = in_here () in
   let run command = Test_app.run h command in

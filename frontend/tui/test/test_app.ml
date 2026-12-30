@@ -782,7 +782,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 86
+      ↕ 1–8 of 88
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -799,7 +799,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 86
+      ↕ 1–8 of 88
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -816,7 +816,7 @@ let%expect_test "typing / lists commands, Down twice + Tab fills /login " =
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 86
+      ↕ 1–8 of 88
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -3061,7 +3061,7 @@ let%expect_test "/auth, /help, /state, /clear, unknown method errors" =
     │    pick the models Ctrl+P cycles through                 │
     │ /change_default                                          │
     │    save the current model and thinking level as the      │
-    └───────── 1–11 of 417 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
+    └───────── 1–11 of 421 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
     ────────────────────────────────────────────────────────────
     > ▏
     DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
@@ -8491,7 +8491,7 @@ let%expect_test
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 86
+      ↕ 1–8 of 88
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -8508,7 +8508,7 @@ let%expect_test
       /fallback [off|model...]      show or set the models that…
       /default-dir [off|path]       show or set the directory n…
       /default-host [off|name]      show or set the tool host p…
-      ↕ 1–8 of 86
+      ↕ 1–8 of 88
     ────────────────────────────────────────────────────────────
     > /▏
     DeepSeek V4.1 Flash  Tab/Enter accept · Alt+S as typed
@@ -8793,7 +8793,7 @@ let%expect_test
                                 │   /fallback [off|model...]      show or set the models that take over, in order, when a model's usa…
                                 │   /default-dir [off|path]       show or set the directory new sessions start in (on the default hos…
                                 │   /default-host [off|name]      show or set the tool host prigh-web's new sessions start on (a term…
-     Alt+L hides · ⇧Tab focuses │   ↕ 1–8 of 86
+     Alt+L hides · ⇧Tab focuses │   ↕ 1–8 of 88
     ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
     > /▏
     /work  DeepSeek V4.1 Flash  think:off  mode:auto  view:normal  ctx:0.1%/1.0M  $0.01  Tab/Enter accept · Alt+S as typed
@@ -10347,7 +10347,6 @@ let%expect_test
 
 let%expect_test "keymap: every binding is covered by a scenario" =
   List.iter Keymap.bindings ~f:(fun b ->
-    if not (Coverage.covered b.intent)
-    then print_s (Intent.sexp_of_t b.intent));
+    if not (Coverage.covered b.intent) then print_s (Intent.sexp_of_t b.intent));
   [%expect {| |}]
 ;;

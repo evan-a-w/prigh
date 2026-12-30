@@ -365,11 +365,11 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     /unarchive [session] unarchive a session (this one without an argument)
     /pin [session] pin a session to the top of the sidebar (this one without an argument): pinned sessions are never archived for being idle
     /unpin [session] unpin a session (this one without an argument)
+    /hide hide this child session from the session list
+    /unhide show this child session in the session list
     /delete [undo|session...] delete a message from the transcript and the model's context (a reply with its tool calls' results): pick it, newest first; undo brings the latest deletion back; with sessions, deletes them after a confirmation
     /delete-archived delete every archived session, after a confirmation
     /auto-archive [DAYS|off] show how long a session goes without activity before it is archived; DAYS|off: archive after DAYS days (off: never, only by hand), in Settings
-    /clone copy this session into a new one
-    /fork start a new session from an earlier message
     |}];
   H.type_ h "/mod";
   H.key h "Tab";

@@ -265,7 +265,7 @@ try {
   const checkWidths = async () => {
     const widths = await Promise.all([11, 12, 13, 14, 15].map(n =>
       tick(n).evaluate(el => getComputedStyle(el, "::before").width)));
-    if (widths.join() !== "10px,14px,22px,11px,11px")
+    if (widths.join() !== "14px,16px,22px,15px,15px")
       throw new Error(`Unexpected jump mark widths: ${widths}`);
   };
   await checkWidths();

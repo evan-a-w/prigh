@@ -5300,6 +5300,15 @@ let run_command_unchecked m (cmd : Commands.Parsed.t) =
       ] )
   | "session", _ -> m, [ rpc "session_stats" ~tag:Session_stats ]
   | "trace", _ -> m, [ rpc "trace" ~tag:Trace ]
+  | (("hide" | "unhide") as verb), [] ->
+    let hidden = String.equal verb "hide" in
+    let notice =
+      if hidden
+      then "Child session hidden. Reopen it from /agents."
+      else "Child session shown in the session list"
+    in
+    m, [ call (Set_hidden hidden) ~tag:(Notice_on_success notice) ]
+  | (("hide" | "unhide") as verb), _ -> error m ("usage: /" ^ verb), []
   | "agents", _ -> agents_command m cmd.rest
   | "jobs", [ "kill"; id ] -> kill_job m id
   | "jobs", "kill" :: _ -> error m "usage: /jobs kill <id>", []

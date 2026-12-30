@@ -60,9 +60,9 @@ val without_query_param : search:string -> string -> string
 (** Loads this page again without the query parameter [name]. *)
 val reload_without_query_param : string -> unit
 
-(** Sets a query parameter of the page's URL without reloading or adding a
-    history entry. *)
-val replace_query_param : string -> string -> unit
+(** Updates a query parameter without reloading. Push a history entry only
+    when requested and the URL changes. *)
+val set_query_param : push:bool -> string -> string -> unit
 
 (** The page's URL fragment ([location.hash], with its [#]). *)
 val hash : unit -> string

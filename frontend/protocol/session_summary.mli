@@ -9,6 +9,7 @@ type t =
   ; created_at : string
   ; updated_at : string option
   ; first_prompt : string option
+  ; work_status : string option [@sexp.option]
   ; message_count : int
   ; parent : string option
   ; live : bool (** loaded in the backend *)

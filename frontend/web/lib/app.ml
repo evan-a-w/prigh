@@ -3035,6 +3035,19 @@ let open_control (m : Model.t) =
       (Control { root = Control_centre.empty; options = None })
 ;;
 
+let related_session (m : Model.t) id =
+  Option.exists m.state ~f:(fun s ->
+    List.exists s.session_ancestors ~f:(fun n -> String.equal n.id id)
+    || List.exists s.session_tree ~f:(fun n -> String.equal n.id id))
+;;
+
+(* The sidebar omits hidden sessions. Only pass session IDs or their
+   displayed prefixes to the backend, never paths from message text. *)
+let session_key id =
+  Int.between (String.length id) ~low:8 ~high:16
+  && String.for_all id ~f:Char.is_hex_digit
+;;
+
 let switch_session (m : Model.t) path =
   let m =
     { m with
@@ -3043,15 +3056,16 @@ let switch_session (m : Model.t) path =
     }
   in
   let current = Option.map m.state ~f:(fun s -> s.session_path) in
-  if Option.equal String.equal current (Some path)
+  if
+    Option.is_none m.pending.session
+    && (Option.equal String.equal current (Some path)
+        || String.equal (session_id m) path)
   then m, session_focus m
   else (
     (* Hidden sessions are addressed by id. Cache the page under its path
        once the switch returns that path. *)
     let m, fetch =
-      if
-        Option.exists m.state ~f:(fun s ->
-          List.exists s.session_tree ~f:(fun n -> String.equal n.id path))
+      if session_key path || related_session m path
       then m, []
       else fetch_newest m path
     in
@@ -3061,12 +3075,20 @@ let switch_session (m : Model.t) path =
       @ session_focus m ))
 ;;
 
-(* A session link: the session it names, as a click on it in the sidebar
-   would, against the sessions the user has. *)
+let missing_link id closest =
+  sprintf
+    "No session %s: it was deleted, or it is not yours. %s"
+    id
+    (match closest with
+     | Some (s : Session_summary.t) ->
+       sprintf
+         "Did you mean %s (%s)?"
+         (String.prefix s.id 8)
+         (Session_link.title s)
+     | None -> "The sidebar lists your sessions.")
+;;
+
 let follow_session_link (m : Model.t) ~id ~new_window =
-  let short (s : Session_summary.t) =
-    sprintf "%s (%s)" (String.prefix s.id 8) (Session_link.title s)
-  in
   match Session_link.Known.find (Session_link.Known.create m.sessions) id with
   | Found s when new_window -> m, [ Command.Open_window s.id ]
   | Found s -> switch_session m s.path
@@ -3080,15 +3102,10 @@ let follow_session_link (m : Model.t) ~id ~new_window =
             ~sep:", "
             (List.map many ~f:(fun (s : Session_summary.t) ->
                sprintf "%s (%s)" s.id (Session_link.title s)))))
-  | Missing { closest } ->
-    error
-      m
-      (sprintf
-         "No session %s: it was deleted, or it is not yours. %s"
-         id
-         (match closest with
-          | Some s -> sprintf "Did you mean %s?" (short s)
-          | None -> "The sidebar lists your sessions."))
+  | Missing _ when session_key id || related_session m id ->
+    let id = String.lowercase id in
+    if new_window then m, [ Command.Open_window id ] else switch_session m id
+  | Missing { closest } -> error m (missing_link id closest)
 ;;
 
 (* Deleting the session we are in moves us first: the backend does both in
@@ -8212,6 +8229,15 @@ let run_command_unchecked (m : Model.t) ({ name; rest } : Slash.Parsed.t) =
   | "session", _ ->
     loading m "Session" [ rpc "session_stats" [] ~tag:Session_stats ]
   | "trace", _ -> loading m "Trace" [ rpc "trace" [] ~tag:Trace ]
+  | (("hide" | "unhide") as verb), "" ->
+    let hidden = String.equal verb "hide" in
+    let notice =
+      if hidden
+      then "Child session hidden. Reopen it from /agents."
+      else "Child session shown in the session list"
+    in
+    m, [ call (Set_hidden hidden) ~tag:(Notice notice) ]
+  | (("hide" | "unhide") as verb), _ -> toast m ("Usage: /" ^ verb)
   | "sessions", _ | "switch", "" -> open_control m
   | (("archive" | "unarchive" | "pin" | "unpin") as name), key ->
     let session =
@@ -9068,6 +9094,7 @@ let superseded (m : Model.t) (state : State.t) =
   | Some (Switching path) ->
     not
       (String.equal path state.session_id
+       || (session_key path && String.is_prefix state.session_id ~prefix:path)
        || String.equal path state.session_path
        || is_current m state.session_path)
   | Some Starting | None -> false
@@ -10242,10 +10269,19 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
     else error m (sprintf "Couldn't send: %s. ↑ brings your message back." e)
   (* The backend may be on a session clicked before: its state says. *)
   | Reload_state, Error e ->
+    let message =
+      match m.pending.session with
+      | Some (Switching id)
+        when session_key id && String.is_prefix e ~prefix:"no session " ->
+        (match
+           Session_link.Known.find (Session_link.Known.create m.sessions) id
+         with
+         | Missing { closest } -> missing_link id closest
+         | _ -> missing_link id None)
+      | _ -> sprintf "Couldn't open the session: %s" e
+    in
     let m, cmds =
-      error
-        { m with pending = { m.pending with session = None } }
-        (sprintf "Couldn't open the session: %s" e)
+      error { m with pending = { m.pending with session = None } } message
     in
     m, cmds @ [ rpc "get_state" [] ~tag:State ]
   (* Lost with the connection: the reconnect's [Resync] brings the messages

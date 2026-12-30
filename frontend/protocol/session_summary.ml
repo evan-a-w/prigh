@@ -9,6 +9,7 @@ type t =
   ; created_at : string
   ; updated_at : string option
   ; first_prompt : string option
+  ; work_status : string option [@sexp.option]
   ; message_count : int
   ; parent : string option
   ; live : bool (** loaded in the backend *)
@@ -41,6 +42,7 @@ let of_json j =
   let%bind cwd = Json.string_field j "cwd" in
   let%bind created_at = Json.string_field j "created_at" in
   let%bind updated_at = Json.string_opt_field j "updated_at" in
+  let%bind work_status = Json.string_opt_field j "work_status" in
   let%bind first_prompt = Json.string_opt_field j "first_prompt" in
   let%bind message_count = Json.int_field j "message_count" in
   let%bind parent = Json.string_opt_field j "parent" in
@@ -69,6 +71,7 @@ let of_json j =
   ; created_at
   ; updated_at
   ; first_prompt
+  ; work_status
   ; message_count
   ; parent
   ; live = opt_bool "live"
