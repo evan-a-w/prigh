@@ -21,7 +21,7 @@ module Picker_kind = struct
     | Agents
     | Jobs
     | Queue
-    | Modes (** [/mode]: approval modes and plan mode *)
+    | Modes (** [/mode]: approval modes *)
     | Hosts
     | Skills
     | Snippets

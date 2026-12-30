@@ -27,7 +27,7 @@ let hello ?(deployed = deployed) h =
 
 let codex_capabilities =
   Jsonaf.of_string
-    {|{"fork":"by_handoff","rewind":"unsupported","context_edit":false,"compact":"auto_only","steer":"between_turns","plan_mode":false,"btw":false,"subagents":"observe"}|}
+    {|{"fork":"by_handoff","rewind":"unsupported","context_edit":false,"compact":"auto_only","steer":"between_turns","btw":false,"subagents":"observe"}|}
 ;;
 
 let codex_fields ?unavailable () =
@@ -182,7 +182,7 @@ let%expect_test "what the engine cannot do is refused before anything opens" =
   let h = session () in
   H.quiet h (fun () ->
     List.iter
-      [ "/rewind"; "/fork"; "/compact"; "/trim"; "/btw why?"; "/plan on" ]
+      [ "/rewind"; "/fork"; "/compact"; "/trim"; "/btw why?" ]
       ~f:(fun c ->
         H.type_ h c;
         H.act h Send;
@@ -195,7 +195,6 @@ let%expect_test "what the engine cannot do is refused before anything opens" =
     /fork: /compact: Codex compacts its context by itself when it fills: /compact isn't available (Dismiss)
     /trim: Codex sessions can't trim or delete messages, the agent keeps its own context: start a new session (/new) for a fresh one (Dismiss)
     /btw why?: Codex sessions have no side questions (/btw): ask in the session instead (Dismiss)
-    /plan on: Codex sessions have no plan mode: ask for a plan in your message instead (Dismiss)
     |}]
 ;;
 
@@ -226,7 +225,7 @@ let%expect_test "a message's menu: trim and delete disabled, with why" =
     |}]
 ;;
 
-let%expect_test "the modes: no plan mode where the engine has none" =
+let%expect_test "the approval modes available in a Codex session" =
   let h = session () in
   H.type_ h "/mode";
   H.act h Send;
@@ -265,7 +264,7 @@ let%expect_test
       ""
         ~draft:(m.draft : string)
         ~sending:(m.pending.sending : int)
-        ~prompts:(List.length m.pending.prompts : int)];
+        ~prompts:(List.length m.pending.deliveries : int)];
   toasts h;
   H.click h ~selector:".engine-banner-new";
   [%expect

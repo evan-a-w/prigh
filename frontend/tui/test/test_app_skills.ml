@@ -518,7 +518,10 @@ let%expect_test
   H.event
     h
     (Queue_update
-       { steer = [ "/skill:revew now" ]; follow_up = [ "/skill:review later" ] });
+       { interrupt_id = None
+       ; steer = [ "/skill:revew now" ]
+       ; follow_up = [ "/skill:review later" ]
+       });
   H.keys h "draft";
   H.show h;
   [%expect

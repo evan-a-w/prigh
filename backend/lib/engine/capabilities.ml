@@ -40,7 +40,6 @@ type t =
   ; context_edit : bool
   ; compact : Compact.t
   ; steer : Steer.t
-  ; plan_mode : bool
   ; btw : bool
   ; subagents : Subagents.t
   ; model_fallback : bool
@@ -56,7 +55,6 @@ let harness =
   ; context_edit = true
   ; compact = Native
   ; steer = In_run
-  ; plan_mode = true
   ; btw = true
   ; subagents = Full
   ; model_fallback = true
@@ -72,7 +70,6 @@ let none =
   ; context_edit = false
   ; compact = Unsupported
   ; steer = Between_turns
-  ; plan_mode = false
   ; btw = false
   ; subagents = Observe
   ; model_fallback = false
@@ -91,7 +88,6 @@ module Feature = struct
     | Downsize_images
     | Btw
     | Steer_subagent
-    | Plan_mode
   [@@deriving sexp_of, equal, enumerate]
 end
 
@@ -106,7 +102,6 @@ let supports t (feature : Feature.t) =
      | Unsupported | Auto_only -> false)
   | Btw -> t.btw
   | Steer_subagent -> Subagents.equal t.subagents Full
-  | Plan_mode -> t.plan_mode
 ;;
 
 let method_feature : string -> Feature.t option = function
@@ -175,10 +170,6 @@ let refusal t (feature : Feature.t) ~who =
     sprintf
       "%s sessions show their subagents but can't steer them: steer the \
        session itself instead"
-      who
-  | Plan_mode ->
-    sprintf
-      "%s sessions have no plan mode: ask for a plan in your message instead"
       who
 ;;
 

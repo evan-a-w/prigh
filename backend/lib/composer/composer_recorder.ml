@@ -62,7 +62,6 @@ type t =
   ; mutable compacted : bool (* the harness compacted its context *)
   ; mutable thread_id : string option
   ; mutable stop : Adapter_event.Stop.t option
-  ; mutable plans : int
   ; mutable finished : bool
   ; mutable steered : Message.t list (* reversed: waiting for open calls *)
   ; mutable in_turn : bool (* the harness was asked and has not ended *)
@@ -95,7 +94,6 @@ let create_with ~all_tools ~adapter ~model ~cwd ~emit ~notice ~prompts =
   ; compacted = false
   ; thread_id = None
   ; stop = None
-  ; plans = 0
   ; finished = false
   ; steered = []
   ; in_turn = false
@@ -517,32 +515,6 @@ and end_pending t ~under =
     end_call t c ~ok:false ~output ~changes:[] ~images:[])
 ;;
 
-let plan t (plan : Plan.t) =
-  t.plans <- t.plans + 1;
-  let id = sprintf "plan-%d" t.plans in
-  let canonical = Canonical_tool.of_plan plan in
-  tool_start
-    t
-    ~id
-    ~kind:Todo
-    ~native_name:canonical.native_name
-    ~input:canonical.arguments
-    ~parent:None;
-  Option.iter (Hashtbl.find t.calls id) ~f:(fun c ->
-    end_call
-      t
-      c
-      ~ok:true
-      ~output:
-        (sprintf
-           "Plan updated (%d of %d steps completed)"
-           (List.count plan.steps ~f:(fun s ->
-              Plan.Status.equal s.status Completed))
-           (List.length plan.steps))
-      ~changes:[]
-      ~images:[])
-;;
-
 let user_message t m =
   t.steered <- m :: t.steered;
   match t.open_ with
@@ -613,7 +585,6 @@ let feed t (event : Adapter_event.t) =
   | Tool_end { id; ok; output; changes; images } ->
     Option.iter (Hashtbl.find t.calls id) ~f:(fun c ->
       end_call t c ~ok ~output ~changes ~images)
-  | Plan p -> plan t p
   | Usage { usage; scope; cost_usd; context_tokens; context_window } ->
     t.usage <- Usage.add t.usage usage;
     (* A turn's total spans a compaction in it: not how full it left it. *)

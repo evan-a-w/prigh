@@ -81,7 +81,7 @@ module Item : sig
               starts a turn: a message's notes and the note of a message
               of the harness's read as one group *)
         }
-    (** a message the harness wrote in the user's place: a hand-over, a goal,
+    (** a message the harness wrote in the user's place: a hand-over,
         [/review], ... (reports of background work are [Delivery], the
         compaction summary [Compaction]) *)
   [@@deriving sexp_of, equal]

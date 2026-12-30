@@ -19,8 +19,8 @@ type t = (module S)
     {b Turns.} Only the events of the turn prigh started ({!begin_turn}
     until its [Turn_end]) reach {!next_event}, with those that belong to no
     turn ([Thread_started], [Usage], [Notice], [Compacted], [Retrying],
-    [Request_withdrawn]). A harness also runs turns of its own (Codex's
-    goal continuations, Claude Code's after a background task): their
+    [Request_withdrawn]). A harness also runs turns of its own (e.g. after
+    a background task): their
     events are kept from {!next_event}, their requests refused
     ({!on_orphan_request}), and their end becomes a [Notice] saying what
     they said. The next turn waits for such a turn to end ({!await_idle}),

@@ -51,9 +51,13 @@ end
 type t =
   { steer_texts : string list
   ; follow_up_texts : string list
+  ; interrupt_id : string option
   ; agents : Agent_queue.t list (** the subagents' queues, those not empty *)
   ; confirms : Confirm.t list
   ; questions : Ask.t list
+  ; confirmed_client_message_ids : string list [@sexp.list]
+    (** subset of the [client_message_ids] sent with [get_pending] that the
+        session has already accepted *)
   }
 [@@deriving sexp_of, equal]
 

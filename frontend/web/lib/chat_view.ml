@@ -923,8 +923,6 @@ and render_entry
      | Compaction _ when not (Fold.shows fold Notes) -> Node.none
      | User u ->
        let notes = Option.value_map u.origin ~default:[] ~f:shown_notes in
-       (* Notes before a message of the harness's: plan mode turned on or off
-       with a goal's message. *)
        let noted main =
          match notes with
          | [] -> main

@@ -1,8 +1,8 @@
 open! Core
 open! Import
 
-(** Whether a tool call may run: the session's {!Approval_mode}, whether it
-    is in plan mode, the rules of [~/.prigh/config.json]'s [permissions] and
+(** Whether a tool call may run: the session's {!Approval_mode},
+    the rules of [~/.prigh/config.json]'s [permissions] and
     the rules the user added for the session ("don't ask again"). *)
 
 (** [permissions] in [config.json]: [{"allow": [...], "ask": [...], "deny":
@@ -43,21 +43,17 @@ val is_edit : string -> bool
     word (letters, digits, [_] and [-]), ignoring case. *)
 val names_host : string -> names:string list -> bool
 
-(** In order: a deny rule touching the call denies it; plan mode denies a
-    call that [changes_work] ({!Plan_mode.changes_work}); an ask rule
+(** In order: a deny rule touching the call denies it; an ask rule
     touching it asks; a call on another host the user has not permitted
     ([host_permitted] false, default true) asks, read-only or not ([Smart]:
     the approval model judges it); an allow rule (the config's or the
-    session's) covering it allows it; plan mode asks for every other
-    destructive tool; then the mode decides for destructive tools ([Ask]
+    session's) covering it allows it; then the mode decides for destructive tools ([Ask]
     asks, [Auto_edit] asks unless it is an edit, [Auto] allows, [Smart]
     allows edits of files under [cwd] or any directory in [worktrees] (not
     in a [.git] directory) and has the approval model judge the rest), and
-    non-destructive ones run. In plan mode, [Smart] has the approval model
-    judge what the other modes ask about. *)
+    non-destructive ones run. *)
 val decide
   :  mode:Approval_mode.t
-  -> plan:bool
   -> ?host_permitted:bool
   -> ?worktrees:string list
   -> rules:Rules.t
@@ -65,9 +61,5 @@ val decide
   -> cwd:string
   -> home:string
   -> destructive:bool
-  -> changes_work:bool
   -> Approval_rule.Call.t
   -> Decision.t
-
-(** The tool result of a call refused in plan mode. *)
-val plan_mode_refusal : string

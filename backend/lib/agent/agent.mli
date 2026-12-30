@@ -70,8 +70,6 @@ module State : sig
       (** background shell jobs still running or not yet delivered *)
     ; budget_usd : float option
       (** no turn starts once [cost_usd] reaches it, see {!set_budget} *)
-    ; goal : Goal.t option
-    ; goal_max_continuations : int
     ; reminders : Reminder.t list (** see {!add_reminder} *)
     ; reminder_stops : int
       (** the times on-stop reminders fired in a row since the user spoke *)
@@ -79,13 +77,11 @@ module State : sig
       (** when a run stopped by a usage limit resumes (seconds since the
           epoch) *)
     ; approval_mode : Approval_mode.t
-    ; plan_mode : bool
     ; no_host : string option
       (** Why the selected host is unavailable and how to reconnect. *)
     ; computer_control : string option
       (** the host (its name) whose screen the user allowed prigh to
           control, while that lasts ({!Computer_consent}) *)
-    ; plan : Plan.t option (** the model's [update_plan] *)
     ; session_rules : string list
       (** rules the user allowed for this session ("don't ask again") *)
     ; allowed_calls : string list
@@ -144,6 +140,7 @@ module Event : sig
     | Queue_update of
         { steer : string list (** the queued texts, in order *)
         ; follow_up : string list
+        ; interrupt_id : string option
         }
     | Subagent_queues of Subagent_inbox.Listing.t list
     (** the background subagents' queues, those with messages; after every
@@ -189,6 +186,9 @@ module Queued : sig
     ; ui_action : Ui_action.t option
       (** an answer through a component: sent as its {!Ui_action.note},
           [text] being its summary *)
+    ; client_message_id : string option
+      (** stable id supplied by a client for idempotent retries and
+          reconnect reconciliation *)
     }
   [@@deriving sexp_of]
 end
@@ -458,6 +458,7 @@ val prompt
   -> ?images:Image.t list
   -> ?client:Client_kind.t
   -> ?ui_action:Ui_action.t
+  -> ?client_message_id:string
   -> t
   -> string
   -> unit Or_error.t
@@ -469,6 +470,7 @@ val steer
   -> ?pasted:string list
   -> ?images:Image.t list
   -> ?client:Client_kind.t
+  -> ?client_message_id:string
   -> t
   -> string
   -> unit Or_error.t
@@ -480,6 +482,7 @@ val follow_up
   -> ?images:Image.t list
   -> ?client:Client_kind.t
   -> ?ui_action:Ui_action.t
+  -> ?client_message_id:string
   -> t
   -> string
   -> unit Or_error.t
@@ -552,6 +555,18 @@ val remove_queued
     last [Queue_update] said). *)
 val queued_texts : t -> string list * string list
 
+val has_queued : t -> bool
+
+(** The current run's oldest queued steer, also sent with queue updates. *)
+val interrupt_id : t -> string option
+
+(** Cancel this run and deliver the pending queue in one new run, in send order. *)
+val interrupt : t -> session_id:string -> interrupt_id:string -> unit Or_error.t
+
+(** Whether this session has already accepted a send with [client_message_id]
+    (either persisted in the session or accepted in memory). O(1). *)
+val has_client_message_id : t -> string -> bool
+
 (** Confirmations still unanswered, by call id. *)
 val pending_confirms : t -> Pending_confirm.t list
 
@@ -619,7 +634,8 @@ val cancel_subagent : t -> agent_id:string -> unit Or_error.t
     before taking a message drops it with a [Notice]. Emits [Queue_update]
     whenever a subagent's queue changes. *)
 val steer_subagent
-  :  t
+  :  ?client_message_id:string
+  -> t
   -> agent_id:string
   -> kind:Steer_queue.Kind.t
   -> string
@@ -745,24 +761,17 @@ val complete_summary : t -> Compaction.Summariser.Complete.t option
     sessions are kept. *)
 val save_as_default : t -> unit Or_error.t
 
-(** {2 Approvals, plan mode and questions}
+(** {2 Approvals and questions}
 
     Every tool call of the agent and of its subagents is checked by
-    {!Approval.decide} before it runs: with the session's approval mode, plan
-    mode, the config's [permissions] and the session's rules. One that needs
+    {!Approval.decide} before it runs: with the session's approval mode,
+    the config's [permissions] and the session's rules. One that needs
     the user's approval emits [Tool_confirm] and waits for
     {!respond_confirm} (or the run's cancellation). The mode and the
     session's rules are recorded in the session ([approval] and
     [allow_rule] entries), as are the calls let through in smart mode
     ([allowed_call], {!Allowed_call}), so a reloaded session keeps them; a
     new session starts in the config's [approval_mode].
-
-    In plan mode the calls {!Plan_mode.changes_work} names (file edits,
-    worktrees, pull requests) are refused, and every other destructive tool
-    asks (unless a rule allows it). The model is told when plan mode changes
-    ({!System_prompt.plan_mode_note}: with the next user message, or between
-    turns of a running loop). Only the user leaves plan mode
-    ({!set_mode}): the model presents its plan and waits.
 
     Messages require a connected tool host ([no_host]). *)
 
@@ -804,11 +813,8 @@ val respond_confirm
     to look, when no remembered call is [line]. *)
 val forget_allowed_calls : t -> string option -> unit Or_error.t
 
-(** Switches the approval mode and/or plan mode, recording it in the
-    session. Pending confirmations the new mode lets through are allowed;
-    leaving plan mode, when idle, carries on an active goal (see
-    {!set_goal}). *)
-val set_mode : ?approval:Approval_mode.t -> ?plan:bool -> t -> unit
+(** Switches the session's approval mode and rechecks pending confirmations. *)
+val set_mode : approval:Approval_mode.t -> t -> unit
 
 (** Answers a pending [ask_user] call ([Answered], one list per question, or
     [Declined]). Unanswered, it times out at its deadline: the model gets
@@ -964,7 +970,7 @@ val decide_proposal
   -> accept:bool
   -> Review_comment.t Or_error.t
 
-(** {2 Budget, goal and resume} *)
+(** {2 Budget and resume} *)
 
 (** Sets the session's cost budget ([None]: none, also overriding the
     default), recorded in the session. Once [State.cost_usd] reaches it no
@@ -972,26 +978,11 @@ val decide_proposal
     how to raise it, and prompts are refused. *)
 val set_budget : t -> float option -> unit Or_error.t
 
-(** Sets the goal (recorded in the session) and, when idle, starts working
-    on it. While it is active the model has [goal_complete], and each run
-    that ends normally is followed by a continuation restating it, up to the
-    config's [goal_max_continuations]; an abort, a failed run, the budget or
-    the cap stop it (with a [Notice]). In plan mode no continuation follows
-    (the model waits for the user to leave it); leaving plan mode resumes
-    them. *)
-val set_goal : t -> string -> unit Or_error.t
-
-val clear_goal : t -> unit Or_error.t
-
-(** Makes a stopped or completed goal active again, with its continuations
-    reset, and starts working on it when idle. *)
-val resume_goal : t -> unit Or_error.t
-
 (** {2 Reminders} *)
 
 (** The session's reminders (recorded in it), sent to the main agent, never
     to a subagent: an on-stop one when the agent ends its turn with nothing
-    to wait for (after a goal's continuation, which takes precedence), up to
+    to wait for, up to
     its [max_repeats] in a row until the user speaks; a periodic one at the
     start of a run or between steps once its turns have passed. *)
 val reminders : t -> Reminder.t list

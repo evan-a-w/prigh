@@ -12,7 +12,6 @@ type t =
   { host : string (** a [Host.id]; empty: none *)
   ; cwd : string
   ; tools : string list (** sorted *)
-  ; plan_mode : bool
   ; chat_mode : bool (** Only true when resuming a legacy Chat session. *)
   ; client : Client_kind.t option
     (** the kind of client the user prompted from ([Other] until one says);
@@ -29,13 +28,13 @@ type t =
 
 (** What a model that knows [told] is to be told about [now] ([host_name]
     names [now.host]), in this order: host, cwd, tools (added and removed),
-    legacy session migration, plan mode, client (whenever [now]'s differs, so the first prompt tells
+    legacy session migration, client (whenever [now]'s differs, so the first prompt tells
     it), the user's info (its new text, or that it was removed), the
     custom instructions ({!Custom_instruction.note}). Only net changes:
     changes that cancel out give no note. *)
 val notes : told:t -> t -> host_name:string -> Injected.Note.t list
 
-(** Only the migration and plan mode notes of {!notes}, told between the turns of
+(** Only the migration notes of {!notes}, told between the turns of
     a run. *)
 val mode_notes : told:t -> t -> host_name:string -> Injected.Note.t list
 

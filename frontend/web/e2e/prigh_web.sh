@@ -2,7 +2,8 @@
 # Runs the browser e2e (prigh_web.mjs, which starts and restarts the backend,
 # then temporary.mjs, temporary sessions and the new-session screen,
 # then accounts.mjs, the account switcher on a backend with users, then
-# reconnect.mjs, losing the connection on a phone, then paging.mjs, a long
+# reconnect.mjs, losing the connection on a phone, then reconnect_delivery.mjs,
+# message delivery resilience across drops on desktop and phones, then paging.mjs, a long
 # session loaded a page at a time, then resilience.mjs, a long session on a
 # connection that cannot keep up, then stability.mjs, nothing redrawn or
 # shifted that did not change, then themes.mjs, the themes and the user's
@@ -130,7 +131,7 @@ test -x "$PRIGH_BACKEND" || { echo "no backend at $PRIGH_BACKEND: build it (cd b
 test -f "$SITE/main.bc.js" || { echo "no site at $SITE: build it (cd frontend && dune build ./web/bin/site)" >&2; exit 1; }
 if [ -n "${SHOTS:-}" ]; then mkdir -p "$SHOTS"; fi
 
-scripts="prigh_web temporary accounts sharing reconnect paging resilience:slow resilience:drops stability themes worktrees worktrees_switch session_card review review_git remote cli_signin desktop desktop_signin steer subagent_paged trim filter search session_links viewer math clipboard field_menu desktop_links card status mobile review_phone terminal_keys long_press pwa compaction sessions_settings sidebar_select new_sessions memory usage user_info custom_instructions mcp_settings mcp_oauth images:desktop images:phone images:small pasted:desktop pasted:phone pasted:small computer:desktop computer:phone computer:small smart:desktop smart:phone smart:small ui chat quiet:desktop quiet:phone quiet:small overscroll:desktop overscroll:phone overscroll:small editor:desktop editor:phone editor:small engines:desktop engines:phone engines:small smoke"
+scripts="prigh_web temporary accounts sharing reconnect reconnect_delivery paging resilience:slow resilience:drops stability themes worktrees worktrees_switch session_card review review_git remote cli_signin desktop desktop_signin steer subagent_paged trim filter search session_links viewer math clipboard field_menu desktop_links card status mobile review_phone terminal_keys long_press pwa compaction sessions_settings sidebar_select new_sessions memory usage user_info custom_instructions mcp_settings mcp_oauth images:desktop images:phone images:small pasted:desktop pasted:phone pasted:small computer:desktop computer:phone computer:small smart:desktop smart:phone smart:small ui chat quiet:desktop quiet:phone quiet:small overscroll:desktop overscroll:phone overscroll:small editor:desktop editor:phone editor:small engines:desktop engines:phone engines:small smoke"
 # The core suite, ./test's: smoke.mjs alone, what only a real browser
 # catches on the main flows, in one script with three page loads. ./test
 # --full runs every script.

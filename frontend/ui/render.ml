@@ -406,27 +406,11 @@ let tools_part (m : App.Model.t) (s : P.State.t) =
   | Connected h -> [ 4, [ span ~style:attention ("tools:" ^ h.name) ] ]
 ;;
 
-(* Always shown, like the thinking level; plan mode in yellow, then
-   how to leave them while there is room. A mode that asks first or refuses
-   outlasts [auto] at narrow widths. *)
+(* Modes that ask first outlast [auto] at narrow widths. *)
 let mode_part (s : P.State.t) =
   let mode = Session_mode.of_state s in
-  let special = mode.plan in
-  let style = if special then attention else gray in
-  let priority =
-    if (not special) && P.Approval_mode.equal mode.approval Auto then 4 else 3
-  in
-  [ priority, [ span ~style ("mode:" ^ Session_mode.label mode) ] ]
-  @
-  if mode.plan
-  then [ 5, [ span ~style:gray (sprintf "(%s leaves)" Session_mode.leave) ] ]
-  else []
-;;
-
-let plan_part (s : P.State.t) =
-  match Option.bind s.plan ~f:Plan_view.status with
-  | None -> []
-  | Some text -> [ 3, [ span ~style:gray text ] ]
+  let priority = if Session_mode.equal mode Auto then 4 else 3 in
+  [ priority, [ span ~style:gray ("mode:" ^ Session_mode.label mode) ] ]
 ;;
 
 let confirm_dialog ~width (c : P.Pending.Confirm.t) =
@@ -1022,9 +1006,6 @@ let status (m : App.Model.t) : Content.Line.t =
             | None -> [ span ~style:base (Loop_status.cost s) ]
             | Some (text, level) -> [ span ~style:(level_style level) text ] )
         ]
-      @ Option.value_map s.goal ~default:[] ~f:(fun goal ->
-        let text, level = Loop_status.goal_part goal in
-        [ 3, [ span ~style:(level_style level) text ] ])
       @ Option.value_map
           (Remind_command.status_part s.reminders)
           ~default:[]
@@ -1047,7 +1028,6 @@ let status (m : App.Model.t) : Content.Line.t =
         in
         [ 6, [ span ~style:base text ] ])
       @ tools_part m s
-      @ plan_part s
       (* A model that keeps failing: shown even with a dialog over the
          hint. *)
       @ (match Activity.retry (App.Model.activity m) with

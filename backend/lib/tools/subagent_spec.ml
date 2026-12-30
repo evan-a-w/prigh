@@ -50,7 +50,6 @@ module External = struct
     ; harness_model : unit -> Model.t
     ; external_models : host:string -> Adapter_id.t -> Model.t list option
     ; approval_mode : unit -> Approval_mode.t
-    ; plan_mode : unit -> bool
     ; add_spend : usage:Usage.t -> cost_usd:float -> unit
     ; run :
         adapter:Adapter_id.t
@@ -60,7 +59,6 @@ module External = struct
         -> model:string option
         -> thinking:Thinking.t
         -> approval:Approval_mode.t
-        -> plan:bool
         -> developer_instructions:string option
         -> resume:string option
         -> handoff_from:Engine_choice.t option

@@ -43,13 +43,6 @@ let budget_part (s : P.State.t) =
     sprintf "%s/%s" (money s.cost_usd) (money budget), level)
 ;;
 
-let goal_part (g : P.Goal.t) : string * Level.t =
-  match g.status with
-  | Active -> sprintf "goal:%d/%d" g.continuations g.max_continuations, Warn
-  | Done -> "goal:done", Normal
-  | Stopped -> "goal:stopped", Over
-;;
-
 let clock at ~utc_offset =
   let _date, ofday =
     Time_ns.to_date_ofday (Time_ns.add at utc_offset) ~zone:Time_ns.Zone.utc
@@ -74,31 +67,6 @@ let describe_budget (s : P.State.t) =
       (money budget)
       (money s.cost_usd)
       (if Float.( >= ) s.cost_usd budget then " (no turn starts)" else "")
-;;
-
-let describe_goal (s : P.State.t) =
-  match s.goal with
-  | None ->
-    "no goal: /goal TEXT sets one, and the agent keeps working until it judges \
-     it met"
-  | Some g ->
-    let state =
-      match g.status with
-      | Active ->
-        sprintf
-          "active, %d of %d automatic continuations used; /goal off clears it"
-          g.continuations
-          g.max_continuations
-      | Done ->
-        sprintf
-          "done%s; /goal TEXT sets a new one"
-          (Option.value_map g.summary ~default:"" ~f:(fun s -> ": " ^ s))
-      | Stopped ->
-        sprintf
-          "stopped%s; /goal resume continues it, /goal off clears it"
-          (Option.value_map g.reason ~default:"" ~f:(fun r -> sprintf " (%s)" r))
-    in
-    sprintf "goal: %s — %s" g.text state
 ;;
 
 let describe_resume (s : P.State.t) ~utc_offset =

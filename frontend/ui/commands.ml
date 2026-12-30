@@ -9,7 +9,6 @@ module Argument = struct
     | Filter
     | Confirm
     | Mode
-    | Plan
     | Notify
     | Login
     | Logout
@@ -20,7 +19,6 @@ module Argument = struct
     | Skill
     | Mcp
     | Budget
-    | Goal
     | Resume
     | Trim
     | Delete
@@ -145,14 +143,7 @@ let every =
       "mode"
       "[mode]"
       "pick or set the mode, in Alt+M's order: ask, auto-edit, smart or auto \
-       (what asks first), plan (read-only planning)"
-  ; c
-      ~argument:Argument.Plan
-      "plan"
-      "[on|off]"
-      "toggle plan mode: the model investigates and plans, changing no files, \
-       until you turn it off"
-  ; c "todos" "" "show the model's plan (its update_plan steps)"
+       (what asks first)"
   ; c
       "permissions"
       "[forget N|all]"
@@ -171,12 +162,6 @@ let every =
       "budget"
       "[dollars|off]"
       "show or set the session's cost budget: no turn starts once it is spent"
-  ; c
-      ~argument:Argument.Goal
-      "goal"
-      "[text|off|resume]"
-      "set a goal the agent keeps working toward until it is met; show, clear \
-       or resume it"
   ; c
       ~argument:Argument.Remind
       "remind"

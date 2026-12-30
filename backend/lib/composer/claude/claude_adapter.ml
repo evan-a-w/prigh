@@ -45,7 +45,6 @@ module Make (Config : sig
     ; context_edit = false
     ; compact = Native
     ; steer = Between_turns
-    ; plan_mode = true
     ; btw = false
     ; subagents = Observe
     ; model_fallback = false
@@ -66,13 +65,7 @@ module Make (Config : sig
      read-only, in every prigh mode: prigh's approval (the session's mode, its
      deny and ask rules, Smart's judge) decides, as for the harness's own
      tools. Its own modes that decide by themselves (acceptEdits,
-     bypassPermissions) would skip those rules. When backend-hosted, prigh
-     enforces plan mode at the MCP boundary, so Claude stays in [Default] mode
-     (where its built-in [ExitPlanMode] is not needed). *)
-  let permission_mode ~plan : Claude_permission_mode.t =
-    if (not backend_hosted) && plan then Plan else Default
-  ;;
-
+     bypassPermissions) would skip those rules. *)
   let effort : Thinking.t -> string option = function
     | Off | On None -> None
     | On (Some (Minimal | Low)) -> Some "low"
@@ -206,7 +199,7 @@ module Make (Config : sig
   let launch_config ~injected (start : Adapter.Start.t) : Claude_launch.t =
     { Claude_launch.default with
       model = start.model
-    ; permission_mode = Some (permission_mode ~plan:start.plan)
+    ; permission_mode = Some Default
     ; resume =
         (match start.resume with
          | None -> New { session_id = None }
@@ -221,7 +214,10 @@ module Make (Config : sig
     ; effort = effort start.thinking
     ; setting_sources = (if backend_hosted then [] else [ "user" ])
     ; tools = Option.some_if backend_hosted ""
-    ; disallowed_tools = (if backend_hosted then [] else [ "Agent"; "Task" ])
+    ; disallowed_tools =
+        (if backend_hosted
+         then []
+         else [ "Agent"; "Task" ] @ Claude_tool.unsupported)
     ; add_dirs = (if backend_hosted then [] else start.extra_dirs)
     }
   ;;
@@ -530,7 +526,7 @@ module Make (Config : sig
     | event, _ -> event
   ;;
 
-  (* Brings the process's settings up to [s]: model, permission mode and
+  (* Brings the process's settings up to [s]: model and
    thinking change without a restart. *)
   let apply t (s : Adapter.Settings.t) =
     let old = t.settings in
@@ -538,9 +534,6 @@ module Make (Config : sig
     let write = Adapter.Driver.write t.driver in
     if not (Option.equal String.equal old.model s.model)
     then write (Claude_codec.set_model t.codec s.model);
-    let mode = permission_mode ~plan:s.plan in
-    if not (Claude_permission_mode.equal mode (permission_mode ~plan:old.plan))
-    then write (Claude_codec.set_permission_mode t.codec mode);
     if
       not
         (Option.equal
@@ -607,7 +600,6 @@ module Make (Config : sig
                     Some (External_complete.system_with_no_tools input.system)
                 ; thinking = External_complete.Purpose.thinking input.purpose
                 ; approval = Ask
-                ; plan = false
                 }
               |> Adapter.Start_error.to_or_error)
           in
@@ -651,7 +643,6 @@ module Make (Config : sig
                 { model = chosen
                 ; thinking = External_complete.Purpose.thinking input.purpose
                 ; approval = Ask
-                ; plan = false
                 ; extra_dirs = []
                 }
               in

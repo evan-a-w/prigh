@@ -387,11 +387,19 @@ let keepalive
   let last_heard = ref start in
   let tracked_write_seq = ref t.write_seq in
   let writing_since = ref (if t.writing then Some start else None) in
+  let watch_interval = Float.min interval 5. in
+  let prev_check = ref start in
+  (* Bounded ping grace after a scheduler/host stall: granted at most once
+     per silence streak and cleared only when [t.heard_seq] advances. *)
+  let grace_until = ref None in
+  let grace_granted = ref false in
   let poll_state now =
     if t.heard_seq <> !last_heard_seq
     then (
       last_heard_seq := t.heard_seq;
-      last_heard := now);
+      last_heard := now;
+      grace_until := None;
+      grace_granted := false);
     if t.writing
     then (
       if Option.is_none !writing_since || t.write_seq <> !tracked_write_seq
@@ -400,26 +408,59 @@ let keepalive
         writing_since := Some now))
     else writing_since := None
   in
-  let gone () =
+  let send_ping () =
+    if (not t.closed) && not t.writing
+    then write t { fin = true; opcode = Ping; payload = "" }
+  in
+  let gone ~sw =
     let now = mono_seconds clock in
+    let elapsed = now -. !prev_check in
+    prev_check := now;
     poll_state now;
-    Float.(now - !last_heard > timeout)
-    || Option.exists !writing_since ~f:(fun since ->
-      Float.(now - since > write_timeout))
+    let write_stuck =
+      Option.exists !writing_since ~f:(fun since ->
+        Float.(now - since > write_timeout))
+    in
+    let silent = Float.(now - !last_heard > timeout) in
+    let in_grace =
+      Option.exists !grace_until ~f:(fun until -> Float.(now <= until))
+    in
+    if write_stuck
+    then true
+    else if not silent
+    then false
+    else if in_grace
+    then false
+    else if
+      (not t.writing)
+      && (not !grace_granted)
+      && Heartbeat.recheck
+           ~interval:watch_interval
+           ~elapsed
+           ~checking:false
+           ~log:(fun _ -> ())
+    then (
+      grace_granted := true;
+      grace_until := Some (now +. interval);
+      Fiber.fork_daemon ~sw (fun () ->
+        send_ping ();
+        `Stop_daemon);
+      false)
+    else true
   in
   Switch.run
   @@ fun sw ->
   Fiber.fork_daemon ~sw (fun () ->
     while true do
       Eio.Time.Mono.sleep clock interval;
-      if not t.writing then write t { fin = true; opcode = Ping; payload = "" }
+      send_ping ()
     done;
     `Stop_daemon);
   let rec watch () =
-    Eio.Time.Mono.sleep clock (Float.min interval 5.);
+    Eio.Time.Mono.sleep clock watch_interval;
     if t.closed
     then Fiber.await_cancel ()
-    else if gone ()
+    else if gone ~sw
     then (
       t.closed <- true;
       (* Also ends a write stuck on a peer that is not reading. *)

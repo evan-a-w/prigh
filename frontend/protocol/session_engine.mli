@@ -43,7 +43,6 @@ module Capabilities : sig
     ; context_edit : bool
     ; compact : Compact.t
     ; steer : Steer.t
-    ; plan_mode : bool
     ; btw : bool
     ; subagents : Subagents.t
     ; model_fallback : bool
@@ -131,7 +130,6 @@ module Feature : sig
     | Downsize_images
     | Btw
     | Steer_subagent
-    | Plan_mode
   [@@deriving sexp_of, equal, enumerate]
 end
 
@@ -141,18 +139,10 @@ val supports : t -> Feature.t -> bool
     backend's words. *)
 val refusal : t -> Feature.t -> string
 
-(** The feature a request needs, if any ([set_mode] needs [Plan_mode] when
-    it turns plan mode on). *)
-val method_feature
-  :  method_:string
-  -> params:(string * Json.t) list
-  -> Feature.t option
+(** The feature a request needs, if any. *)
+val method_feature : method_:string -> Feature.t option
 
 (** Why the session would refuse the request: a feature its engine lacks,
     or, for what starts a run, the session being [unavailable]; [None] to
     send it. *)
-val refuse
-  :  t
-  -> method_:string
-  -> params:(string * Json.t) list
-  -> string option
+val refuse : t -> method_:string -> string option

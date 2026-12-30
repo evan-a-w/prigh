@@ -21,7 +21,6 @@ module Argument : sig
     | Code_font (** {!Theme.Mono}'s names *)
     | Confirm
     | Mode
-    | Plan
     | Notify (** [on] or [off] *)
     | Memory (** [on] or [off] *)
     | Instructions (** [on] or [off] *)
@@ -33,7 +32,6 @@ module Argument : sig
     | User (** the users a superuser can act as *)
     | Skill (** right after [/skill:], from [list_skills] *)
     | Budget (** [off], or dollars *)
-    | Goal (** [off], [resume], or the goal *)
     | Resume (** [now] or [cancel] *)
     | Snippet (** a snippet's name, [add] or [rm] *)
     | Remind (** a [/remind] subcommand, or a reminder's name after [rm] *)

@@ -299,10 +299,8 @@ summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; bor
 .stop.aborted, .stop.length { display: flex; align-items: flex-start; gap: 6px; color: var(--muted-foreground); font-size: 12.5px; line-height: 18px; }
 .stop.aborted > .mark, .stop.length > .mark { --mark-line: 18px; }
 
-/* The harness's notes (tools moved, another directory, plan mode, a
-   hand-over, a goal's continuation, /review, ...): a glyph and a quiet line,
-   unfolding to exactly what the model saw. Not the user's words, so no
-   bubble. */
+/* Harness notes (tools moved, another directory, a hand-over, /review):
+   a glyph and a quiet line unfolding to exactly what the model saw. */
 .note {
   position: relative;
   color: var(--muted-foreground);
@@ -323,7 +321,6 @@ summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; bor
   color: var(--faint);
   line-height: 1.6;
 }
-.note[data-kind="plan_mode"] .glyph { color: var(--primary); }
 /* What the user sent a subagent while it worked: their words follow. */
 .note[data-kind="steer"] .glyph, .note[data-kind="steer"] .title { color: var(--primary); }
 .note .title {
@@ -933,14 +930,6 @@ button.tool-head:is(:hover, :focus-visible) > .chev, .tool.open > button.tool-he
 .tool-head .open-agent:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .app.narrow .tool-head .open-agent { width: var(--tap, 44px); height: var(--tap, 44px); }
 
-/* update_plan's checklist */
-.tool-body .plan { padding: 4px 0; }
-.plan-explanation { margin: 0 0 4px; color: var(--muted-foreground); font-size: 12.5px; }
-.plan-steps { list-style: none; margin: 0; padding: 0; font-size: 13px; }
-.plan-step { display: flex; align-items: flex-start; gap: 6px; line-height: 20px; }
-.plan-step > .mark { --mark-line: 20px; }
-.plan-step.step-done { color: var(--muted-foreground); }
-.plan-step.step-todo .mark { color: var(--faint); }
 .tool-body .questions { margin: 2px 0; padding-left: 18px; font-size: 13px; }
 
 .tool-body {
@@ -1132,7 +1121,104 @@ button.image:focus-visible { outline: 2px solid var(--primary); outline-offset: 
 .bone.line { width: 70%; }
 .bone.line.short { width: 40%; }
 .entries + .entries.echoes { margin-top: 34px; }
-.msg.user.sending { opacity: 0.7; }
+/* Keep recovery buttons clear of the bottom toast zone (e.g. "Reconnected")
+   so Retry/Edit/Dismiss are immediately clickable/tappable on reconnect. */
+.entries.echoes:has(.delivery-actions) { padding-bottom: 58px; }
+.msg.user.sending { opacity: 0.72; }
+.msg.user.sending.delivery-waiting { opacity: 0.85; }
+.msg.user.sending.delivery-unconfirmed,
+.msg.user.sending.delivery-failed { opacity: 1; }
+.msg.user.sending.delivery-unconfirmed > .bubble {
+  border: 1px solid color-mix(in srgb, var(--primary) 42%, var(--border));
+}
+.msg.user.sending.delivery-failed > .bubble {
+  border: 1px solid var(--err-border);
+  background: var(--err-bg);
+}
+.delivery-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.delivery-chip {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--muted-foreground);
+  background: var(--well);
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  padding: 2px 8px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.delivery-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+.delivery-foot > .time {
+  margin-top: 0;
+}
+.msg.user.sending .time.delivery-status {
+  opacity: 1;
+}
+.delivery-kind {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  background: var(--well);
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  padding: 1px 6px;
+}
+.msg.user.sending.delivery-unconfirmed .delivery-status {
+  color: var(--foreground);
+}
+.msg.user.sending.delivery-failed .delivery-status {
+  color: var(--destructive);
+}
+.delivery-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.delivery-action {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  padding: 5px 10px;
+  border-radius: var(--r-control);
+  cursor: pointer;
+}
+.delivery-action:hover {
+  background: var(--well);
+}
+.delivery-action:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.delivery-action.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 500;
+}
+.delivery-action.primary:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--primary) 82%, transparent);
+  color: var(--primary-foreground);
+}
 
 /* A landmark or message the transcript filter (Filter_view) hides keeps an
    empty .filtered for the jump rail and scrolling to land on. */

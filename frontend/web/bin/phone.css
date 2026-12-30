@@ -312,10 +312,8 @@
 
 /* {1 The composer's row on a phone}
 
-   The field keeps the paperclip and send controls. Workspace settings
-   wrap below the host, model and context on small screens. */
-/* Leave room for Stop beside Steer when a draft is present. */
-.app.narrow :is(.composer-row, .composer-buttons) { gap: 2px; }
+   The model and primary action stay together opposite the paperclip. */
+.app.narrow .composer-row { gap: 2px; }
 .app.narrow .composer-plus .btn.plus { width: 40px; height: 40px; }
 @media (min-width: 360px) {
   .app.narrow .composer-row :is(.btn.icon, .chip-button, .btn.plus, .send, .stop) {
@@ -448,7 +446,7 @@
     /* The keyboard can shrink this cap without an edit to rerun editor_size. */
     overflow-y: auto !important;
   }
-  .app.narrow :is(.composer-row, .composer-buttons) { gap: 8px; }
+  .app.narrow .composer-row { gap: 8px; }
   .app.narrow .composer :is(.chip-button, .btn.icon) { min-height: var(--tap); }
   .app.narrow .composer .btn.icon { min-width: var(--tap); }
 }
@@ -546,7 +544,6 @@
 @media (max-width: 359px) {
   .app.narrow .composer-box { padding-left: 4px; padding-right: 4px; }
   .app.narrow .composer .model-chip { padding-left: 6px; padding-right: 6px; }
-  /* The model keeps a target's width beside a long host chip. */
   .composer-controls .chip-anchor.model { min-width: 40px; }
 }
 
@@ -619,3 +616,6 @@
 .app.narrow .mcp-tools-toggle { min-height: var(--tap); padding: 6px 0; }
 
 .app.narrow .model-trouble-fix { min-height: 44px; padding: 0 14px; }
+.app.narrow .delivery-foot { justify-content: flex-end; gap: 6px 8px; }
+.app.narrow .delivery-actions { justify-content: flex-end; }
+.app.narrow .delivery-action { min-height: 44px; padding: 0 14px; font-size: 13px; }

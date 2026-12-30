@@ -154,26 +154,122 @@ let loading (m : Model.t) =
   | Some _, _, { session = None; messages = false; _ } -> None
 ;;
 
-(* Prompts sent that the transcript does not show yet. *)
-let echoes (m : Model.t) =
-  match m.pending.prompts with
+(* Deliveries sent that the transcript does not show yet. *)
+let delivery_echo ~inject (d : In_flight.Delivery.t) =
+  let status_cls, status_text, actions =
+    match d.status with
+    | Sending | Confirmed -> "", "Sending…", Node.none
+    | Waiting_reconnect -> " delivery-waiting", "Reconnecting…", Node.none
+    | Unconfirmed { safe_retry } ->
+      let label =
+        if safe_retry
+        then "Not confirmed"
+        else "Not confirmed — check chat before retrying"
+      in
+      let retry_label = if safe_retry then "Retry" else "Retry anyway" in
+      ( " delivery-unconfirmed"
+      , label
+      , div
+          ~cls:"delivery-actions"
+          [ button
+              ~cls:"delivery-action primary"
+              ~on_click:(inject (Action.Retry_delivery d.id))
+              [ Node.text retry_label ]
+          ; button
+              ~cls:"delivery-action"
+              ~on_click:(inject (Action.Edit_delivery d.id))
+              [ Node.text "Edit" ]
+          ; button
+              ~cls:"delivery-action"
+              ~on_click:(inject (Action.Dismiss_delivery d.id))
+              [ Node.text "Dismiss" ]
+          ] )
+    | Failed { reason; safe_retry } ->
+      ( " delivery-failed"
+      , reason
+      , div
+          ~cls:"delivery-actions"
+          ((if safe_retry
+            then
+              [ button
+                  ~cls:"delivery-action primary"
+                  ~on_click:(inject (Action.Retry_delivery d.id))
+                  [ Node.text "Retry" ]
+              ]
+            else [])
+           @ [ button
+                 ~cls:"delivery-action"
+                 ~on_click:(inject (Action.Edit_delivery d.id))
+                 [ Node.text "Edit" ]
+             ; button
+                 ~cls:"delivery-action"
+                 ~on_click:(inject (Action.Dismiss_delivery d.id))
+                 [ Node.text "Dismiss" ]
+             ]) )
+  in
+  let kind_badge =
+    match d.kind with
+    | Prompt -> Node.none
+    | Steer -> span ~cls:"delivery-kind" "Steer"
+    | Follow_up -> span ~cls:"delivery-kind" "Follow-up"
+    | Agent_steer { follow_up; _ } ->
+      span ~cls:"delivery-kind" (if follow_up then "Follow-up" else "Steer")
+  in
+  let meta =
+    let chips =
+      List.map d.attachments ~f:(fun (a : Files.Attachment.t) ->
+        span ~cls:"delivery-chip" a.name)
+      @
+      match List.length d.pasted with
+      | 0 -> []
+      | 1 -> [ span ~cls:"delivery-chip" "Pasted snippet" ]
+      | n -> [ span ~cls:"delivery-chip" (sprintf "%d pasted snippets" n) ]
+    in
+    if List.is_empty chips then Node.none else div ~cls:"delivery-meta" chips
+  in
+  div
+    ~cls:("msg user sending" ^ status_cls)
+    ~attrs:[ Attr.create "data-delivery-id" d.id ]
+    [ Image_view.thumbs d.images
+    ; meta
+    ; (if String.is_empty (String.strip d.text)
+       then Node.none
+       else
+         div
+           ~cls:"bubble"
+           ~attrs:[ Attr.create "dir" "auto" ]
+           [ Node.text d.text ])
+    ; div
+        ~cls:"delivery-foot"
+        [ kind_badge; span ~cls:"time delivery-status" status_text; actions ]
+    ]
+;;
+
+let main_deliveries (m : Model.t) =
+  let sid = Option.value_map m.state ~default:"" ~f:(fun s -> s.session_id) in
+  In_flight.deliveries_for_session m.pending ~session_id:sid
+  |> List.filter ~f:(fun (d : In_flight.Delivery.t) ->
+    match d.kind with
+    | Prompt | Steer | Follow_up -> true
+    | Agent_steer _ -> false)
+;;
+
+let agent_deliveries (m : Model.t) agent_id =
+  let sid = Option.value_map m.state ~default:"" ~f:(fun s -> s.session_id) in
+  In_flight.deliveries_for_session m.pending ~session_id:sid
+  |> List.filter ~f:(fun (d : In_flight.Delivery.t) ->
+    match d.kind with
+    | Agent_steer { agent; _ } -> String.equal agent agent_id
+    | Prompt | Steer | Follow_up -> false)
+;;
+
+let echoes ~inject deliveries =
+  match deliveries with
   | [] -> Node.none
-  | prompts ->
+  | deliveries ->
     div
       ~cls:"entries echoes"
-      (List.map prompts ~f:(fun (p : In_flight.Prompt.t) ->
-         div
-           ~cls:"msg user sending"
-           [ Image_view.thumbs p.images
-           ; (if String.is_empty (String.strip p.text)
-              then Node.none
-              else
-                div
-                  ~cls:"bubble"
-                  ~attrs:[ Attr.create "dir" "auto" ]
-                  [ Node.text p.text ])
-           ; span ~cls:"time" "Sending…"
-           ]))
+      (List.map deliveries ~f:(delivery_echo ~inject))
 ;;
 
 (* The components' [inject], the same closure while [inject] is: the chat's
@@ -352,21 +448,25 @@ let view (m : Model.t) ~inject ~terminal ~code_editor =
      are over its drawer. *)
   let panel = inert_if (modal || (Model.focused m && drawer)) in
   let chat (m : Model.t) =
-    match loading m, Chat.entries m.chat, m.pending.prompts with
+    let deliveries = main_deliveries m in
+    match loading m, Chat.entries m.chat, deliveries with
     | Some text, _, _ -> placeholder text
     | None, [], [] -> empty m
-    | None, [], _ -> echoes m
+    | None, [], _ -> echoes ~inject deliveries
     | None, _, [] -> transcript m ~inject
-    | None, _, _ -> Node.fragment [ transcript m ~inject; echoes m ]
+    | None, _, _ -> Node.fragment [ transcript m ~inject; echoes ~inject deliveries ]
   in
   let chat (m : Model.t) =
     match m.subagent_chat with
     | Some id ->
-      Subagent_chat_view.view
-        ~ui:{ state = m.ui; inject = ui_inject inject; sent = [] }
-        m
-        ~inject
-        id
+      Node.fragment
+        [ Subagent_chat_view.view
+            ~ui:{ state = m.ui; inject = ui_inject inject; sent = [] }
+            m
+            ~inject
+            id
+        ; echoes ~inject (agent_deliveries m id)
+        ]
     | None -> chat m
   in
   Node.div

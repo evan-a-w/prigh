@@ -209,14 +209,6 @@ let select items ~budget =
   fst (rest (chosen, used) newest_first)
 ;;
 
-let plan_text (plan : Plan.t) =
-  String.concat
-    ~sep:"\n"
-    (("Active plan:" :: Option.to_list plan.explanation)
-     @ List.map plan.steps ~f:(fun step ->
-       sprintf "- [%s] %s" (Plan.Status.to_string step.status) step.step))
-;;
-
 let source_label : Engine_choice.t -> string = function
   | { adapter = Some adapter; _ } -> Adapter_id.label adapter
   | { adapter = None; _ } -> "prigh's harness"
@@ -278,29 +270,20 @@ let build
   let all =
     List.mapi messages ~f:(fun i (id, m) -> i, id, m.Timed_message.message)
   in
-  (* What the target is handed ([considered]) and what its thread has. *)
-  let strategy, considered, seen =
+  let strategy, considered =
     match if fresh then None else seen_through session ~to_ ~host with
-    | None -> Strategy.Full, all, []
+    | None -> Strategy.Full, all
     | Some (entry, after) ->
-      let considered, seen =
-        List.partition_tf all ~f:(fun (_, id, _) ->
+      let considered =
+        List.filter all ~f:(fun (_, id, _) ->
           Option.exists id ~f:(Set.mem after))
       in
-      Strategy.Since { entry }, considered, seen
+      Strategy.Since { entry }, considered
   in
   let items =
     List.filter_map considered ~f:(fun (index, _, message) ->
       Option.map (render ~readable index message) ~f:(fun text ->
         index, message, text))
-  in
-  (* The plan, unless the target's thread has it as it is now. *)
-  let plan =
-    let plan_of messages =
-      Plan.latest (List.map messages ~f:(fun (_, _, (m : Message.t)) -> m))
-    in
-    let now = plan_of all in
-    if Option.equal Plan.equal (plan_of seen) now then None else now
   in
   let to_on_backend = Adapter_id.on_backend to_ in
   let host_changed =
@@ -320,11 +303,7 @@ let build
   then None
   else (
     let header_reserve = 600 in
-    let plan = Option.map plan ~f:plan_text in
-    let plan_tokens = Option.value_map plan ~default:0 ~f:tokens_of in
-    let chosen =
-      select items ~budget:(Int.max 0 (budget - header_reserve - plan_tokens))
-    in
+    let chosen = select items ~budget:(Int.max 0 (budget - header_reserve)) in
     let included, omitted =
       List.partition_map items ~f:(fun (index, _, _) ->
         if Set.mem chosen index then First index else Second index)
@@ -409,7 +388,6 @@ let build
            under the previous agent: do not repeat them unless asked. Images \
            and its reasoning are not replayed."
         ]
-      @ Option.to_list plan
     in
     let quoted =
       List.filter_map items ~f:(fun (index, _, text) ->

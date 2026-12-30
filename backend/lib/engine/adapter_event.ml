@@ -12,7 +12,6 @@ module Tool_kind = struct
         { server : string
         ; tool : string
         }
-    | Todo
     | Subagent
     | Other of string
   [@@deriving sexp_of, equal]
@@ -145,7 +144,6 @@ type t =
       ; questions : User_question.t list
       }
   | Request_withdrawn of { request_id : string }
-  | Plan of Plan.t
   | Turn_diff of { unified : string }
   | Usage of Usage_report.t
   | Compacted of

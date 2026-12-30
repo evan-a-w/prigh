@@ -8,7 +8,6 @@ module Start = struct
     ; model : string option (** [None]: the harness's default *)
     ; thinking : Thinking.t
     ; approval : Approval_mode.t
-    ; plan : bool
     ; resume : string option (** the harness's thread to continue *)
     ; fork : bool (** continue [resume] in a new thread *)
     ; at : Session.Fork_point.t option
@@ -50,7 +49,6 @@ module Start = struct
     ; model = None
     ; thinking = Thinking.default
     ; approval = Ask
-    ; plan = false
     ; resume = None
     ; fork = false
     ; at = None
@@ -73,7 +71,6 @@ module Settings = struct
     { model : string option
     ; thinking : Thinking.t
     ; approval : Approval_mode.t
-    ; plan : bool
     ; extra_dirs : string list
     }
   [@@deriving sexp_of, equal]
@@ -82,7 +79,6 @@ module Settings = struct
     { model = s.model
     ; thinking = s.thinking
     ; approval = s.approval
-    ; plan = s.plan
     ; extra_dirs = s.extra_dirs
     }
   ;;
