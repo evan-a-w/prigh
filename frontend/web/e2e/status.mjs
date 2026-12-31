@@ -31,6 +31,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { animationsOver } from "./animations.mjs";
 import { end } from "./end.mjs";
 import { png } from "./png.mjs";
 import { normalVerbosity } from "./verbose_prefs.mjs";
@@ -225,6 +226,37 @@ const pick = async (what, option, how) => {
   say(`${what} by ${how}: the chip: ${await modelChip()}; the card: ${await cardLine(what === "reasoning" ? "reasoning-line" : "mode-line")}; menu closed: ${!(await popoverOpen())}`);
 };
 
+// Measure the actual chat so changes to the panel widths cannot mask a
+// picker centred on the viewport. On phones the picker is a full page.
+const checkPicker = async (label, { phone = false, pwa = false } = {}) => {
+  const editor = page.locator(".composer textarea");
+  await editor.fill("/theme");
+  await editor.press("Control+Enter");
+  await page.locator(".picker-dialog .picker-item").first().waitFor();
+  await animationsOver(page);
+  const chat = await box("#chat");
+  const picker = await box(".picker-dialog");
+  const { width, height } = page.viewportSize();
+  await shoot(`picker-${label}`);
+  const centre = r => r.x + r.width / 2;
+  if (phone) {
+    if (Math.abs(picker.width - width) > 1 || Math.abs(picker.height - height) > 1
+        || Math.abs(picker.x) > 1 || Math.abs(picker.y) > 1
+        || (pwa && (await box(".picker-dialog .modal-head")).y < 46.5))
+      throw new Error(`${label}: picker does not fit the phone: ${JSON.stringify(picker)}`);
+  } else {
+    // A wide picker can cross a panel boundary, up to the viewport gutter.
+    const left = Math.max(12, Math.min(centre(chat) - picker.width / 2, width - picker.width - 12));
+    const outsideChat = picker.x < chat.x - 1 || picker.x + picker.width > chat.x + chat.width + 1;
+    if (Math.abs(picker.x - left) > 1 || picker.x < 0 || picker.x + picker.width > width
+        || (picker.width <= chat.width && outsideChat))
+      throw new Error(`${label}: misplaced picker: ${JSON.stringify({ chat, picker, left })}`);
+  }
+  await page.keyboard.press("Escape");
+  await page.locator(".picker-dialog").waitFor({ state: "detached" });
+  return picker.width;
+};
+
 const desktop = async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   context.setDefaultTimeout(20000);
@@ -232,6 +264,31 @@ const desktop = async () => {
   page.on("pageerror", e => errors.push(`page: ${e.message}`));
   await signIn();
   await send("hello");
+  await page.locator(".app.sidebar-open .sidebar").waitFor();
+  await checkPicker("sidebar");
+  await page.keyboard.press("Control+b");
+  await page.locator(".app:not(.sidebar-open)").waitFor();
+  await checkPicker("sidebar-closed");
+  await page.keyboard.press("Control+b");
+  await page.locator(".app.sidebar-open .sidebar").waitFor();
+  await page.keyboard.press("Control+Shift+F");
+  await page.locator(".files-panel").waitFor();
+  const splitWidth = await checkPicker("split");
+  const files = page.locator(".resizer[data-resize=files]");
+  for (let i = 0; i < 3; i++) await files.press("Shift+ArrowLeft");
+  await page.waitForFunction(() => document.querySelector("#chat").getBoundingClientRect().width < 560);
+  if (await checkPicker("narrow-split") < splitWidth - 1)
+    throw new Error("Narrowing the chat shrank the picker despite room in the viewport");
+  await page.keyboard.press("Control+b");
+  await page.locator(".app:not(.sidebar-open)").waitFor();
+  for (let i = 0; i < 4; i++) await files.press("Shift+ArrowLeft");
+  await page.waitForFunction(() => document.querySelector("#chat").getBoundingClientRect().width < 560);
+  await checkPicker("clamped");
+  await files.dblclick();
+  await page.keyboard.press("Control+b");
+  await page.locator(".app.sidebar-open .sidebar").waitFor();
+  await page.keyboard.press("Control+Shift+F");
+  await page.locator(".files-panel").waitFor({ state: "detached" });
   for (const w of [1280, 700]) {
     await page.setViewportSize({ width: w, height: 800 });
     await settle();
@@ -323,11 +380,16 @@ const phone = async (w, h, { pwa = false } = {}) => {
   page = await context.newPage();
   page.on("pageerror", e => errors.push(`page: ${e.message}`));
   if (pwa) {
+    await page.addInitScript(() => {
+      const match = window.matchMedia.bind(window);
+      window.matchMedia = q => q === "(display-mode: standalone)" ? match("all") : match(q);
+    });
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
   }
   await signIn();
   await send(`hello from ${tag}`);
+  await checkPicker(tag, { phone: true, pwa });
   await page.addStyleTag({ content: "*, *::before, *::after { animation: none !important; }" });
 
   if (pwa) {

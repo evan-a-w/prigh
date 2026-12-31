@@ -386,6 +386,47 @@ let take_adding () =
 
 let chat_element () = Dom_html.getElementById_opt "chat"
 
+(* Either the column or the window can resize while the other stays fixed.
+   Read the layout itself so drawers and split views need no special cases. *)
+let watch_chat_centre =
+  let watched = ref None in
+  fun () ->
+    match !watched, chat_element () with
+    | Some (old, _), Some chat when phys_equal old chat -> ()
+    | previous, chat ->
+      Option.iter previous ~f:(fun (_, observers) ->
+        List.iter observers ~f:(fun (o : ResizeObserver.resizeObserver Js.t) ->
+          o##disconnect));
+      watched
+      := (let open Option.Let_syntax in
+          let%bind chat = chat in
+          let%bind main = Browser.closest chat ".main" in
+          let%map app = Browser.closest main ".app" in
+          let update _ _ =
+            let r = main##getBoundingClientRect in
+            let left = Js.to_float r##.left in
+            let right = Js.to_float r##.right in
+            let shift =
+              if Float.(right > left)
+              then (left +. right -. Float.of_int app##.clientWidth) /. 2.
+              else 0.
+            in
+            app##.style##setProperty
+              (Js.string "--chat-shift")
+              (Js.string (sprintf "%.1fpx" shift))
+              Js.undefined
+            |> ignore
+          in
+          let observers =
+            if ResizeObserver.is_supported ()
+            then
+              List.map [ main; app ] ~f:(fun node ->
+                ResizeObserver.observe ~node ~f:update ())
+            else []
+          in
+          chat, observers)
+;;
+
 (* Whether the chat follows new output: until the user scrolls up, again once
    they scroll back to the end, press the jump button or send something. *)
 let following = ref true
@@ -870,7 +911,12 @@ let component client settings ~init ~current (local_ graph) =
      later, the editor showed new lines scrolled out of view at each
      newline and a cleared draft at its old height. *)
   Bonsai.Edge.after_display
-    (Bonsai.return (Effect.of_sync_fun Browser.rendered ()))
+    (Bonsai.return
+       (Effect.of_sync_fun
+          (fun () ->
+             watch_chat_centre ();
+             Browser.rendered ())
+          ()))
     graph;
   let open Bonsai.Let_syntax in
   let%arr model
