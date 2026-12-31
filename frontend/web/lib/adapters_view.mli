@@ -1,7 +1,7 @@
 open! Core
 open! Import
 
-(** Settings → Engines: when the agent CLIs were checked, with Refresh; then
+(** Engine diagnostics: when the agent CLIs were checked, with Refresh; then
     a card per tool host, a row per adapter (version, logged in or not) and,
     for one that cannot run, what to do there, its command copyable. *)
 val groups

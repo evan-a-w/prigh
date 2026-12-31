@@ -1623,7 +1623,7 @@ try {
   await page.locator(".settings-panel-sessions").waitFor();
   await settingsAt("clicked Sessions");
   await page.keyboard.press("ArrowDown");
-  await page.locator(".settings-panel-new-sessions").waitFor();
+  await page.locator(".settings-panel-notifications").waitFor();
   await settingsAt("ArrowDown");
   await page.keyboard.press("End");
   await page.locator(".settings-panel-account").waitFor();

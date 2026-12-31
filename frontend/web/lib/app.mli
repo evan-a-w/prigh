@@ -669,8 +669,8 @@ module Action : sig
     | Open_settings (** the gear, Ctrl+, *)
     | Backup_now
     | Backup_save of { enabled : bool; time : string }
-    | Usage_refresh (** Settings → Usage's Refresh *)
-    | Adapters_refresh (** Settings → Engines' Refresh: checks the hosts again *)
+    | Usage_refresh (** Settings → Labs's Refresh *)
+    | Adapters_refresh (** Engine diagnostics' Refresh: checks the hosts again *)
     | Copy_text of
         { text : string
         ; copied : string (** the toast once it is there *)
@@ -1347,7 +1347,7 @@ val deployed : Model.t -> Deployed_engines.t
 val current_choice : Model.t -> Deployed_engines.Choice.t option
 
 (** A choice of the model menu's engine menu: [hint] is its health on the
-    session's host (from Settings → Engines' [list_adapters]) or what it is;
+    session's host (from Engine diagnostics' [list_adapters]) or what it is;
     [trouble] when that says it cannot run. *)
 module Engine_option : sig
   type t =

@@ -48,7 +48,7 @@ type t =
   | Mcp
   | Git_hosts
   | Engines
-  | Usage
+  | Model_creator
   | Auto_resume
   | Nix_store
   | Admin

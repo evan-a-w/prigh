@@ -29,6 +29,8 @@ type t =
   ; approval_mode : Approval_mode.t
   ; permissions : Approval.Rules.t
   ; default_model : string option
+  ; default_preset : string option [@sexp.option]
+  ; default_compact_percent : int option [@sexp.option]
   ; default_thinking : Thinking.t option
   ; fallback_models : string list
   ; default_cwd : string option
@@ -189,6 +191,8 @@ let default =
   ; approval_mode = Auto
   ; permissions = Approval.Rules.empty
   ; default_model = None
+  ; default_preset = None
+  ; default_compact_percent = None
   ; default_thinking = None
   ; fallback_models = []
   ; default_cwd = None
@@ -244,47 +248,54 @@ let path ~home = Filename.concat home ".prigh/config.json"
 let to_json t =
   let option f = Option.value_map ~default:`Null ~f in
   `Object
-    [ "scoped_models", `Array (List.map t.scoped_models ~f:(fun s -> `String s))
-    ; "approval_mode", `String (Approval_mode.to_string t.approval_mode)
-    ; "permissions", Approval.Rules.to_json t.permissions
-    ; "default_model", option (fun s -> `String s) t.default_model
-    ; ( "default_thinking"
-      , option (fun th -> `String (Thinking.to_string th)) t.default_thinking )
-    ; ( "fallback_models"
-      , `Array (List.map t.fallback_models ~f:(fun s -> `String s)) )
-    ; "default_cwd", option (fun s -> `String s) t.default_cwd
-    ; "default_host", option (fun s -> `String s) t.default_host
-    ; "worktrees_dir", `String t.worktrees_dir
-    ; "max_budget_usd", option Json_number.of_float t.max_budget_usd
-    ; ( "resume_on_limit_reset"
-      , if t.resume_on_limit_reset then `True else `False )
-    ; ( "ask_user_timeout_seconds"
-      , Json_number.of_float t.ask_user_timeout_seconds )
-    ; "archive_after_days", Json_number.of_float t.archive_after_days
-    ; "notify", `String (Notify.to_string t.notify)
-    ; "snippets", `Array (List.map t.snippets ~f:Snippet.to_json)
-    ; "auto_background_seconds", Json_number.of_float t.auto_background_seconds
-    ; "generate_model", option (fun s -> `String s) t.generate_model
-    ; ("mask_observations", if t.mask_observations then `True else `False)
-    ; "computer_screenshots", `Number (Int.to_string t.computer_screenshots)
-    ; ( "computer_screenshots_max"
-      , `Number (Int.to_string t.computer_screenshots_max) )
-    ; ("computer_native", if t.computer_native then `True else `False)
-    ; ( "computer_stop_on_input"
-      , if t.computer_stop_on_input then `True else `False )
-    ; ( "computer_stop_keybind"
-      , option (fun s -> `String s) t.computer_stop_keybind )
-    ; "computer_monitor", option (fun s -> `String s) t.computer_monitor
-    ; "compact_at_tokens", `Number (Int.to_string t.compact_at_tokens)
-    ; "compaction_model", option (fun s -> `String s) t.compaction_model
-    ; "naming_model", option (fun s -> `String s) t.naming_model
-    ; "approval_model", option (fun s -> `String s) t.approval_model
-    ; ( "memory_note_max_bytes"
-      , option (fun n -> `Number (Int.to_string n)) t.memory_note_max_bytes )
-    ; ( "memory_max_notes"
-      , option (fun n -> `Number (Int.to_string n)) t.memory_max_notes )
-    ; "trace", `String (Trace.Level.to_string t.trace)
-    ]
+    ([ ( "scoped_models"
+       , `Array (List.map t.scoped_models ~f:(fun s -> `String s)) )
+     ; "approval_mode", `String (Approval_mode.to_string t.approval_mode)
+     ; "permissions", Approval.Rules.to_json t.permissions
+     ; "default_model", option (fun s -> `String s) t.default_model
+     ; ( "default_thinking"
+       , option (fun th -> `String (Thinking.to_string th)) t.default_thinking )
+     ; ( "fallback_models"
+       , `Array (List.map t.fallback_models ~f:(fun s -> `String s)) )
+     ; "default_cwd", option (fun s -> `String s) t.default_cwd
+     ; "default_host", option (fun s -> `String s) t.default_host
+     ; "worktrees_dir", `String t.worktrees_dir
+     ; "max_budget_usd", option Json_number.of_float t.max_budget_usd
+     ; ( "resume_on_limit_reset"
+       , if t.resume_on_limit_reset then `True else `False )
+     ; ( "ask_user_timeout_seconds"
+       , Json_number.of_float t.ask_user_timeout_seconds )
+     ; "archive_after_days", Json_number.of_float t.archive_after_days
+     ; "notify", `String (Notify.to_string t.notify)
+     ; "snippets", `Array (List.map t.snippets ~f:Snippet.to_json)
+     ; "auto_background_seconds", Json_number.of_float t.auto_background_seconds
+     ; "generate_model", option (fun s -> `String s) t.generate_model
+     ; ("mask_observations", if t.mask_observations then `True else `False)
+     ; "computer_screenshots", `Number (Int.to_string t.computer_screenshots)
+     ; ( "computer_screenshots_max"
+       , `Number (Int.to_string t.computer_screenshots_max) )
+     ; ("computer_native", if t.computer_native then `True else `False)
+     ; ( "computer_stop_on_input"
+       , if t.computer_stop_on_input then `True else `False )
+     ; ( "computer_stop_keybind"
+       , option (fun s -> `String s) t.computer_stop_keybind )
+     ; "computer_monitor", option (fun s -> `String s) t.computer_monitor
+     ; "compact_at_tokens", `Number (Int.to_string t.compact_at_tokens)
+     ; "compaction_model", option (fun s -> `String s) t.compaction_model
+     ; "naming_model", option (fun s -> `String s) t.naming_model
+     ; "approval_model", option (fun s -> `String s) t.approval_model
+     ; ( "memory_note_max_bytes"
+       , option (fun n -> `Number (Int.to_string n)) t.memory_note_max_bytes )
+     ; ( "memory_max_notes"
+       , option (fun n -> `Number (Int.to_string n)) t.memory_max_notes )
+     ; "trace", `String (Trace.Level.to_string t.trace)
+     ]
+     @ Option.to_list
+         (Option.map t.default_preset ~f:(fun id ->
+            "default_preset", `String id))
+     @ Option.to_list
+         (Option.map t.default_compact_percent ~f:(fun n ->
+            "default_compact_percent", `Number (Int.to_string n))))
 ;;
 
 let of_json json =
@@ -400,6 +411,24 @@ let of_json json =
       | None | Some `Null -> Ok None
       | Some (`String s) -> Ok (Some s)
       | Some _ -> Or_error.error_string "config.default_model must be a string"
+    in
+    let%bind default_preset =
+      match find "default_preset" with
+      | None | Some `Null -> Ok None
+      | Some (`String id) -> Ok (Some id)
+      | _ -> Or_error.error_string "config.default_preset must be a string"
+    in
+    let%bind default_compact_percent =
+      let invalid () =
+        Or_error.error_string "default_compact_percent must be between 1 and 80"
+      in
+      match find "default_compact_percent" with
+      | None | Some `Null -> Ok None
+      | Some (`Number n) ->
+        (match Int.of_string_opt n with
+         | Some n when n >= 1 && n <= 80 -> Ok (Some n)
+         | _ -> invalid ())
+      | _ -> invalid ()
     in
     let%bind generate_model =
       match find "generate_model" with
@@ -610,6 +639,8 @@ let of_json json =
     ; approval_mode
     ; permissions
     ; default_model
+    ; default_preset
+    ; default_compact_percent
     ; default_thinking
     ; fallback_models
     ; default_cwd

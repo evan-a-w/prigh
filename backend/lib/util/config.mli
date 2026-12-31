@@ -24,6 +24,8 @@ type t =
     (** [permissions]: allow/ask/deny rules for every session *)
   ; default_model : string option
     (** model key for new sessions, set by [/change_default] *)
+  ; default_preset : string option [@sexp.option]
+  ; default_compact_percent : int option [@sexp.option]
   ; default_thinking : Thinking.t option
   ; fallback_models : string list
     (** model keys, in order: when a model's usage runs out (or it has no

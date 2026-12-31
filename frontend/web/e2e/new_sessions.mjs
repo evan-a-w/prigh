@@ -1,5 +1,5 @@
-// The settings page's New sessions section: every default set from it (the
-// model from the picker, thinking, mode, the tool host from the hosts
+// The settings page's Sessions section: every default set from it (the
+// preset from the picker, the tool host from the hosts
 // connected, the starting directory, a fallback model, a budget), saved in
 // config.json, followed by a second browser at once, and a new session
 // started with them all while the one open keeps its own; then each reset to
@@ -11,7 +11,7 @@
 // Environment: PLAYWRIGHT_MODULE, PRIGH_BACKEND, SITE, TEST_DIR, TOKEN, and
 // optionally SHOTS.
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, realpathSync } from "node:fs";
 import { hostName } from "./host_name.mjs";
 import { join } from "node:path";
 import { end } from "./end.mjs";
@@ -27,6 +27,8 @@ mkdirSync(join(process.env.TEST_DIR, "new_sessions"), { recursive: true });
 const dir = realpathSync(join(process.env.TEST_DIR, "new_sessions"));
 const home = join(dir, "home");
 normalVerbosity(home);
+mkdirSync(join(home, ".config/prigh"), { recursive: true });
+writeFileSync(join(home, ".config/prigh/auth.json"), JSON.stringify({ deepseek: { type: "api_key", key: "fake" } }));
 const cwd = join(dir, "cwd");
 const laptopHome = join(dir, "laptop-home");
 normalVerbosity(laptopHome);
@@ -105,7 +107,7 @@ const run = async (p, command) => {
 };
 const panel = p => p.locator(".settings-panel");
 const openSection = async p => {
-  await run(p, "/settings new-sessions");
+  await run(p, "/settings sessions");
   await p.locator(".setting.default-model").waitFor();
 };
 const normalise = text =>
@@ -190,18 +192,23 @@ try {
   section("the built-ins");
   await show(page);
   await screenshot(page, "built-ins");
+  await page.locator(".settings-tab-model-creator").click();
+  await page.locator(".preset-editor .pe-fork").waitFor();
+  await screenshot(page, "model-creator");
+  await page.locator(".pe-rail .pe-row", { hasText: "DeepSeek V4 Pro" }).click();
+  await page.locator(".pe-fork").click();
+  await page.locator("#preset-name").fill("Review");
+  await page.locator(".pe-settings .pe-button", { hasText: "Smart" }).click();
+  await screenshot(page, "fork");
+  await page.locator(".settings-tab-sessions").click();
 
   // A second browser follows every change at once.
   const other = await open({ width: 1280, height: 900 });
   await signIn(other);
   await openSection(other);
 
-  await pick(page, ".default-model-choice", "fable", "Claude Fable 5");
+  await pick(page, ".default-model-choice", "DeepSeek V4 Pro", "DeepSeek V4 Pro");
   await toast(page, "New sessions start with");
-  await page.locator(".setting.default-thinking").getByRole("radio", { name: "High", exact: true }).click();
-  await toast(page, "use High reasoning");
-  await page.locator(".setting.default-mode .segment", { hasText: "Smart" }).click();
-  await toast(page, "Smart mode");
   await pick(page, ".default-host-choice", "lap", "laptop");
   await toast(page, "start on laptop");
   await page.locator("#default-dir").fill("~/proj");
@@ -240,14 +247,14 @@ try {
   console.log(normalise(await chips(page)));
   await page.locator(".new-session").click();
   await page.waitForFunction(() => !document.querySelector(".new-session.opening"));
-  const freshModel = page.locator(".main.fresh .model-chip", { hasText: "Fable" });
+  const freshModel = page.locator(".main.fresh .model-chip", { hasText: "Pro" });
   await freshModel.waitFor();
   await page.reload();
   await freshModel.waitFor();
   await run(page, "second");
   await page.locator(".session-item .session-title", { hasText: "second" }).waitFor();
   await page.locator(".host-chip .chip-label", { hasText: laptopName }).waitFor();
-  await page.locator(".model-chip", { hasText: "Fable" }).waitFor();
+  await page.locator(".model-chip", { hasText: "Pro" }).waitFor();
   section("a new session");
   console.log(normalise(await chips(page)));
   await run(page, "/budget");
@@ -269,8 +276,8 @@ try {
     section(`phone ${tag}`);
     console.log(`fits: ${await fits(phone)}; targets: ${await targets(phone)}`);
     await screenshot(phone, `phone-${tag}`);
-    await phone.locator(".setting.default-mode").scrollIntoViewIfNeeded();
-    await screenshot(phone, `phone-${tag}-mode`);
+    await phone.locator(".setting.auto-archive").scrollIntoViewIfNeeded();
+    await screenshot(phone, `phone-${tag}-archive`);
     await phone.locator(".setting.default-budget").scrollIntoViewIfNeeded();
     await screenshot(phone, `phone-${tag}-limits`);
     await phone.locator(".default-host-choice").tap();
@@ -280,14 +287,34 @@ try {
     await phone.locator(".setting.default-host").waitFor();
     console.log(`after the picker: ${await phone.locator(".settings-dialog").count() ? "back on the settings" : "closed"}`);
     await phone.locator(".modal-back").tap();
-    await phone.locator(".settings-home-row.settings-tab-new-sessions").waitFor();
-    console.log(`back: ${(await phone.locator(".settings-tab-new-sessions").innerText()).replace(/\n+/g, " | ")}`);
+    await phone.locator(".settings-home-row.settings-tab-sessions").waitFor();
+    console.log(`back: ${(await phone.locator(".settings-tab-sessions").innerText()).replace(/\n+/g, " | ")}`);
+    await screenshot(phone, `phone-${tag}-home`);
+    await phone.locator(".settings-tab-tools").tap();
+    await phone.locator(".computer-monitor").waitFor();
+    await screenshot(phone, `phone-${tag}-tools`);
+    await phone.locator(".modal-back").tap();
+    await phone.locator(".settings-tab-notifications").tap();
+    await phone.locator(".setting.notify").waitFor();
+    await phone.locator(".modal-back").tap();
+    await phone.locator(".settings-tab-model-creator").tap();
+    await phone.locator(".pe-fork").waitFor();
+    await phone.waitForFunction(() => {
+      const fork = document.querySelector(".pe-fork").getBoundingClientRect();
+      return fork.bottom <= document.querySelector(".pe-foot").getBoundingClientRect().top + 1;
+    });
+    await screenshot(phone, `phone-${tag}-creator`);
+    await phone.locator(".pe-fork").tap();
+    await phone.locator("#preset-name").waitFor();
+    await screenshot(phone, `phone-${tag}-fork`);
+    if (await phone.locator(".preset-editor").evaluate(el => el.getBoundingClientRect().bottom > innerHeight + 1 || el.scrollWidth > el.clientWidth + 1))
+      throw new Error("Model creator overflow");
     await phone.context().close();
   }
 
   // Back to the built-ins, each by its own reset.
   await openSection(page);
-  for (const row of ["default-model", "default-thinking", "default-mode", "default-host", "default-dir", "default-fallback"]) {
+  for (const row of ["default-model", "default-host", "default-dir", "default-fallback"]) {
     await page.locator(`.setting.${row} .default-reset`).click();
     // The local button disappears optimistically. Wait for the saved change.
     await other.locator(`.setting.${row} .default-reset`).waitFor({ state: "detached" });

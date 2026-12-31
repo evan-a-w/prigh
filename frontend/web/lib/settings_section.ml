@@ -3,10 +3,12 @@ open! Core
 type t =
   | Appearance
   | Sessions
-  | New_sessions
+  | Notifications
+  | Tools
+  | Labs
   | Models
-  | Engines
-  | Usage
+  | Model_creator
+  | Engines (** Diagnostics opened explicitly with /adapters. *)
   | Memory
   | About_you
   | Custom_instructions
@@ -17,25 +19,16 @@ type t =
   | Account
 [@@deriving sexp_of, equal, enumerate]
 
-let available ?(composer = false) ~superuser () =
+let available ?composer:_ ~superuser () =
   List.filter all ~f:(function
     | Nix_store | Admin -> superuser
-    | Engines -> composer
-    | Appearance
-    | Sessions
-    | New_sessions
-    | Models
-    | Usage
-    | Memory
-    | About_you
-    | Custom_instructions
-    | Mcp
-    | Git_hosting
-    | Account -> true)
+    | Engines -> false
+    | _ -> true)
 ;;
 
-let visible ?composer t ~superuser =
-  if List.mem (available ?composer ~superuser ()) t ~equal
+let visible ?(composer = false) t ~superuser =
+  if
+    (composer && equal t Engines) || List.mem (available ~superuser ()) t ~equal
   then t
   else Appearance
 ;;
@@ -43,17 +36,19 @@ let visible ?composer t ~superuser =
 let name = function
   | Appearance -> "Appearance"
   | Sessions -> "Sessions"
-  | New_sessions -> "New sessions"
+  | Notifications -> "Notifications"
+  | Tools -> "Tools"
+  | Labs -> "Labs"
   | Models -> "Models"
-  | Engines -> "Engines"
-  | Usage -> "Usage"
+  | Model_creator -> "Model creator"
+  | Engines -> "Engine diagnostics"
   | Memory -> "Memory"
   | About_you -> "About you"
   | Custom_instructions -> "Custom instructions"
   | Mcp -> "MCP servers"
   | Git_hosting -> "Git hosting"
   | Nix_store -> "Nix store"
-  | Admin -> "Admin"
+  | Admin -> "Backups"
   | Account -> "Account"
 ;;
 
@@ -62,22 +57,15 @@ let about = function
     "How this page looks. Saved for your account, so it follows you to every \
      browser you sign in on."
   | Sessions ->
-    "How the session list shows sessions, and how this browser tells you that \
-     something happened. Kept on the backend."
-  | New_sessions ->
-    "What a new session starts with. A change applies from the next new \
-     session: open ones keep theirs. Kept on the backend."
+    "Choose how sessions start, when they archive and what happens at a limit."
+  | Notifications -> "Choose when this browser alerts you."
+  | Tools -> "Control how tools interact with your computer."
+  | Labs -> "Manage logins, sharing and usage by lab."
   | Models ->
-    "The providers whose models you use, the models prigh uses for its own \
-     work, and when long conversations are summarised. Kept on the backend."
-  | Engines ->
-    "The agent CLIs the composer engine drives (Codex, Claude Code, ACP \
-     agents) on each tool host: whether they are installed and logged in. \
-     prigh only checks: install them and log in on the host itself."
-  | Usage ->
-    "Each login's usage: how much of its subscription's limits it has used, as \
-     the provider reports it (read when you open this page), and what ran on \
-     it. And whether a run stopped by a limit carries on when it resets."
+    "Choose models for background tasks and how long conversations are \
+     summarised."
+  | Model_creator -> "Create or fork a model preset."
+  | Engines -> "Installation and login checks on each tool host."
   | Memory ->
     "What you asked the model to remember, for later sessions. Kept on the \
      backend, for your account."
@@ -103,17 +91,19 @@ let about = function
 let arg = function
   | Appearance -> "appearance"
   | Sessions -> "sessions"
-  | New_sessions -> "new-sessions"
+  | Notifications -> "notifications"
+  | Tools -> "tools"
+  | Labs -> "labs"
   | Models -> "models"
+  | Model_creator -> "model-creator"
   | Engines -> "engines"
-  | Usage -> "usage"
   | Memory -> "memory"
   | About_you -> "user-info"
   | Custom_instructions -> "instructions"
   | Mcp -> "mcp"
   | Git_hosting -> "git"
   | Nix_store -> "nix"
-  | Admin -> "admin"
+  | Admin -> "backups"
   | Account -> "account"
 ;;
 
@@ -127,11 +117,16 @@ let of_arg s =
   if String.is_empty s
   then None
   else (
-    match List.find all ~f:(fun t -> String.equal (arg t) s) with
-    | Some t -> Some t
-    | None when String.is_prefix "behaviour" ~prefix:s -> Some Sessions
-    | None when String.is_prefix "defaults" ~prefix:s -> Some New_sessions
-    | None -> List.find all ~f:matches)
+    match s with
+    | "new-sessions" | "defaults" -> Some Sessions
+    | "engines" | "usage" -> Some Labs
+    | "admin" -> Some Admin
+    | _ ->
+      (match List.find all ~f:(fun t -> String.equal (arg t) s) with
+       | Some t -> Some t
+       | None when String.is_prefix "behaviour" ~prefix:s -> Some Sessions
+       | None when String.is_prefix "defaults" ~prefix:s -> Some Sessions
+       | None -> List.find all ~f:matches))
 ;;
 
 let tab_id t = "settings-tab-" ^ arg t

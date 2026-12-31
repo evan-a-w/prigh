@@ -473,6 +473,40 @@ let%expect_test
     |}]
 ;;
 
+let%expect_test "a default preset applies only on the next session" =
+  with_three_modes
+  @@ fun ~call ~call_ok ~show_state:_ ~model_summary:_ ~next_change:_ ->
+  let show state =
+    printf
+      "%s %s %s\n"
+      (Option.value_exn (string_at [ "model"; "key" ] state))
+      (Option.value_exn (string_at [ "thinking" ] state))
+      (Option.value_exn (string_at [ "approval_mode" ] state))
+  in
+  ignore (call_ok "hello" : Json.t);
+  show (call_ok "get_state");
+  ignore
+    (call_ok
+       ~params:
+         {|{"defaults_only":true,"config":{"default_preset":"custom:review","default_model":"backend:acp:antigravity/sol-6.2","default_compact_percent":42,"default_thinking":"off","approval_mode":"smart"}}|}
+       "set_config"
+     : Json.t);
+  show (call_ok "get_state");
+  ignore (call_ok "new_session" : Json.t);
+  show (call_ok "get_state");
+  List.iter [ 0; 81 ] ~f:(fun n ->
+    let params = sprintf {|{"config":{"default_compact_percent":%d}}|} n in
+    assert (
+      match Json.member "ok" (call ~params "set_config") with
+      | Some `False -> true
+      | _ -> false));
+  [%expect {|
+    deepseek/deepseek-flash high auto
+    deepseek/deepseek-flash high auto
+    backend:acp:antigravity/sol-6.2 off smart
+    |}]
+;;
+
 let%expect_test
     "default_model works for Native, Bridge, and Host (with default_host)"
   =

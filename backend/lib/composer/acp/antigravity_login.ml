@@ -422,7 +422,7 @@ let loss t = Login_token.loss t.token
 
 let bridge_login_hint =
   "Antigravity Bridge is not logged in on the backend. Choose a prigh login \
-   for Antigravity in Settings → Engines (/login google-antigravity adds one)"
+   for Antigravity with /adapters (/login google-antigravity adds one)"
 ;;
 
 let refused_hint t =

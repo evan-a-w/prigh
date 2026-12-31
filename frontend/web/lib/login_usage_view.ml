@@ -94,12 +94,6 @@ let parts m (l : Logins.Login.t) =
   windows @ List.filter_opt [ periods l; users m l ]
 ;;
 
-let shown m l =
-  match limits m l with
-  | Some ((Limits _ | Failed _), _) -> true
-  | _ -> not (List.is_empty (parts m l))
-;;
-
 let details m l =
   match parts m l with
   | [] -> Node.none

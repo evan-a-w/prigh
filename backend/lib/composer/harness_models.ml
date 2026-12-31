@@ -69,13 +69,13 @@ let failed ~label ~host_name ~prigh_login ~install why =
       Some "Start prigh's tool host there, or pick another host."
     | Not_installed, _ ->
       Some
-        "Install it there (prigh never installs it), then retry; Settings → \
-         Engines says what is missing."
+        "Install it there (prigh never installs it), then retry; /adapters \
+         says what is missing."
     | Login_refused, Some _ -> None (* [why] says what to do *)
     | _, None ->
       Some
-        "Check that it is installed and logged in there (Settings → Engines)."
-    | _, Some _ -> Some "Check that it is installed there (Settings → Engines)."
+        "Check that it is installed and logged in there (/adapters)."
+    | _, Some _ -> Some "Check that it is installed there (/adapters)."
   in
   let message =
     sprintf

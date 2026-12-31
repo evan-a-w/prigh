@@ -33,6 +33,8 @@ type t =
   ; approval_mode : Approval_mode.t
   ; permissions : Permissions.t
   ; default_model : string option
+  ; default_preset : string option [@sexp.option]
+  ; default_compact_percent : int option [@sexp.option]
   ; default_thinking : string option
   ; fallback_models : string list
   ; default_cwd : string option
@@ -182,6 +184,8 @@ let default =
   ; approval_mode = Auto
   ; permissions = Permissions.empty
   ; default_model = None
+  ; default_preset = None
+  ; default_compact_percent = None
   ; default_thinking = None
   ; fallback_models = []
   ; default_cwd = None
@@ -236,6 +240,19 @@ let of_json j =
     | Some _ -> Or_error.errorf "%s must be a string" name
   in
   let%bind default_model = optional_string "default_model" in
+  let%bind default_preset = optional_string "default_preset" in
+  let%bind default_compact_percent =
+    let invalid () =
+      Or_error.error_string "default_compact_percent must be between 1 and 80"
+    in
+    match Json.field j "default_compact_percent" with
+    | None | Some `Null -> Ok None
+    | Some (`Number n) ->
+      (match Int.of_string_opt n with
+       | Some n when n >= 1 && n <= 80 -> Ok (Some n)
+       | _ -> invalid ())
+    | _ -> invalid ()
+  in
   let%bind default_thinking = optional_string "default_thinking" in
   let%bind fallback_models = strings "fallback_models" in
   let%bind default_cwd = optional_string "default_cwd" in
@@ -331,6 +348,8 @@ let of_json j =
   ; approval_mode
   ; permissions
   ; default_model
+  ; default_preset
+  ; default_compact_percent
   ; default_thinking
   ; fallback_models
   ; default_cwd
@@ -363,6 +382,10 @@ let to_json t =
     ; "approval_mode", `String (Approval_mode.to_string t.approval_mode)
     ; "permissions", Permissions.to_json t.permissions
     ; "default_model", optional t.default_model
+    ; "default_preset", optional t.default_preset
+    ; ( "default_compact_percent"
+      , Option.value_map t.default_compact_percent ~default:`Null ~f:(fun n ->
+          `Number (Int.to_string n)) )
     ; "default_thinking", optional t.default_thinking
     ; "fallback_models", strings t.fallback_models
     ; "default_cwd", optional t.default_cwd

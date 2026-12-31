@@ -70,8 +70,7 @@ let every =
       ~argument:Settings
       ~args:"[section]"
       "settings"
-      "appearance, sessions, new sessions' defaults, models, git hosting and \
-       your account; a section opens at it (Ctrl+,)"
+      "open settings or a section such as sessions, tools, labs or model-creator (Ctrl+,)"
   ; c
       "new"
       "start a new session (/new ENGINE: on another engine or adapter, e.g. \

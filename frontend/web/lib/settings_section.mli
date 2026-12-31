@@ -5,11 +5,12 @@ open! Core
 type t =
   | Appearance
   | Sessions
-  | New_sessions (** what new sessions start with *)
+  | Notifications
+  | Tools
+  | Labs
   | Models
-  | Engines
-  (** the composer's agent CLIs on each host; only with the composer *)
-  | Usage (** the subscriptions' usage limits *)
+  | Model_creator
+  | Engines (** Diagnostics opened explicitly with /adapters. *)
   | Memory
   | About_you
   | Custom_instructions
@@ -20,8 +21,7 @@ type t =
   | Account
 [@@deriving sexp_of, equal, enumerate]
 
-(** The sections [superuser] (or not) sees, in order; [Engines] only when
-    the backend deploys the composer engine. *)
+(** Visible sections in navigation order. *)
 val available : ?composer:bool -> superuser:bool -> unit -> t list
 
 (** [t], or the first section when [superuser] cannot see it. *)

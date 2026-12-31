@@ -41,7 +41,7 @@ type t =
   | Mcp
   | Git_hosts
   | Engines
-  | Usage
+  | Model_creator
   | Auto_resume
   | Nix_store
   | Admin
@@ -72,7 +72,7 @@ let name = function
   | Computer_stop_on_input -> "Stop computer use on input"
   | Computer_stop_keybind -> "Computer use stop keybind"
   | Computer_monitor -> "Computer use monitor"
-  | Providers -> "Model providers"
+  | Providers -> "Labs"
   | Drafting_model -> "Drafting model"
   | Approval_model -> "Approval model"
   | Naming_model -> "Naming model"
@@ -90,8 +90,8 @@ let name = function
   | Mcp -> "MCP servers"
   | Git_hosts -> "Git hosts"
   | Engines -> "Agent CLIs"
-  | Usage -> "Usage limits"
-  | Admin -> "Admin"
+  | Model_creator -> "Model creator"
+  | Admin -> "Backups"
   | Nix_store -> "Nix store"
   | Account -> "Account"
 ;;
@@ -142,7 +142,9 @@ let keywords = function
     "computer use hotkey shortcut emergency stop keybind escape"
   | Computer_monitor ->
     "computer use screen display monitor output pipewire portal ask"
-  | Providers -> "login logout keys auth"
+  | Providers ->
+    "providers login logout keys auth subscription usage quota rate limits \
+     claude chatgpt codex"
   | Drafting_model -> "generate commit pull request"
   | Approval_model -> "smart mode judge"
   | Naming_model -> "titles names"
@@ -161,7 +163,7 @@ let keywords = function
   | Git_hosts -> "github forgejo forge git hosting sign in"
   | Engines ->
     "engines composer adapters codex claude code acp installed logged in"
-  | Usage -> "subscription quota rate limits claude chatgpt codex"
+  | Model_creator -> "preset create fork customise model"
   | Admin -> "back up now daily backups schedule time restore"
   | Nix_store -> "garbage collect disk"
   | Account -> "sign out user"
@@ -196,25 +198,25 @@ let page t : (Settings_section.t * string) option =
   | Font -> Some (Appearance, "Font")
   | Code_font -> Some (Appearance, "Code font")
   | Archive_after -> Some (Sessions, "Archive after")
-  | Notifications -> Some (Sessions, "Notifications")
-  | Computer_stop_on_input -> Some (Sessions, "Stop on mouse or keyboard input")
-  | Computer_stop_keybind -> Some (Sessions, "Stop keybind")
-  | Computer_monitor -> Some (Sessions, "Monitor")
-  | Default_model -> Some (New_sessions, "Model")
-  | Default_thinking -> Some (New_sessions, "Thinking")
-  | Default_mode -> Some (New_sessions, "Mode")
-  | Default_host -> Some (New_sessions, "Tool host")
-  | Default_directory -> Some (New_sessions, "Starting directory")
-  | Fallback_models -> Some (New_sessions, "Fallback models")
-  | Budget -> Some (New_sessions, "Budget")
-  | Providers -> Some (Models, "Model providers")
+  | Notifications -> Some (Notifications, "Notifications")
+  | Computer_stop_on_input -> Some (Tools, "Stop on mouse or keyboard input")
+  | Computer_stop_keybind -> Some (Tools, "Stop keybind")
+  | Computer_monitor -> Some (Tools, "Monitor")
+  | Default_model -> Some (Sessions, "Model")
+  | Default_thinking -> None
+  | Default_mode -> None
+  | Default_host -> Some (Sessions, "Tool host")
+  | Default_directory -> Some (Sessions, "Starting directory")
+  | Fallback_models -> Some (Sessions, "Fallback models")
+  | Budget -> Some (Sessions, "Budget")
+  | Providers -> Some (Labs, "Labs")
   | Drafting_model -> Some (Models, "Drafting")
   | Approval_model -> Some (Models, "Approvals")
   | Naming_model -> Some (Models, "Naming")
   | Summary_model -> Some (Models, "Summaries")
   | Compact_at -> Some (Models, "Compact at")
   | Mask -> Some (Models, "Mask old tool outputs")
-  | Auto_resume -> Some (Usage, "Resume after a usage limit")
+  | Auto_resume -> Some (Sessions, "Resume after a usage limit")
   | Memory -> Some (Memory, "Use memory")
   | Memory_note_limit -> Some (Memory, "Max note size")
   | Memory_total_limit -> Some (Memory, "Max notes")
@@ -226,8 +228,8 @@ let page t : (Settings_section.t * string) option =
   | Mcp -> Some (Mcp, "MCP servers")
   | Git_hosts -> Some (Git_hosting, "Git hosting")
   | Engines -> Some (Engines, "Agent CLIs")
-  | Usage -> Some (Usage, "Usage")
-  | Admin -> Some (Admin, "Admin")
+  | Model_creator -> Some (Model_creator, "Model creator")
+  | Admin -> Some (Admin, "Backups")
   | Nix_store -> Some (Nix_store, "Nix store")
   | Account -> Some (Account, "Account")
 ;;

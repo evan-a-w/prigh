@@ -13,8 +13,8 @@ type t =
    lab, an account label, a host name or matching usage windows. *)
 let identity id name =
   match id with
-  | "codex" | "openai-codex" | "openai" -> "openai", "OpenAI"
-  | "claude" | "anthropic" -> "anthropic", "Anthropic"
+  | "backend:codex" | "codex" | "openai-codex" | "openai" -> "openai", "OpenAI"
+  | "backend:claude" | "claude" | "anthropic" -> "anthropic", "Anthropic"
   | "google"
   | "google-antigravity"
   | "google-gemini-cli"

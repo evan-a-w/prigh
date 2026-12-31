@@ -30,7 +30,7 @@ let section () =
   let h = H.create ~state:(H.state_json ~fields:[ "hosts", hosts ] ()) () in
   H.quiet h (fun () ->
     H.act h Open_settings;
-    H.act h (Settings_section New_sessions));
+    H.act h (Settings_section Sessions));
   h
 ;;
 
@@ -38,28 +38,67 @@ let panel h = H.text h ~selector:".settings-panel"
 
 let%expect_test "model: picked, shown, reset" =
   let h = section () in
+  let module E = Prigh_web.Preset_editor in
+  let custom =
+    { Prigh_protocol.Model_preset.id = "custom:review"
+    ; name = "Review"
+    ; model = "anthropic/claude-sonnet-5"
+    ; thinking = "high"
+    ; compaction = Some 45
+    ; access = Some "smart"
+    }
+  in
+  H.quiet h (fun () ->
+    H.act
+      h
+      (Restore_prefs
+         { prefs =
+             [ { key = "web.model-presets"
+               ; value = Some (E.encode [ custom ] [])
+               }
+             ]
+         ; legacy = false
+         }));
   H.click h ~selector:".default-model-choice";
   H.text h ~selector:".modal";
   [%expect
     {|
     (Pick_default Model)
     (Focus picker-input)
-    New sessions' model
+    Default model
     (Close (Esc))
     []
-    Auto From signed-in providers ✓
-    Claude Opus 5.5 Anthropic, 200k ctx
-    Claude Sonnet 5 Anthropic, 200k ctx
-    GPT-6 OpenAI API, 200k ctx, not logged in
-    DeepSeek Chat DeepSeek, 200k ctx, not logged in
+    GPT-6.3-Astra OpenAI
+    GPT-6.2-Sol OpenAI
+    GPT-6.1 Terra OpenAI
+    GPT-6 Luna OpenAI
+    Opus 5.6 Anthropic
+    Opus 5.5 Anthropic
+    Sonnet 5.6 Anthropic
+    Fable 5.2 Anthropic
+    Haiku 5.5 Anthropic
+    Gemini Helium Google
+    Gemini 4 Hydrogen Google
+    Gemini 4 Neon Google
+    Gemini 4 Carbon Google
+    Gemini 4 Argon Google
+    DeepSeek V4 Pro DeepSeek
+    DeepSeek Flash DeepSeek
+    Review Anthropic
     ↑↓ to move, Enter to choose, Esc to close
     |}];
-  H.quiet h (fun () -> H.act h (Picker_query "sonnet"));
+  H.quiet h (fun () -> H.act h (Picker_query "review"));
   H.key h "Enter" ~target:Field;
   H.reply
     h
     "set_config"
-    (config [ "default_model", `String "anthropic/claude-sonnet-5" ]);
+    (config
+       [ "default_model", `String "anthropic/claude-sonnet-5"
+       ; "default_preset", `String "custom:review"
+       ; "default_compact_percent", `Number "45"
+       ; "default_thinking", `String "high"
+       ; "approval_mode", `String "smart"
+       ]);
   H.text h ~selector:".setting.default-model";
   H.text h ~selector:".toast:last-child";
   [%expect
@@ -68,13 +107,21 @@ let%expect_test "model: picked, shown, reset" =
     (Focus dialog)
     (Rpc (method_ set_config)
      (params
-      ((config ((default_model anthropic/claude-sonnet-5))) (defaults_only true)))
-     (tag (Default_set (Model (anthropic/claude-sonnet-5)))))
-    (Expire_toast (id 0) (after_ms 4180))
+      ((config
+        ((approval_mode smart) (default_model anthropic/claude-sonnet-5)
+         (default_preset custom:review) (default_compact_percent 45)
+         (default_thinking high)))
+       (defaults_only true)))
+     (tag
+      (Default_set
+       (Preset
+        ((id custom:review) (name Review) (model anthropic/claude-sonnet-5)
+         (thinking high) (compaction (45)) (access (smart)))))))
+    (Expire_toast (id 0) (after_ms 3820))
     Model
-    New sessions start with Claude Sonnet 5.
-    (Claude Sonnet 5) (This session’s) (Back to the built-in: Auto)
-    New sessions start with Claude Sonnet 5 (open sessions keep theirs)
+    The preset sets the engine, reasoning and access for new sessions.
+    (Review · Anthropic) (Back to the built-in: Auto)
+    New sessions start with Review (open sessions keep theirs)
     |}];
   H.click h ~selector:".setting.default-model .default-reset";
   H.reply h "set_config" (config []);
@@ -83,63 +130,39 @@ let%expect_test "model: picked, shown, reset" =
     {|
     (Set_default (Model ()))
     (Rpc (method_ set_config)
-     (params ((config ((default_model null))) (defaults_only true)))
+     (params
+      ((config
+        ((default_model null) (default_preset null)
+         (default_compact_percent null) (default_thinking null)))
+       (defaults_only true)))
      (tag (Default_set (Model ()))))
     (Expire_toast (id 1) (after_ms 4740))
     Model
-    The backend picks a model from your signed-in providers.
-    (Auto) (This session’s)
+    The preset sets the engine, reasoning and access for new sessions.
+    (Auto)
     |}]
 ;;
 
-let%expect_test "thinking and mode: segmented, for new sessions only" =
+let%expect_test
+    "session defaults are presets, tools and notifications have their own pages"
+  =
   let h = section () in
-  H.click h ~selector:".setting.default-thinking .segment:nth-child(4)";
-  H.reply h "set_config" (config [ "default_thinking", `String "high" ]);
-  H.elements h ~selector:".setting.default-thinking .segment.on";
-  H.text h ~selector:".setting.default-thinking";
-  H.click h ~selector:".setting.default-thinking .default-reset";
-  H.reply h "set_config" (config []);
-  H.elements h ~selector:".setting.default-thinking .default-reset";
-  [%expect
-    {|
-    (Set_default (Thinking (low)))
-    (Rpc (method_ set_config)
-     (params ((config ((default_thinking low))) (defaults_only true)))
-     (tag (Default_set (Thinking (low)))))
-    (Expire_toast (id 0) (after_ms 3820))
-    <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:h-auto narrow:justify-start narrow:min-h-11 narrow:py-2 narrow:text-left narrow:w-full on outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
-    Thinking
-    How hard new sessions think, on models that can. A model without the level takes its nearest one.
-    (Off answer straight away) (Model default varies by model) (Minimal barely) (Low a little) (Medium some) (High more) (Xhigh a lot, for long agentic work) (Max as much as the model allows)
-    (Back to the built-in: Model default)
-    (Set_default (Thinking ()))
-    (Rpc (method_ set_config)
-     (params ((config ((default_thinking null))) (defaults_only true)))
-     (tag (Default_set (Thinking ()))))
-    (Expire_toast (id 1) (after_ms 4220))
-    |}];
-  H.click h ~selector:".setting.default-mode .segment:nth-child(1)";
-  H.reply h "set_config" (config [ "approval_mode", `String "smart" ]);
-  H.text h ~selector:".setting.default-mode";
-  H.text h ~selector:".toast:last-child";
-  (* This session keeps its mode. *)
-  print_endline
-    (Option.value_map (H.model h).state ~default:"?" ~f:(fun s ->
-       Prigh_protocol.Approval_mode.to_string s.approval_mode));
-  [%expect
-    {|
-    (Set_default (Mode (Approval Smart)))
-    (Rpc (method_ set_config)
-     (params ((config ((approval_mode smart))) (defaults_only true)))
-     (tag (Default_set (Mode (Approval Smart)))))
-    (Expire_toast (id 2) (after_ms 3900))
-    Mode
-    Smart checks risky actions. Full access runs tools without asking.
-    (Smart) (Full access)
-    (Back to the built-in: Full access)
-    New sessions start in Smart mode (open sessions keep theirs)
-    auto
+  H.text h ~selector:".settings-group-head";
+  List.iter
+    [ ".default-thinking"; ".default-mode"; ".computer-monitor"; ".notify" ]
+    ~f:(fun selector -> H.elements h ~selector);
+  H.act h (Settings_section Tools);
+  H.text h ~selector:".settings-group-head";
+  H.act h (Settings_section Notifications);
+  H.text h ~selector:".setting.notify";
+  [%expect {|
+    Defaults New sessions only
+    Session list
+    Limits
+    Computer use
+    Notifications This browser
+    Tell you when a turn ends or something waits for you while this tab is hidden. The browser has not been asked yet: Allow asks it.
+    (Allow) (Turn notifications off (/notify off))
     |}]
 ;;
 
@@ -409,12 +432,11 @@ let%expect_test "budget: switched on, dollars, refused, off and on again" =
 
 let%expect_test "a refused change shows the backend's again" =
   let h = section () in
-  H.click h ~selector:".setting.default-thinking .segment:nth-child(5)";
+  H.act h (Set_default (Thinking (Some "medium")));
   H.fail h "set_config" "the disk is full";
   H.text h ~selector:".toast:last-child";
   [%expect
     {|
-    (Set_default (Thinking (medium)))
     (Rpc (method_ set_config)
      (params ((config ((default_thinking medium))) (defaults_only true)))
      (tag (Default_set (Thinking (medium)))))

@@ -51,21 +51,14 @@ let set_default ~inject change = inject (Action.Set_default change)
 
 let model (m : App.Model.t) (config : Config.t option) ~inject =
   let key = Option.bind config ~f:(fun c -> c.default_model) in
-  let current = Option.value_map key ~default:"Auto" ~f:(model_name m) in
-  let this =
-    Option.map m.state ~f:(fun s ->
-      let name = Llm.display_name s.model in
-      match Reasoning.chip_label s.model ~current:s.thinking with
-      | Some level -> sprintf "%s · thinking %s" name level
-      | None -> name)
+  let current =
+    Option.value_map config ~default:"Auto" ~f:(fun c ->
+      New_default.label m.presets m.models c)
   in
   row
     ~cls:"default-model"
     ~name:"Model"
-    ~about:
-      (match key with
-       | Some _ -> sprintf "New sessions start with %s." current
-       | None -> "The backend picks a model from your signed-in providers.")
+    ~about:"The preset sets the engine, reasoning and access for new sessions."
     ?note:(Option.value_map config ~default:(Some waiting) ~f:(fun _ -> None))
     [ select
         ~cls:"default-model-choice"
@@ -74,82 +67,11 @@ let model (m : App.Model.t) (config : Config.t option) ~inject =
         ~disabled:(Option.is_none config)
         ~on_click:(inject (Action.Pick_default Model))
         current
-    ; button
-        ~cls:"small ghost default-model-this"
-        ~title:
-          (match this with
-           | Some this ->
-             sprintf
-               "Start new sessions with %s, its thinking level too \
-                (/change_default)"
-               this
-           | None -> "/change_default")
-        ~disabled:(Option.is_none config || Option.is_none m.state)
-        ~on_click:(inject (Action.Run "/change_default"))
-        [ Node.text "This session’s" ]
     ; reset
         ~name:"Model"
         ~builtin:"Auto"
         ~set:(Option.is_some key)
         ~on_click:(set_default ~inject (Model None))
-    ]
-;;
-
-let thinking (m : App.Model.t) (config : Config.t option) ~inject =
-  let choice = New_default.thinking_choice m.models config in
-  let set = Option.bind config ~f:(fun c -> c.default_thinking) in
-  let current =
-    Thinking.normalize (Option.value set ~default:New_default.builtin_thinking)
-  in
-  row
-    ~cls:"default-thinking"
-    ~name:"Thinking"
-    ~about:
-      "How hard new sessions think, on models that can. A model without the \
-       level takes its nearest one."
-    ?note:(Option.value_map config ~default:(Some waiting) ~f:(fun _ -> None))
-    [ choice_list
-        ~disabled:(Option.is_none config)
-        ~label:"New sessions' thinking"
-        (List.map Thinking.all ~f:(fun level ->
-           let label, detail = choice level in
-           ( label
-           , detail
-           , sprintf "New sessions · %s" label
-           , Option.is_some config && String.equal level current
-           , set_default ~inject (Thinking (Some level)) )))
-    ; reset
-        ~name:"Thinking"
-        ~builtin:(fst (choice New_default.builtin_thinking))
-        ~set:(Option.is_some set)
-        ~on_click:(set_default ~inject (Thinking None))
-    ]
-;;
-
-let mode_label mode = Web_mode.label mode
-
-let mode (config : Config.t option) ~inject =
-  let current = Option.map config ~f:Default_mode.of_config in
-  row
-    ~cls:"default-mode"
-    ~name:"Mode"
-    ~about:"Smart checks risky actions. Full access runs tools without asking."
-    ?note:(Option.value_map current ~default:(Some waiting) ~f:(fun _ -> None))
-    [ segmented
-        ~disabled:(Option.is_none current)
-        ~label:"New sessions' mode"
-        (List.map Web_mode.defaults ~f:(fun mode ->
-           ( mode_label mode
-           , sprintf "New sessions start in %s mode" (mode_label mode)
-           , Option.equal Default_mode.equal current (Some mode)
-           , set_default ~inject (Mode mode) )))
-    ; reset
-        ~name:"Mode"
-        ~builtin:(mode_label New_default.builtin_mode)
-        ~set:
-          (Option.exists current ~f:(fun mode ->
-             not (Default_mode.equal mode New_default.builtin_mode)))
-        ~on_click:(set_default ~inject (Mode New_default.builtin_mode))
     ]
 ;;
 
@@ -364,20 +286,18 @@ let budget (m : App.Model.t) (config : Config.t option) ~inject =
     ]
 ;;
 
-let groups (m : App.Model.t) ~inject =
-  let config = m.config in
-  [ group
-      ~title:"Start with"
-      ~note:"From the next new session"
-      [ model m config ~inject
-      ; thinking m config ~inject
-      ; mode config ~inject
-      ; host m config ~inject
-      ; dir m config ~inject
-      ]
-  ; group
-      ~title:"Limits"
-      ~note:"Every session without its own"
-      [ fallback m config ~inject; budget m config ~inject ]
-  ]
+let defaults (m : App.Model.t) ~inject =
+  group
+    ~title:"Defaults"
+    ~note:"New sessions only"
+    [ model m m.config ~inject
+    ; host m m.config ~inject
+    ; dir m m.config ~inject
+    ]
+;;
+
+let limits (m : App.Model.t) ~inject ~resume =
+  group
+    ~title:"Limits"
+    [ fallback m m.config ~inject; budget m m.config ~inject; resume ]
 ;;

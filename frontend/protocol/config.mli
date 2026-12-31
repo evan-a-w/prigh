@@ -20,6 +20,8 @@ type t =
     (** the mode new sessions start in ([confirm_tools] from older backends) *)
   ; permissions : Permissions.t
   ; default_model : string option
+  ; default_preset : string option [@sexp.option]
+  ; default_compact_percent : int option [@sexp.option]
   ; default_thinking : string option
   ; fallback_models : string list
     (** model keys that take over, in order, when a model's usage runs out *)

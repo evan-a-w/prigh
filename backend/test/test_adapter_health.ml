@@ -160,7 +160,7 @@ let%expect_test "Codex's sandbox: probed with [codex sandbox -- true]" =
     probing h2
     (Unavailable "no user namespaces")
     |}];
-  (* What Settings → Engines says of it. *)
+  (* What /adapters says of it. *)
   show
     [ Adapter_health.Status.with_evidence
         ~no_sandbox:"no user namespaces"
@@ -426,7 +426,7 @@ let%expect_test "Bridge login advice points to the backend's login choice" =
   [%expect
     {|
     auth: "logged_out"
-    problem: "Antigravity Bridge is not logged in on the backend. Choose a prigh login for Antigravity in Settings → Engines (/login google-antigravity adds one)"
+    problem: "Antigravity Bridge is not logged in on the backend. Choose a prigh login for Antigravity with /adapters (/login google-antigravity adds one)"
     |}]
 ;;
 

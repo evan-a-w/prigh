@@ -265,7 +265,7 @@ let%expect_test
   let h = H.create () in
   H.quiet h (fun () ->
     H.act h Open_settings;
-    H.act h (Settings_section Sessions));
+    H.act h (Settings_section Tools));
   let show_rows () =
     H.text h ~selector:".setting.computer-stop-on-input";
     H.text h ~selector:".setting.computer-stop-keybind"
@@ -397,7 +397,7 @@ let%expect_test
               ]
             ()));
     H.act h Open_settings;
-    H.act h (Settings_section Sessions));
+    H.act h (Settings_section Tools));
   H.text h ~selector:".setting.computer-monitor";
   H.elements h ~selector:"#computer-monitor";
   H.elements h ~selector:".computer-monitor-chip";

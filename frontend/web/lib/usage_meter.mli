@@ -1,7 +1,7 @@
 open! Core
 open! Import
 
-(** A usage limit window's pieces, as Settings → Usage and each login's row
+(** A usage limit window's pieces, as Settings → Labs and each login's row
     show them. *)
 
 (** When the limits [u] were read, or the clock's time since. *)

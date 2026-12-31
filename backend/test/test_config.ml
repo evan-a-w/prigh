@@ -35,6 +35,8 @@ let%expect_test "save then load round trips" =
     ; approval_mode = Ask
     ; permissions = Approval.Rules.empty
     ; default_model = Some "anthropic/claude-fable-5"
+    ; default_preset = Some "custom:review"
+    ; default_compact_percent = Some 52
     ; default_thinking = Some (On (Some High))
     ; fallback_models = []
     ; default_cwd = None
@@ -109,12 +111,15 @@ let%expect_test "save then load round trips" =
       "approval_model": "anthropic/claude-haiku-4-5",
       "memory_note_max_bytes": 4000,
       "memory_max_notes": 500,
-      "trace": "detailed"
+      "trace": "detailed",
+      "default_preset": "custom:review",
+      "default_compact_percent": 52
     }
     (Ok
      ((scoped_models (anthropic/claude-fable-5 deepseek-v4-pro))
       (approval_mode Ask) (permissions ((allow ()) (ask ()) (deny ())))
-      (default_model (anthropic/claude-fable-5)) (default_thinking ((On (High))))
+      (default_model (anthropic/claude-fable-5)) (default_preset custom:review)
+      (default_compact_percent 52) (default_thinking ((On (High))))
       (fallback_models ()) (default_cwd ()) (default_host ())
       (worktrees_dir ~/work/trees) (max_budget_usd ())
       (resume_on_limit_reset true) (ask_user_timeout_seconds 600)

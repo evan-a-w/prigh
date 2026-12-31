@@ -342,7 +342,7 @@ let%expect_test
           ())
        ~suffix:"}"
      ^ codex_engine
-     ^ {|,"harness_models":{"state":"failed","problem":"not_logged_in","summary":"not logged in on srv","message":"Codex on srv could not list its models: Codex is not logged in. Check that it is installed and logged in there (Settings → Engines).","fixes":[{"kind":"engines"},{"kind":"retry"}]}}|}
+     ^ {|,"harness_models":{"state":"failed","problem":"not_logged_in","summary":"not logged in on srv","message":"Codex on srv could not list its models: Codex is not logged in. Check that it is installed and logged in there (Engine diagnostics).","fixes":[{"kind":"engines"},{"kind":"retry"}]}}|}
     );
   status h;
   command h "/model";
@@ -361,7 +361,7 @@ let%expect_test
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
     Model: Codex: not logged in on srv  (2)
     / ▏
-    ▸  Settings → Engines  /adapters refresh  Codex on srv could not list its model…
+    ▸  Engine diagnostics  /adapters refresh  Codex on srv could not list its model…
        Retry               /adapters retry  Codex on srv could not list its models:…
     ────────────────────────────────────────────────────────────────────────────────
     >

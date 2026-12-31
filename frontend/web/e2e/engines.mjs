@@ -8,7 +8,7 @@
 // text, the model chip naming the model, a command Codex asks to run
 // answered in the approval dialog, a
 // control Codex sessions do not have (/btw) refused with the reason, and
-// Settings → Engines: each CLI's state on the host, with what to do. On a
+// Engine diagnostics: each CLI's state on the host, with what to do. On a
 // desktop and two phones (390x844, 320x640, touch, the larger as an
 // installed PWA with the safe area's insets), the phones checked as
 // mobile.mjs does. Run by prigh_web.sh; prints normalised snapshots (the
@@ -387,8 +387,8 @@ async function checkCodex() {
   section("a control Codex sessions do not have");
   console.log(flat(await refused.innerText()));
 
-  // 5. Settings → Engines: each CLI on the host, and what to do.
-  await send("/settings engines");
+  // 5. Engine diagnostics: each CLI on the host, and what to do.
+  await send("/adapters");
   const settings = page.locator(".settings-dialog");
   await settings.waitFor();
   const codexRow = settings.locator(".adapter-status.adapter-codex");
@@ -398,7 +398,7 @@ async function checkCodex() {
   // Done checking: the button says Refresh again.
   await page.waitForFunction(() => !document.querySelector(".settings-dialog .adapters-refresh")?.innerText.includes("Checking"));
   await settled(settings);
-  section("Settings → Engines");
+  section("Engine diagnostics");
   console.log(clean(await settings.locator(".adapters-refresh").innerText()));
   for (const row of [codexRow, claudeRow]) console.log(clean(await row.innerText()));
   console.log(`copy: ${await claudeRow.locator("button").getAttribute("title")}`);

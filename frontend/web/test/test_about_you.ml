@@ -123,10 +123,10 @@ let%expect_test "opening reads it; the form's fields; what it is for" =
     textarea about-you-background 1000 Skills and experience
     textarea about-you-anything-else 4000 Other preferences
     General
-    (Appearance) (Sessions) (New sessions)
+    (Appearance) (Sessions) (Notifications) (Tools)
     Models
-    (Models) (Usage)
-    You
+    (Labs) (Models) (Model creator)
+    Instructions
     (Memory) (About you) (Custom instructions)
     Integrations
     (MCP servers) (Git hosting)

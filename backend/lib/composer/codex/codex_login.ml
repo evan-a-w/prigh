@@ -192,7 +192,7 @@ let fallback_notice t ~version why =
     sprintf
       "%s did not take prigh's ChatGPT login %S (%s): %s. Update Codex there \
        (npm install -g @openai/codex) to run on prigh's, or choose Codex's own \
-       login in Settings → Engines."
+       login with /adapters."
       (match version with
        | Some v -> "Codex " ^ v
        | None -> "Codex")

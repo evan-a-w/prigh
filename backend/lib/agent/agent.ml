@@ -1441,6 +1441,8 @@ let save_as_default t =
       t
       { config with
         default_model = Some (Model.key t.model)
+      ; default_preset = None
+      ; default_compact_percent = Session.compact_percent t.session
       ; default_thinking = Some t.thinking
       })
 ;;
