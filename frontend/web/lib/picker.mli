@@ -48,5 +48,8 @@ val selected_item : t -> Item.t option
 (** Emptied, the highlight goes back to the marked item. *)
 val set_query : t -> string -> t
 
+(** Group a fresh search by detail, keeping groups in first-match order. *)
+val group_by_detail : t -> t
+
 (** Moves the highlight by [delta], clamped. *)
 val move : t -> int -> t

@@ -7,12 +7,12 @@ terminal as it found it. The other groups run only in the slow tier (`PRIGH_TEST
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   >
-  $TMP/cwd  DeepSeek V4.1 Flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
+  $TMP/cwd  DeepSeek V4.1 Flash  think:high  mode:auto  ctx:0.0%/1.0M  $0.00
   === typed
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   > hello there
-  $TMP/cwd  DeepSeek V4.1 Flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
+  $TMP/cwd  DeepSeek V4.1 Flash  think:high  mode:auto  ctx:0.0%/1.0M  $0.00
   === after reply
     prigh in $TMP/cwd · /help · Esc aborts · Ctrl+C twice quits
   
@@ -21,9 +21,9 @@ terminal as it found it. The other groups run only in the slow tier (`PRIGH_TEST
     faux reply
   ────────────────────────────────────────────────────────────────────────────────────────────────────
   >
-  $TMP/cwd  DeepSeek V4.1 Flash  think:default  mode:auto  ctx:0.0%/1.0M  $0.00
+  $TMP/cwd  DeepSeek V4.1 Flash  think:high  mode:auto  ctx:0.0%/1.0M  $0.00
   === after first C-c
-  DeepSeek V4.1 Flash  think:default  mode:auto  view:normal  ctx:0.0%/1.0M  $0.00  Ctrl+C again quits
+  DeepSeek V4.1 Flash  think:high  mode:auto  view:normal  ctx:0.0%/1.0M  $0.00  Ctrl+C again quits
   === exited (tty flags)
   EXITED
   ixon isig icanon iexten echo

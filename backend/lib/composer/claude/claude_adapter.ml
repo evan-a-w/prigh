@@ -111,17 +111,22 @@ module Make (Config : sig
   let model_of (m : Claude_codec.Model_info.t) =
     let thinking_levels =
       match m.efforts with
-      | Some (_ :: _ as efforts) ->
-        List.filter_map efforts ~f:Thinking.Level.of_string
-      | Some [] | None -> thinking_levels
+      | Some efforts -> List.filter_map efforts ~f:Thinking.Level.of_string
+      | None -> thinking_levels
     in
-    External_model.model
-      ~adapter:id
-      ~name:(name_of m)
-      ?resolved:m.resolved
-      ~thinking_levels
-      ~can_disable_thinking:true
-      m.value
+    let model =
+      External_model.model
+        ~adapter:id
+        ~name:(name_of m)
+        ?resolved:m.resolved
+        ~thinking_levels
+        ~can_disable_thinking:true
+        m.value
+    in
+    match Option.bind m.default_effort ~f:Thinking.Level.of_string with
+    | Some level when List.mem thinking_levels level ~equal:Thinking.Level.equal
+      -> { model with thinking_default = Some (On (Some level)) }
+    | _ -> model
   ;;
 
   (* "Use the default model (currently Opus 5 (1M context)) · …": the model
@@ -173,6 +178,45 @@ module Make (Config : sig
           }
       in
       { first with name } :: List.map rest ~f:model_of
+  ;;
+
+  (* The bridge may advertise only rolling aliases. Keep them for saved
+     sessions, and offer full --model ids only for advertised families. *)
+  let catalog_models (info : Claude_codec.Init_info.t) =
+    let models = models_of info.models in
+    if not backend_hosted
+    then models
+    else (
+      let pins =
+        List.filter_map
+          External_model.claude_versions
+          ~f:(fun (family, value, display_name) ->
+            let%bind.Option () =
+              Option.some_if
+                ((not (List.mem info.unavailable value ~equal:String.equal))
+                 && not
+                      (List.exists models ~f:(fun m -> String.equal m.id value))
+                )
+                ()
+            in
+            let%map.Option alias =
+              List.find info.models ~f:(fun m ->
+                String.equal m.value family
+                || String.equal m.value (family ^ "[1m]"))
+            in
+            model_of
+              { alias with
+                value
+              ; display_name
+              ; description = None
+              ; resolved = Some value
+              ; default_effort =
+                  (match alias.resolved with
+                   | Some id when String.equal id value -> alias.default_effort
+                   | _ -> None)
+              })
+      in
+      models @ pins)
   ;;
 
   let mcp_config ~injected (start : Adapter.Start.t) =
@@ -453,7 +497,7 @@ module Make (Config : sig
         (Adapter.Start_error.Failed
            (Error.createf "Claude Code refused to start: %s" message))
     | Initialized info ->
-      t.models <- models_of info.models;
+      t.models <- catalog_models info;
       take_login t start info;
       Ok t
     | _ -> Ok t

@@ -68,7 +68,20 @@ let rail (m : App.Model.t) ~offered ~inject =
   | [] -> Node.none
 ;;
 
-let row (m : App.Model.t) ~searching ~selected ~inject i (item : Picker.Item.t) =
+let provider_heading m provider =
+  div
+    ~cls:"model-list-head"
+    [ Provider_mark.view provider; Node.text (provider_name m provider) ]
+;;
+
+let row
+      (m : App.Model.t)
+      ~show_provider
+      ~selected
+      ~inject
+      i
+      (item : Picker.Item.t)
+  =
   if String.equal item.id App.more_id
   then
     Node.div
@@ -107,26 +120,20 @@ let row (m : App.Model.t) ~searching ~selected ~inject i (item : Picker.Item.t) 
         ; Attr.create "aria-checked" (Bool.to_string item.marked)
         ; Attr.on_click (fun _ -> inject (Action.Picker_choose item.id))
         ]
-      [ (match model with
-         | Some l ->
-           Provider_mark.view
-             (Provider_mark.of_model ~provider:l.provider ~name:l.name)
-         | None -> Node.none)
+      [ (if show_provider then Provider_mark.view item.detail else Node.none)
       ; Node.span
           ~attrs:[ Attr.class_ "model-name" ]
           [ Node.text item.label
           ; (if Option.exists preset ~f:(Fn.non Preset_editor.builtin)
              then Preset_editor_view.custom_icon ()
              else Node.none)
-          ; (match model with
-             | Some l when searching ->
-               span
-                 ~cls:"model-provider"
-                 (provider_name m (Preset_editor.maker l))
-             | _ -> Node.none)
           ]
       ; (match preset with
-         | Some p -> span ~cls:"model-effort" (Preset_editor.effort model p)
+         | Some p ->
+           Option.value_map
+             (Preset_editor.effort model p)
+             ~default:Node.none
+             ~f:(fun label -> span ~cls:"model-effort" label)
          | None when item.marked -> span ~cls:"model-effort" "Current"
          | _ -> Node.none)
       ; (if i < 9
@@ -179,72 +186,53 @@ let reasoning (m : App.Model.t) ~inject =
       | _ -> List.find m.models ~f:(fun l -> String.equal l.key key))
   in
   match model, m.state with
+  | Some model, Some _
+    when model.supports_thinking
+         && Option.is_none (Reasoning.known_default model) -> Node.none
   | Some model, Some state when model.supports_thinking ->
     let current = Option.value m.pending.thinking ~default:state.thinking in
     let saved =
       Option.value_map (App.current_preset m) ~default:"default" ~f:(fun p ->
         p.thinking)
     in
-    let default =
-      if String.equal saved "default"
-      then Reasoning.known_default model
-      else Some saved
-    in
+    let default = Reasoning.resolve model saved in
     Node.div
       ~attrs:
         [ Attr.class_ "model-reasoning"
         ; Attr.role "group"
         ; Attr.create "aria-label" ("Reasoning for " ^ model.name)
         ]
-      ((div
-          ~cls:"model-reasoning-head"
-          [ span ~cls:"model-reasoning-title" "Reasoning" ]
-        ::
-        (if Option.is_none (Reasoning.known_default model)
-         then
-           [ (if String.equal current "default"
-              then span ~cls:"model-reasoning-note" "Provider controlled"
-              else
-                Node.button
-                  ~attrs:
-                    [ Attr.class_ "reasoning-row"
-                    ; Attr.type_ "button"
-                    ; Attr.on_click (fun _ ->
-                        inject (Action.Set_thinking "default"))
+      (div
+         ~cls:"model-reasoning-head"
+         [ span ~cls:"model-reasoning-title" "Reasoning" ]
+       :: List.map
+            (Reasoning.rows model ~current)
+            ~f:(fun (r : Reasoning.Row.t) ->
+              let marked = Option.equal String.equal default (Some r.id) in
+              Node.button
+                ~attrs:
+                  [ classes [ "reasoning-row" ] [ "on", r.current ]
+                  ; Attr.type_ "button"
+                  ; Attr.tabindex (-1)
+                  ; Attr.title
+                      (sprintf
+                         "Reasoning: %s (Alt+T cycles, /thinking %s)"
+                         r.label
+                         r.id)
+                  ; Attr.create "aria-pressed" (Bool.to_string r.current)
+                  ; Attr.on_click (fun _ -> inject (Action.Set_thinking r.id))
+                  ]
+                [ Node.span
+                    ~attrs:[ Attr.class_ "reasoning-label" ]
+                    [ Node.text r.label
+                    ; (if marked
+                       then span ~cls:"reasoning-default" " · default"
+                       else Node.none)
                     ]
-                  [ Node.text "Use provider setting" ])
-           ]
-         else []))
-       @ List.map
-           (Reasoning.rows model ~current)
-           ~f:(fun (r : Reasoning.Row.t) ->
-             let marked = Option.equal String.equal default (Some r.id) in
-             Node.button
-               ~attrs:
-                 [ classes [ "reasoning-row" ] [ "on", r.current ]
-                 ; Attr.type_ "button"
-                 ; Attr.tabindex (-1)
-                 ; Attr.title
-                     (sprintf
-                        "Reasoning: %s (Alt+T cycles, /thinking %s)"
-                        r.label
-                        r.id)
-                 ; Attr.create "aria-pressed" (Bool.to_string r.current)
-                 ; Attr.on_click (fun _ ->
-                     inject
-                       (Action.Set_thinking (if marked then saved else r.id)))
-                 ]
-               [ Node.span
-                   ~attrs:[ Attr.class_ "reasoning-label" ]
-                   [ Node.text r.label
-                   ; (if marked
-                      then span ~cls:"reasoning-default" " · default"
-                      else Node.none)
-                   ]
-               ; (if r.current
-                  then Html.mark ~cls:"reasoning-check" Check
-                  else Node.span ~attrs:[ Attr.class_ "reasoning-check" ] [])
-               ]))
+                ; (if r.current
+                   then Html.mark ~cls:"reasoning-check" Check
+                   else Node.span ~attrs:[ Attr.class_ "reasoning-check" ] [])
+                ]))
   | Some model, Some _ ->
     div
       ~cls:"model-reasoning none"
@@ -547,7 +535,10 @@ let view (m : App.Model.t) (p : Picker.t) ~inject =
                       ()
                   ]
               ; harness_trouble m ~inject
-              ; div ~cls:"model-list-head" [ Node.text heading ]
+              ; (match String.is_empty query, m.model_menu.tab with
+                 | true, Provider provider -> provider_heading m provider
+                 | false, _ when not (List.is_empty visible) -> Node.none
+                 | _ -> div ~cls:"model-list-head" [ Node.text heading ])
               ; (match empty with
                  | Some _ when List.is_empty offered && String.is_empty query ->
                    div
@@ -580,14 +571,29 @@ let view (m : App.Model.t) (p : Picker.t) ~inject =
                        ; Attr.role "listbox"
                        ; Attr.create "aria-label" heading
                        ]
-                     (List.mapi
-                        visible
-                        ~f:
-                          (row
-                             m
-                             ~searching:(not (String.is_empty query))
-                             ~selected
-                             ~inject)))
+                     (let show_provider =
+                        String.is_empty query
+                        && Model_menu.Tab.equal m.model_menu.tab Favourites
+                      in
+                      let render = row m ~show_provider ~selected ~inject in
+                      if String.is_empty query
+                      then List.mapi visible ~f:render
+                      else
+                        List.mapi visible ~f:(fun i item ->
+                          item.detail, render i item)
+                        |> List.group ~break:(fun (a, _) (b, _) ->
+                          not (String.equal a b))
+                        |> List.map ~f:(fun group ->
+                          let provider = fst (List.hd_exn group) in
+                          Node.div
+                            ~attrs:
+                              [ Attr.role "group"
+                              ; Attr.create
+                                  "aria-label"
+                                  (provider_name m provider)
+                              ]
+                            (provider_heading m provider
+                             :: List.map group ~f:snd))))
               ]
           ; reasoning m ~inject
           ; logins m ~inject

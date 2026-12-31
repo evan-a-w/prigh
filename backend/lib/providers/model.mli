@@ -118,6 +118,9 @@ val binds_thinking_to_prefix : t -> bool
 
 val supports_thinking : t -> bool
 
+(** The supported provider default, else medium or the first supported level. *)
+val concrete_thinking : t -> Thinking.t option
+
 (** The thinking settings it takes, in cycling order: off (when it can be
     disabled), the provider's default, then its levels. Just [Off] for a
     model that does not think. *)

@@ -364,6 +364,9 @@ val set_runner : t -> Runner.t option -> unit
     takes the harness's default, or the model it recorded. *)
 val models_changed : t -> unit
 
+(** Resolve the initial effort of a new RPC session when its model is known. *)
+val initialise_thinking : t -> unit
+
 (** The models the session can switch to when an external harness runs it
     (its, {!External_model}); [None]: prigh's ({!Model_registry}). *)
 val external_models : t -> Model.t list option

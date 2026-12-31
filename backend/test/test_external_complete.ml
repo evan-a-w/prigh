@@ -26,6 +26,7 @@ let%expect_test
          ~f:Thinking.to_string)
   in
   let bridge = "backend:acp:antigravity" in
+  show "backend:claude" "claude-opus-5-5";
   show bridge "gemini-helium";
   show ~name:"Gemini 4 Hydrogen" bridge "opaque";
   show ~levels:[ Thinking.Level.Medium ] bridge "gemini-4-neon";
@@ -36,6 +37,7 @@ let%expect_test
   show "backend:claude" "sonnet";
   [%expect
     {|
+    claude-opus-5-5 medium
     gemini-helium high
     opaque medium
     gemini-4-neon provider
@@ -44,6 +46,30 @@ let%expect_test
     opus medium
     opus provider
     sonnet provider
+    |}]
+;;
+
+let%expect_test
+    "concrete effort uses supported defaults and avoids invented levels"
+  =
+  let show levels =
+    let model =
+      External_model.model ~adapter:"codex" ~thinking_levels:levels "unknown"
+    in
+    print_endline
+      (Option.value_map
+         (Model.concrete_thinking model)
+         ~default:"-"
+         ~f:Thinking.to_string)
+  in
+  show [ Low; Medium; High ];
+  show [ Low; High ];
+  show [];
+  [%expect
+    {|
+    medium
+    low
+    -
     |}]
 ;;
 

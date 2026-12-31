@@ -80,6 +80,18 @@ let create ?(query = "") ?highlight ?note ~title items =
   }
 ;;
 
+let group_by_detail t =
+  let groups =
+    List.map t.visible ~f:(fun item -> item.detail)
+    |> List.stable_dedup ~compare:String.compare
+  in
+  let visible =
+    List.concat_map groups ~f:(fun group ->
+      List.filter t.visible ~f:(fun item -> String.equal item.detail group))
+  in
+  { t with visible }
+;;
+
 let move t delta =
   let n = List.length t.visible in
   { t with selected = Int.max 0 (Int.min (n - 1) (t.selected + delta)) }

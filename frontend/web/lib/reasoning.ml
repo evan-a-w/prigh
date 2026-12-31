@@ -24,15 +24,22 @@ let level_label level =
   | other -> String.capitalize other
 ;;
 
-(* The provider's own level, when the model names one it takes. *)
 let known_default = Model_preset.effective_default
+
+let resolve model level =
+  match Thinking.normalize level with
+  | "default" -> known_default model
+  | level -> Some level
+;;
 
 let rows (model : Llm.t) ~current =
   let current = Thinking.normalize current in
   let known = known_default model in
-  let options = Thinking.options model in
+  let options =
+    if model.supports_thinking then Thinking.options model else []
+  in
   List.filter_map options ~f:(fun level ->
-    if String.equal level "default"
+    if String.equal (Thinking.normalize level) "default"
     then None
     else
       Some
@@ -47,11 +54,7 @@ let rows (model : Llm.t) ~current =
 ;;
 
 let chip_label (model : Llm.t) ~current =
-  if not model.supports_thinking
+  if Option.is_none (known_default model)
   then None
-  else (
-    match Thinking.normalize current, known_default model with
-    | "default", Some known -> Some (level_label known)
-    | "default", None -> Some "Provider controlled"
-    | level, _ -> Some (level_label level))
+  else Option.map (resolve model current) ~f:level_label
 ;;

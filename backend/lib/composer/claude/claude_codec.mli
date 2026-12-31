@@ -61,6 +61,7 @@ module Model_info : sig
     ; display_name : string
     ; description : string option
     ; resolved : string option (** the model it stands for ([claude-opus-5]) *)
+    ; default_effort : string option [@sexp.option]
     ; efforts : string list option (** its [supportedEffortLevels] *)
     }
   [@@deriving sexp_of]
@@ -79,6 +80,7 @@ module Init_info : sig
     { version : string option
     ; account : Account.t option
     ; models : Model_info.t list
+    ; unavailable : string list [@sexp.list]
     ; commands : Command_info.t list
     }
   [@@deriving sexp_of]

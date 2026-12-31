@@ -24,10 +24,11 @@ let defaults =
   ; preset "sol" "GPT-6.2-Sol" "backend:codex/gpt-6.2-sol"
   ; preset "terra" "GPT-6.1 Terra" "backend:codex/gpt-6.1-terra"
   ; preset "luna" "GPT-6 Luna" "backend:codex/gpt-6-luna"
-  ; preset "opus" "Opus" "backend:claude/opus"
-  ; preset "sonnet" "Sonnet" "backend:claude/sonnet"
-  ; preset "fable" "Fable" "backend:claude/fable"
-  ; preset "haiku" "Haiku" "backend:claude/haiku"
+  ; preset "opus" "Opus 5.6" "backend:claude/claude-opus-5-6"
+  ; preset "opus-5-5" "Opus 5.5" "backend:claude/claude-opus-5-5"
+  ; preset "sonnet" "Sonnet 5.6" "backend:claude/claude-sonnet-5-6"
+  ; preset "fable" "Fable 5.2" "backend:claude/claude-fable-5-2"
+  ; preset "haiku" "Haiku 5.5" "backend:claude/claude-haiku-5-5"
   ; preset "helium" "Gemini Helium" "backend:acp:antigravity/gemini-helium"
   ; preset
       "hydrogen"
@@ -66,9 +67,23 @@ let resolve_model (models : Model.t list) key =
 ;;
 
 let effective_default (model : Model.t) =
-  Option.filter model.thinking_default ~f:(fun level ->
-    (not (String.equal level "default"))
-    && List.mem model.thinking_options level ~equal:String.equal)
+  if not model.supports_thinking
+  then None
+  else (
+    let levels =
+      List.filter (Thinking.options model) ~f:(fun level ->
+        not (String.equal (Thinking.normalize level) "default"))
+    in
+    let supported = List.mem levels ~equal:String.equal in
+    match model.thinking_default with
+    | Some level when supported level -> Some level
+    | _ when supported "medium" -> Some "medium"
+    | _ ->
+      (match
+         List.find levels ~f:(fun level -> not (String.equal level "off"))
+       with
+       | Some _ as level -> level
+       | None -> List.hd levels))
 ;;
 
 let to_json t =

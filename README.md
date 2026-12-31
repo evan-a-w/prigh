@@ -390,27 +390,27 @@ Goose with `agents.goose`; Grok Build is not in nixpkgs.
 
 ### Model presets in prigh-web
 
-The 15 built-in presets are read-only and shared by all users. The menu
+The 16 built-in presets are read-only and shared by all users. The menu
 shows those available on your account. Selecting one switches the session
 to **Full access** (`auto`), which allows tools to run without asking.
 Permission rules still apply. Auto-compaction starts at 80%
 of the context window or the configured token cap, whichever comes first.
 
-| Engine | Built-in models | Provider reasoning default |
+| Engine | Built-in models | Reasoning default |
 |---|---|---|
 | Codex Bridge | GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna | Codex's live `defaultReasoningEffort` |
-| Claude Bridge | Opus, Sonnet, Fable, Haiku | Medium for [Opus and Sonnet 5.6, Fable 5.2 and Haiku 5.5](https://code.claude.com/docs/en/model-config) |
+| Claude Bridge | Opus 5.6, Opus 5.5, Sonnet 5.6, Fable 5.2, Haiku 5.5 | [Medium](https://code.claude.com/docs/en/model-config#adjust-effort-level) |
 | Antigravity Bridge | Gemini Helium, Gemini 4 Neon | [High](https://antigravity.google/docs/models/) |
 | Antigravity Bridge | Gemini 4 Hydrogen | [Medium](https://antigravity.google/blog/gemini-4-hydrogen-in-google-antigravity/) |
-| Antigravity Bridge | Gemini 4 Carbon, Gemini 4 Argon | Provider controlled |
+| Antigravity Bridge | Gemini 4 Carbon, Gemini 4 Argon | Medium when supported |
 | API | DeepSeek V4 Pro, Flash | [High](https://api-docs.deepseek.com/guides/thinking_mode) |
 
-Built-ins follow the provider default at selection time. Prigh applies
-a known, supported level explicitly so a remembered CLI choice cannot
-override it. Otherwise the provider controls reasoning.
-Gemini presets require a matching model on the
-Antigravity Bridge. The [Gemini API](https://ai.google.dev/gemini-api/docs/thinking)
-lists Medium for Carbon, but API defaults can differ from Bridge defaults.
+For built-ins and new sessions, prigh uses the model’s reported default,
+then its documented default, then Medium, then the first supported effort.
+It skips unsupported levels and uses Off as a fallback only when it’s
+the sole choice. Prigh sets the level explicitly so a remembered CLI choice
+cannot override it. Your saved reasoning settings take precedence.
+Models without adjustable reasoning have no level picker.
 
 The reasoning checkmark shows the session's current choice. Changing it
 affects only this session. Selecting the preset again applies its saved

@@ -1247,7 +1247,10 @@ let%expect_test
                      , `Object
                          [ "subtype", `String "success"
                          ; "request_id", `String rid
-                         ; "response", `Object [ "models", `Array [] ]
+                         ; ( "response"
+                           , Json.of_string
+                               {|{"models":[{"value":"opus","supportedEffortLevels":["low","medium","high"]},{"value":"sonnet","defaultEffortLevel":"high"},{"value":"claude-sonnet-5-6","hidden":true},{"value":"haiku"},{"value":"claude-haiku-5-5","isAvailable":false}]}|}
+                           )
                          ] )
                    ])
            | Some "user" ->
@@ -1327,6 +1330,21 @@ let%expect_test
     |> Adapter.Start_error.to_or_error
     |> Or_error.ok_exn
   in
+  List.iter (A.models a) ~f:(fun model ->
+    let thinking = Option.value_exn (Model.concrete_thinking model) in
+    let launch =
+      A.launch { start with model = External_model.native_id model; thinking }
+    in
+    let rec show = function
+      | "--model" :: id :: rest ->
+        printf
+          "%s %s\n"
+          id
+          (List.find_exn rest ~f:(String.is_prefix ~prefix:"--effort="))
+      | _ :: rest -> show rest
+      | [] -> assert false
+    in
+    show launch.argv);
   Or_error.ok_exn
     (A.send a (Adapter.Settings.of_start start) { text = "hi"; images = [] });
   let rec drain () =
@@ -1344,6 +1362,11 @@ let%expect_test
     id=backend:claude all_tools=true on_backend=true tools_fixed_at_open=true
     has_tools_empty=true has_empty_sources=true has_disallowed=false
     completion_empty_sources=true
+    opus --effort=medium
+    sonnet --effort=high
+    haiku --effort=medium
+    claude-opus-5-6 --effort=medium
+    claude-opus-5-5 --effort=medium
     builtin_bash_reply=deny
     mcp_cancel_observed=true
     auth_hint=run `claude auth login` on the backend

@@ -34,6 +34,7 @@ module Model_info = struct
     ; display_name : string
     ; description : string option
     ; resolved : string option
+    ; default_effort : string option [@sexp.option]
     ; efforts : string list option
     }
   [@@deriving sexp_of]
@@ -52,6 +53,7 @@ module Init_info = struct
     { version : string option
     ; account : Account.t option
     ; models : Model_info.t list
+    ; unavailable : string list [@sexp.list]
     ; commands : Command_info.t list
     }
   [@@deriving sexp_of]
@@ -912,26 +914,29 @@ let init_info json : Init_info.t =
       ; api_provider = str a "apiProvider"
       })
   in
+  let available, unavailable =
+    List.partition_tf (list json "models") ~f:(fun m ->
+      (not (Option.value (bool m "hidden") ~default:false))
+      && Option.value (bool m "isAvailable") ~default:true)
+  in
   { version = str json "claude_code_version"
   ; account
   ; models =
-      List.filter_map (list json "models") ~f:(fun m ->
-        let%bind.Option value = str m "value" in
-        let%map.Option () =
-          Option.some_if
-            ((not (Option.value (bool m "hidden") ~default:false))
-             && Option.value (bool m "isAvailable") ~default:true)
-            ()
-        in
+      List.filter_map available ~f:(fun m ->
+        let%map.Option value = str m "value" in
         { Model_info.value
         ; display_name = Option.value (str m "displayName") ~default:value
         ; description = str m "description"
         ; resolved = str m "resolvedModel"
+        ; default_effort = str m "defaultEffortLevel"
         ; efforts =
             Option.map
               (Option.bind (member "supportedEffortLevels" m) ~f:Json.list)
               ~f:(List.filter_map ~f:Json.string)
         })
+  ; unavailable =
+      List.concat_map unavailable ~f:(fun m ->
+        List.filter_opt [ str m "value"; str m "resolvedModel" ])
   ; commands =
       List.filter_map (list json "commands") ~f:(fun c ->
         let%map.Option name = str c "name" in

@@ -325,7 +325,8 @@ model's menu: over the composer, shifted inside the composer, inside the window;
 the chip: V4.1 Flash; closed: true; focus: editor
 model's menu: over the composer, shifted inside the composer, inside the window; focus in it: true
 === webkit: the model chip's menu, filtered ===
-DeepSeek FlashDeepSeek
+DeepSeek
+DeepSeek Flash
 High
 Alt+1
 === webkit: the host chip's menu, from the model's with Shift+Tab ===
@@ -2890,7 +2891,7 @@ composer: Add files or images, Model, Send, <HOSTNAME>, Context 0% full, $0.00
 focus in the filter: control-input
 -- This session --
 > Set model | DeepSeek V4.1 Flash Ctrl+L
-  Set thinking | provider's default Alt+T
+  Set thinking | High Alt+T
   Set verbosity | normal Ctrl+O
   Switch host | <HOSTNAME>
   Set mode | auto Alt+M
@@ -3741,7 +3742,7 @@ This session’s
 Thinking
 How hard new sessions think, on models that can. A model without the level takes its nearest one.
 Off
-Provider's default
+Model default
 Minimal
 Low
 Medium
@@ -3778,7 +3779,7 @@ This session’s
 Thinking
 How hard new sessions think, on models that can. A model without the level takes its nearest one.
 Off
-Provider's default
+High · default
 Minimal
 Low
 Medium
@@ -3817,7 +3818,7 @@ This session’s
 Thinking
 How hard new sessions think, on models that can. A model without the level takes its nearest one.
 Off
-Provider's default
+High · default
 Minimal
 Low
 Medium
@@ -3880,7 +3881,7 @@ This session’s
 Thinking
 How hard new sessions think, on models that can. A model without the level takes its nearest one.
 Off
-Provider's default
+Model default
 Minimal
 Low
 Medium
@@ -5198,6 +5199,8 @@ API: true
 Bridge: true
 Host: true
 === webkit: engines (small): errors ===
+none
+=== webkit: engines (opus-phone): errors ===
 none
 === webkit: smoke: sign in ===
 prigh

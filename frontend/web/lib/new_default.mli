@@ -18,6 +18,9 @@ type t =
 (** The built-in mode new sessions start in when none is set. *)
 val builtin_mode : Default_mode.t
 
+(** Label and detail for a new session's reasoning setting. *)
+val thinking_choice : Llm.t list -> Config.t option -> string -> string * string
+
 (** The built-in thinking level. *)
 val builtin_thinking : string
 

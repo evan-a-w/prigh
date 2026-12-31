@@ -1092,6 +1092,21 @@ let binds_thinking_to_prefix t =
 
 let supports_thinking t = not (List.is_empty t.thinking_levels)
 
+let concrete_thinking t =
+  match t.thinking_default with
+  | Some (On (Some level))
+    when List.mem t.thinking_levels level ~equal:Thinking.Level.equal ->
+    Some (Thinking.On (Some level))
+  | Some Off when t.can_disable_thinking -> Some Thinking.Off
+  | _ ->
+    let level =
+      if List.mem t.thinking_levels Medium ~equal:Thinking.Level.equal
+      then Some Thinking.Level.Medium
+      else List.hd t.thinking_levels
+    in
+    Option.map level ~f:(fun level -> Thinking.On (Some level))
+;;
+
 let thinking_options t : Thinking.t list =
   if supports_thinking t
   then

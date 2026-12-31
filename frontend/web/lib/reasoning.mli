@@ -8,7 +8,7 @@ module Row : sig
   type t =
     { id : string (** what [set_thinking] takes *)
     ; label : string
-    ; default : bool (** the known provider default *)
+    ; default : bool (** the effective model default *)
     ; current : bool
     }
   [@@deriving sexp_of, equal]
@@ -20,8 +20,8 @@ val level_label : string -> string
 (** Only concrete levels. The check tracks actual effort independently. *)
 val known_default : Llm.t -> string option
 
+val resolve : Llm.t -> string -> string option
 val rows : Llm.t -> current:string -> Row.t list
 
-(** The level the chip shows ([None]: the model does not think): the
-    provider's own level for ["default"] when known. *)
+(** No level for a model without configurable reasoning. *)
 val chip_label : Llm.t -> current:string -> string option

@@ -26,6 +26,12 @@ val is_external : string -> bool
     external specs (empty model id or malformed [acp:] prefix). *)
 val parse_spec : string -> (Adapter_id.t * string) Or_error.t option
 
+(** Claude Code alias, pinned id and name with documented medium effort. *)
+val claude_versions : (string * string * string) list
+
+(** A pinned model's documented effort for a launch before discovery. *)
+val initial_thinking : Model.t -> Thinking.t option
+
 (** The placeholder's id: the harness picks. *)
 val default_id : string
 

@@ -89,6 +89,15 @@ let window ~adapter ~id ~name =
      | _ -> 0)
 ;;
 
+let claude_versions =
+  [ "opus", "claude-opus-5-6", "Opus 5.6"
+  ; "opus", "claude-opus-5-5", "Opus 5.5"
+  ; "sonnet", "claude-sonnet-5-6", "Sonnet 5.6"
+  ; "fable", "claude-fable-5-2", "Fable 5.2"
+  ; "haiku", "claude-haiku-5-5", "Haiku 5.5"
+  ]
+;;
+
 (* Only versioned, documented defaults. A CLI's current option can be
    a remembered user choice. See the model presets section of README.md. *)
 let documented_effort ~adapter ~resolved ~name id : Thinking.Level.t option =
@@ -106,15 +115,24 @@ let documented_effort ~adapter ~resolved ~name id : Thinking.Level.t option =
   in
   match adapter with
   | "backend:claude" | "claude" ->
-    let versions = [ "opus-5-6"; "sonnet-5-6"; "fable-5-2"; "haiku-5-5" ] in
-    Option.some_if
-      (matches (versions @ List.map versions ~f:(fun v -> "claude-" ^ v)))
-      Thinking.Level.Medium
+    let versions =
+      List.concat_map claude_versions ~f:(fun (_, id, name) ->
+        [ id; normalise name ])
+    in
+    Option.some_if (matches versions) Thinking.Level.Medium
   | "backend:acp:antigravity" | "acp:antigravity" ->
     if matches [ "gemini-helium"; "gemini-4-helium"; "gemini-4-neon" ]
     then Some Thinking.Level.High
     else Option.some_if (matches [ "gemini-4-hydrogen" ]) Thinking.Level.Medium
   | _ -> None
+;;
+
+let initial_thinking (m : Model.t) =
+  let adapter = Provider_id.to_string m.provider in
+  let%map.Option level =
+    documented_effort ~adapter ~resolved:None ~name:None m.id
+  in
+  Thinking.On (Some level)
 ;;
 
 let model

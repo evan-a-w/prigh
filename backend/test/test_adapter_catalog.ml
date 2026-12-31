@@ -587,6 +587,7 @@ let%expect_test "codex: the picker lists Codex's models before the first turn" =
   usage ();
   [%expect
     {|
+    notice: GPT-6.2-Mini has no medium thinking: thinking is now low
     chip: codex/gpt-6.2-mini (GPT-6.2-Mini)
     usage codex "Codex" limits primary=42% secondary=7%
     |}]
