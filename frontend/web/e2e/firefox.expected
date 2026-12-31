@@ -3228,7 +3228,7 @@ model: closed: true; the files opened: false
 host: closed: true; the files opened: false
 +: closed: true; the files opened: false
 === firefox: status: desktop: the ring's card ===
-on hover: true; it says: 36% used · compacts at 200k (20%)
+on hover: true; it says: 36% used · compacts at 600k (60%)
 status: Ready; reasoning: High; mode: Auto: never asks
 on keyboard focus (Context 36% full, $0.03): true
 a click keeps it open: true
@@ -3603,18 +3603,18 @@ none
 === firefox: compaction: default ===
 Compaction
 Compact at
-Also summarise once the context passes this many tokens (default 200k), not only at 80% of the model's window.
-tokens
+By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage.
+No token limit.
 Mask old tool outputs
 Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
-field: "200k" (placeholder 200k); on: true; mask: true
+field: hidden; on: false; mask: true
 === firefox: compaction: refused ===
-“lots” isn't a number of tokens: type one like 150k or 200000, or off to compact only at 80% of the window.
+“lots” isn't a number of tokens: type one like 150k or 200000, or off to remove the token limit.
 still open: 1
 === firefox: compaction: set ===
 Compaction
 Compact at
-Also summarise once the context passes this many tokens (default 200k), not only at 80% of the model's window.
+By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage.
 tokens
 Mask old tool outputs
 Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
@@ -3626,7 +3626,7 @@ chosen: a Haiku; compact_at_tokens=150000 compaction_model=anthropic/(a haiku) m
 === firefox: compaction: reloaded ===
 Compaction
 Compact at
-Also summarise once the context passes this many tokens (default 200k), not only at 80% of the model's window.
+By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage.
 tokens
 Mask old tool outputs
 Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
@@ -3636,8 +3636,8 @@ Compaction: at 150k tokens, or 80% of the model's window if that is less; summar
 === firefox: compaction: off by /compaction ===
 Compaction
 Compact at
-Also summarise once the context passes this many tokens (default 200k), not only at 80% of the model's window.
-Off: only at 80% of the window.
+By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage.
+No token limit.
 Mask old tool outputs
 Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
 field: hidden; on: false; mask: false
@@ -3645,7 +3645,7 @@ compact_at_tokens=0 compaction_model=null mask_observations=false
 === firefox: compaction: switched on ===
 Compaction
 Compact at
-Also summarise once the context passes this many tokens (default 200k), not only at 80% of the model's window.
+By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage.
 tokens
 Mask old tool outputs
 Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.

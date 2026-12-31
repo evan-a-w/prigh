@@ -16,7 +16,7 @@ let defaults =
     ; name
     ; model
     ; thinking = "default"
-    ; compaction = Some 80
+    ; compaction = Some 60
     ; access = Some "auto"
     }
   in

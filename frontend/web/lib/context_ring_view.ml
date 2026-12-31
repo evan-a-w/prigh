@@ -4,14 +4,7 @@ open Html
 module Action = App.Action
 
 let compacts_at (m : App.Model.t) (state : State.t) =
-  let window = state.model.context_window in
-  let at_tokens =
-    Option.value_map m.config ~default:0 ~f:(fun (c : Config.t) ->
-      c.compact_at_tokens)
-  in
-  if window <= 0 || at_tokens <= 0
-  then 80.
-  else Float.min 80. (100. *. Float.of_int at_tokens /. Float.of_int window)
+  Prigh_ui.Compaction_command.threshold m.config state
 ;;
 
 let level ~compacts_at percent =
@@ -151,7 +144,13 @@ let card (m : App.Model.t) (state : State.t) ~inject =
                     (Float.round_nearest
                        (at /. 100. *. Float.of_int state.model.context_window)))
                  at
-             | None -> "Window unknown: no automatic compaction")
+             | None ->
+               (match m.config with
+                | Some c when c.compact_at_tokens > 0 ->
+                  sprintf
+                    "Window unknown: compacts at %s"
+                    (tokens (Float.of_int c.compact_at_tokens))
+                | _ -> "Window unknown: no automatic compaction"))
         ]
     ; div ~cls:"context-card-rule col-span-full border-t border-border" []
     ; (match Prigh_ui.Loop_status.budget_part state with

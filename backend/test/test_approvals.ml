@@ -709,13 +709,14 @@ let%expect_test
       "computer_stop_on_input": true,
       "computer_stop_keybind": "Ctrl+Shift+Escape",
       "computer_monitor": null,
-      "compact_at_tokens": 200000,
+      "compact_at_tokens": 0,
       "compaction_model": null,
       "naming_model": null,
       "approval_model": null,
       "memory_note_max_bytes": null,
       "memory_max_notes": null,
-      "trace": "default"
+      "trace": "default",
+      "compaction_version": 1
     }
     |}]
 ;;

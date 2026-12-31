@@ -48,8 +48,8 @@ let parse rest =
      | None ->
        Error
          (sprintf
-            "%S is not a number of tokens (e.g. 150k or 200000; off: at 80%% \
-             of the model's window only); %s"
+            "%S is not a number of tokens (e.g. 150k or 200000; off: remove \
+             the token limit); %s"
             word
             usage))
   | [ "model"; "off" ] -> Set_model None
@@ -91,16 +91,39 @@ let tokens n =
   else Int.to_string n
 ;;
 
-let summary (config : P.Config.t) =
+let window_percent ~(state : P.State.t option) ~at_tokens =
+  match Option.bind state ~f:(fun s -> s.compact_percent) with
+  | Some percent -> Int.min 80 percent
+  | None -> if at_tokens > 0 then 80 else 60
+;;
+
+let threshold (config : P.Config.t option) (state : P.State.t) =
+  let window = state.model.context_window in
+  let at_tokens =
+    Option.value_map config ~default:0 ~f:(fun c -> c.compact_at_tokens)
+  in
+  let percent = Float.of_int (window_percent ~state:(Some state) ~at_tokens) in
+  if window <= 0 || at_tokens <= 0
+  then percent
+  else Float.min percent (100. *. Float.of_int at_tokens /. Float.of_int window)
+;;
+
+let summary ~state (config : P.Config.t) =
+  let percent = window_percent ~state ~at_tokens:config.compact_at_tokens in
   sprintf
     "compaction: %s; summaries by %s; observation masking %s (/compaction at \
      TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)"
-    (if config.compact_at_tokens > 0
-     then
+    (match state with
+     | Some s when s.model.context_window <= 0 ->
+       if config.compact_at_tokens > 0
+       then sprintf "at %s tokens" (tokens config.compact_at_tokens)
+       else "off (unknown window)"
+     | _ when config.compact_at_tokens > 0 ->
        sprintf
-         "at %s tokens, or 80%% of the model's window if that is less"
+         "at %s tokens, or %d%% of the model's window if that is less"
          (tokens config.compact_at_tokens)
-     else "at 80% of the model's window")
+         percent
+     | _ -> sprintf "at %d%% of the model's window" percent)
     (match config.compaction_model with
      | Some model -> model
      | None -> "the conversation's model")
@@ -125,7 +148,7 @@ let complete ~models rest =
     then None
     else (
       match word with
-      | "at" -> Some (offset, [ "off", "only at 80% of the model's window" ])
+      | "at" -> Some (offset, [ "off", "remove the token limit" ])
       | "mask" ->
         Some
           ( offset

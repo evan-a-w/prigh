@@ -101,6 +101,7 @@ module State = struct
     ; message_count : int
     ; usage : Usage.t
     ; cost_usd : float
+    ; compact_percent : int option [@sexp.option]
     ; context_tokens : int
     ; active_host : string
     ; active_host_name : string option
@@ -918,6 +919,7 @@ let state t =
   ; message_count = List.length messages
   ; usage
   ; cost_usd = assistant_cost
+  ; compact_percent = Session.compact_percent t.session
   ; context_tokens
   ; active_host = t.active_host
   ; active_host_name =

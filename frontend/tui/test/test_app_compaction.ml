@@ -11,7 +11,7 @@ let connected () =
   h
 ;;
 
-let config ?(at = 200_000) ?model ?(mask = true) () =
+let config ?(at = 0) ?model ?(mask = true) () =
   sprintf
     {|{"scoped_models":[],"compact_at_tokens":%d,"compaction_model":%s,"mask_observations":%b}|}
     at
@@ -63,10 +63,10 @@ let%expect_test "parsing /compaction's arguments" =
     ("at 0" (Set_at 0))
     ("at lots" (
       Error
-      "\"lots\" is not a number of tokens (e.g. 150k or 200000; off: at 80% of the model's window only); usage: /compaction, /compaction at TOKENS|off, /compaction model MODEL|off or /compaction mask on|off"))
+      "\"lots\" is not a number of tokens (e.g. 150k or 200000; off: remove the token limit); usage: /compaction, /compaction at TOKENS|off, /compaction model MODEL|off or /compaction mask on|off"))
     ("at -5" (
       Error
-      "\"-5\" is not a number of tokens (e.g. 150k or 200000; off: at 80% of the model's window only); usage: /compaction, /compaction at TOKENS|off, /compaction model MODEL|off or /compaction mask on|off"))
+      "\"-5\" is not a number of tokens (e.g. 150k or 200000; off: remove the token limit); usage: /compaction, /compaction at TOKENS|off, /compaction model MODEL|off or /compaction mask on|off"))
     ("model claude-haiku-4-5" (Set_model (claude-haiku-4-5)))
     ("model off" (Set_model ()))
     (model (
@@ -114,10 +114,10 @@ let%expect_test "/compaction shows the settings, fetching them first" =
     ▌ earlier question
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
-    │ compaction: at 200k tokens, or 80% of the model's window │
-    │ if that is less; summaries by the conversation's model;  │
-    │ observation masking on (/compaction at TOKENS|off,       │
-    │ /compaction model MODEL|off, /compaction mask on|off)    │
+    │ compaction: at 60% of the model's window; summaries by   │
+    │ the conversation's model; observation masking on         │
+    │ (/compaction at TOKENS|off, /compaction model MODEL|off, │
+    │ /compaction mask on|off)                                 │
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
@@ -128,10 +128,10 @@ let%expect_test "/compaction shows the settings, fetching them first" =
     ▌ earlier question
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
-    │ compaction: at 200k tokens, or 80% of the model's window │
-    │ if that is less; summaries by the conversation's model;  │
-    │ observation masking on (/compaction at TOKENS|off,       │
-    │ /compaction model MODEL|off, /compaction mask on|off)    │
+    │ compaction: at 60% of the model's window; summaries by   │
+    │ the conversation's model; observation masking on         │
+    │ (/compaction at TOKENS|off, /compaction model MODEL|off, │
+    │ /compaction mask on|off)                                 │
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
@@ -261,7 +261,7 @@ let%expect_test "/compaction at and model: set, completed, and a refusal" =
     ▌ earlier question
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
-    │ compaction: at 80% of the model's window; summaries by   │
+    │ compaction: at 60% of the model's window; summaries by   │
     │ the conversation's model; observation masking on         │
     │ (/compaction at TOKENS|off, /compaction model MODEL|off, │
     │ /compaction mask on|off)                                 │
@@ -320,10 +320,10 @@ let%expect_test "/compaction mask: completed, set, and shown" =
     ▌ earlier question
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
-    │ compaction: at 200k tokens, or 80% of the model's window │
-    │ if that is less; summaries by the conversation's model;  │
-    │ observation masking off (/compaction at TOKENS|off,      │
-    │ /compaction model MODEL|off, /compaction mask on|off)    │
+    │ compaction: at 60% of the model's window; summaries by   │
+    │ the conversation's model; observation masking off        │
+    │ (/compaction at TOKENS|off, /compaction model MODEL|off, │
+    │ /compaction mask on|off)                                 │
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏

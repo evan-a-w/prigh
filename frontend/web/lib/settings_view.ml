@@ -95,14 +95,13 @@ let compact_at (m : App.Model.t) (config : Config.t option) ~inject =
     ~cls:"compact-at"
     ~name:"Compact at"
     ~about:
-      "Also summarise once the context passes this many tokens (default 200k), \
-       not only at 80% of the model's window."
+      "By default, compact at 60% of the model's window. A token limit \
+       overrides this default, up to 80% or the preset percentage."
     ?note:
       (match error, config with
        | Some e, _ -> Some ("warm", e)
        | None, None -> Some waiting
-       | None, Some _ when not on ->
-         Some ("muted", "Off: only at 80% of the window.")
+       | None, Some _ when not on -> Some ("muted", "No token limit.")
        | None, Some _ -> None)
     [ number_switch
         ~disabled:(Option.is_none config)
@@ -114,8 +113,8 @@ let compact_at (m : App.Model.t) (config : Config.t option) ~inject =
         ~title:"/compaction at TOKENS, e.g. 150k or 200000"
         ~switch_title:
           (if on
-           then "Only at 80% of the model's window (/compaction at off)"
-           else "Also at a number of tokens (/compaction at TOKENS)")
+           then "Remove the token limit (/compaction at off)"
+           else "Set a token limit (/compaction at TOKENS)")
         ~invalid:(Option.is_some error)
         ~on
         ~on_input:(fun text -> inject (Action.Compact_at_input text))

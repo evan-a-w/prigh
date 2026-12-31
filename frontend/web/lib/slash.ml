@@ -70,7 +70,8 @@ let every =
       ~argument:Settings
       ~args:"[section]"
       "settings"
-      "open settings or a section such as sessions, tools, labs or model-creator (Ctrl+,)"
+      "open settings or a section such as sessions, tools, labs or \
+       model-creator (Ctrl+,)"
   ; c
       "new"
       "start a new session (/new ENGINE: on another engine or adapter, e.g. \
@@ -208,9 +209,9 @@ let every =
       ~args:"[at|model|mask ...]"
       "compaction"
       "show when conversations are compacted and what summarises them; at \
-       TOKENS|off: also once the context exceeds TOKENS, not only at 80% of \
-       the window; model MODEL|off: the model that writes the summaries (off: \
-       the session's); mask on|off: replace old tool outputs with placeholders \
+       TOKENS|off: set or remove a token limit (default 60% of the window); \
+       model MODEL|off: the model that writes the summaries (off: the \
+       session's); mask on|off: replace old tool outputs with placeholders \
        first"
   ; c
       ~argument:Path

@@ -92,8 +92,8 @@ type t =
         primary / focused (default [None]) *)
   ; compact_at_tokens : int
     (** compact a conversation once its context exceeds this many tokens,
-        or 80% of the model's window if that comes first (default 200000; 0:
-        only at 80%) *)
+        or 80% of the model's window if that comes first. The default 0
+        uses the session percentage or 60% of the window. *)
   ; compaction_model : string option
     (** the model that writes compaction summaries, prigh's or an external
         harness's ([ADAPTER/MODEL]); [None]: the conversation's (an external

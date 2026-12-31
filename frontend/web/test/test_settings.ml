@@ -225,7 +225,8 @@ let%expect_test "transcript detail, default mode, providers, shortcuts" =
   H.text h ~selector:".pe-summary";
   H.click h ~selector:".pe-summary .pe-button";
   H.elements h ~selector:"#preset-name";
-  [%expect {|
+  [%expect
+    {|
     (Settings_section Sessions)
     Defaults New sessions only
     Session list
@@ -250,14 +251,14 @@ let%expect_test "transcript detail, default mode, providers, shortcuts" =
     Couldn’t load the Codex Bridge catalogue. Check installation and sign-in in Settings → Labs, then refresh.
     Engine Codex Bridge
     Reasoning Medium · default
-    Auto-compaction 80%
+    Auto-compaction 60%
     The configured token limit can trigger compaction earlier.
     Access Full access
     (Fork preset)
     (Edit_preset
      ((draft
        (((id "") (name "GPT-6.3-Astra copy") (model backend:codex/gpt-6.3-astra)
-         (thinking default) (compaction (80)) (access (auto)))))
+         (thinking default) (compaction (60)) (access (auto)))))
       (replacing ()) (catalogue false) (query "") (mode ())))
     <input class="">
     |}];

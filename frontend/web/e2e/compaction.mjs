@@ -45,9 +45,21 @@ const browser = await engine.launch({
   args: engineName === "chromium" ? ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] : [],
 });
 const errors = [];
-const open = async viewport => {
-  const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
+const open = async (viewport, standalone = false) => {
+  const phone = viewport.width <= 390;
+  const context = await browser.newContext({
+    viewport, reducedMotion: "reduce", hasTouch: phone,
+    ...(phone && engineName !== "firefox" ? { isMobile: true } : {}),
+  });
   const page = await context.newPage();
+  if (standalone) {
+    await page.addInitScript(() => {
+      const match = window.matchMedia.bind(window);
+      window.matchMedia = q => q === "(display-mode: standalone)" ? match("all") : match(q);
+    });
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
+  }
   page.on("console", message => {
     if (message.type() === "error" && !/favicon\.ico|interactive-widget|WebSocket/.test(message.text())) errors.push(`console: ${message.text()}`);
   });
@@ -108,6 +120,9 @@ try {
   await show(page);
   await screenshot(page, "default");
 
+  await page.locator(".setting.compact-at .switch").click();
+  await saved(page, "at 200k tokens");
+
   await page.locator("#compact-at").fill("lots");
   await page.locator("#compact-at").press("Enter");
   await page.locator(".setting.compact-at .setting-note").waitFor();
@@ -163,7 +178,7 @@ ${(await page.locator(".picker-item").first().innerText()).replace(/\s+/g, " ")}
   // Changed by /compaction while the page is open: the page follows.
   await composer(page).fill("/compaction at off");
   await composer(page).press("Enter");
-  await saved(page, "80% of the model's window;");
+  await saved(page, "60% of the model's window;");
   await openSettings(page);
   await page.locator(".setting.compact-at .switch[aria-checked=false]").waitFor();
   section("off by /compaction");
@@ -178,15 +193,26 @@ ${(await page.locator(".picker-item").first().innerText()).replace(/\s+/g, " ")}
   await show(page);
   console.log(configFile());
 
-  const phone = await open({ width: 390, height: 844 });
-  await signIn(phone);
-  await openSettings(phone);
   section("phone");
-  console.log(`fits: ${await phone.evaluate(() => {
-    const s = document.querySelector(".settings-group:has(.compact-at)");
-    return s.scrollWidth <= s.clientWidth;
-  })}`);
-  await screenshot(phone, "phone");
+  const sizes = [[390, 844], [320, 640]];
+  if (engineName === "chromium") sizes.push([390, 844, true]);
+  for (const [width, height, standalone] of sizes) {
+    const phone = await open({ width, height }, standalone);
+    await signIn(phone);
+    await openSettings(phone);
+    const label = `phone-${width}${standalone ? "-pwa" : ""}`;
+    await screenshot(phone, label);
+    if (!await compaction(phone).evaluate(s => s.scrollWidth <= s.clientWidth)) {
+      throw new Error(`Compaction settings overflow on ${label}`);
+    }
+    await phone.locator(".setting.compact-at .switch").tap();
+    await phone.locator(".setting.compact-at .switch[aria-checked=false]").waitFor();
+    await screenshot(phone, `${label}-default`);
+    await phone.locator(".setting.compact-at .switch").tap();
+    await saved(phone, "at 150k tokens");
+    await phone.context().close();
+  }
+  console.log("fits: true");
 
   section("errors");
   console.log(errors.length ? errors.join("\n") : "(none)");

@@ -19,7 +19,7 @@ let%expect_test
     (backend)
     (0%) Ready
     Context 0 / 200k
-    0% used · compacts at 160k (80%)
+    0% used · compacts at 120k (60%)
     This session $0.00
     Tokens 0 in · 0 out
     Status Ready
@@ -350,7 +350,7 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     /generate-model [MODEL|off] pick the model that drafts commit messages, pull requests and branch names (✦ Generate); MODEL|off: draft them with MODEL (off: the session's)
     /approval-model [MODEL|off] pick the model that judges tool calls in smart mode; MODEL|off: judge them with MODEL (off: the session's)
     /naming [model MODEL|off] show which model names sessions and subagents; model MODEL|off: name them with MODEL (off: the drafting model, else the session's)
-    /compaction [at|model|mask ...] show when conversations are compacted and what summarises them; at TOKENS|off: also once the context exceeds TOKENS, not only at 80% of the window; model MODEL|off: the model that writes the summaries (off: the session's); mask on|off: replace old tool outputs with placeholders first
+    /compaction [at|model|mask ...] show when conversations are compacted and what summarises them; at TOKENS|off: set or remove a token limit (default 60% of the window); model MODEL|off: the model that writes the summaries (off: the session's); mask on|off: replace old tool outputs with placeholders first
     /diff [path] show the uncommitted changes where the tools run, untracked files too
     /review [worktree] [--base REV] the review page, the changes file by file to approve, comment on and edit (Alt+R): of the session's worktree or another (its branch, path or name), against its base or REV; /review BASE [instructions] (HEAD: the uncommitted changes) has the model review them for prioritised findings
     /init write or improve the project's AGENTS.md

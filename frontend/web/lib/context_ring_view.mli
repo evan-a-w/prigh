@@ -10,7 +10,7 @@ open! Import
     and a way to compact (Esc closes it). *)
 
 (** The percentage of the window at which the context compacts:
-    [compact_at_tokens] or 80% of the window, whichever is less. *)
+    60% by default, subject to session and token overrides. *)
 val compacts_at : App.Model.t -> State.t -> float
 
 (** [""], ["warm"] within 15 points of {!compacts_at}, ["hot"] from it. *)

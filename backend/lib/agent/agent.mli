@@ -54,6 +54,7 @@ module State : sig
           those compacted away), plus subagents, compactions and [btw] calls
           since the agent loaded the session *)
     ; cost_usd : float (** of [usage], each response at its model's price *)
+    ; compact_percent : int option [@sexp.option]
     ; context_tokens : int (** input tokens of the last request, if any *)
     ; active_host : string
       (** [Host.id]; absent from [hosts] while that host is disconnected, or

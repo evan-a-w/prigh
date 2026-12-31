@@ -24,7 +24,7 @@ let commit t =
              Some
                (sprintf
                   "“%s” isn't a number of tokens: type one like 150k or \
-                   200000, or off to compact only at 80%% of the window."
+                   200000, or off to remove the token limit."
                   text)
          }
        , None ))

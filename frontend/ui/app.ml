@@ -3821,7 +3821,10 @@ let set_default_dir m (cmd : Commands.Parsed.t) =
 let compaction_command m (cmd : Commands.Parsed.t) =
   match Compaction_command.parse cmd.rest with
   | Show ->
-    show_config m ~tag:Compaction_shown ~summary:Compaction_command.summary
+    show_config
+      m
+      ~tag:Compaction_shown
+      ~summary:(Compaction_command.summary ~state:m.state)
   | Error e ->
     error (restore_command m (String.strip ("/compaction " ^ cmd.rest))) e, []
   | (Set_at _ | Set_model _ | Set_mask _) as action ->
@@ -8504,7 +8507,7 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
        decode json ~f:P.Config.of_json (fun config ->
          ( notice
              { m with config = Some config }
-             (Compaction_command.summary config)
+             (Compaction_command.summary ~state:m.state config)
          , [] ))
      | Generate_model_shown | Generate_model_saved _ ->
        decode json ~f:P.Config.of_json (fun config ->

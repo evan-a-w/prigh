@@ -333,10 +333,14 @@ let%expect_test
   let apply params =
     let state = call_ok ~params "apply_model_preset" in
     printf
-      "%s %s %s\n"
+      "%s %s %s %s\n"
       (Option.value_exn (string_at [ "model"; "key" ] state))
       (Option.value_exn (string_at [ "thinking" ] state))
       (Option.value_exn (string_at [ "approval_mode" ] state))
+      (Option.value_map
+         (Json.member "compact_percent" state)
+         ~default:"-"
+         ~f:Json.to_string)
   in
   apply
     {|{"model":"backend:acp:antigravity/sol-6.2","thinking":"off","access":"ask","compaction":80}|};
@@ -361,11 +365,11 @@ let%expect_test
     {|{"model":"deepseek/deepseek-flash","thinking":"low","access":"auto-edit"}|};
   [%expect
     {|
-    backend:acp:antigravity/sol-6.2 off ask
+    backend:acp:antigravity/sol-6.2 off ask 80
     unchanged: engine=composer adapter=backend:acp:antigravity model=backend:acp:antigravity/sol-6.2 host=backend
-    deepseek/deepseek-v4-pro high auto
-    deepseek/deepseek-flash high auto
-    deepseek/deepseek-flash low auto-edit
+    deepseek/deepseek-v4-pro high auto 60
+    deepseek/deepseek-flash high auto -
+    deepseek/deepseek-flash low auto-edit -
     |}]
 ;;
 
@@ -500,7 +504,8 @@ let%expect_test "a default preset applies only on the next session" =
       match Json.member "ok" (call ~params "set_config") with
       | Some `False -> true
       | _ -> false));
-  [%expect {|
+  [%expect
+    {|
     deepseek/deepseek-flash high auto
     deepseek/deepseek-flash high auto
     backend:acp:antigravity/sol-6.2 off smart

@@ -228,7 +228,7 @@ let%expect_test
       (archive_after_days 7)
       (notify             bell)
       (snippets ())
-      (compact_at_tokens 200000)
+      (compact_at_tokens 0)
       (compaction_model ())
       (mask_observations true)
       (generate_model        ())

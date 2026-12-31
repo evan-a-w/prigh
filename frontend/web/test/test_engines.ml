@@ -778,7 +778,7 @@ let%expect_test "Family presets across engines, older models and search" =
     (Rpc (method_ apply_model_preset)
      (params
       ((id builtin:astra) (name GPT-6.3-Astra)
-       (model backend:codex/gpt-6.3-astra) (thinking medium) (compaction 80)
+       (model backend:codex/gpt-6.3-astra) (thinking medium) (compaction 60)
        (access auto)))
      (tag (Preset_set builtin:astra)))
     |}]
@@ -796,7 +796,7 @@ let%expect_test
       (List.for_all P.defaults ~f:(fun p ->
          Option.equal String.equal p.access (Some "auto")
          && String.equal p.thinking "default"
-         && Option.equal Int.equal p.compaction (Some 80))
+         && Option.equal Int.equal p.compaction (Some 60))
        : bool)];
   let original = List.hd_exn P.defaults in
   let edited =
@@ -832,7 +832,7 @@ let%expect_test
     true
     (18 ()
      (((id builtin:astra) (name GPT-6.3-Astra)
-       (model backend:codex/gpt-6.3-astra) (thinking default) (compaction (80))
+       (model backend:codex/gpt-6.3-astra) (thinking default) (compaction (60))
        (access (auto))))
      (((id custom:migrated:builtin:astra) (name GPT-6.3-Astra)
        (model backend:codex/gpt-6.3-astra) (thinking high) (compaction (54))
@@ -888,7 +888,7 @@ let%expect_test
     (Edit_preset
      ((draft
        (((id custom:original) (name Mine) (model backend:codex/gpt-6.3-astra)
-         (thinking low) (compaction (80)) (access (auto)))))
+         (thinking low) (compaction (60)) (access (auto)))))
       (replacing ()) (catalogue false) (query "") (mode ())))
     (Edit_preset
      ((draft ()) (replacing (custom:original)) (catalogue true) (query "")
@@ -896,11 +896,11 @@ let%expect_test
     (Edit_preset
      ((draft
        (((id "") (name gpt-7) (model backend:codex/gpt-7) (thinking default)
-         (compaction (80)) (access ()))))
+         (compaction (60)) (access ()))))
       (replacing (custom:original)) (catalogue false) (query "") (mode ())))
     (Save_preset
      ((id "") (name gpt-7) (model backend:codex/gpt-7) (thinking default)
-      (compaction (80)) (access ())))
+      (compaction (60)) (access ())))
     (Open_chip Model)
     GPT-6.3-Astra (Star: into the favourites (Alt+F))
     gpt-7 (Star: into the favourites (Alt+F))
@@ -1032,20 +1032,20 @@ let%expect_test
     (Edit_preset
      ((draft
        (((id builtin:astra) (name GPT-6.3-Astra)
-         (model backend:codex/gpt-6.3-astra) (thinking default) (compaction (80))
+         (model backend:codex/gpt-6.3-astra) (thinking default) (compaction (60))
          (access (auto)))))
       (replacing ()) (catalogue false) (query "") (mode ())))
     GPT-6.3-Astra Built-in
     Engine Codex Bridge
     Reasoning Medium · default
-    Auto-compaction 80%
+    Auto-compaction 60%
     The configured token limit can trigger compaction earlier.
     Access Full access
     (Fork preset)
     (Edit_preset
      ((draft
        (((id "") (name "GPT-6.3-Astra copy") (model backend:codex/gpt-6.3-astra)
-         (thinking default) (compaction (80)) (access (auto)))))
+         (thinking default) (compaction (60)) (access (auto)))))
       (replacing ()) (catalogue false) (query "") (mode ())))
     New preset (Save and use)
     Close_dialog
@@ -1194,7 +1194,7 @@ let%expect_test "Missing Helium keeps its identity and documented default" =
     Antigravity Bridge isn’t enabled on this server. Choose another engine or ask the administrator to enable it.
     Engine Antigravity Bridge
     Reasoning High · default
-    Auto-compaction 80%
+    Auto-compaction 60%
     The configured token limit can trigger compaction earlier.
     Access Full access
     (Fork preset)
@@ -1389,7 +1389,7 @@ let%expect_test "Advanced catalogue probes the host" =
     (Edit_preset
      ((draft
        (((id "") (name gpt-6.3-astra) (model codex/gpt-6.3-astra)
-         (thinking default) (compaction (80)) (access ()))))
+         (thinking default) (compaction (60)) (access ()))))
       (replacing ()) (catalogue false) (query "") (mode ())))
     (Focus preset-name)
     (gpt-6.3-astra Codex Host Change)
@@ -1403,7 +1403,10 @@ let%expect_test "Advanced catalogue probes the host" =
     {| (Rpc (method_ list_models) (params ((probe_host true))) (tag Models)) |}]
 ;;
 
-let%expect_test "Settings shows preset names and labs, retaining the engine in the saved key" =
+let%expect_test
+    "Settings shows preset names and labs, retaining the engine in the saved \
+     key"
+  =
   let h = H.create () in
   let models =
     [ Jsonaf.of_string

@@ -12,7 +12,7 @@ let flash = model "deepseek/deepseek-flash"
 let haiku = model "anthropic/claude-haiku-4-5"
 let capped max_tokens = { Compaction_settings.window_only with max_tokens }
 
-let%expect_test "the threshold: 80% of the window, or the cap if lower" =
+let%expect_test "the threshold: 60% by default, overrides up to 80%" =
   List.iter
     [ "deepseek/deepseek-flash"
     ; "openai/gpt-5.5"
@@ -36,25 +36,25 @@ let%expect_test "the threshold: 80% of the window, or the cap if lower" =
          flash
          ~input_tokens)
   in
-  at 799_999;
-  at 800_000;
-  at 800_001;
+  at 599_999;
+  at 600_000;
+  at 600_001;
   at ~max_tokens:200_000 200_000;
   at ~max_tokens:200_000 200_001;
   [%expect
     {|
-    deepseek/deepseek-flash (window 1000000), cap none: 800000
+    deepseek/deepseek-flash (window 1000000), cap none: 600000
     deepseek/deepseek-flash (window 1000000), cap 200000: 200000
     deepseek/deepseek-flash (window 1000000), cap 50000: 50000
-    openai/gpt-5.5 (window 1050000), cap none: 840000
+    openai/gpt-5.5 (window 1050000), cap none: 630000
     openai/gpt-5.5 (window 1050000), cap 200000: 200000
     openai/gpt-5.5 (window 1050000), cap 50000: 50000
-    anthropic/claude-haiku-4-5 (window 200000), cap none: 160000
+    anthropic/claude-haiku-4-5 (window 200000), cap none: 120000
     anthropic/claude-haiku-4-5 (window 200000), cap 200000: 160000
     anthropic/claude-haiku-4-5 (window 200000), cap 50000: 50000
-    799999 tokens: false
-    800000 tokens: false
-    800001 tokens: true
+    599999 tokens: false
+    600000 tokens: false
+    600001 tokens: true
     200000 tokens: false
     200001 tokens: true
     |}]
@@ -92,7 +92,7 @@ let%expect_test "the summariser: the compaction model when it holds the context"
   in
   show Compaction_settings.window_only flash;
   show { (capped (Some 200_000)) with model = Some haiku } flash;
-  (* Haiku's window cannot hold the 800k tokens compacted at 80%. *)
+  (* Haiku's window cannot hold the 600k tokens compacted at 60%. *)
   show { (capped None) with model = Some haiku } flash;
   show { (capped None) with model = Some flash } haiku;
   [%expect
@@ -185,7 +185,7 @@ let%expect_test "a loop compacts at the cap, summarised by the compaction model"
          ()
        : Message.t list)
   in
-  (* 300k tokens are under 80% of flash's 1M window. *)
+  (* 300k tokens are under 60% of flash's 1M window. *)
   run Compaction_settings.window_only;
   [%expect
     {|
@@ -296,7 +296,7 @@ let%expect_test
     compacted (in=100000 out=1000, $0.1050)
     request with deepseek/deepseek-flash
     |}];
-  (* Haiku's 200k window holds the 160k compacted for a 200k-window model,
+  (* Haiku's 200k window holds the 120k compacted for a 200k-window model,
      but not these messages with room for the reply: a transcript instead. *)
   run
     ~context:
@@ -354,6 +354,35 @@ let with_agent ?external_complete ~config replies f =
     | Compacted { summary } -> print_endline ("compacted: " ^ summary)
     | _ -> ());
   f agent
+;;
+
+let%expect_test "preset percentages override 60% within an explicit cap" =
+  with_agent ~config:[] []
+  @@ fun agent ->
+  let show percent =
+    Agent.set_model
+      ~thinking:(On (Some High))
+      ~compact_percent:percent
+      agent
+      flash;
+    printf
+      "%d%%: %d\n"
+      percent
+      (Compaction_settings.threshold (Agent.compaction_settings agent) flash)
+  in
+  show 75;
+  Or_error.ok_exn
+    (Agent.set_config
+       agent
+       { (Agent.config agent) with compact_at_tokens = 650_000 });
+  show 75;
+  show 45;
+  [%expect
+    {|
+    75%: 750000
+    75%: 650000
+    45%: 450000
+    |}]
 ;;
 
 let spends agent =
@@ -467,7 +496,12 @@ let%expect_test
 let%expect_test
     "set_config resolves compaction_model; an unknown one falls back"
   =
-  with_agent ~config:[ "compaction_model", `String "no-such-model" ] []
+  with_agent
+    ~config:
+      [ "compaction_model", `String "no-such-model"
+      ; "compact_at_tokens", `Number "200000"
+      ]
+    []
   @@ fun agent ->
   let show () =
     let s : Compaction_settings.t = Agent.compaction_settings agent in
@@ -523,12 +557,12 @@ let%expect_test "compact_at_tokens and compaction_model in config.json" =
   parse {|{"compaction_model": 3}|};
   [%expect
     {|
-    ((compact_at_tokens 200000)(compact_at(200000))(compaction_model()))
+    ((compact_at_tokens 0)(compact_at())(compaction_model()))
     ((compact_at_tokens 120000)(compact_at(120000))(compaction_model(claude-haiku-4-5)))
     ((compact_at_tokens 0)(compact_at())(compaction_model()))
-    config.compact_at_tokens must be a whole number of tokens (0: only at 80% of the model's window)
-    config.compact_at_tokens must be a whole number of tokens (0: only at 80% of the model's window)
-    config.compact_at_tokens must be a whole number of tokens (0: only at 80% of the model's window)
+    config.compact_at_tokens must be a whole number of tokens (0: use the session percentage or 60% of the model's window)
+    config.compact_at_tokens must be a whole number of tokens (0: use the session percentage or 60% of the model's window)
+    config.compact_at_tokens must be a whole number of tokens (0: use the session percentage or 60% of the model's window)
     config.compaction_model must be a model's name (or null: the session's model)
     |}]
 ;;
