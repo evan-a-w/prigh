@@ -389,9 +389,24 @@ try {
     await press(draft);
     await p.keyboard.type("Still here");
     if (await draft.inputValue() !== "Still here") throw new Error("Activity captured the draft");
-    if (touch) await p.setViewportSize({ width: p.viewportSize().width, height: 380 });
     await move.waitFor();
     await screenshot(`${label} pinned`, p);
+    if (touch) {
+      await p.setViewportSize({ width: p.viewportSize().width, height: 380 });
+      await p.waitForFunction(() => {
+        const chat = document.querySelector(".chat-frame").getBoundingClientRect();
+        const input = document.querySelector(".composer textarea").getBoundingClientRect();
+        const panel = document.querySelector(".activity-pinned");
+        return chat.height >= 48 && input.bottom <= innerHeight && input.top >= chat.bottom &&
+          [...panel.querySelectorAll(".activity-pin, [aria-label='Close session activity']")].every(b => {
+            const r = b.getBoundingClientRect();
+            return r.width >= 44 && r.height >= 44 && r.bottom <= chat.top;
+          });
+      });
+      await screenshot(`${label} keyboard`, p);
+      await group("jobs").scrollIntoViewIfNeeded();
+      if (!await card.evaluate(el => el.scrollTop > 0)) throw new Error("Pinned activity cannot scroll");
+    }
     await draft.fill("");
     if (touch) {
       await press(card.getByRole("button", { name: "Close session activity" }));
