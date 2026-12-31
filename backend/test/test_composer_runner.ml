@@ -152,6 +152,7 @@ let print_event t (e : Agent.Event.t) =
 ;;
 
 let with_composer
+      ?(tools = Tools.interaction)
       ?(approval : Approval_mode.t option)
       ?(on_launch = ignore)
       ?on_autonomous
@@ -206,7 +207,7 @@ let with_composer
       ~env:t.env
       ~sw
       ~provider:(Faux_provider.create [])
-      ~tools:Tools.interaction
+      ~tools
       ~sessions_dir:(Filename.concat t.dir "sessions")
       ~home:t.dir
       ~runner:(Composer_runner.runner composer)
@@ -230,10 +231,35 @@ let prompt agent text =
   Agent.wait_idle agent
 ;;
 
-let%expect_test "codex: a text turn, recorded like a harness turn" =
+let%expect_test "Host Codex: a text turn with status instructions" =
+  let tool = Tool_worktree.create () in
+  let status =
+    { tool with spec = { tool.spec with name = "session_status" } }
+  in
+  let on_request j =
+    match Json.member "method" j with
+    | Some (`String "thread/start") ->
+      let params = Option.value_exn (Json.member "params" j) in
+      let instructions = Json.member "developerInstructions" params in
+      let expected =
+        System_prompt.with_status_guidance "Existing instructions"
+      in
+      printf
+        "status guidance appended=%b\n"
+        (Option.equal
+           String.equal
+           (Option.bind instructions ~f:Json.string)
+           (Some expected))
+    | _ -> ()
+  in
   with_composer
+    ~tools:(status :: Tools.interaction)
     ~adapter:(module Codex_adapter)
-    ~peer:(fun _ -> codex_replay "simple")
+    ~start:(fun ~cwd ->
+      { (Adapter.Start.default ~cwd) with
+        developer_instructions = Some "Existing instructions"
+      })
+    ~peer:(fun _ -> codex_replay ~on_request "simple")
   @@ fun _ agent composer ->
   prompt agent "say it";
   print_s
@@ -244,6 +270,7 @@ let%expect_test "codex: a text turn, recorded like a harness turn" =
     {|
     user: "[Client: the user is on another client, which cannot display components: do not call render_ui; answer in text (markdown is fine).]\n\nsay it"
     spawn #1: codex app-server
+    status guidance appended=true
     assistant (codex/gpt-6-luna, End_turn): "fixture simple ok"
     (("Composer_runner.thread_id composer"
       (01a0d5eb-f0c0-7481-a417-5e8871805cbc))

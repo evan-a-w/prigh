@@ -71,6 +71,10 @@ val user_sections
 val host_changed_note : host:string -> string
 
 val cwd_changed_note : cwd:string -> string
+val status_guidance : string list
+
+(** Supply current turn instructions to sessions with an older stored prompt. *)
+val with_status_guidance : string -> string
 
 (** After a model change adds or removes tools (e.g. swaps the file editor,
     or drops the provider's [web_search]), or a tool host change adds or

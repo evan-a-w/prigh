@@ -6,6 +6,7 @@ val name : string
 
 val continue_name : string
 val status_name : string
+val session_status_name : string
 val cancel_name : string
 val message_name : string
 val control_names : string list

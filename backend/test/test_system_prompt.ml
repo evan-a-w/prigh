@@ -226,6 +226,68 @@ let%expect_test "the guidelines name the model's file editor" =
     |}]
 ;;
 
+let%expect_test "status reporting applies to every role with session_status" =
+  let spec = List.hd_exn (Tools.specs [ Tool_read.tool ]) in
+  let check prompt =
+    print_s
+      [%sexp
+        (List.for_all
+           [ "final tool call session_status"
+           ; "done"
+           ; "working"
+           ; "blocked"
+           ; "partially_blocked"
+           ]
+           ~f:(fun substring -> String.is_substring prompt ~substring)
+         : bool)]
+  in
+  let show role tools =
+    System_prompt.build
+      ~role
+      ~instructions:[]
+      ~cwd:"/proj"
+      ~home:"/home"
+      ~tools
+      ()
+    |> check
+  in
+  List.iter
+    [ System_prompt.Role.Main; External_backend; Subagent ]
+    ~f:(fun role ->
+      show role [ { spec with name = "session_status" } ];
+      show role [ spec ]);
+  check
+    (System_prompt.tools_changed_note ~added:[ "session_status" ] ~removed:[]);
+  [%expect
+    {|
+    true
+    false
+    true
+    false
+    true
+    false
+    true
+    |}]
+;;
+
+let%expect_test "resumed prompts get the turn rule exactly once" =
+  let upgrade = System_prompt.with_status_guidance in
+  let old = "Existing project instructions" in
+  let updated = upgrade old in
+  print_endline (String.prefix updated (String.length old));
+  print_s
+    [%sexp
+      (String.is_substring updated ~substring:"final tool call session_status"
+       : bool)];
+  print_s [%sexp (String.equal updated (upgrade updated) : bool)];
+  [%expect
+    {|
+    Existing project instructions
+    true
+    true
+    |}]
+;;
+
 let%expect_test "the main agent is told to orchestrate, subagents are not" =
   let subagent =
     Tool_subagent.create
