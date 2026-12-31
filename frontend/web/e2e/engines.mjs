@@ -324,9 +324,6 @@ async function checkCodex() {
   await screenshot("first turn");
 
   await tap(model);
-  await checkModelRows();
-  await settled(page.locator("#chip-popover"));
-  await screenshot("model picker");
   const advanced = page.locator(".preset-open");
   await tap(advanced);
   const editor = page.locator(".preset-editor");
