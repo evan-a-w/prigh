@@ -121,7 +121,7 @@ let session_items ?host_home (s : Session_summary.t) ~current
     ; Option.some_if (not current) (Item.Open, "Open", "Enter")
     ; Some (Open_window, "Open in new window", "")
     ; Some (Rename, "Rename…", "/name")
-    ; Some (Fork, "Fork…", "/fork")
+    ; Some (Fork, "Fork", "/fork")
     ; Option.some_if
         (Option.is_some s.repo)
         (Item.New_worktree, "New worktree…", "/worktree new")

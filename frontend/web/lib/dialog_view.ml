@@ -14,7 +14,7 @@ let picker_title : Dialog.Picker_kind.t -> string = function
   | Engines _ -> "Engines"
   | Confirm_tools -> "Settings"
   | Modes -> "Modes"
-  | Fork _ | Rewind _ -> "Messages"
+  | Rewind _ -> "Messages"
   | Tree -> "Messages"
   | Hosts -> "Hosts"
   | Users -> "Users"

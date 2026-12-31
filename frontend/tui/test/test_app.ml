@@ -2482,41 +2482,30 @@ let%expect_test "/tree skips archived and other settings entries" =
     |}]
 ;;
 
-let%expect_test
-    "/fork picks a user message, forks at it and prefills the editor"
-  =
+let%expect_test "/fork opens the latest conversation with an empty editor" =
   let h = connected () in
   H.keys h "/fork";
   H.enter h;
-  [%expect {| (Rpc (method_ get_entries) (params ()) (tag Entries_for_fork)) |}];
-  H.reply h Entries_for_fork entries_json;
-  H.show h;
   [%expect
     {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    Fork at  (2)
-    / ▏
-       first question   #1
-    ▸* second question  #2
-    ────────────────────────────────────────────────────────────
-    >
-    DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
+    (Rpc
+      (method_ fork)
+      (params ())
+      (tag (Reload_messages_notice "forked session")))
     |}];
-  H.enter h;
-  [%expect {| (Rpc (method_ fork) (params ((at u2))) (tag Reload_messages)) |}];
+  H.reply h (Reload_messages_notice "forked session") {|{}|};
+  [%expect
+    {|
+    (Rpc (method_ get_state) (params ()) (tag Initial_state))
+    (Rpc (method_ get_messages) (params ()) (tag Initial_messages))
+    (Rpc (method_ get_pending) (params ()) (tag Pending))
+    |}];
+  H.reply ~quiet:true h Initial_messages {|[]|};
   H.show h;
   [%expect
     {|
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────
-    > second question
-      more▏
+    ───────────────────────────────────────── forked session ───
+    > ▏
     DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;

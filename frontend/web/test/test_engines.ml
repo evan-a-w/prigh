@@ -191,7 +191,7 @@ let%expect_test "what the engine cannot do is refused before anything opens" =
         H.act h Close_dialog));
   [%expect
     {|
-    /rewind: Codex sessions can't rewind in place: fork from that message instead (/fork) (Dismiss)
+    /rewind: Codex sessions can't rewind in place: copy the current session (/fork) (Dismiss)
     /fork: /compact: Codex compacts its context by itself when it fills: /compact isn't available (Dismiss)
     /trim: Codex sessions can't trim or delete messages, the agent keeps its own context: start a new session (/new) for a fresh one (Dismiss)
     /btw why?: Codex sessions have no side questions (/btw): ask in the session instead (Dismiss)

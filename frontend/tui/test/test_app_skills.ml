@@ -699,20 +699,20 @@ let%expect_test "skill messages render compactly; verbose shows the skill file" 
     |}]
 ;;
 
-let%expect_test "/fork lists and restores a skill message as /skill:NAME ARGS" =
+let%expect_test "/rewind lists a skill message as /skill:NAME ARGS" =
   let h = connected () in
-  H.keys h "/fork";
+  H.keys h "/rewind";
   H.enter h;
   H.reply
     h
-    Entries_for_fork
+    Entries_for_rewind
     (sprintf
        {|{"head":"u2","entries":[{"id":"u1","parent":null,"kind":"message","message":{"role":"user","text":"hello"}},{"id":"u2","parent":"u1","kind":"message","message":{"role":"user","text":%s}}]}|}
        (P.Json.to_string (P.Json.str (expanded ~args:"make it bold" ()))));
   H.show h;
   [%expect
     {|
-    (Rpc (method_ get_entries) (params ()) (tag Entries_for_fork))
+    (Rpc (method_ get_entries) (params ()) (tag Entries_for_rewind))
 
 
 
@@ -722,35 +722,13 @@ let%expect_test "/fork lists and restores a skill message as /skill:NAME ARGS" =
 
     ▌ earlier question
       earlier answer
-    Fork at  (2)
+    Rewind to  (2)
     / ▏
        hello                           #1
     ▸* /skill:frontend-design make it bold  #2
     ────────────────────────────────────────────────────────────
     >
     DeepSeek V4.1 Flash  think:off  Enter selects · Esc closes
-    |}];
-  H.enter h;
-  H.show h;
-  [%expect
-    {|
-    (Rpc (method_ fork) (params ((at u2))) (tag Reload_messages))
-
-
-
-
-
-
-
-
-
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────
-    > /skill:frontend-design make it bold▏
-    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
     |}]
 ;;
 

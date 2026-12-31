@@ -347,7 +347,7 @@ let skill_text =
    the pricing page"
 ;;
 
-let%expect_test "an invoked skill in the page: verbosity classes, /fork" =
+let%expect_test "an invoked skill in the page: verbosity classes, /rewind" =
   let h = H.create () in
   H.act
     h
@@ -411,30 +411,23 @@ let%expect_test "an invoked skill in the page: verbosity classes, /fork" =
       <Vdom.Node.none-widget> </Vdom.Node.none-widget>
     </div>
     |}];
-  (* /fork offers it as it was typed, and puts that back in the editor. *)
+  (* /rewind offers it as it was typed. *)
   let entries =
     {|{"head":"e1","entries":[{"id":"e1","parent":null,"kind":"message","message":{"role":"user","text":|}
     ^ Jsonaf.to_string (`String skill_text)
     ^ {|}}]}|}
   in
-  run h "/fork";
+  run h "/rewind";
   H.reply h "get_entries" entries;
   H.text h ~selector:".picker-items";
-  H.key h "Enter" ~target:Field;
-  draft h;
   [%expect
     {|
-    (Rpc (method_ push_pref) (params ((key history) (value /fork) (max 500)))
+    (Rpc (method_ push_pref) (params ((key history) (value /rewind) (max 500)))
      (tag Ignore))
     (Focus dialog)
-    (Rpc (method_ get_entries) (params ()) (tag (Entries Fork)))
+    (Rpc (method_ get_entries) (params ()) (tag (Entries Rewind)))
     (Focus picker-input)
     /skill:frontend-design the pricing page #1 ✓
-    Dialog_accept
-    (Focus editor)
-    (Expire_toast (id 2) (after_ms 3700))
-    (Rpc (method_ fork) (params ((at e1))) (tag Reload_state))
-    ((m.draft "/skill:frontend-design the pricing page") (m.cursor 39))
     |}]
 ;;
 

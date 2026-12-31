@@ -44,7 +44,6 @@ module Reply_tag : sig
     | Session_hits (** [search_sessions], for the [/sessions] picker *)
     | Session_stats
     | Trace
-    | Entries_for_fork
     | Entries_for_rewind
     | Entries_for_tree
     | Export_done

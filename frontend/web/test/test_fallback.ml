@@ -472,7 +472,7 @@ let%expect_test "a hand-over as it happens: notice, model, line" =
     |}]
 ;;
 
-let%expect_test "a hand-over in /fork and /tree" =
+let%expect_test "a hand-over in /rewind and /tree" =
   let h = H.create () in
   let entries =
     sprintf
@@ -482,15 +482,15 @@ let%expect_test "a hand-over in /fork and /tree" =
       (Jsonaf.to_string (`String handover_text))
       handover_origin
   in
-  run h "/fork";
+  run h "/rewind";
   H.reply h "get_entries" entries;
   H.text h ~selector:".picker-items";
   [%expect
     {|
-    (Rpc (method_ push_pref) (params ((key history) (value /fork) (max 500)))
+    (Rpc (method_ push_pref) (params ((key history) (value /rewind) (max 500)))
      (tag Ignore))
     (Focus dialog)
-    (Rpc (method_ get_entries) (params ()) (tag (Entries Fork)))
+    (Rpc (method_ get_entries) (params ()) (tag (Entries Rewind)))
     (Focus picker-input)
     fix the build #1
     ↪ Handed over from openai/gpt-6 to anthropic/claude-opus-5-5 #2 ✓

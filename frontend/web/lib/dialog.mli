@@ -16,7 +16,6 @@ module Picker_kind : sig
         adapter); item ids are [Deployed_engines.Choice.key]s *)
     | Confirm_tools
     | Modes (** item ids are [Session_mode.label]s *)
-    | Fork of Entry.t list (** item ids are entry ids *)
     | Rewind of Entry.t list
     | Tree
     | Hosts (** item ids are host ids *)

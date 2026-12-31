@@ -40,7 +40,6 @@ module Reply_tag = struct
     | Session_hits
     | Session_stats
     | Trace
-    | Entries_for_fork
     | Entries_for_rewind
     | Entries_for_tree
     | Export_done
@@ -1996,7 +1995,7 @@ let user_entries entries =
 ;;
 
 (* Deleted messages are gone from the transcript: not offered either. *)
-let entry_picker m kind ~title entries =
+let rewind_picker m entries =
   let deleted =
     Option.value_map m.state ~default:[] ~f:(fun (s : P.State.t) ->
       List.filter_map s.hidden ~f:(fun (h : P.Hidden.t) ->
@@ -2019,15 +2018,7 @@ let entry_picker m kind ~title entries =
   in
   if List.is_empty items
   then notice m "no user messages"
-  else open_picker m (kind entries) (Picker.create ~title items)
-;;
-
-let fork_picker m entries =
-  entry_picker m (fun entries -> Fork entries) ~title:"Fork at" entries
-;;
-
-let rewind_picker m entries =
-  entry_picker m (fun entries -> Rewind entries) ~title:"Rewind to" entries
+  else open_picker m (Rewind entries) (Picker.create ~title:"Rewind to" items)
 ;;
 
 let tree_items entries head =
@@ -2942,7 +2933,6 @@ let reset_session m =
            | Picker
                { kind =
                    ( Pull_requests
-                   | Fork _
                    | Rewind _
                    | Trim _
                    | Trim_after _
@@ -5300,7 +5290,8 @@ let run_command_unchecked m (cmd : Commands.Parsed.t) =
                ; then_ = Dir_changed Cwd
                })
       ] )
-  | "fork", _ -> m, [ rpc "get_entries" ~tag:Entries_for_fork ]
+  | "fork", _ ->
+    m, [ rpc "fork" ~tag:(Reload_messages_notice "forked session") ]
   | "rewind", _ -> m, [ rpc "get_entries" ~tag:Entries_for_rewind ]
   | "tree", _ ->
     ( m
@@ -6216,21 +6207,6 @@ let picker_selected m (kind : Mode.Picker_kind.t) (item : Picker.Item.t) =
           ~params:[ "path", str item.id ]
           ~tag:Reload_messages
       ] )
-  | Fork entries ->
-    (match
-       List.find entries ~f:(fun (entry : P.Entry.t) ->
-         String.equal entry.id item.id)
-     with
-     | Some { kind = P.Entry.Kind.Message (P.Message.User user); _ } ->
-       (* Its pasted texts come back as tokens, sent again with it. *)
-       let editor, text =
-         restore_pasted
-           m.editor
-           (Injected_note.typed user, Injected_note.pasted user)
-       in
-       ( { m with editor = Editor.set_text editor text }
-       , [ rpc "fork" ~params:[ "at", str item.id ] ~tag:Reload_messages ] )
-     | _ -> m, [])
   | Trim points ->
     (match
        List.find points ~f:(fun (p : P.Trim.Point.t) ->
@@ -8318,9 +8294,6 @@ let rec reply m (tag : Reply_tag.t) (result : (P.Json.t, string) Result.t) =
      | Trace ->
        decode json ~f:P.Trace_report.of_json (fun report ->
          output m ~title:"Trace" (Content.lines report.summary), [])
-     | Entries_for_fork ->
-       decode json ~f:decode_entries (fun (_head, entries) ->
-         fork_picker m entries, [])
      | Entries_for_rewind ->
        decode json ~f:decode_entries (fun (_head, entries) ->
          rewind_picker m entries, [])

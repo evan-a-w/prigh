@@ -1768,7 +1768,7 @@ let rewind t session ~to_ =
         | None -> false)
     in
     let (module A : Adapter.S) = t.adapter in
-    let fork_instead = "fork from that message instead (/fork)" in
+    let fork_instead = "copy the current session (/fork)" in
     let restore exec =
       let open Or_error.Let_syntax in
       let%bind checkpoints =
@@ -1843,8 +1843,8 @@ let with_rewind t (c : Capabilities.t) =
     ; rewind_note =
         Some
           (sprintf
-             "%s, so prigh can't put its files back: fork from that message \
-              instead (/fork)"
+             "%s, so prigh can't put its files back: copy the current session \
+              (/fork)"
              why)
     }
   | _, Some _, None -> c

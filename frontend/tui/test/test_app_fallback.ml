@@ -495,7 +495,7 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "a hand-over in the history and in /fork's list" =
+let%expect_test "a hand-over in the history and in /rewind's list" =
   let h = connected () in
   let message =
     handover_json
@@ -509,11 +509,11 @@ let%expect_test "a hand-over in the history and in /fork's list" =
        {|[{"role":"user","text":"fix the bug"},%s,{"role":"assistant","content":[{"type":"text","text":"fixed it"}],"stop_reason":{"type":"end_turn"},"usage":{"input":1,"output":2,"cache_read":0},"model":"m"}]|}
        message);
   H.show h;
-  H.keys h "/fork";
+  H.keys h "/rewind";
   H.enter h;
   H.reply
     h
-    Entries_for_fork
+    Entries_for_rewind
     (sprintf
        {|{"head":"u2","entries":[{"id":"u1","parent":null,"kind":"message","message":{"role":"user","text":"fix the bug"}},{"id":"u2","parent":"u1","kind":"message","message":%s}]}|}
        message);
@@ -533,7 +533,7 @@ let%expect_test "a hand-over in the history and in /fork's list" =
     ────────────────────────────────────────────────────────────
     > ▏
     DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
-    (Rpc (method_ get_entries) (params ()) (tag Entries_for_fork))
+    (Rpc (method_ get_entries) (params ()) (tag Entries_for_rewind))
       earlier answer
 
     ▌ fix the bug
@@ -541,7 +541,7 @@ let%expect_test "a hand-over in the history and in /fork's list" =
     ↪ Handed over from deepseek/deepseek-flash to
       anthropic/claude-fable-5-1
       fixed it
-    Fork at  (2)
+    Rewind to  (2)
     / ▏
        fix the bug                     #1
     ▸* ↪ Handed over from deepseek/deepseek-flash to anthropic/…

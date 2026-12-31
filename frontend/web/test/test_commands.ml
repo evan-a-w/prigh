@@ -121,7 +121,7 @@ let%expect_test "every command does something (none is unknown)" =
     /delete-archived           toast: There are no archived sessions.
     /auto-archive              toast: Sessions are archived after 7 days without activity (/auto-archive DAYS|off)
     /clone                     rpc clone
-    /fork                      loading Fork from: rpc push_pref, rpc get_entries
+    /fork                      rpc fork
     /rewind                    loading Rewind to: rpc push_pref, rpc get_entries
     /trim                      loading Trim the context: rpc push_pref, rpc get_trim_points
     /tree                      loading Session tree: rpc push_pref, rpc get_entries
@@ -501,51 +501,18 @@ let linear =
     ]
 ;;
 
-let%expect_test "/fork: pick a message, edit it in a new session" =
+let%expect_test "/fork opens the latest conversation without a picker or draft" =
   let h = H.create () in
+  H.quiet h (fun () -> with_messages h);
   run h "/fork";
-  H.reply h "get_entries" linear;
-  H.text h ~selector:".modal";
-  [%expect
-    {|
-    (Rpc (method_ push_pref) (params ((key history) (value /fork) (max 500)))
-     (tag Ignore))
-    (Focus dialog)
-    (Rpc (method_ get_entries) (params ()) (tag (Entries Fork)))
-    (Focus picker-input)
-    Fork from (edit and resend)
-    (Close (Esc))
-    []
-    first question #1
-    second question #2 ✓
-    ↑↓ to move, Enter to choose, Esc to close
-    |}];
-  H.key h "ArrowUp" ~target:Field;
-  H.key h "Enter" ~target:Field;
+  H.elements h ~selector:".modal";
   print_s [%sexp ((H.model h).draft : string)];
   [%expect
     {|
-    (Dialog_move -1)
-    Dialog_accept
-    (Focus editor)
-    (Expire_toast (id 0) (after_ms 3700))
-    (Rpc (method_ fork) (params ((at e1))) (tag Reload_state))
-    "first question"
-    |}];
-  (* An empty session has nothing to fork. *)
-  run h "/fork";
-  H.reply h "get_entries" {|{"head":null,"entries":[]}|};
-  toasts h;
-  [%expect
-    {|
     (Rpc (method_ push_pref) (params ((key history) (value /fork) (max 500)))
      (tag Ignore))
-    (Focus dialog)
-    (Rpc (method_ get_entries) (params ()) (tag (Entries Fork)))
-    (Expire_toast (id 1) (after_ms 3420))
-    (Focus editor)
-    Forked into a new session: edit the message and send it
-    No messages yet: there is nothing to go back to.
+    (Rpc (method_ fork) (params ()) (tag Reload_state))
+    ""
     |}]
 ;;
 

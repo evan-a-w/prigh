@@ -12,7 +12,6 @@ module Picker_kind = struct
     | Login
     | Logout
     | Sessions of Session_selection.t
-    | Fork of Entry.t list
     | Rewind of Entry.t list
     | Trim of Trim.Point.t list
     | Trim_after of Message_point.t list

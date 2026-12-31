@@ -15,7 +15,6 @@ module Picker_kind : sig
     | Login
     | Logout
     | Sessions of Session_selection.t
-    | Fork of Entry.t list
     | Rewind of Entry.t list
     | Trim of Trim.Point.t list
     | Trim_after of Message_point.t list (** [/trim after] *)

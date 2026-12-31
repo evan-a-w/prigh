@@ -211,8 +211,11 @@ let%expect_test "what the engine cannot do is refused, in the backend's words" =
            n.text)));
   [%expect
     {|
-    Codex sessions can't rewind in place: fork from that message instead (/fork)
-    (Rpc (method_ get_entries) (params ()) (tag Entries_for_fork))
+    Codex sessions can't rewind in place: copy the current session (/fork)
+    (Rpc
+      (method_ fork)
+      (params ())
+      (tag (Reload_messages_notice "forked session")))
     (no notice)
     Codex compacts its context by itself when it fills: /compact isn't available
     Codex sessions can't trim or delete messages, the agent keeps its own context: start a new session (/new) for a fresh one
