@@ -104,6 +104,7 @@ let login_command (quirks : Acp_agent.Quirks.t) (adapter : Adapter_id.t) =
   match Adapter_id.inner adapter with
   | Codex -> Some "codex login"
   | Claude -> Some "claude auth login"
+  | Acp "antigravity" when Adapter_id.on_backend adapter -> None
   | Acp _ -> quirks.login
   | Prigh | Backend _ -> None
 ;;
@@ -216,6 +217,9 @@ module Status = struct
            label
            t.host_name
            why)
+    | Installed _, Logged_out
+      when Adapter_id.equal t.adapter (Backend (Acp "antigravity")) ->
+      Some Antigravity_login.bridge_login_hint
     | Installed _, Logged_out ->
       Some
         (match login_command t.quirks t.adapter with

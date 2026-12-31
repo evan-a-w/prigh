@@ -1748,7 +1748,7 @@ let for_sessions ~current ~questions ~models ~sessions_dir ~worktrees_dir =
              }
          in
          record (Session.set_cwd child ~host ~cwd:p.cwd ());
-         record (Session.set_engine child p.choice);
+         record (Session.set_child_engine child ~parent:source p.choice);
          let model =
            match p.target with
            | Harness { model } -> Model.key model

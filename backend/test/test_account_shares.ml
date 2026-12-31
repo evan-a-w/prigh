@@ -596,7 +596,7 @@ let%expect_test
     Or_error.ok_exn
       (Engines.create
          ~engines:[ Harness; Composer ]
-         ~adapters:[ Acp "antigravity" ]
+         ~adapters:[ Acp "antigravity"; Backend (Acp "antigravity") ]
          ())
   in
   let shares = Account_shares.create () in
@@ -647,10 +647,10 @@ let%expect_test
     | Some result -> result
     | None -> failwith (Json.to_string reply)
   in
-  let session send =
+  let session adapter send =
     let client = Rpc_server.connect ~signed_in bob ~send in
     ignore
-      (call client "new_session" {|{"adapter":"acp:antigravity"}|} : Json.t);
+      (call client "new_session" (sprintf {|{"adapter":%S}|} adapter) : Json.t);
     client
   in
   let show state =
@@ -662,7 +662,7 @@ let%expect_test
       (field "adapter_login_pin")
       (field "adapter_login")
   in
-  let a = session send in
+  let a = session "backend:acp:antigravity" send in
   let set login =
     latest := None;
     let params = sprintf {|{"adapter":"acp:antigravity","login":%s}|} login in
@@ -674,7 +674,7 @@ let%expect_test
   ignore
     (call a "set_adapter_login" {|{"adapter":"acp:antigravity","login":"main"}|}
      : Json.t);
-  let b = session ignore in
+  let b = session "acp:antigravity" ignore in
   let state client = call client "get_state" "{}" in
   print_endline
     (Json.to_string

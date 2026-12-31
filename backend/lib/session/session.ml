@@ -1891,6 +1891,16 @@ let antigravity_login t =
     (derived t).state.antigravity_login)
 ;;
 
+let set_child_engine t ~parent (choice : Engine_choice.t) =
+  let antigravity_login =
+    match choice.adapter with
+    | Some (Acp "antigravity" | Backend (Acp "antigravity")) ->
+      antigravity_login parent
+    | _ -> None
+  in
+  record_engine t choice ~antigravity_login
+;;
+
 let set_antigravity_login t antigravity_login =
   Option.iter (antigravity_engine t) ~f:(fun choice ->
     ignore (record_engine t choice ~antigravity_login : Entry.t))

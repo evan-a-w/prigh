@@ -516,9 +516,14 @@ the Linux keyring, which it then clears: Google does not retire copies), and
 `/login google-antigravity` signs in with Google's Antigravity client, which
 prigh finds in an installed `agy` (or `PRIGH_ANTIGRAVITY_CLIENT_ID`/`_SECRET`).
 Use `/login google-antigravity as LABEL` to add another account. Importing
-a different login from the same host keeps both. In prigh-web, open the
-model chip in an Antigravity chat and choose a personal or shared login for
-just that chat, or follow Settings → Engines. This also works on the bridge.
+a different login from the same host keeps both.
+
+Built-in Gemini presets use Antigravity Bridge. In Settings → Engines,
+choose a personal or shared Google login for Antigravity. This choice
+applies to both Bridge and Host. With the CLI’s own login selected, Bridge
+uses the backend’s sign-in and Host uses the tool host’s sign-in.
+To override the choice for one Antigravity chat, select a login in its
+model menu. Antigravity subagents inherit that chat’s selection.
 Each agy process gets an access token alone, in a private `--gemini-dir` that
 links the rest of `~/.gemini` and is deleted at exit, with the keyring cut
 off; prigh restarts it on the session before the token expires. Settings →

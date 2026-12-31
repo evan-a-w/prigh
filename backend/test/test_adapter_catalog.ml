@@ -294,8 +294,10 @@ let composer =
 ;;
 
 let with_server
+      ?(engines = composer)
       ?(logged_in = true)
       ?(agy_logged_out = Fn.const false)
+      ?(agy_requires_token = false)
       ?(home = false)
       f
   =
@@ -348,7 +350,12 @@ let with_server
            ~sw
            (match program with
             | "codex" -> fake_codex ~logged_in
-            | "agy" -> fake_agy ~logged_in:(not (agy_logged_out host))
+            | "agy" ->
+              fake_agy
+                ~logged_in:
+                  ((not (agy_logged_out host))
+                   && ((not agy_requires_token) || Option.is_some launch.secret)
+                  )
             | _ -> fake_claude))
   in
   let server =
@@ -364,7 +371,7 @@ let with_server
            ())
       ~sessions_dir
       ~cwd:t.dir
-      ~engines:composer
+      ~engines
       ~spawn_external
       ~new_agent
       ?home:(Option.some_if home t.dir)
@@ -875,7 +882,7 @@ let%expect_test
        ~models
        ~chip:_
        ~usage:_
-       ~changed
+       ~changed:_
        ~next_change
        ~connect_host:_
        ~save_login ->
@@ -890,11 +897,15 @@ let%expect_test
        : Json.t));
   ignore
     (call ~params:{|{"adapter": "acp:antigravity"}|} "new_session" : Json.t);
+  let changed = next_change () in
   models ();
   Eio.Promise.await changed;
   models ();
   [%expect
     {|
+    event: models_changed
+    event: models_changed
+    event: models_changed
     event: state, harness_models loading
     spawn agy on backend with prigh's token in $PRIGH_AGY_TOKEN_FD
       acp:antigravity/default "loading models\226\128\166" thinking=[off]
@@ -960,8 +971,82 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "prigh's login refused: what to do is about that login" =
-  with_server ~home:true ~agy_logged_out:(Fn.const true)
+let bridge_engines =
+  Or_error.ok_exn
+    (Engines.create
+       ~engines:[ Harness; Composer ]
+       ~adapters:[ Codex; Backend (Acp "antigravity") ]
+       ())
+;;
+
+let%expect_test "Bridge login changes refresh a host session's picker" =
+  with_server ~engines:bridge_engines ~home:true ~agy_requires_token:true
+  @@ fun ~call
+       ~models:_
+       ~chip:_
+       ~usage:_
+       ~changed
+       ~next_change
+       ~connect_host:_
+       ~save_login ->
+  save_login Google_antigravity;
+  ignore (call ~params:{|{"adapter":"codex"}|} "new_session" : Json.t);
+  ignore (call "retry_models" : Json.t);
+  Eio.Promise.await changed;
+  let bridge () =
+    match call "list_models" with
+    | `Array models ->
+      List.iter models ~f:(fun m ->
+        let key = Option.value_exn (string_at [ "key" ] m) in
+        if String.is_prefix key ~prefix:"backend:" then print_endline key)
+    | _ -> assert false
+  in
+  let load () =
+    let changed = next_change () in
+    bridge ();
+    Eio.Promise.await changed;
+    bridge ()
+  in
+  load ();
+  ignore
+    (call
+       ~params:{|{"adapter":"bridge:antigravity","login":"work"}|}
+       "set_adapter_login"
+     : Json.t);
+  load ();
+  ignore
+    (call
+       ~params:{|{"adapter":"backend:acp:antigravity","login":"own"}|}
+       "set_adapter_login"
+     : Json.t);
+  bridge ();
+  [%expect
+    {|
+    event: state, harness_models loading
+    spawn codex on backend
+    codex got initialize
+    codex got model/list
+    codex got account/rateLimits/read
+    event: models_changed
+    spawn agy on backend
+    backend:acp:antigravity/default
+    agy got initialize
+    agy got session/new
+    event: models_changed
+    event: models_changed
+    spawn agy on backend with prigh's token in $PRIGH_AGY_TOKEN_FD
+    backend:acp:antigravity/default
+    agy got initialize
+    agy got session/new
+    event: models_changed
+    backend:acp:antigravity/flash
+    backend:acp:antigravity/gpt-oss
+    event: models_changed
+    |}]
+;;
+
+let%expect_test "Bridge without a linked login directs users to Engines" =
+  with_server ~engines:bridge_engines ~home:true ~agy_logged_out:(Fn.const true)
   @@ fun ~call
        ~models
        ~chip:_
@@ -972,17 +1057,48 @@ let%expect_test "prigh's login refused: what to do is about that login" =
        ~save_login ->
   save_login Google_antigravity;
   ignore
+    (call ~params:{|{"adapter":"backend:acp:antigravity"}|} "new_session"
+     : Json.t);
+  models ();
+  Eio.Promise.await changed;
+  [%expect
+    {|
+    event: state, harness_models loading
+    spawn agy on backend
+      backend:acp:antigravity/default "loading models\226\128\166" thinking=[off]
+    agy got initialize
+    agy got session/new
+    event: models_changed
+    event: state, harness_models failed not_logged_in "not logged in on backend" fixes=[engines retry]
+      Antigravity on backend could not list its models: Antigravity Bridge is not logged in on the backend. Choose a prigh login for Antigravity in Settings → Engines (/login google-antigravity adds one). Check that it is installed and logged in there (Settings → Engines).
+    |}]
+;;
+
+let%expect_test "prigh's login refused: what to do is about that login" =
+  with_server ~home:true ~agy_logged_out:(Fn.const true)
+  @@ fun ~call
+       ~models
+       ~chip:_
+       ~usage:_
+       ~changed:_
+       ~next_change
+       ~connect_host:_
+       ~save_login ->
+  save_login Google_antigravity;
+  ignore
     (call
        ~params:{|{"adapter":"acp:antigravity","login":"work"}|}
        "set_adapter_login"
      : Json.t);
   ignore
     (call ~params:{|{"adapter": "acp:antigravity"}|} "new_session" : Json.t);
+  let changed = next_change () in
   models ();
   Eio.Promise.await changed;
   models ();
   [%expect
     {|
+    event: models_changed
     event: state, harness_models loading
     spawn agy on backend with prigh's token in $PRIGH_AGY_TOKEN_FD
       acp:antigravity/default "loading models\226\128\166" thinking=[off]
