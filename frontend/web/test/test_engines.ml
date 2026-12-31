@@ -1400,10 +1400,7 @@ let%expect_test "Advanced catalogue probes the host" =
   H.quiet h (fun () -> H.act h (Settings_section Sessions));
   H.act h (Settings_section Model_creator);
   [%expect
-    {|
-    (Settings_section Model_creator)
-    (Rpc (method_ list_models) (params ((probe_host true))) (tag Models))
-    |}]
+    {| (Rpc (method_ list_models) (params ((probe_host true))) (tag Models)) |}]
 ;;
 
 let%expect_test "Settings shows preset names and labs, retaining the engine in the saved key" =
