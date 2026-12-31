@@ -162,7 +162,7 @@ let keywords = function
   | Engines ->
     "engines composer adapters codex claude code acp installed logged in"
   | Usage -> "subscription quota rate limits claude chatgpt codex"
-  | Admin -> "daily backups schedule time restore"
+  | Admin -> "back up now daily backups schedule time restore"
   | Nix_store -> "garbage collect disk"
   | Account -> "sign out user"
 ;;

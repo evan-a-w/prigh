@@ -292,6 +292,7 @@ module Reply_tag = struct
     | Generated of string
     | Git of Git_bar.Reply.t
     | Backups_loaded of { saved : bool }
+    | Backup_finished
     | Nix_status of { open_settings : bool }
     | Nix_collected
     | Memory_loaded
@@ -537,6 +538,7 @@ module Action = struct
     | Open_snippets of int option
     | Open_help
     | Open_settings
+    | Backup_now
     | Backup_save of
         { enabled : bool
         ; time : string
@@ -895,6 +897,7 @@ module Model = struct
     ; landing : bool
     ; forges : Forges.t
     ; backups : (Backup_status.t, string) Result.t option
+    ; backing_up : bool
     ; nix_gc : Nix_gc.t
     ; usage : Usage_page.t
     ; adapters : Adapters_page.t
@@ -1018,6 +1021,7 @@ module Model = struct
         ; landing
         ; forges
         ; backups
+        ; backing_up
         ; nix_gc
         ; usage
         ; adapters
@@ -1135,6 +1139,7 @@ module Model = struct
     && phys_equal landing b.landing
     && phys_equal forges b.forges
     && phys_equal backups b.backups
+    && Bool.equal backing_up b.backing_up
     && phys_equal nix_gc b.nix_gc
     && phys_equal usage b.usage
     && phys_equal adapters b.adapters
@@ -1549,6 +1554,7 @@ let init =
   ; landing = false
   ; forges = Forges.empty
   ; backups = None
+  ; backing_up = false
   ; nix_gc = Nix_gc.empty
   ; usage = Usage_page.empty
   ; adapters = Adapters_page.empty
@@ -6150,6 +6156,7 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
     ; agents = Agents.empty
     ; forges = Forges.empty
     ; backups = None
+    ; backing_up = false
     ; nix_gc = { Nix_gc.empty with collecting = m.nix_gc.collecting }
     ; usage = Usage_page.empty
     ; adapters = Adapters_page.empty
@@ -10937,7 +10944,8 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
        then { m with jump = { m.jump with fetching = None } }
        else m)
     , [] )
-  | Backups_loaded { saved }, result ->
+  | Backup_finished, _ when not m.backing_up -> m, []
+  | (Backups_loaded _ | Backup_finished), result ->
     if not (superuser m)
     then m, []
     else (
@@ -10945,10 +10953,18 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
         Result.bind result ~f:(fun json ->
           Result.map_error (Backup_status.of_json json) ~f:Error.to_string_hum)
       in
-      let m = { m with backups = Some result } in
-      if saved && Result.is_ok result
-      then toast m "Backup schedule saved"
-      else m, [])
+      match tag, result with
+      | Backup_finished, Error message ->
+        let m, cmds = error { m with backing_up = false } message in
+        let m, refresh = fetch_section m Admin in
+        m, cmds @ refresh
+      | Backup_finished, Ok _ ->
+        toast
+          { m with backups = Some result; backing_up = false }
+          "Backup complete"
+      | Backups_loaded { saved = true }, Ok _ ->
+        toast { m with backups = Some result } "Backup schedule saved"
+      | _ -> { m with backups = Some result }, [])
   | Nix_status _, result ->
     let result =
       Result.bind result ~f:(fun json ->
@@ -13444,7 +13460,13 @@ let update_connected (m : Model.t) (action : Action.t) =
   match action with
   | Start -> m, start_commands m
   | Hello hello ->
-    { m with hello = Some hello; backups = None; nix_gc = Nix_gc.empty }, []
+    ( { m with
+        hello = Some hello
+      ; backups = None
+      ; backing_up = false
+      ; nix_gc = Nix_gc.empty
+      }
+    , [] )
   | Saved_login -> { m with saved_login = true }, []
   (* What another session does is not this one's. *)
   | Event e
@@ -13878,6 +13900,10 @@ let update_connected (m : Model.t) (action : Action.t) =
   | Open_snippets cursor -> open_snippets m ~cursor
   | Open_help -> open_dialog m Help
   | Open_settings -> open_settings m
+  | Backup_now ->
+    if superuser m && not m.backing_up
+    then { m with backing_up = true }, [ call Backup_now ~tag:Backup_finished ]
+    else m, []
   | Backup_save { enabled; time } ->
     if superuser m
     then

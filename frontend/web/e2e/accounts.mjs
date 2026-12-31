@@ -57,7 +57,13 @@ const server = spawn(
   backend,
   ["serve", "-web", "127.0.0.1:0", "-web-root", site, "-faux-script", join(dir, "script.json"),
     "-tokens", "alice=a,bob=b", "-superusers", "alice", "-cwd", cwd],
-  { env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` }, stdio: ["ignore", "ignore", "pipe"] },
+  {
+    env: {
+      ...process.env, HOME: home, PRIGH_HOME: home, XDG_CONFIG_HOME: join(home, ".config"),
+      PATH: `${bin}:${process.env.PATH}`,
+    },
+    stdio: ["ignore", "ignore", "pipe"],
+  },
 );
 const url = await new Promise((resolve, reject) => {
   let err = "";
@@ -199,6 +205,12 @@ try {
   await daily.fill("04:15");
   await daily.blur();
   await page.locator(".backup-time", { hasText: "04:15 UTC" }).waitFor();
+  const nextRun = await page.locator(".backup-time .setting-about").innerText();
+  await page.getByRole("button", { name: "Back up now", exact: true }).click();
+  await page.locator(".backup-status", { hasText: "Completed" }).waitFor();
+  if (await daily.inputValue() !== "04:15" ||
+      await page.locator(".backup-time .setting-about").innerText() !== nextRun)
+    throw new Error("Manual backup changed the daily schedule");
   await screenshot("admin");
   if (engineName === "chromium") {
     for (const [width, height, standalone] of [[390, 844, false], [320, 640, false], [390, 844, true]]) {
@@ -222,7 +234,7 @@ try {
         await phone.locator(".settings-home-row[data-settings-tab=admin]").tap();
         await phone.locator(".backup-time", { hasText: "04:15 UTC" }).waitFor();
         if (process.env.SHOTS) await phone.screenshot({ path: join(process.env.SHOTS, `admin-${width}-${standalone}.png`) });
-        for (const selector of [".backup-enabled button", ".backup-time input", ".backup-status button"]) {
+        for (const selector of [".backup-enabled button", ".backup-time input", ".backup-status .ghost", ".backup-now"]) {
           const control = phone.locator(selector);
           await control.tap({ trial: true });
           const box = await control.boundingBox();
@@ -231,6 +243,7 @@ try {
         }
         await phone.locator(".backup-enabled button").tap();
         await phone.locator(".backup-time", { hasText: "Paused" }).waitFor();
+        await phone.locator(".backup-now").tap({ trial: true });
         await phone.locator(".backup-enabled button").tap();
         await phone.locator(".backup-time", { hasText: "04:15 UTC" }).waitFor();
       } finally {

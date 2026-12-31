@@ -242,6 +242,7 @@ module Method : sig
     (** {!Adapter_login.Import}: moves the host's own CLI login into
         prigh; without [confirm] only finds it, for the user to consent *)
     | Backup_status
+    | Backup_now (** Superusers. Returns the updated status on completion. *)
     | Set_backup_schedule of
         { enabled : bool
         ; time : string

@@ -23,6 +23,7 @@ let%expect_test
     "Admin is restricted and changing the daily backup time uses UTC"
   =
   let ordinary = H.create () in
+  H.act ordinary Backup_now;
   H.act ordinary (Backup_save { enabled = true; time = "02:15" });
   let h = superuser () in
   H.act h (Settings_section Admin);
@@ -44,6 +45,70 @@ let%expect_test
     [03:00]
     (Rpc (method_ set_backup_schedule) (params ((enabled true) (time 02:15)))
      (tag (Backups_loaded (saved true))))
+    |}]
+;;
+
+let paused_backups () =
+  let h = superuser () in
+  H.quiet h (fun () ->
+    H.act h (Settings_section Admin);
+    H.reply
+      h
+      "backup_status"
+      {|{"enabled":false,"time":"03:00","next":"Paused","last":"No backups yet"}|});
+  h
+;;
+
+let%expect_test "Back up once while paused, ignoring a second click" =
+  let h = paused_backups () in
+  H.click h ~selector:".backup-now";
+  H.text h ~selector:".backup-now[disabled][aria-busy=true]";
+  H.act h Backup_now;
+  H.reply
+    h
+    "backup_now"
+    {|{"enabled":false,"time":"03:00","next":"Paused","last":"Saved at 14:20 UTC"}|};
+  H.text h ~selector:".backup-time";
+  H.text h ~selector:".backup-status";
+  H.text h ~selector:".toasts";
+  [%expect
+    {|
+    Backup_now
+    (Rpc (method_ backup_now) (params ()) (tag Backup_finished))
+    (Backing up…)
+    (Expire_toast (id 0) (after_ms 2500))
+    Daily time (UTC)
+    Next run · Paused
+    [03:00]
+    Last result
+    Saved at 14:20 UTC
+    (Refresh) (Back up now)
+    Backup complete
+    |}]
+;;
+
+let%expect_test "Backup errors refresh the last result and allow retry" =
+  let h = paused_backups () in
+  H.act h Backup_now;
+  H.fail h "backup_now" "Backup already running. Try again later.";
+  H.text h ~selector:".toasts";
+  H.reply
+    h
+    "backup_status"
+    {|{"enabled":false,"time":"03:00","next":"Paused","last":"Saved at 14:21 UTC"}|};
+  H.text h ~selector:".backup-status";
+  H.click h ~selector:".backup-now";
+  [%expect
+    {|
+    (Rpc (method_ backup_now) (params ()) (tag Backup_finished))
+    (Rpc (method_ backup_status) (params ())
+     (tag (Backups_loaded (saved false))))
+    Backup already running. Try again later. (Dismiss)
+    Last result
+    Saved at 14:21 UTC
+    (Refresh) (Back up now)
+    Backup_now
+    (Rpc (method_ backup_now) (params ()) (tag Backup_finished))
     |}]
 ;;
 

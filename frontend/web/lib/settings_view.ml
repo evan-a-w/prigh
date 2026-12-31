@@ -757,6 +757,21 @@ let backups (m : App.Model.t) ~inject =
       ~on_click:(inject (Action.Settings_section Admin))
       [ Node.text "Refresh" ]
   in
+  let run =
+    if m.backing_up
+    then
+      button
+        ~cls:"backup-now small narrow:min-h-11"
+        ~disabled:true
+        ~attrs:[ Attr.create "aria-busy" "true" ]
+        ~on_click:Effect.Ignore
+        [ Html.lamp (); Node.text "Backing up…" ]
+    else
+      button
+        ~cls:"backup-now small primary narrow:min-h-11"
+        ~on_click:(inject Action.Backup_now)
+        [ Node.text "Back up now" ]
+  in
   match m.backups with
   | None ->
     [ row
@@ -800,7 +815,11 @@ let backups (m : App.Model.t) ~inject =
               ]
             ()
         ]
-    ; row ~cls:"backup-status" ~name:"Last result" ~about:s.last [ refresh ]
+    ; row
+        ~cls:"backup-status"
+        ~name:"Last result"
+        ~about:s.last
+        [ refresh; run ]
     ; row
         ~cls:"backup-coverage"
         ~name:"What’s included"
@@ -1991,7 +2010,7 @@ let phone_home (m : App.Model.t) ~inject =
     | Custom_instructions -> "How agents should respond"
     | Mcp -> "Servers and tools"
     | Git_hosting -> "Accounts and repositories"
-    | Admin -> "Daily backups"
+    | Admin -> "Backups"
     | Nix_store -> "Shared packages"
     | Account -> "Sign-in details"
   in

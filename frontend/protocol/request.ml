@@ -189,6 +189,7 @@ module Method = struct
         ; confirm : bool
         }
     | Backup_status
+    | Backup_now
     | Set_backup_schedule of
         { enabled : bool
         ; time : string
@@ -300,6 +301,7 @@ module Method = struct
     | Set_session_login _ -> "set_session_login"
     | Import_adapter_login _ -> "import_adapter_login"
     | Backup_status -> "backup_status"
+    | Backup_now -> "backup_now"
     | Set_backup_schedule _ -> "set_backup_schedule"
     | Nix_store_status -> "nix_store_status"
     | Nix_store_gc _ -> "nix_store_gc"
@@ -345,6 +347,7 @@ module Method = struct
     | Usage_limits
     | Get_review
     | Backup_status
+    | Backup_now
     | Nix_store_status
     | Get_memory
     | Get_custom_instructions
