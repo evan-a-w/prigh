@@ -18,6 +18,7 @@ let%expect_test "only superusers can inspect or change the shared UTC schedule" 
   in
   let regular = rpc server ~signed_in:(signed_in "a") () in
   regular "backup_status";
+  regular "backup_now";
   set (fun ~params -> regular ~params);
   rpc server () "backup_status";
   let admin = rpc server ~signed_in:(signed_in "s") () in
@@ -28,12 +29,72 @@ let%expect_test "only superusers can inspect or change the shared UTC schedule" 
   [%expect
     {|
     {"type":"response","id":1,"ok":false,"error":"unknown method \"backup_status\""}
+    {"type":"response","id":1,"ok":false,"error":"unknown method \"backup_now\""}
     {"type":"response","id":1,"ok":false,"error":"unknown method \"set_backup_schedule\""}
     {"type":"response","id":1,"ok":false,"error":"unknown method \"backup_status\""}
     {"type":"response","id":1,"ok":true,"result":{"enabled":true,"time":"03:00","next":"1970-01-01 03:00 UTC","last":"No backups yet"}}
     {"type":"response","id":1,"ok":false,"error":"Choose a daily time in HH:MM UTC and whether backups are enabled."}
     {"type":"response","id":1,"ok":true,"result":{"enabled":false,"time":"12:15","next":"Paused","last":"No backups yet"}}
     {"type":"response","id":1,"ok":true,"result":{"enabled":false,"time":"12:15","next":"Paused","last":"No backups yet"}}
+    |}]
+;;
+
+let%expect_test "manual copies share the lock and leave the daily run alone" =
+  with_sandbox
+  @@ fun t ->
+  Eio.Switch.run
+  @@ fun sw ->
+  let open Test_nix_store in
+  let home = t.dir ^/ "home" in
+  let auth = home ^/ "auth" in
+  let root = home ^/ ".prigh-backups" in
+  Core_unix.mkdir_p home;
+  Out_channel.write_all auth ~data:"original";
+  let now = ref 0. in
+  let backups = Backups.create ~home ~auth ~now:(fun () -> !now) in
+  let server = make_server t ~sw ~backups () in
+  let admin = rpc server ~signed_in:(signed_in "s") () in
+  let schedule enabled =
+    admin
+      ~params:(sprintf {|{"enabled":%b,"time":"01:00"}|} enabled)
+      "set_backup_schedule"
+  in
+  schedule false;
+  let fd = Core_unix.openfile root ~mode:[ O_RDONLY; O_CLOEXEC ] in
+  Exn.protect
+    ~finally:(fun () -> Core_unix.close fd)
+    ~f:(fun () ->
+      assert (Core_unix.flock fd Core_unix.Flock_command.lock_exclusive);
+      admin "backup_now");
+  admin "backup_now";
+  Out_channel.write_all auth ~data:"updated";
+  admin "backup_now";
+  print_endline
+    (In_channel.read_all (root ^/ "daily-0000000000/external/auth.json"));
+  schedule true;
+  now := 3600.;
+  Core_unix.unlink auth;
+  Core_unix.symlink ~target:"missing" ~link_name:auth;
+  admin "backup_now";
+  admin "backup_status";
+  Core_unix.unlink auth;
+  admin "backup_now";
+  Backups.tick backups;
+  now := 3601.;
+  Backups.tick backups;
+  admin "backup_status";
+  [%expect
+    {|
+    {"type":"response","id":1,"ok":true,"result":{"enabled":false,"time":"01:00","next":"Paused","last":"No backups yet"}}
+    {"type":"response","id":1,"ok":false,"error":"Backups busy. Refresh and try again."}
+    {"type":"response","id":1,"ok":true,"result":{"enabled":false,"time":"01:00","next":"Paused","last":"1970-01-01 00:00 UTC · Completed"}}
+    {"type":"response","id":1,"ok":false,"error":"A backup already exists for this second. Try again shortly."}
+    original
+    {"type":"response","id":1,"ok":true,"result":{"enabled":true,"time":"01:00","next":"1970-01-01 01:00 UTC","last":"1970-01-01 00:00 UTC · Completed"}}
+    {"type":"response","id":1,"ok":false,"error":"Backup failed. Check permissions, links and disk space."}
+    {"type":"response","id":1,"ok":true,"result":{"enabled":true,"time":"01:00","next":"1970-01-01 01:00 UTC","last":"1970-01-01 01:00 UTC · Backup failed. Check permissions, links and disk space."}}
+    {"type":"response","id":1,"ok":true,"result":{"enabled":true,"time":"01:00","next":"1970-01-01 01:00 UTC","last":"1970-01-01 01:00 UTC · Completed"}}
+    {"type":"response","id":1,"ok":true,"result":{"enabled":true,"time":"01:00","next":"1970-01-02 01:00 UTC","last":"1970-01-01 01:00 UTC · Completed"}}
     |}]
 ;;
 

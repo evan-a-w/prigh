@@ -152,7 +152,7 @@ let methods =
   @ Files_rpc.methods
   @ Review_rpc.methods
   @ Git_rpc.methods
-  @ [ "backup_status"; "set_backup_schedule" ]
+  @ [ "backup_status"; "backup_now"; "set_backup_schedule" ]
   @ Nix_store_rpc.methods
 ;;
 
@@ -6610,7 +6610,7 @@ let dispatch_server t (client : Client.t) ~meth ~params
   | "update_mcp_server"
   | "remove_mcp_server"
   | "set_mcp_server_enabled" -> Some (mcp_settings t ~meth ~params)
-  | "backup_status" | "set_backup_schedule" ->
+  | "backup_status" | "backup_now" | "set_backup_schedule" ->
     Backups.dispatch t.backups ~signed_in:client.signed_in ~meth ~params
   | "nix_store_status" | "nix_store_gc" ->
     Nix_store_rpc.dispatch

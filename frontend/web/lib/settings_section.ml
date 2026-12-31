@@ -94,7 +94,7 @@ let about = function
      host's ~/.prigh/mcp.json and a project's .mcp.json add their own."
   | Git_hosting ->
     "The hosts agents push branches to and open pull requests on."
-  | Admin -> "Manage automatic backups for everyone on this backend."
+  | Admin -> "Back up everyone’s data now or set a daily schedule."
   | Nix_store ->
     "The packages agents fetch with Nix, on the shared /nix volume."
   | Account -> "Who you are on this backend."

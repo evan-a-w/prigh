@@ -4,6 +4,7 @@ open! Import
 
 exception Low_space
 exception Changed
+exception Already_exists
 
 external free_mib : string -> int = "prigh_backup_free"
 external open_source : string -> U.file_descr = "prigh_backup_open"
@@ -190,6 +191,8 @@ let rec sync_tree path =
 ;;
 
 let snapshot ~home ~auth ~root ~stamp =
+  let destination = root ^/ "daily-" ^ stamp in
+  if Option.is_some (stat destination) then raise Already_exists;
   let stage = root ^/ ".pending" in
   remove stage;
   private_dir stage;
@@ -224,8 +227,7 @@ let snapshot ~home ~auth ~root ~stamp =
       pass 5 String.Map.empty original;
       save (stage ^/ "schedule") (In_channel.read_all (root ^/ "schedule"));
       sync_tree stage;
-      let name = "daily-" ^ stamp in
-      U.rename stage (root ^/ name);
+      U.rename stage destination;
       sync root;
       Sys_unix.ls_dir root
       |> List.filter ~f:(fun n ->

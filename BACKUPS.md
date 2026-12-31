@@ -1,4 +1,4 @@
-# Daily backups
+# Daily and manual backups
 
 `prigh serve` schedules the first backup for the next 03:00 UTC. In
 prigh-web, superusers can open **Settings → Admin** to change the daily UTC
@@ -7,10 +7,21 @@ one schedule for the entire backend, even while acting as another user.
 Single-user servers without superusers use the default. Standalone clients
 and tool hosts do not run the scheduler.
 
+**Back up now** takes a snapshot even while daily backups are paused.
+It updates the last result without changing the schedule or any pending
+retry. If a scheduled run falls due during the copy, it remains due.
+If you disconnect, refresh the result before trying again. A copy already
+under way can finish after the browser closes.
+
+Manual and scheduled backups share the same seven snapshot slots.
+Repeated manual backups can replace all seven earlier copies in one day.
+Only one copy can run at a time. If a snapshot with the same Unix second
+already exists, Prigh leaves it intact. Try again a second later.
+
 The backend checks every 30 seconds while running. It saves the schedule
 and result in `~/.prigh-backups/schedule`. On restart it catches up once
-if overdue. A failed copy is retried after 15 minutes. A directory lock
-serialises runs and schedule changes across processes sharing the home.
+if overdue. A failed scheduled copy is retried after 15 minutes. A directory
+lock serialises runs and schedule changes across processes sharing the home.
 If settings are unreadable or the directory is unsafe, fix ownership,
 permissions or the schedule before retrying. Snapshots also contain the
 pre-run schedule.
