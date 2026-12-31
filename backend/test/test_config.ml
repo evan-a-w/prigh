@@ -234,7 +234,7 @@ let%expect_test
     {|
     config.confirm_tools must be a boolean (in $DIR/.prigh/config.json); prigh ignores the file's settings until it is fixed
     unknown setting "providrs" in $DIR/.prigh/config.json is ignored; did you mean "providers"?
-    unknown setting "colour" in $DIR/.prigh/config.json is ignored (known: providers, forges, adapters, confirm_tools, scoped_models, approval_mode, permissions, default_model, default_thinking, fallback_models, default_cwd, default_host, worktrees_dir, max_budget_usd, resume_on_limit_reset, ask_user_timeout_seconds, archive_after_days, notify, snippets, auto_background_seconds, generate_model, mask_observations, computer_screenshots, computer_screenshots_max, computer_native, computer_stop_on_input, computer_stop_keybind, computer_monitor, compact_at_tokens, compaction_model, naming_model, approval_model, memory_note_max_bytes, memory_max_notes, trace)
+    unknown setting "colour" in $DIR/.prigh/config.json is ignored (known: providers, forges, adapters, confirm_tools, scoped_models, approval_mode, permissions, default_model, default_thinking, fallback_models, default_cwd, default_host, worktrees_dir, max_budget_usd, resume_on_limit_reset, ask_user_timeout_seconds, archive_after_days, notify, snippets, auto_background_seconds, generate_model, mask_observations, computer_screenshots, computer_screenshots_max, computer_native, computer_stop_on_input, computer_stop_keybind, computer_monitor, compact_at_tokens, compaction_model, naming_model, approval_model, memory_note_max_bytes, memory_max_notes, trace, default_preset, default_compact_percent)
     |}];
   show {|{"archive_after_days": "a week"}|};
   show {|{"archive_after_days": -1}|};
@@ -348,6 +348,36 @@ let%expect_test "a leftover reminders setting says where reminders went" =
      computer_stop_on_input computer_stop_keybind computer_monitor
      compact_at_tokens compaction_model naming_model approval_model
      memory_note_max_bytes memory_max_notes trace)
+    |}]
+;;
+
+let%expect_test "preset defaults load quietly and can be cleared" =
+  with_sandbox
+  @@ fun t ->
+  let home = t.dir in
+  write
+    t
+    ".prigh/config.json"
+    {|{"default_preset":"builtin:opus","default_compact_percent":80}|};
+  let load () =
+    List.iter (Config.problems ~home) ~f:print_endline;
+    let c = Or_error.ok_exn (Config.load ~home) in
+    print_s
+      [%sexp
+        (c.default_preset : string option)
+      , (c.default_compact_percent : int option)];
+    c
+  in
+  let c = load () in
+  Or_error.ok_exn
+    (Config.save
+       ~home
+       { c with default_preset = None; default_compact_percent = None });
+  ignore (load () : Config.t);
+  [%expect
+    {|
+    ((builtin:opus) (80))
+    (() ())
     |}]
 ;;
 

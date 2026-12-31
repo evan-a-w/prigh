@@ -706,6 +706,9 @@ let load ~home =
   Or_error.bind (read_fields ~home) ~f:(fun f -> of_json (`Object f))
 ;;
 
+(* These fields are omitted from the JSON when no preset is selected. *)
+let optional_preset_fields = [ "default_preset"; "default_compact_percent" ]
+
 let known_fields =
   "providers"
   :: "forges"
@@ -713,8 +716,8 @@ let known_fields =
   :: "confirm_tools"
   ::
   (match to_json default with
-   | `Object fields -> List.map fields ~f:fst
-   | _ -> [])
+   | `Object fields -> List.map fields ~f:fst @ optional_preset_fields
+   | _ -> optional_preset_fields)
 ;;
 
 (* Settings of features since removed: ignored without a word, and dropped
@@ -809,7 +812,9 @@ let save ~home t =
       List.filter existing ~f:(fun (name, _) ->
         not
           (String.equal name "confirm_tools"
-           || List.mem retired_fields name ~equal:String.equal))
+           || List.mem retired_fields name ~equal:String.equal
+           || (List.mem optional_preset_fields name ~equal:String.equal
+               && not (List.Assoc.mem ours ~equal:String.equal name))))
     in
     let replaced =
       List.map existing ~f:(fun (name, value) ->
