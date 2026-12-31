@@ -810,6 +810,7 @@ module Model = struct
     ; sessions_changes : int
     ; sessions_asked : int
     ; models : Llm.t list
+    ; catalogue : Preset_editor.Catalogue.t
     ; auth : Auth_status.t list
     ; share_targets : string list
       (** the other users the user's logins can be shared with *)
@@ -945,6 +946,7 @@ module Model = struct
         ; sessions_changes
         ; sessions_asked
         ; models
+        ; catalogue
         ; auth
         ; now = _
         ; utc_offset
@@ -1067,6 +1069,7 @@ module Model = struct
     && phys_equal sessions_changes b.sessions_changes
     && phys_equal sessions_asked b.sessions_asked
     && phys_equal models b.models
+    && Preset_editor.Catalogue.equal catalogue b.catalogue
     && phys_equal auth b.auth
     && phys_equal utc_offset b.utc_offset
     && phys_equal browser_time_zone b.browser_time_zone
@@ -1475,6 +1478,7 @@ let init =
   ; sessions_changes = 0
   ; sessions_asked = 0
   ; models = []
+  ; catalogue = Loading
   ; auth = []
   ; share_targets = []
   ; login_users = String.Map.empty
@@ -2315,7 +2319,8 @@ let set_state (m : Model.t) (state : State.t) =
               && [%equal: string option] old.engine.adapter state.engine.adapter
               && (Session_engine.is_harness state.engine
                   || String.equal old.active_host state.active_host)) ->
-      { m with models = [] }, [ rpc "list_models" [] ~tag:Models ]
+      ( { m with models = []; catalogue = Loading }
+      , [ rpc "list_models" [] ~tag:Models ] )
     | Some _ | None -> m, []
   in
   let m = if hosts_changed then refresh_hosts m else m in
@@ -4464,6 +4469,16 @@ let offered_models (m : Model.t) =
     ~favourites:m.favourite_models
 ;;
 
+let preset_problem (m : Model.t) =
+  Preset_editor.problem
+    ~catalogue:m.catalogue
+    ~models:m.models
+    ~auth:m.auth
+    ~deployed:(Option.map m.hello ~f:(fun h -> h.deployed))
+    ~adapters:m.adapters
+    ~state:m.state
+;;
+
 let apply_choice (m : Model.t) id =
   match Preset_editor.find m.presets id with
   | None -> set_model m id
@@ -6088,6 +6103,7 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
       hello = Some hello
     ; login_users = String.Map.empty
     ; models = []
+    ; catalogue = Loading
     ; auth = []
     ; share_targets = []
     ; state = None
@@ -7331,7 +7347,11 @@ let open_presets (m : Model.t) =
     then "preset-selected"
     else "preset-close"
   in
-  m, (Command.Focus focus :: cmds) @ probe_host_if_needed m Host
+  let probe = probe_host_if_needed m Host in
+  let m =
+    if List.is_empty probe then m else { m with catalogue = Probing_host }
+  in
+  m, (Command.Focus focus :: cmds) @ probe
 ;;
 
 let store_presets (m : Model.t) presets =
@@ -11149,6 +11169,9 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
   | Range_restored entry, result -> restored m entry result
   | Hidden_messages { path; entry }, result ->
     hidden_messages m ~path ~entry result
+  | Models, Error e ->
+    let m = { m with catalogue = Failed } in
+    if is_transport_drop_error e then m, [] else error m (String.capitalize e)
   | _, Error e when is_transport_drop_error e -> m, []
   (* A backend without content search: the titles still are. *)
   | Session_hits _, Error _ -> m, []
@@ -11321,8 +11344,12 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
     else m, []
   | Refresh_sessions, Ok _ -> m, [ rpc "list_sessions" [] ~tag:Sessions ]
   | Models, Ok json ->
-    decode m json (Json.list ~f:Llm.of_json) ~f:(fun models ->
-      refresh_model_menu m { m with models })
+    decode
+      { m with catalogue = Failed }
+      json
+      (Json.list ~f:Llm.of_json)
+      ~f:(fun models ->
+        refresh_model_menu m { m with models; catalogue = Loaded })
   | Auth_status purpose, Ok json ->
     decode m json (Json.list ~f:Auth_status.of_json) ~f:(fun auth ->
       let before = m in
@@ -13851,11 +13878,22 @@ let update_connected (m : Model.t) (action : Action.t) =
         ]
     in
     { m with model_menu = { m.model_menu with editor = Some editor } }, focus
+  | Use_preset id
+    when Option.exists (Preset_editor.find m.presets id) ~f:(fun p ->
+           Option.is_some
+             (preset_problem m p.model (Preset_editor.model m.models p.model)))
+    -> m, []
   | Use_preset id ->
     let m, close = close_dialog m in
     let m, apply = apply_choice m id in
     m, close @ apply
-  | Save_preset draft when Preset_editor.builtin draft -> m, []
+  | Save_preset draft
+    when Preset_editor.builtin draft
+         || Option.is_some
+              (preset_problem
+                 m
+                 draft.model
+                 (Preset_editor.model m.models draft.model)) -> m, []
   | Save_preset draft ->
     let presets, p = Preset_editor.save m.presets draft in
     let previous_presets =

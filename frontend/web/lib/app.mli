@@ -1030,6 +1030,7 @@ module Model : sig
       (** [sessions_changes] when [list_sessions] was last sent: an answer
           to it is stale if a change came after *)
     ; models : Llm.t list
+    ; catalogue : Preset_editor.Catalogue.t
     ; auth : Auth_status.t list
     ; share_targets : string list
       (** the other users the user's logins can be shared with *)
@@ -1319,6 +1320,7 @@ val more_id : string
 (** The models the model menu offers ({!Model_menu.offered}). *)
 val current_preset : Model.t -> Model_preset.t option
 val offered_models : Model.t -> Llm.t list
+val preset_problem : Model.t -> string -> Llm.t option -> string option
 
 (** Whether the user signed in as a superuser. *)
 val superuser : Model.t -> bool
