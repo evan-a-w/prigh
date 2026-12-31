@@ -420,6 +420,11 @@ let refuse t = Login_token.refuse t.token
 let lose t = Login_token.lose t.token
 let loss t = Login_token.loss t.token
 
+let bridge_login_hint =
+  "Antigravity Bridge is not logged in on the backend. Choose a prigh login \
+   for Antigravity in Settings → Engines (/login google-antigravity adds one)"
+;;
+
 let refused_hint t =
   sprintf
     "Google refused prigh's Antigravity login %S: prigh refreshes it and \

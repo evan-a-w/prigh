@@ -193,6 +193,25 @@ try {
       window.matchMedia = q => q === "(display-mode: standalone)" ? match("all") : match(q);
     });
   }
+  if (opus && engineName === "chromium") {
+    await page.addInitScript(() => {
+      window.WebSocket = class extends WebSocket {
+        send(data) {
+          const { method, id } = JSON.parse(data);
+          if (method === "list_models") {
+            const emit = msg => this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(msg) }));
+            window.refreshModels = () => emit({ type: "event", event: "models_changed" });
+            if (window.holdCatalogue) {
+              window.holdCatalogue = false;
+              window.releaseCatalogue = () => emit({ type: "response", id, ok: true, result: [] });
+              return;
+            }
+          }
+          super.send(data);
+        }
+      };
+    });
+  }
   await page.goto(url);
   await page.locator("form input[type=password]").fill(token);
   await page.locator("form button[type=submit]").click();
@@ -235,6 +254,19 @@ async function checkOpus() {
   if (await page.locator(".model-row", { hasText: "Opus" }).count() !== 2) throw new Error("Expected two Opus versions");
   if (await page.locator(".model-row .provider-mark").count()) throw new Error("Repeated search logos");
   await screenshot("Opus search");
+
+  // The previous login's empty catalogue arrives after the new login's models.
+  if (engineName === "chromium") {
+    const rows = page.locator(".model-row", { hasText: "Opus" });
+    await page.evaluate(() => { window.holdCatalogue = true; window.refreshModels(); });
+    await page.waitForFunction(() => !!window.releaseCatalogue);
+    await rows.first().waitFor({ state: "detached" });
+    await page.evaluate(() => window.refreshModels());
+    await rows.nth(1).waitFor();
+    await page.evaluate(() => window.releaseCatalogue());
+    await page.locator("#popover-filter").fill("haiku");
+    await page.locator(".model-row", { hasText: "Haiku 5.5" }).waitFor();
+  }
 }
 
 async function checkCodex() {

@@ -516,6 +516,9 @@ val engine : t -> Engine_choice.t Or_error.t
 
 val set_engine : t -> Engine_choice.t -> Entry.t
 
+(** Start a child on its parent's pin when both run Antigravity. *)
+val set_child_engine : t -> parent:t -> Engine_choice.t -> Entry.t
+
 (** Antigravity's pinned account ref on the active path. This follows the
     session across engine changes, but is only read or set on Antigravity. *)
 val antigravity_login : t -> string option

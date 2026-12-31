@@ -109,6 +109,9 @@ val refuse : t -> unit
 val lose : t -> unit
 val loss : t -> Login_token.Loss.t option
 
+(** The backend's own agy login is missing and no prigh login was selected. *)
+val bridge_login_hint : string
+
 (** A turn was refused with the token: what the user is told. *)
 val refused_hint : t -> string
 

@@ -12,6 +12,9 @@ type t =
   | Prigh of Account_ref.t
 [@@deriving sexp_of, equal]
 
+(** Settings use one key for a CLI and its Bridge aliases. *)
+val canonical : string -> string
+
 (** The provider whose logins an adapter can run on: [codex] runs on
     [openai-codex] (ChatGPT), [claude] on [anthropic] (Claude Pro/Max or an API key); [None]: only on its own. *)
 val provider : adapter:string -> Provider_id.t option

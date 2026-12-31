@@ -156,10 +156,26 @@ let%expect_test "an Antigravity login follows its branch, not other adapters" =
   show t;
   switch t (Backend (Acp "antigravity"));
   show t;
+  let child adapter =
+    let child = Session.create ~dir ~cwd:"/proj" ~parent:(Session.id t) () in
+    ignore
+      (Session.set_child_engine
+         child
+         ~parent:t
+         { engine = Composer; adapter = Some adapter }
+       : Session.Entry.t);
+    ignore (Session.append_message child (Message.user "hi") : Session.Entry.t);
+    Or_error.ok_exn (Session.load (Session.path child))
+  in
+  let bridge = child (Backend (Acp "antigravity")) in
+  let codex = child Codex in
+  switch codex (Acp "antigravity");
   let fork = Or_error.ok_exn (Session.fork t ~dir) in
   Session.set_antigravity_login t (Some "main");
   show t;
   show fork;
+  show bridge;
+  show codex;
   Session.set_antigravity_login t None;
   show t;
   Or_error.ok_exn (Session.rewind t ~to_:m.id);
@@ -171,6 +187,8 @@ let%expect_test "an Antigravity login follows its branch, not other adapters" =
     ~alice/main
     main
     ~alice/main
+    ~alice/main
+    default
     default
     ~alice/main
     |}]

@@ -9,7 +9,9 @@ type t =
 (* Backend-hosted adapters share the login configuration of their underlying
    adapter (e.g. [backend:acp:antigravity] uses [acp:antigravity]'s login). *)
 let canonical adapter =
-  Option.value (String.chop_prefix adapter ~prefix:"backend:") ~default:adapter
+  match Adapter_id.of_string adapter with
+  | Ok id -> Adapter_id.to_string (Adapter_id.inner id)
+  | Error _ -> adapter
 ;;
 
 let provider ~adapter : Provider_id.t option =

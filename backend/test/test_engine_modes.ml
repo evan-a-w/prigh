@@ -399,9 +399,21 @@ let%expect_test "set_model transparently switches Native <-> Bridge <-> Host" =
   (* Native -> Host directly *)
   ignore
     (call_ok ~params:{|{"model": "codex/gpt-6.2-sol"}|} "set_model" : Json.t);
-  let codex_loaded = next_change () in
-  ignore (call_ok "list_models" : Json.t);
-  Eio.Promise.await codex_loaded;
+  (* A Bridge catalogue can arrive first. *)
+  let rec await_codex () =
+    let changed = next_change () in
+    match call_ok "list_models" with
+    | `Array models
+      when List.exists models ~f:(fun model ->
+             Option.equal
+               String.equal
+               (string_at [ "key" ] model)
+               (Some "codex/gpt-6.2-mini")) -> ()
+    | _ ->
+      Eio.Promise.await changed;
+      await_codex ()
+  in
+  await_codex ();
   show_state "native -> host(codex)";
   (* Unprefixed model on current Host adapter resolves against current adapter *)
   ignore (call_ok ~params:{|{"model": "gpt-6.2-mini"}|} "set_model" : Json.t);
