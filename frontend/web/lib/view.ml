@@ -437,7 +437,10 @@ let view (m : Model.t) ~inject ~terminal ~code_editor =
      page: they have the keyboard while open. *)
   let sheet =
     m.narrow
-    && (m.files.open_ || (m.session_card.sheet && Session_card_view.something m))
+    && (m.files.open_
+        || (m.session_card.sheet
+            && (not m.session_card.pinned)
+            && Session_card_view.something m))
   in
   (* So is the drawer, over the page. *)
   let drawer = Model.drawer m in
@@ -546,6 +549,11 @@ let view (m : Model.t) ~inject ~terminal ~code_editor =
               ]
             [ Part.chrome m ~inject (fun m ->
                 layered modal_composer (Session_view.chrome m ~inject))
+            ; (if m.narrow && m.session_card.pinned
+               then
+                 Part.session_card m ~inject (fun m ->
+                   under_drawer (Session_card_view.view m ~inject))
+               else Node.none)
             ; under_drawer (banner m ~inject)
             ; Part.chat m ~inject (fun m ->
                 under_drawer
@@ -583,7 +591,7 @@ let view (m : Model.t) ~inject ~terminal ~code_editor =
             under_drawer (Terminal_view.view m ~inject ~widget:terminal))
         ]
     ; Part.files m ~inject (fun m -> panel (Files_view.view m ~inject))
-    ; (if m.narrow
+    ; (if m.narrow && not m.session_card.pinned
        then
          Part.session_card m ~inject (fun m ->
            inert_if modal (Session_card_view.view m ~inject))

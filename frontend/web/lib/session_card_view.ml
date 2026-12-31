@@ -91,7 +91,8 @@ let family_row ~inject ~parent (node : State.Session_node.t) =
   Node.button
     ~attrs:
       [ Attr.class_
-          "related-session w-full rounded-md px-2 py-1 min-h-11 hover:bg-muted"
+          "related-session min-w-0 w-full rounded-md px-2 py-1 min-h-11 \
+           hover:bg-muted"
       ; Attr.type_ "button"
       ; Attr.title node.name
       ; (if finished_child
@@ -112,20 +113,28 @@ let family_row ~inject ~parent (node : State.Session_node.t) =
 let child_rows m ~inject ~f =
   child_sessions m
   |> List.filter ~f
-  |> List.map ~f:(family_row ~inject ~parent:false)
+  |> List.map ~f:(fun node ->
+    let row = family_row ~inject ~parent:false node in
+    if String.equal node.status "Blocked"
+    then
+      div
+        ~cls:"flex items-center"
+        [ row
+        ; button
+            ~variant:Ghost
+            ~size:Icon_sm
+            ~cls:"min-h-11 min-w-11 shrink-0 text-muted-foreground"
+            ~title:"Move to history"
+            ~label:"Move to history"
+            ~on_click:(inject (Action.Finish_subagent node.id))
+            [ Icon.view Archive ]
+        ]
+    else row)
 ;;
 
-let blocked_rows m ~inject =
-  match
-    child_rows m ~inject ~f:(fun node -> String.equal node.status "Blocked")
-  with
-  | [] -> []
-  | rows ->
-    [ div
-        ~cls:"session-card-blocked"
-        (span ~cls:"block px-2 py-1 font-medium text-destructive" "Blocked"
-         :: rows)
-    ]
+let active_rows m ~inject =
+  child_rows m ~inject ~f:(fun node ->
+    working node || String.equal node.status "Blocked")
 ;;
 
 let finished_rows m ~inject =
@@ -333,15 +342,7 @@ let job_time (j : Agents.Job.t) =
   Option.first_some j.info.ended_at j.info.started_at
 ;;
 
-(* Running subagents, then those that ended: one row, unfolding to them. *)
-let subagent_rows (m : Model.t) ~inject agents =
-  let running, ended =
-    List.partition_tf agents ~f:(fun ((a : Agents.Agent.t), _) ->
-      Agents.Status.equal a.status Running)
-  in
-  let running = newest_first running ~at:agent_time in
-  List.map running ~f:(subagent_row m ~inject)
-  @
+let ended_agents (m : Model.t) ~inject ended =
   match ended with
   | [] -> []
   | ended ->
@@ -464,18 +465,10 @@ let job_row (m : Model.t) ~inject (j : Agents.Job.t) =
     ]
 ;;
 
-(* Running jobs, then those that ended: one row, unfolding to them, the
-   latest first. *)
-let job_rows (m : Model.t) ~inject jobs =
-  let running, ended =
-    List.partition_tf jobs ~f:(fun (j : Agents.Job.t) -> j.info.running)
-  in
-  let running = newest_first running ~at:job_time in
+let ended_jobs (m : Model.t) ~inject ended =
   let count f =
     List.count ended ~f:(fun j -> f (Session_card.Job_state.of_job j))
   in
-  List.map running ~f:(job_row m ~inject)
-  @
   match ended with
   | [] -> []
   | ended ->
@@ -610,9 +603,13 @@ let worktree_row
 ;;
 
 let sections (m : Model.t) ~inject =
-  let agents = agents m in
-  let children = child_rows m ~inject ~f:working in
-  let jobs = jobs m in
+  let active, ended = List.partition_tf (agents m) ~f:running_agent in
+  let children = active_rows m ~inject in
+  let running, past =
+    List.partition_tf (jobs m) ~f:(fun (j : Agents.Job.t) -> j.info.running)
+  in
+  let finished = finished_rows m ~inject in
+  let count = List.length finished + List.length ended + List.length past in
   let worktrees = worktrees m in
   let in_subagent = Option.is_some m.subagent_chat in
   let session =
@@ -642,49 +639,42 @@ let sections (m : Model.t) ~inject =
            ~glyph:Arrow_up
            ~name:"Parents"
            rows))
-    ; (if List.is_empty agents && List.is_empty children
+    ; (if List.is_empty active && List.is_empty children
        then Node.none
-       else (
-         let active =
-           List.count agents ~f:(fun ((a : Agents.Agent.t), _) ->
-             Agents.Status.equal a.status Running)
-           + active_children m
-         in
+       else
          section
            m
            ~inject
            ~which:Subagents
            ~glyph:Bot
            ~name:"Subagents"
-           ~count:(Option.some_if (active > 0) active)
-           (children @ subagent_rows m ~inject agents)))
-    ]
-  @ blocked_rows m ~inject
-  @ [ (match finished_rows m ~inject with
-       | [] -> Node.none
-       | rows ->
-         section
-           m
-           ~inject
-           ~which:History
-           ~glyph:Rotate_ccw
-           ~name:"History"
-           ~count:(Some (List.length rows))
-           rows)
-    ; (if List.is_empty jobs
+           ~count:(Some (List.length active + List.length children))
+           (children
+            @ List.map
+                (newest_first active ~at:agent_time)
+                ~f:(subagent_row m ~inject)))
+    ; (if List.is_empty running
        then Node.none
-       else (
-         let active =
-           List.count jobs ~f:(fun (j : Agents.Job.t) -> j.info.running)
-         in
+       else
          section
            m
            ~inject
            ~which:Jobs
            ~glyph:Square_terminal
            ~name:"Jobs"
-           ~count:(Option.some_if (active > 0) active)
-           (job_rows m ~inject jobs)))
+           ~count:(Some (List.length running))
+           (List.map (newest_first running ~at:job_time) ~f:(job_row m ~inject)))
+    ; (if count = 0
+       then Node.none
+       else
+         section
+           m
+           ~inject
+           ~which:History
+           ~glyph:Rotate_ccw
+           ~name:"History"
+           ~count:(Some count)
+           (finished @ ended_agents m ~inject ended @ ended_jobs m ~inject past))
     ; Automation_view.row m ~inject ~cls:heading
     ; (if List.is_empty worktrees || in_subagent
        then Node.none
@@ -706,7 +696,7 @@ let quick_row ~cls ~attrs ~on_click ~icon ~label ~time ~running =
     ~cls:(cls ^ " quick-row" ^ if running then " running" else "")
     ~attrs
     ~on_click
-    [ Icon.view icon
+    [ (if running then Node.none else Icon.view icon)
     ; span ~cls:"min-w-0 flex-1 truncate" label
     ; span ~cls:"shrink-0 text-xs tabular-nums text-muted-foreground" time
     ; Icon.view Chevron_right
@@ -776,6 +766,33 @@ let quick_job ~inject ~now (j : Agents.Job.t) =
          ~elapsed:(Agents.job_elapsed j ~now))
 ;;
 
+let pin (m : Model.t) ~inject =
+  let pinned = m.session_card.pinned in
+  button
+    ~variant:Ghost
+    ~size:Icon_sm
+    ~cls:
+      "activity-pin narrow:size-11 text-muted-foreground aria-pressed:bg-muted \
+       aria-pressed:text-foreground"
+    ~attrs:[ Attr.create "aria-pressed" (Bool.to_string pinned) ]
+    ~title:(if pinned then "Unpin activity" else "Keep activity open")
+    ~label:"Pin activity"
+    ~on_click:(inject (Action.Session_card Toggle_pin))
+    [ Html.icon (if pinned then Pin_off else Pin) ]
+;;
+
+let phone_header m ~inject =
+  [ pin m ~inject
+  ; button
+      ~variant:Ghost
+      ~size:Icon_sm
+      ~cls:"narrow:size-11"
+      ~label:"Close session activity"
+      ~on_click:(inject (Action.Session_card (Sheet false)))
+      [ Icon.view X ]
+  ]
+;;
+
 let quick_content (m : Model.t) ~inject ~change ~active ~running =
   let now = Option.value m.now ~default:Time_ns.epoch in
   let agent = quick_agent m ~inject ~now in
@@ -788,10 +805,9 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
   in
   let fold which = inject (Action.Session_card (Fold which)) in
   let history = Session_card.is_open m.session_card History in
-  let children = child_rows m ~inject ~f:working in
-  let blocked = blocked_rows m ~inject in
+  let children = active_rows m ~inject in
   let idle =
-    List.is_empty active && List.is_empty running && List.is_empty children
+    List.is_empty active && List.is_empty running && active_children m = 0
   in
   let header =
     div
@@ -813,6 +829,7 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
            else if idle
            then "Session activity"
            else "Running now")
+      ; pin m ~inject
       ; button
           ~variant:Ghost
           ~size:Icon_sm
@@ -907,7 +924,9 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
     in
     [ header ]
     @ family_rows m ~inject
-    @ (match children with
+    @ (match
+         children @ List.map (newest_first active ~at:agent_time) ~f:agent
+       with
        | [] -> []
        | rows ->
          [ section
@@ -919,15 +938,21 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
              ~count:None
              rows
          ])
-    @ blocked
-    @ (if idle
-       then
-         if List.is_empty blocked
-         then [ span ~cls:"quick-empty" "Nothing running" ]
-         else []
-       else
-         List.map (newest_first active ~at:agent_time) ~f:agent
-         @ List.map (newest_first running ~at:job_time) ~f:job)
+    @ (match running with
+       | [] -> []
+       | rows ->
+         [ section
+             m
+             ~inject
+             ~which:Jobs
+             ~glyph:Square_terminal
+             ~name:"Jobs"
+             ~count:None
+             (List.map (newest_first rows ~at:job_time) ~f:job)
+         ])
+    @ (if idle && List.is_empty children
+       then [ span ~cls:"quick-empty" "Nothing running" ]
+       else [])
     @ [ footer
       ; (if List.is_empty trees
          then Node.none
@@ -948,7 +973,9 @@ let quick_look (m : Model.t) ~inject =
   if m.narrow
   then Node.none
   else (
-    let open_ = m.session_card.sheet && Option.is_none m.dialog in
+    let open_ =
+      m.session_card.sheet && (m.session_card.pinned || Option.is_none m.dialog)
+    in
     let change show = inject (Action.Session_card (Sheet show)) in
     let active = List.filter (agents m) ~f:running_agent in
     let running =
@@ -984,9 +1011,13 @@ let quick_look (m : Model.t) ~inject =
       ; Loon.Popover.content
           ~align:End
           ~dismiss_on_focus_outside:false
+          ~pinned:m.session_card.pinned
           ~side_offset:8.
           ~attrs:[ Attr.create "aria-label" "Session activity" ]
-          ~class_:"loon quick-popover session-card"
+          ~class_:
+            (if m.session_card.pinned
+             then "loon quick-popover session-card activity-pinned"
+             else "loon quick-popover session-card")
           p
           (if open_
            then quick_content m ~inject ~change ~active ~running
@@ -995,7 +1026,24 @@ let quick_look (m : Model.t) ~inject =
 ;;
 
 let view (m : Model.t) ~inject =
-  if not (m.narrow && something m)
+  if not m.narrow
+  then Node.none
+  else if m.session_card.pinned
+  then
+    div
+      ~cls:"loon session-card activity-pinned"
+      ~attrs:[ Attr.role "region"; Attr.create "aria-label" "Session activity" ]
+      [ div
+          ~cls:"flex items-center gap-1 px-3"
+          (span ~cls:"mr-auto text-sm font-semibold" "Activity"
+           :: phone_header m ~inject)
+      ; div
+          ~cls:
+            "activity-pinned-body flex min-h-0 flex-col gap-1 overflow-y-auto \
+             overscroll-contain px-3"
+          (sections m ~inject)
+      ]
+  else if not (something m)
   then Node.none
   else
     Loon.Drawer.view
@@ -1007,7 +1055,9 @@ let view (m : Model.t) ~inject =
              d
              ~class_:"loon session-card sheet"
              [ Loon.Drawer.header
-                 [ Loon.Drawer.title d [ Node.text "Activity" ] ]
+                 ~class_:"flex flex-row items-center gap-1"
+                 (Loon.Drawer.title d ~class_:"mr-auto" [ Node.text "Activity" ]
+                  :: phone_header m ~inject)
              ; div
                  ~cls:
                    "flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto \

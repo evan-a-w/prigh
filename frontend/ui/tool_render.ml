@@ -116,7 +116,7 @@ let arg (call : P.Tool_call.t) =
         (Option.value_map (str "host") ~default:"list hosts" ~f:(fun host ->
            "on " ^ host))
     | "ask_user" | "render_ui" -> None
-    | "job_kill" | "subagent_cancel" -> ids ()
+    | "job_kill" | "subagent_cancel" | "subagent_finish" -> ids ()
     | _ ->
       (match
          List.find_map

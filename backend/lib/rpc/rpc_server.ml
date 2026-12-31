@@ -82,6 +82,7 @@ let methods =
   ; "delete_archived"
   ; "set_archived"
   ; "set_pinned"
+  ; "subagent_finish"
   ; "set_hidden"
   ; "export"
   ; "import"
@@ -505,6 +506,7 @@ type t =
   ; namespace : string option
   ; backend_host : bool
   ; sessions_dir : string
+  ; mutable questions : Session_questions.t option
   ; family : Session_tree.Node.t String.Table.t
   ; children : String.Set.t String.Table.t
   ; recovering : String.Hash_set.t
@@ -1638,8 +1640,8 @@ let note_catalog_key t agent =
   | _ -> ()
 ;;
 
-let update_family t agent =
-  let node = Session.node (Agent.session agent) in
+let update_session_family t session =
+  let node = Session.node session in
   if
     (node.work.delegated
      || Hashtbl.mem t.family node.id
@@ -1658,6 +1660,8 @@ let update_family t agent =
         record_node t (Session.node (Agent.session parent));
         send_state t parent (Agent.state parent))))
 ;;
+
+let update_family t agent = update_session_family t (Agent.session agent)
 
 let route t agent (event : Agent.Event.t) =
   (match event with
@@ -3340,6 +3344,7 @@ let create
     ; namespace
     ; backend_host
     ; sessions_dir
+    ; questions = None
     ; family = String.Table.create ()
     ; children = String.Table.create ()
     ; recovering = String.Hash_set.create ()
@@ -3938,34 +3943,90 @@ let find_agent t (client : Client.t) key =
                 Ok (start_agent t session (loaded_start t client session))))))
 ;;
 
-(* The live session with this id, a temporary one too, else the saved one,
-   loaded with no client: it starts where it last was. *)
+let resolve_session t ~session =
+  match Hashtbl.find t.agents session with
+  | Some agent -> Ok (`Live agent)
+  | None ->
+    (match
+       List.find (saved_sessions t) ~f:(fun s -> String.equal s.id session)
+     with
+     | None -> Or_error.errorf "no session %S" session
+     | Some summary ->
+       let loaded =
+         File_cache.find_or_read t.loaded summary.path ~read:(load_session t)
+       in
+       (* A client may have opened or deleted it while it was being read. *)
+       (match Hashtbl.find t.agents session with
+        | Some agent -> Ok (`Live agent)
+        | None ->
+          if not (Sys_unix.file_exists_exn summary.path)
+          then (
+            File_cache.remove t.loaded summary.path;
+            Or_error.errorf "session %S was deleted" session)
+          else (
+            File_cache.remove t.loaded summary.path;
+            Or_error.map loaded ~f:(fun session -> `Saved session))))
+;;
+
 let wake_agent t ~session =
-  let agent =
-    match Hashtbl.find t.agents session with
-    | Some agent -> Ok agent
-    | None ->
-      (match
-         List.find (saved_sessions t) ~f:(fun s -> String.equal s.id session)
-       with
-       | None -> Or_error.errorf "no session %S" session
-       | Some summary ->
-         let loaded =
-           File_cache.find_or_read t.loaded summary.path ~read:(load_session t)
-         in
-         (* A client may have opened or deleted it while it was being read. *)
-         (match Hashtbl.find t.agents session with
-          | Some agent -> Ok agent
-          | None ->
-            if not (Sys_unix.file_exists_exn summary.path)
-            then (
-              File_cache.remove t.loaded summary.path;
-              Or_error.errorf "session %S was deleted" session)
-            else (
-              File_cache.remove t.loaded summary.path;
-              Or_error.map loaded ~f:(fun session -> start_agent t session None))))
+  Or_error.map (resolve_session t ~session) ~f:(function
+    | `Live agent -> agent
+    | `Saved session -> start_agent t session None)
+;;
+
+let finish_child t ~parent id =
+  let open Or_error.Let_syntax in
+  let direct (node : Session_tree.Node.t) =
+    String.equal node.id id
+    && (not (String.equal parent id))
+    && Option.equal String.equal node.parent (Some parent)
   in
-  agent
+  let unknown () =
+    Or_error.error_string "Choose a direct child from session_status."
+  in
+  if not (Option.exists (family_node t id) ~f:direct)
+  then unknown ()
+  else (
+    let%bind target = resolve_session t ~session:id in
+    let session, busy =
+      match target with
+      | `Saved session ->
+        ( session
+        , Option.exists (Session.resume_at session) ~f:(fun at ->
+            Float.(at > t.now ())) )
+      | `Live agent ->
+        ( Agent.session agent
+        , Agent.is_running agent
+          || Agent.has_queued agent
+          || Agent.has_running_background agent
+          || Agent.has_undelivered_background agent
+          || Agent.resume_pending agent )
+    in
+    let node = Session.node session in
+    if not (direct node)
+    then unknown ()
+    else if
+      busy
+      || Hash_set.mem t.recovering id
+      || Option.exists t.questions ~f:(fun q ->
+        Session_questions.has_mail q ~session:id)
+      || Session_tree.Status.active node.work.status
+    then
+      Or_error.error_string
+        "Wait for the child to stop and clear queued work first."
+    else (
+      if
+        not
+          (Session_tree.Status.equal node.work.status Done
+           && String.is_empty node.work.reason)
+      then (
+        match target with
+        | `Live agent -> Agent.report_status agent Done ""
+        | `Saved session ->
+          Session.set_work session { node.work with status = Done; reason = "" };
+          update_session_family t session;
+          sessions_changed t ~changed:[ session ]);
+      Ok ()))
 ;;
 
 let wake_session t ~session =
@@ -4039,6 +4100,7 @@ let rec wait_idle t =
 ;;
 
 let serve_questions t questions =
+  t.questions <- Some questions;
   Session_questions.set_wake questions (wake_session t);
   let spawn session ~text =
     let open Or_error.Let_syntax in
@@ -4072,7 +4134,9 @@ let serve_questions t questions =
       Ok ()
     | _ -> Or_error.error_string "Session is already idle"
   in
-  Session_questions.serve questions { spawn; models; cancel; family = family t }
+  Session_questions.serve
+    questions
+    { spawn; models; cancel; finish = finish_child t; family = family t }
 ;;
 
 (* A session's messages to read: the live session's, else from disk without
@@ -6739,6 +6803,10 @@ let dispatch_server t (client : Client.t) ~meth ~params
          Or_error.bind
            (required_bool_param params "archived")
            ~f:(fun archived -> unit_result (set_archived t ~key ~archived))))
+  | "subagent_finish" ->
+    Some
+      (Or_error.bind (string_param params "id") ~f:(fun id ->
+         unit_result (finish_child t ~parent:(session_id agent) id)))
   | "set_hidden" ->
     Some
       (let open Or_error.Let_syntax in

@@ -1902,6 +1902,19 @@ let for_sessions ~current ~questions ~models ~sessions_dir ~worktrees_dir =
       "Show self, parent and children with status."
       (Tool_args.schema [])
       status
+  ; control
+      "subagent_finish"
+      "Move a blocked direct child to History without waking it. You can \
+       resume it later with subagent_continue."
+      (Tool_args.schema
+         ~required:[ "id" ]
+         [ "id", `String, "Child session id" ])
+      (fun agent service _ args ->
+         or_invalid_e
+           (service.finish
+              ~parent:(Session.id (Agent.session agent))
+              (Tool_args.string args "id"));
+         "{}")
   ; command cancel_name "Stop a child session's current turn."
   ; command message_name "Message a parent or child session, waking it if idle."
   ; command continue_name "Resume a related session with an optional message."

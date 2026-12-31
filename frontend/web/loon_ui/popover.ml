@@ -63,12 +63,14 @@ let content
   ?align_offset
   ?avoid_collisions
   ?(dismiss_on_focus_outside = true)
+  ?(pinned = false)
   t
   children
   =
   if not t.open_
   then Node.none
   else (
+    let pinned = pinned && not t.modal in
     let close (reason : Dismiss.Reason.t) =
       match reason with
       | Escape -> Effect.Many [ t.on_open_change false; Focus.restore (trigger_id t) ]
@@ -93,7 +95,7 @@ let content
            ; Attr.on_keydown (fun ev ->
                match Dismiss.escape_keydown ~on_escape:(close Escape) ev with
                | Some effect -> effect
-               | None -> Focus.loop_tab ev)
+               | None -> if pinned then Effect.Ignore else Focus.loop_tab ev)
            ]
            @ Popper.content_attrs ~side ~align ()
            @ attrs)
@@ -103,12 +105,15 @@ let content
       ~attrs:
         ([ Attr.style (Css_gen.create ~field:"display" ~value:"contents")
          ; Presence.attr
-         ; Dismiss.attr
-             ~inside:[ trigger_id t ]
-             ~focus_outside:(dismiss_on_focus_outside && not t.modal)
-             ~modal:t.modal
-             ~on_dismiss:close
-             ()
+         ; (if pinned
+            then Attr.empty
+            else
+              Dismiss.attr
+                ~inside:[ trigger_id t ]
+                ~focus_outside:(dismiss_on_focus_outside && not t.modal)
+                ~modal:t.modal
+                ~on_dismiss:close
+                ())
          ]
          @ if t.modal then [ Scroll.lock ] else [])
       ((if t.modal then [ Focus.guard ~id `Start ] else [])

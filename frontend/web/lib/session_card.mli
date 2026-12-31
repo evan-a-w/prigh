@@ -21,6 +21,7 @@ end
 module Action : sig
   type t =
     | Fold of Section.t (** fold or unfold it *)
+    | Toggle_pin
     | Sheet of bool (** open or close activity, resetting desktop history *)
   [@@deriving sexp_of]
 end
@@ -35,6 +36,7 @@ type t =
   ; failed_open : bool
   ; finished_open : bool
   ; sheet : bool
+  ; pinned : bool
   }
 [@@deriving sexp_of, equal]
 
@@ -45,6 +47,9 @@ val default : t
 (** Another session's: the ended subagents and jobs folded again, the sheet
     closed. *)
 val for_session : t -> t
+
+(** Yield to another panel unless pinned. *)
+val dismiss : t -> t
 
 val is_open : t -> Section.t -> bool
 val apply : t -> Action.t -> t

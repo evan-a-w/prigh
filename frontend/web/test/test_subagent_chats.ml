@@ -153,7 +153,8 @@ let%expect_test
     crumbs:
     New session
     card:
-    Running now ()
+    Running now (Keep activity open) ()
+    (Subagents)
     (Survey the repository 0s)
     (History)
     shown:
@@ -170,7 +171,8 @@ let%expect_test
     /
     Survey the repository
     card:
-    Running now ()
+    Running now (Keep activity open) ()
+    (Subagents)
     (Count the modules 0s)
     (History)
     shown:
@@ -191,7 +193,7 @@ let%expect_test
     /
     Count the modules
     card:
-    Session activity ()
+    Session activity (Keep activity open) ()
     Nothing running
     (History)
     shown:
@@ -207,7 +209,8 @@ let%expect_test
     (New session)
     /
     Survey the repository
-    Running now ()
+    Running now (Keep activity open) ()
+    (Subagents)
     (Count the modules 0s)
     (History)
     |}];
@@ -222,7 +225,8 @@ let%expect_test
     crumbs:
     New session
     card:
-    Running now ()
+    Running now (Keep activity open) ()
+    (Subagents)
     (Survey the repository 0s)
     (History)
     shown:

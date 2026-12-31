@@ -47,6 +47,7 @@ module Service = struct
     ; models : session:string -> string Or_error.t
     ; family : string -> Session_tree.Node.t list
     ; cancel : string -> unit Or_error.t
+    ; finish : parent:string -> string -> unit Or_error.t
     }
 end
 

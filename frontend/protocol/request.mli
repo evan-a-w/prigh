@@ -31,6 +31,7 @@ module Method : sig
         { path : string (** a session's path or id *)
         ; archived : bool
         }
+    | Subagent_finish of string
     | Set_hidden of bool (** Hide or show the current child in session lists. *)
     | Set_pinned of
         { path : string (** a session's path or id *)

@@ -457,6 +457,8 @@ The composer (`composer/`), from the bottom up:
   the individual states of self, parent and direct children.
   `Rpc_server` rebuilds those links from summaries on startup and resumes
   working and partially blocked sessions when their host is ready.
+  The `subagent_finish` tool and RPC mark an idle blocked direct child
+  done and clear its reason without sending mail or starting a turn.
 - `session_status` reports progress. Child reports and `subagent_message`
   use the namespace's `Session_questions` mailbox. Messages wake idle
   sessions and join busy sessions at the next step. Pending mail is
