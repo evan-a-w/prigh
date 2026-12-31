@@ -5,17 +5,18 @@ module H = Harness
    as the page opens, on Refresh and when a host connects; only on a backend
    deploying the composer. *)
 
-let hello ~features =
+let hello_on ~deployed ~features =
   Prigh_web.App.Action.Hello
     { client_id = "c1"
     ; namespace = None
     ; user = None
     ; superuser = false
     ; features
-    ; deployed = Prigh_protocol.Deployed_engines.harness_only
+    ; deployed
     }
 ;;
 
+let hello = hello_on ~deployed:Prigh_protocol.Deployed_engines.harness_only
 let section h = H.text h ~selector:".settings-panel-engines"
 
 let status
@@ -395,6 +396,32 @@ let%expect_test "Engines: importing the host's Codex login asks first" =
     Your Codex sessions run on Codex's own login on their tool host, or on one of your ChatGPT logins in prigh (yours or shared with you): prigh hands the host short-lived tokens and counts the usage on that login. Import moves the tool host's own login into prigh.
     (imported from laptop) (Import)
     Codex runs on "imported from laptop" from its next turn: laptop's file is now /home/u/.codex/auth.json.moved-to-prigh
+    |}]
+;;
+
+let%expect_test "Bridge-only Engines saves the canonical Antigravity login" =
+  let h = H.create () in
+  let deployed : Prigh_protocol.Deployed_engines.t =
+    { engines = [ "composer" ]; adapters = [ "backend:acp:antigravity" ] }
+  in
+  H.quiet h (fun () ->
+    H.act h (hello_on ~deployed ~features:[ "engines" ]);
+    H.act h (Settings_section Engines);
+    H.reply
+      h
+      "list_adapters"
+      {|{"adapters":[],"adapter_logins":[{"adapter":"acp:antigravity","provider":"google-antigravity","login":null,"label":null,"choices":[{"ref":"work","label":"Work"}]}]}|});
+  H.click h ~selector:".adapter-login-choice";
+  H.click h ~nth:1 ~selector:".picker-item";
+  [%expect
+    {|
+    (Run "/adapters login acp:antigravity")
+    (Focus picker-input)
+    (Picker_choose work)
+    (Rpc (method_ set_adapter_login)
+     (params ((adapter acp:antigravity) (login work)))
+     (tag (Adapter_login_saved acp:antigravity)))
+    (Focus dialog)
     |}]
 ;;
 

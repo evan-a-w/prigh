@@ -1200,7 +1200,7 @@ let%expect_test
     |> Prigh_protocol.Adapter_status.of_json
     |> Or_error.ok_exn
   in
-  let show catalogue models hosts =
+  let show ?state catalogue models hosts =
     let adapters =
       Adapters_page.changed Adapters_page.empty (List.map hosts ~f:status)
     in
@@ -1210,7 +1210,7 @@ let%expect_test
       ~auth:[]
       ~deployed:(Some { deployed with adapters = [ provider ] })
       ~adapters
-      ~state:None
+      ~state
       key
       (E.model models key)
     |> Option.value ~default:"Available"
@@ -1222,14 +1222,109 @@ let%expect_test
   show Loaded [ model "gemini-4-neon" ] [];
   show Loaded [ model "gemini-helium" ] [ "other"; "backend" ];
   show Loaded [ model "gemini-helium" ] [ "other" ];
+  let pinned adapter =
+    let fields =
+      [ "engine", `String "composer"
+      ; "adapter", `String adapter
+      ; "adapter_login_pin", `String "~ana/main"
+      ]
+    in
+    (H.model (H.create ~state:(H.state_json ~fields ()) ())).state
+  in
+  let check adapter models =
+    show ?state:(pinned adapter) Loaded models [ "backend" ]
+  in
+  check provider [ model "gemini-helium" ];
+  check provider [ model "default" ];
+  check "acp:antigravity" [ model "gemini-helium" ];
   [%expect
     {|
     Loading models…
     Couldn’t load models. Reload the page to try again.
     Couldn’t load the Antigravity Bridge catalogue. Check installation and sign-in in Settings → Engines, then refresh.
     Antigravity Bridge didn’t list this model. Check Settings → Engines or choose another model.
-    Sign in on backend.
+    Choose a Google login for Antigravity in Settings → Engines. Add one in Settings → Models if needed.
     Available
+    Available
+    Choose a Google login for Antigravity in Settings → Engines. Add one in Settings → Models if needed.
+    Choose a Google login for Antigravity in Settings → Engines. Add one in Settings → Models if needed.
+    |}]
+;;
+
+let%expect_test "Gemini presets resolve only on Bridge, even with a host login" =
+  let provider = "backend:acp:antigravity" in
+  let model provider name =
+    H.model_json ~provider ~id:("opaque-" ^ name) ~name ()
+    |> Jsonaf.of_string
+    |> Prigh_protocol.Model.of_json
+    |> Or_error.ok_exn
+  in
+  List.iter Prigh_protocol.Model_preset.defaults ~f:(fun p ->
+    if String.is_prefix p.name ~prefix:"Gemini"
+    then (
+      let host = model "acp:antigravity" p.name in
+      let bridge = model provider p.name in
+      let resolve models =
+        Preset_editor.model models p.model
+        |> Option.value_map ~default:"missing" ~f:(fun l -> l.provider)
+      in
+      printf "%s %s %s\n" p.name (resolve [ host ]) (resolve [ host; bridge ])));
+  [%expect
+    {|
+    Gemini Helium missing backend:acp:antigravity
+    Gemini 4 Hydrogen missing backend:acp:antigravity
+    Gemini 4 Neon missing backend:acp:antigravity
+    Gemini 4 Carbon missing backend:acp:antigravity
+    Gemini 4 Argon missing backend:acp:antigravity
+    |}]
+;;
+
+let%expect_test
+    "An open model picker follows a login change and keeps its query"
+  =
+  let h = H.create () in
+  let load name =
+    H.event h {|{"type":"event","event":"models_changed"}|};
+    H.reply
+      h
+      "list_models"
+      (sprintf
+         "[%s]"
+         (H.model_json ~provider:"backend:acp:antigravity" ~id:name ~name ()))
+  in
+  let show () =
+    match (H.model h).dialog with
+    | Some (Picker { picker; _ } | Popover { picker; _ }) ->
+      print_s
+        [%sexp
+          (Picker.query picker : string)
+        , (List.map (Picker.visible picker) ~f:(fun i -> i.id) : string list)]
+    | _ -> print_endline "closed"
+  in
+  H.quiet h (fun () ->
+    load "Gemini Helium";
+    H.act h (Run "/model");
+    H.act h (Picker_query "gemini"));
+  show ();
+  H.quiet h (fun () -> load "Gemini 4 Neon");
+  show ();
+  H.quiet h (fun () ->
+    H.key h "Escape" ~target:Field;
+    H.act h (Open_chip Model);
+    H.act h (Picker_query "gemini"));
+  show ();
+  H.quiet h (fun () -> load "Gemini Helium");
+  show ();
+  H.quiet h (fun () -> H.event h {|{"type":"event","event":"models_changed"}|});
+  show ();
+  [%expect
+    {|
+    (gemini ("backend:acp:antigravity/Gemini Helium"))
+    (gemini ("backend:acp:antigravity/Gemini 4 Neon"))
+    Close_dialog
+    (gemini (builtin:neon))
+    (gemini (builtin:helium))
+    (gemini ())
     |}]
 ;;
 

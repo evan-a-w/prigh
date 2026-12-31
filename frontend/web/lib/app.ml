@@ -4579,6 +4579,8 @@ let with_model_menu (m : Model.t) ?query model_menu =
 
 let refresh_model_menu (before : Model.t) (m : Model.t) =
   match m.dialog with
+  | Some (Picker { kind = Models; picker }) ->
+    { m with dialog = Some (model_picker ~query:(Picker.query picker) m) }, []
   | Some (Popover { chip = Model; _ }) ->
     let offered = offered_models m in
     let menu =
@@ -11945,7 +11947,11 @@ let main_event (m : Model.t) (event : Event.t) =
     { m with instructions = Instruction_notes.changed m.instructions ci }, []
   | Adapters_changed statuses ->
     { m with adapters = Adapters_page.changed m.adapters statuses }, []
-  | Models_changed -> m, [ rpc "list_models" [] ~tag:Models ]
+  | Models_changed ->
+    let m, cmds =
+      refresh_model_menu m { m with models = []; catalogue = Loading }
+    in
+    m, rpc "list_models" [] ~tag:Models :: cmds
   | Memory_changed memory ->
     { m with memory = Memory_notes.changed m.memory memory }, []
   | User_info_changed info ->

@@ -137,6 +137,10 @@ let placeholder (l : Llm.t) =
 
 let adapter_problem (s : Adapter_status.t) =
   match s.problem, s.installed, s.auth with
+  | _, Yes, Logged_out when String.equal s.adapter "backend:acp:antigravity" ->
+    Some
+      "Choose a Google login for Antigravity in Settings → Engines. Add one in \
+       Settings → Models if needed."
   | Some problem, _, _ -> Some problem
   | None, No, _ -> Some (sprintf "Install %s on %s." s.label s.host_name)
   | None, _, Logged_out ->
@@ -178,13 +182,20 @@ let problem
         String.equal s.adapter provider && String.equal s.host host)
     | _ -> None
   in
-  let unavailable =
-    Option.bind state ~f:(fun s ->
-      if Option.equal String.equal s.engine.adapter (Some provider)
-      then s.engine.unavailable
-      else None)
+  let session =
+    Option.filter state ~f:(fun s ->
+      Option.equal String.equal s.engine.adapter (Some provider))
+  in
+  let unavailable = Option.bind session ~f:(fun s -> s.engine.unavailable) in
+  (* Adapter health checks the global login. A pinned session lists models
+     using its own login, so that check cannot disqualify a listed model. *)
+  let pinned =
+    Engine_mode.equal mode Bridge
+    && Option.exists session ~f:(fun s -> Option.is_some s.engine.login_pin)
+    && Option.exists model ~f:(Fn.non placeholder)
   in
   match login_required auth provider, Option.bind status ~f:adapter_problem with
+  | _ when pinned -> unavailable
   | Some login, _ ->
     Some (sprintf "Sign in to %s in Settings → Models." login.name)
   | _, Some reason -> Some reason

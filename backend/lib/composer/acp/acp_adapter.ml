@@ -329,12 +329,19 @@ let create
       | None -> Session_process
     ;;
 
-    let refused what (r : Codec.Response.t)
+    let refused t ?(methods = []) what (r : Codec.Response.t)
       : (unit, Adapter.Start_error.t) Result.t
       =
       match r with
       | Failed { code = -32000; _ } ->
-        Error (Not_logged_in (Error.of_string (not_logged_in agent [])))
+        let hint =
+          match t.login with
+          | Some login -> Antigravity_login.refused_hint login
+          | None when backend_hosted && takes_login ->
+            Antigravity_login.bridge_login_hint
+          | None -> not_logged_in agent methods
+        in
+        Error (Not_logged_in (Error.of_string hint))
       | Failed { message; code; _ } ->
         Error
           (Failed
@@ -414,7 +421,7 @@ let create
                 | Config_set _ | Failed { kind = Set_config_option; _ } -> true
                 | _ -> false))
           in
-          refused what r |> Adapter.Start_error.to_or_error
+          refused t what r |> Adapter.Start_error.to_or_error
       in
       (* Its default (no model chosen) is the model it started with. *)
       let%bind () =
@@ -621,7 +628,7 @@ let create
                   agent.display_name
                   protocol_version
                   agent.display_name))
-        | r -> refused "to start" r >>| fun () -> []
+        | r -> refused t "to start" r >>| fun () -> []
       in
       let mcp_servers = List.filter_map start.mcp_servers ~f:mcp_server in
       let caps = Codec.agent_capabilities codec in
@@ -727,17 +734,7 @@ let create
          | None -> fresh ())
         |> starting
       in
-      let%map () =
-        match opened with
-        | Failed { code = -32000; _ } ->
-          Error
-            (Adapter.Start_error.Not_logged_in
-               (Error.of_string
-                  (match t.login with
-                   | Some login -> Antigravity_login.refused_hint login
-                   | None -> not_logged_in agent auth_methods)))
-        | r -> refused "to open a session" r
-      in
+      let%map () = refused t ~methods:auth_methods "to open a session" opened in
       t.agent_default
       <- (match
             Codec.Session_config.option
@@ -975,7 +972,7 @@ let create
             | Config_set _ | Failed { kind = Set_config_option; _ } -> true
             | _ -> false)
         in
-        refused what r |> Adapter.Start_error.to_or_error
+        refused t what r |> Adapter.Start_error.to_or_error
     ;;
 
     let close_session t =

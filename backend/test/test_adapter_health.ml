@@ -418,6 +418,18 @@ let show_evidence ?(prigh_login = None) ?seen ?(checking = false) s =
   | _ -> assert false
 ;;
 
+let%expect_test "Bridge login advice points to the backend's login choice" =
+  let s = acp_status "antigravity" in
+  show_evidence
+    { s with adapter = Backend s.adapter; host_name = "backend" }
+    ~seen:(Refused { at = 300. });
+  [%expect
+    {|
+    auth: "logged_out"
+    problem: "Antigravity Bridge is not logged in on the backend. Choose a prigh login for Antigravity in Settings → Engines (/login google-antigravity adds one)"
+    |}]
+;;
+
 let%expect_test "ACP agents' logins: unknown, checking, seen, prigh's" =
   let s = acp_status "antigravity" in
   print_endline "nothing known:";

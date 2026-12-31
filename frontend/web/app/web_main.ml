@@ -569,6 +569,9 @@ let sync_title (m : App.Model.t) =
     Page_notifications.set_title title)
 ;;
 
+(* A slow probe from an earlier login can finish after its replacement. *)
+let models_epoch = ref 0
+
 let perform
       client
       settings
@@ -581,6 +584,13 @@ let perform
   let eff =
     match command with
     | Rpc { method_; params; tag } ->
+      let list_models =
+        match tag with
+        | Models -> true
+        | _ -> false
+      in
+      if list_models then incr models_epoch;
+      let epoch = !models_epoch in
       let%bind.Effect result =
         Effect.of_deferred_fun
           (fun () ->
@@ -594,7 +604,9 @@ let perform
              Deferred.map answered ~f:(Result.map_error ~f:Error.to_string_hum))
           ()
       in
-      inject (App.Action.Reply (tag, result))
+      if list_models && epoch <> !models_epoch
+      then Effect.Ignore
+      else inject (App.Action.Reply (tag, result))
     | Reconnect { generation; delay_ms; session } ->
       (* The router picks the namespace on the first hello, even when
          the session is missing and we have to ask again without it. *)
