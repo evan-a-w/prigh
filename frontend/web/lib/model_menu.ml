@@ -23,17 +23,8 @@ let init =
 let available ~(auth : Auth_status.t list) (l : Llm.t) =
   (* A provider prigh has no login for is a CLI's (Codex, Claude Code), which
      lists only what its own login offers. *)
-  let signed_in provider =
-    match
-      List.find auth ~f:(fun (s : Auth_status.t) ->
-        String.equal s.provider provider)
-    with
-    | None -> true
-    | Some s -> Option.is_some s.configured
-  in
-  signed_in l.provider
-  && ((not (String.equal l.id "default"))
-      || Engine_mode.equal (Engine_mode.of_provider l.provider) Native)
+  Option.is_none (Preset_editor.login_required auth l.provider)
+  && not (Preset_editor.placeholder l)
 ;;
 
 let offered (models : Llm.t list) ~auth ~current =

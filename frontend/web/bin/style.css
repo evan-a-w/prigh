@@ -1505,6 +1505,10 @@ kbd {
 .pe-row > .pe-note { max-width: 36%; text-align: right; }
 .pe-list .pe-row { border-color: transparent; background: transparent; }
 .pe-button:disabled { opacity: .55; cursor: default; }
+.pe-row:disabled { opacity: 1; color: var(--muted-text); }
+.pe-reason { display: block; overflow-wrap: anywhere; font-size: 13px; line-height: 1.45; color: var(--chalk); }
+.pe-settings > .pe-reason { margin-bottom: 16px; }
+.pe-row .pe-reason { margin-top: 4px; }
 .pe-button:hover:enabled { background: var(--slate-2); }
 .pe-button.on { background: var(--sodium-wash); color: var(--sodium); border-color: var(--sodium); }
 .pe-list .pe-button.on { border-color: transparent; box-shadow: inset 3px 0 var(--sodium); }

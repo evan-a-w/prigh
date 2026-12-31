@@ -953,9 +953,9 @@ let%expect_test
     No presets available. (Add from catalogue)
     (Edit_preset
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
-    (DeepSeek Flash deepseek/deepseek-flash Sign in to use)
+    (DeepSeek Flash deepseek/deepseek-flash Sign in to DeepSeek in Settings → Models. API)
     (browser default)
-    (DeepSeek Flash deepseek/deepseek-flash Sign in to use)
+    (DeepSeek Flash deepseek/deepseek-flash Sign in to DeepSeek in Settings → Models. API)
     |}]
 ;;
 
@@ -1124,7 +1124,7 @@ let%expect_test
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
     (Edit_preset
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Native))))
-    (Astra openai/astra Sign in to use)
+    (Astra openai/astra Sign in to OpenAI API in Settings → Models. API)
     (Edit_preset
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Bridge))))
     (Astra backend:codex/astra Codex Bridge)
@@ -1133,7 +1133,7 @@ let%expect_test
     (Astra codex/astra Codex Host)
     (Edit_preset
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
-    (Astra openai/astra Sign in to use) (Astra backend:codex/astra Codex Bridge) (Astra codex/astra Codex Host)
+    (Astra openai/astra Sign in to OpenAI API in Settings → Models. API) (Astra backend:codex/astra Codex Bridge) (Astra codex/astra Codex Host)
     (Edit_preset
      ((draft ()) (replacing ()) (catalogue true) (query backend:codex) (mode ())))
     (Edit_preset
@@ -1149,6 +1149,87 @@ let%expect_test
     (Edit_preset
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Bridge))))
     No Bridge models available. Choose All engines or check Settings.
+    |}]
+;;
+
+let%expect_test "Missing Helium keeps its identity and documented default" =
+  let h = H.create () in
+  let p =
+    Option.value_exn (Preset_editor.find Preset_editor.shipped "builtin:helium")
+  in
+  H.quiet h (fun () ->
+    hello h;
+    H.key h "l" ~ctrl:true;
+    H.act h (Edit_preset (Preset_editor.create (Some p))));
+  H.text h ~selector:".pe-summary";
+  H.text h ~selector:".pe-save[disabled]";
+  [%expect
+    {|
+    (Open_chip Model)
+    Gemini Helium Built-in
+    Antigravity Bridge isn’t enabled on this server. Choose another engine or ask the administrator to enable it.
+    Engine Antigravity Bridge
+    Reasoning High · default
+    Auto-compaction 80%
+    The configured token limit can trigger compaction earlier.
+    Access Full access
+    (Fork preset)
+    (Use preset)
+    |}]
+;;
+
+let%expect_test
+    "Bridge checks the server, not another host or a guessed entitlement"
+  =
+  let module E = Preset_editor in
+  let provider = "backend:acp:antigravity" in
+  let key = provider ^ "/gemini-helium" in
+  let model id =
+    H.model_json ~provider ~id ~name:id ()
+    |> Jsonaf.of_string
+    |> Prigh_protocol.Model.of_json
+    |> Or_error.ok_exn
+  in
+  let status host =
+    sprintf
+      {|{"adapter":%S,"host":%S,"installed":true,"auth":"logged_out","problem":"Sign in on %s."}|}
+      provider
+      host
+      host
+    |> Jsonaf.of_string
+    |> Prigh_protocol.Adapter_status.of_json
+    |> Or_error.ok_exn
+  in
+  let show catalogue models hosts =
+    let adapters =
+      Adapters_page.changed Adapters_page.empty (List.map hosts ~f:status)
+    in
+    E.problem
+      ~catalogue
+      ~models
+      ~auth:[]
+      ~deployed:(Some { deployed with adapters = [ provider ] })
+      ~adapters
+      ~state:None
+      key
+      (E.model models key)
+    |> Option.value ~default:"Available"
+    |> print_endline
+  in
+  show Loading [] [];
+  show Failed [] [];
+  show Loaded [ model "default" ] [ "other" ];
+  show Loaded [ model "gemini-4-neon" ] [];
+  show Loaded [ model "gemini-helium" ] [ "other"; "backend" ];
+  show Loaded [ model "gemini-helium" ] [ "other" ];
+  [%expect
+    {|
+    Loading models…
+    Couldn’t load models. Reload the page to try again.
+    Couldn’t load the Antigravity Bridge catalogue. Check installation and sign-in in Settings → Engines, then refresh.
+    Antigravity Bridge didn’t list this model. Check Settings → Engines or choose another model.
+    Sign in on backend.
+    Available
     |}]
 ;;
 
@@ -1185,7 +1266,7 @@ let%expect_test "Advanced catalogue probes the host" =
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
     []
     (All engines) (API) (Bridge) (Host)
-    (default codex/default Unavailable) (gpt-6.3-astra codex/gpt-6.3-astra Codex Host)
+    (default codex/default Checking models on the active host… Codex Host) (gpt-6.3-astra codex/gpt-6.3-astra Codex Host)
     (Edit_preset
      ((draft
        (((id "") (name gpt-6.3-astra) (model codex/gpt-6.3-astra)

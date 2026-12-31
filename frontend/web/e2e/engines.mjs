@@ -187,7 +187,7 @@ const pickerItem = label =>
   page.locator(".picker-dialog .picker-item", { has: page.locator(".picker-label", { hasText: exactly(label) }) });
 
 try {
-  if (opus && size === "phone") {
+  if (size === "phone") {
     await page.addInitScript(() => {
       const match = window.matchMedia.bind(window);
       window.matchMedia = q => q === "(display-mode: standalone)" ? match("all") : match(q);
@@ -287,6 +287,20 @@ async function checkCodex() {
     console.log(`phone: ${small} targets under 44px`);
   }
   await screenshot("model presets");
+
+  // Antigravity isn't deployed here. The preset still identifies its maker and engine.
+  await tap(editor.locator(".pe-rail .pe-row", { hasText: "Gemini Helium" }));
+  const summary = editor.locator(".pe-summary");
+  const heading = summary.locator(".pe-heading", { hasText: "Gemini Helium" });
+  // The Gemini star, not the fallback letter or a different provider's SVG.
+  await heading.locator('svg.provider-mark path[d^="M20.616 10.835"]').waitFor();
+  await summary.locator(".pe-detail", { hasText: "Antigravity Bridge" }).waitFor();
+  await summary.locator(".pe-detail", { hasText: "High · default" }).waitFor();
+  await summary.locator(".pe-reason", {
+    hasText: "Antigravity Bridge isn’t enabled on this server. Choose another engine or ask the administrator to enable it.",
+  }).waitFor();
+  await editor.locator(".pe-save:disabled").waitFor();
+  await screenshot("Gemini Helium unavailable");
   await page.keyboard.press("Escape");
   await editor.waitFor({ state: "detached" });
   await page.keyboard.press("Escape");

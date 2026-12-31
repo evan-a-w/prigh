@@ -17,9 +17,20 @@ let custom_icon () =
 ;;
 
 let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
-  let available = Model_menu.available ~auth:m.auth in
-  let models = List.filter m.models ~f:available in
-  let resolve key = E.model models key in
+  let resolve = E.model m.models in
+  let problem = App.preset_problem m in
+  let blocked key = Option.is_some (problem key (resolve key)) in
+  let mark (p : P.t) model =
+    Provider_mark.view
+      (match model with
+       | Some l -> E.maker l
+       | None -> Provider_mark.of_key p.model)
+  in
+  let engine (p : P.t) = E.engine_name (E.provider p.model) in
+  let reason = function
+    | None -> Node.none
+    | Some text -> span ~cls:"pe-reason" text
+  in
   let edit t = A.Edit_preset t in
   let change p = edit { t with draft = Some p } in
   let button ?(cls = "") ?(attrs = []) ?(disabled = false) ?on action nodes =
@@ -62,15 +73,14 @@ let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
       ~attrs:(if on then [ Attr.id "preset-selected" ] else [])
       ~on
       (edit (E.create (Some p)))
-      [ Option.value_map model ~default:Node.none ~f:(fun l ->
-          Provider_mark.view (E.maker l))
+      [ mark p model
       ; div
           [ div
               ~cls:"pe-name"
               [ Node.text p.name
               ; (if E.builtin p then Node.none else custom_icon ())
               ]
-          ; note (Option.value_map model ~default:"Unavailable" ~f:E.engine)
+          ; note (engine p)
           ]
       ; (if List.mem m.previous_presets p.id ~equal:String.equal
          then note "Previous"
@@ -109,7 +119,11 @@ let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
           (if List.is_empty choices
            then
              [ note
-                 (if not (String.is_empty (String.strip t.query))
+                 (if E.Catalogue.equal m.catalogue Loading
+                  then E.loading
+                  else if E.Catalogue.equal m.catalogue Failed
+                  then E.failed
+                  else if not (String.is_empty (String.strip t.query))
                   then "No matches. Try a shorter search or choose All engines."
                   else (
                     match t.mode with
@@ -123,19 +137,15 @@ let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
                         (Engine_mode.label mode)))
              ]
            else
-             List.map choices ~f:(fun l ->
+             List.map choices ~f:(fun (l : Llm.t) ->
+               let issue = problem l.key (Some l) in
                button
                  ~cls:"pe-row"
-                 ~disabled:(not (available l))
+                 ~disabled:(Option.is_some issue)
                  (edit (E.choose t l))
                  [ Provider_mark.view (E.maker l)
-                 ; div [ span ~cls:"pe-name" l.name; note l.key ]
-                 ; note
-                     (if available l
-                      then E.engine l
-                      else if String.equal l.id "default"
-                      then "Unavailable"
-                      else "Sign in to use")
+                 ; div [ span ~cls:"pe-name" l.name; note l.key; reason issue ]
+                 ; note (E.engine l)
                  ]))
       ]
   in
@@ -154,14 +164,9 @@ let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
       ~cls:"pe-settings pe-summary"
       [ div
           ~cls:"pe-heading"
-          [ Option.value_map model ~default:Node.none ~f:(fun l ->
-              Provider_mark.view (E.maker l))
-          ; span ~cls:"pe-title" p.name
-          ; note "Built-in"
-          ]
-      ; info
-          "Engine"
-          (Option.value_map model ~default:"Unavailable" ~f:E.engine)
+          [ mark p model; span ~cls:"pe-title" p.name; note "Built-in" ]
+      ; reason (problem p.model model)
+      ; info "Engine" (engine p)
       ; Option.value_map (E.effort model p) ~default:Node.none ~f:(fun level ->
           info "Reasoning" (level ^ " · default"))
       ; info
@@ -226,15 +231,12 @@ let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
                       ~cls:"pe-name"
                       (Option.value_map model ~default:p.model ~f:(fun l ->
                          l.name))
-                  ; note
-                      (Option.value_map
-                         model
-                         ~default:"Unavailable"
-                         ~f:E.engine)
+                  ; note (engine p)
                   ]
               ; span ~cls:"pe-link" "Change"
               ]
           ]
+      ; reason (problem p.model model)
       ; (if List.is_empty levels then Node.none else field "Reasoning" levels)
       ; field
           "Auto-compaction"
@@ -318,7 +320,7 @@ let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
            [ note "Fork to customise"
            ; button
                ~cls:"pe-save"
-               ~disabled:(Option.is_none (resolve p.model))
+               ~disabled:(blocked p.model)
                (A.Use_preset p.id)
                [ Node.text "Use preset" ]
            ]
@@ -332,8 +334,7 @@ let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
            ; button
                ~cls:"pe-save"
                ~disabled:
-                 (String.is_empty (String.strip p.name)
-                  || Option.is_none (resolve p.model))
+                 (String.is_empty (String.strip p.name) || blocked p.model)
                (A.Save_preset p)
                [ Node.text "Save and use" ]
            ]

@@ -75,7 +75,23 @@ let favourites (presets : P.t list) keys =
 let model = P.resolve_model
 
 let effort model (p : P.t) =
-  Option.bind model ~f:(fun l -> Reasoning.chip_label l ~current:p.thinking)
+  match model with
+  | Some l -> Reasoning.chip_label l ~current:p.thinking
+  | None when not (String.equal p.thinking "default") ->
+    Some (Reasoning.level_label p.thinking)
+  | None ->
+    (* Display only. Never infer a CLI's live default or supported options. *)
+    (match p.model with
+     | "backend:acp:antigravity/gemini-helium"
+     | "backend:acp:antigravity/gemini-4-neon"
+     | "deepseek/deepseek-v4-pro"
+     | "deepseek/deepseek-flash" -> Some "High"
+     | "backend:acp:antigravity/gemini-4-hydrogen" -> Some "Medium"
+     | key
+       when String.is_prefix key ~prefix:"backend:claude/"
+            && List.exists P.defaults ~f:(fun preset ->
+              String.equal preset.model key) -> Some "Medium"
+     | _ -> None)
 ;;
 
 let maker (l : Llm.t) =
@@ -90,11 +106,125 @@ let maker (l : Llm.t) =
   | _ -> l.provider
 ;;
 
-let engine (l : Llm.t) =
-  match Engine_mode.of_provider l.provider with
+let provider key = String.take_while key ~f:(fun c -> not (Char.equal c '/'))
+
+let engine_name provider =
+  match Engine_mode.of_provider provider with
   | Native -> Engine_mode.label Native
-  | mode ->
-    Session_engine.harness_label l.provider ^ " " ^ Engine_mode.label mode
+  | mode -> Session_engine.harness_label provider ^ " " ^ Engine_mode.label mode
+;;
+
+let engine (l : Llm.t) = engine_name l.provider
+
+module Catalogue = struct
+  type t =
+    | Loading
+    | Probing_host
+    | Loaded
+    | Failed
+  [@@deriving sexp_of, equal]
+end
+
+let login_required (auth : Auth_status.t list) provider =
+  List.find auth ~f:(fun s ->
+    String.equal s.provider provider && Option.is_none s.configured)
+;;
+
+let placeholder (l : Llm.t) =
+  String.equal l.id "default"
+  && not (Engine_mode.equal (Engine_mode.of_provider l.provider) Native)
+;;
+
+let adapter_problem (s : Adapter_status.t) =
+  match s.problem, s.installed, s.auth with
+  | Some problem, _, _ -> Some problem
+  | None, No, _ -> Some (sprintf "Install %s on %s." s.label s.host_name)
+  | None, _, Logged_out ->
+    Some
+      (Option.value
+         s.hint
+         ~default:(sprintf "Sign in to %s on %s." s.label s.host_name))
+  | _ -> None
+;;
+
+let loading = "Loading models…"
+let failed = "Couldn’t load models. Reload the page to try again."
+
+let problem
+      ~(catalogue : Catalogue.t)
+      ~(models : Llm.t list)
+      ~auth
+      ~(deployed : Deployed_engines.t option)
+      ~(adapters : Adapters_page.t)
+      ~(state : State.t option)
+      key
+      model
+  =
+  let provider = provider key in
+  let mode = Engine_mode.of_provider provider in
+  let engine = engine_name provider in
+  let external_engine = not (Engine_mode.equal mode Native) in
+  let same_provider (l : Llm.t) = String.equal provider l.provider in
+  let status =
+    let host =
+      match mode with
+      | Bridge -> Some Host.backend_id
+      | Host -> Option.map state ~f:(fun s -> s.active_host)
+      | Native -> None
+    in
+    match adapters.statuses, host with
+    | Some (Ok statuses), Some host ->
+      List.find statuses ~f:(fun (s : Adapter_status.t) ->
+        String.equal s.adapter provider && String.equal s.host host)
+    | _ -> None
+  in
+  let unavailable =
+    Option.bind state ~f:(fun s ->
+      if Option.equal String.equal s.engine.adapter (Some provider)
+      then s.engine.unavailable
+      else None)
+  in
+  match login_required auth provider, Option.bind status ~f:adapter_problem with
+  | Some login, _ ->
+    Some (sprintf "Sign in to %s in Settings → Models." login.name)
+  | _, Some reason -> Some reason
+  | _ when Option.is_some unavailable -> unavailable
+  | _ when Option.exists model ~f:(Fn.non placeholder) -> None
+  | _ when Catalogue.equal catalogue Loading -> Some loading
+  | _ when Catalogue.equal catalogue Failed -> Some failed
+  | _
+    when external_engine
+         && Option.exists deployed ~f:(fun d ->
+           not (List.mem d.adapters provider ~equal:String.equal))
+         && not (List.exists models ~f:same_provider) ->
+    Some
+      (engine
+       ^ " isn’t enabled on this server. Choose another engine or ask the \
+          administrator to enable it.")
+  | _ when Engine_mode.equal mode Host && Catalogue.equal catalogue Probing_host
+    -> Some "Checking models on the active host…"
+  | _ when Option.exists status ~f:(fun s -> s.checking) ->
+    Some (sprintf "Checking the %s login…" engine)
+  | _ when external_engine && adapters.loading && Option.is_none status ->
+    Some (sprintf "Checking %s…" engine)
+  | _ when not external_engine ->
+    Some
+      "Model missing from the API catalogue. Check Settings → Models or choose \
+       another model."
+  | _
+    when Option.is_none model
+         && List.exists models ~f:(fun l ->
+           same_provider l && not (placeholder l)) ->
+    Some
+      (engine
+       ^ " didn’t list this model. Check Settings → Engines or choose another \
+          model.")
+  | _ ->
+    Some
+      (sprintf
+         "Couldn’t load the %s catalogue. Check installation and sign-in in \
+          Settings → Engines, then refresh."
+         engine)
 ;;
 
 let create draft =

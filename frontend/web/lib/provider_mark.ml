@@ -10,7 +10,7 @@ let icon provider : Html.Icon.t option =
   then Some Anthropic
   else if has "deepseek"
   then Some Deepseek
-  else if has "gemini" || has "google" || has "vertex"
+  else if has "gemini" || has "google" || has "vertex" || has "antigravity"
   then Some Gemini
   else if has "openrouter"
   then Some Openrouter
@@ -48,6 +48,12 @@ let of_model ~provider ~name =
       | Some _ -> name
       | None -> provider))
   else provider
+;;
+
+let of_key key =
+  match String.lsplit2 key ~on:'/' with
+  | Some (provider, name) -> of_model ~provider ~name
+  | None -> key
 ;;
 
 let letter provider =

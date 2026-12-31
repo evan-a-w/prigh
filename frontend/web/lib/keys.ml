@@ -717,7 +717,9 @@ let handle (m : App.Model.t) t : App.Action.t option =
     (match t.key, t.target, m.model_menu.editor with
      | "Escape", _, _ -> Some Close_dialog
      | "Enter", Field, Some editor when plain t ->
-       let available = Model_menu.available ~auth:m.auth in
+       let available (l : Prigh_protocol.Model.t) =
+         Option.is_none (App.preset_problem m l.key (Some l))
+       in
        if editor.catalogue
        then
          List.find (Preset_editor.visible editor m.models) ~f:available
