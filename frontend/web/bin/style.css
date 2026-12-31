@@ -489,6 +489,7 @@ kbd {
 }
 .chip-anchor.open > .btn.plus { background: var(--muted); color: var(--foreground); }
 .composer-buttons { display: flex; flex-shrink: 0; }
+.app:not(.narrow) .composer-row .composer-buttons { margin-inline-start: 4px; }
 /* Send: a sodium disc; with nothing to send, an empty ring. Running with
    nothing typed, the disc stops. */
 /* In the composer's row: quieter and smaller than the page's round buttons.

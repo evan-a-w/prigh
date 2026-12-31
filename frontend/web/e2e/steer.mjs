@@ -149,6 +149,7 @@ async function exerciseComposer(chat, i, touch, standalone) {
       baseline ??= pos;
       if (pos.some((n, k) => Math.abs(n - baseline[k]) > 1) ||
           b.left < a.right || b.left - a.right > 9 || b.right > innerWidth ||
+          (!row.closest(".narrow") && b.left - a.right < 7) ||
           b.bottom > innerHeight - (standalone ? 34 : 0) || Math.abs(a.top + a.height/2 - b.top - b.height/2) > 1)
         failure = "Controls shifted or have a gap: " + JSON.stringify({ baseline, pos });
       return failure;
