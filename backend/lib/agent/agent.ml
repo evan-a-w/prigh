@@ -281,6 +281,7 @@ type t =
         an external harness's *)
   ; mutable aux_noted : bool (* told that aux requests fail *)
   ; mutable thinking : Thinking.t
+  ; mutable initial_catalog_pending : bool
   ; mutable run : Run.t option
   ; mutable busy : unit Promise.t option
   ; mutable describing : unit Promise.t option
@@ -3370,6 +3371,32 @@ let set_runner t runner =
   state_changed t
 ;;
 
+let initialise_thinking t =
+  t.initial_catalog_pending
+  <- is_external t.model
+     && (External_model.is_placeholder t.model
+         || not (Model.supports_thinking t.model));
+  let thinking =
+    match t.thinking with
+    | On None when not (External_model.is_placeholder t.model) ->
+      Option.value (Model.concrete_thinking t.model) ~default:t.thinking
+    | _ -> t.thinking
+  in
+  if not (Thinking.equal t.thinking thinking)
+  then (
+    t.thinking <- thinking;
+    if Option.is_some (Session.model t.session)
+    then
+      ignore
+        (Session.set_model
+           ?account:(Session.account t.session)
+           ?compact_percent:(Session.compact_percent t.session)
+           t.session
+           ~model:(Model.key t.model)
+           ~thinking
+         : Session.Entry.t))
+;;
+
 let models_changed t =
   if
     Option.is_some t.runner
@@ -3378,7 +3405,22 @@ let models_changed t =
   then (
     let before = Model.key t.model in
     settle_runner_model t;
+    if t.initial_catalog_pending then initialise_thinking t;
     if not (String.equal before (Model.key t.model)) then state_changed t)
+  else if t.initial_catalog_pending
+  then (
+    let listed =
+      Option.bind t.runner ~f:Runner.models
+      |> Option.bind
+           ~f:
+             (List.find ~f:(fun m ->
+                String.equal (Model.key m) (Model.key t.model)))
+    in
+    Option.iter listed ~f:(fun model ->
+      t.model <- model;
+      initialise_thinking t;
+      t.initial_catalog_pending <- false;
+      state_changed t))
 ;;
 
 (* The models the session can switch to when they are its external
@@ -3633,6 +3675,7 @@ let deliveries t =
 
 (* The system prompt names the tools of the model it was built for. *)
 let set_model ?account ?thinking ?compact_percent t model =
+  t.initial_catalog_pending <- false;
   let compact_percent =
     match thinking, compact_percent with
     | None, None when String.equal (Model.key model) (Model.key t.model) ->
@@ -4231,7 +4274,13 @@ let run_tools t =
 let turn_input t ~context ~prompts ~kind : Engine_intf.Turn.Input.t =
   { context
   ; prompts
-  ; thinking = t.thinking
+  ; thinking =
+      (match t.thinking with
+       | On None when t.initial_catalog_pending ->
+         Option.value
+           (External_model.initial_thinking t.model)
+           ~default:t.thinking
+       | _ -> t.thinking)
   ; approval = t.approval_mode
   ; model = External_model.native_id t.model
   ; kind
@@ -5388,6 +5437,7 @@ let create_internal
     ; harness_model = model
     ; aux_noted = false
     ; thinking
+    ; initial_catalog_pending = false
     ; run = None
     ; busy = None
     ; describing = None

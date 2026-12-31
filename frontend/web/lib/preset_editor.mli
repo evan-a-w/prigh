@@ -19,7 +19,7 @@ val encode : P.t list -> string list -> Json.t
 val find : P.t list -> string -> P.t option
 val favourites : P.t list -> string list -> string list
 val model : Llm.t list -> string -> Llm.t option
-val effort : Llm.t option -> P.t -> string
+val effort : Llm.t option -> P.t -> string option
 val maker : Llm.t -> string
 val engine : Llm.t -> string
 val create : P.t option -> t

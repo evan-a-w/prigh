@@ -126,12 +126,11 @@ let%expect_test "thinking: a picker and /thinking, when the model supports it" =
   [%expect
     {|
     (Focus picker-input)
-    provider's default the provider picks: medium ✓
-    low a little
-    medium some
-    high more
-    xhigh a lot, for long agentic work
-    max as much as the model allows
+    Low a little
+    Medium some · default ✓
+    High more
+    Extra High a lot, for long agentic work
+    Max as much as the model allows
     |}];
   H.act h (Picker_choose "high");
   [%expect

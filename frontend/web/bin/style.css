@@ -1352,7 +1352,7 @@ kbd {
 .model-rail-tab.favourites.on .icon { fill: currentColor; }
 .model-rail-rule { width: 22px; border-top: 1px solid var(--border); margin: 4px 0; }
 .model-menu-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-.model-list-head { padding: 8px 12px 2px; color: var(--muted-foreground); font-size: 12px; font-weight: 500; }
+.model-list-head { display: flex; align-items: center; gap: 6px; padding: 8px 12px 4px; color: var(--muted-foreground); font-size: 12px; font-weight: 500; }
 .model-row {
   display: flex;
   align-items: center;
@@ -1366,9 +1366,8 @@ kbd {
 }
 .model-row.selected { background: var(--accent); }
 @media (hover: hover) { .model-row:hover { background: var(--accent); } }
-.model-row .provider-mark { width: 15px; height: 15px; color: var(--muted-foreground); flex: none; }
+.model-list-head .provider-mark, .model-row .provider-mark { width: 15px; height: 15px; color: var(--muted-foreground); flex: none; }
 .model-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-provider { margin-left: 8px; color: var(--muted-foreground); font-size: 12px; }
 /* loon's Kbd. */
 .model-key {
   flex: none;

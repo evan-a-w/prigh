@@ -55,9 +55,9 @@ let model (m : App.Model.t) (config : Config.t option) ~inject =
   let this =
     Option.map m.state ~f:(fun s ->
       let name = Llm.display_name s.model in
-      if s.model.supports_thinking && not (String.equal s.thinking "off")
-      then sprintf "%s · thinking %s" name (Thinking.label s.thinking)
-      else name)
+      match Reasoning.chip_label s.model ~current:s.thinking with
+      | Some level -> sprintf "%s · thinking %s" name level
+      | None -> name)
   in
   row
     ~cls:"default-model"
@@ -95,7 +95,8 @@ let model (m : App.Model.t) (config : Config.t option) ~inject =
     ]
 ;;
 
-let thinking (config : Config.t option) ~inject =
+let thinking (m : App.Model.t) (config : Config.t option) ~inject =
+  let choice = New_default.thinking_choice m.models config in
   let set = Option.bind config ~f:(fun c -> c.default_thinking) in
   let current =
     Thinking.normalize (Option.value set ~default:New_default.builtin_thinking)
@@ -111,14 +112,15 @@ let thinking (config : Config.t option) ~inject =
         ~disabled:(Option.is_none config)
         ~label:"New sessions' thinking"
         (List.map Thinking.all ~f:(fun level ->
-           ( String.capitalize (Thinking.label level)
-           , Thinking.description level
-           , sprintf "New sessions think at %s" (Thinking.label level)
+           let label, detail = choice level in
+           ( label
+           , detail
+           , sprintf "New sessions · %s" label
            , Option.is_some config && String.equal level current
            , set_default ~inject (Thinking (Some level)) )))
     ; reset
         ~name:"Thinking"
-        ~builtin:(Thinking.label New_default.builtin_thinking)
+        ~builtin:(fst (choice New_default.builtin_thinking))
         ~set:(Option.is_some set)
         ~on_click:(set_default ~inject (Thinking None))
     ]
@@ -368,7 +370,7 @@ let groups (m : App.Model.t) ~inject =
       ~title:"Start with"
       ~note:"From the next new session"
       [ model m config ~inject
-      ; thinking config ~inject
+      ; thinking m config ~inject
       ; mode config ~inject
       ; host m config ~inject
       ; dir m config ~inject

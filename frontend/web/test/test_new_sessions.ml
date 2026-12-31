@@ -107,17 +107,17 @@ let%expect_test "thinking and mode: segmented, for new sessions only" =
     (Rpc (method_ set_config)
      (params ((config ((default_thinking low))) (defaults_only true)))
      (tag (Default_set (Thinking (low)))))
-    (Expire_toast (id 0) (after_ms 3620))
+    (Expire_toast (id 0) (after_ms 3820))
     <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:h-auto narrow:justify-start narrow:min-h-11 narrow:py-2 narrow:text-left narrow:w-full on outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
     Thinking
     How hard new sessions think, on models that can. A model without the level takes its nearest one.
-    (Off answer straight away) (Provider's default the provider picks the effort) (Minimal barely) (Low a little) (Medium some) (High more) (Xhigh a lot, for long agentic work) (Max as much as the model allows)
-    (Back to the built-in: provider's default)
+    (Off answer straight away) (Model default varies by model) (Minimal barely) (Low a little) (Medium some) (High more) (Xhigh a lot, for long agentic work) (Max as much as the model allows)
+    (Back to the built-in: Model default)
     (Set_default (Thinking ()))
     (Rpc (method_ set_config)
      (params ((config ((default_thinking null))) (defaults_only true)))
      (tag (Default_set (Thinking ()))))
-    (Expire_toast (id 1) (after_ms 5020))
+    (Expire_toast (id 1) (after_ms 4220))
     |}];
   H.click h ~selector:".setting.default-mode .segment:nth-child(1)";
   H.reply h "set_config" (config [ "approval_mode", `String "smart" ]);

@@ -13,7 +13,7 @@ type t =
 (** The [builtin:] namespace identifies read-only shipped presets.
     [model] is the full catalogue key including the adapter. [compaction]
     caps automatic compaction at 1–80 percent of the context window.
-    [thinking = "default"] follows the provider's default.
+    [thinking = "default"] follows the model's effective default.
     Absent [access] leaves the session's approval mode alone. *)
 val defaults : t list
 
@@ -25,7 +25,8 @@ val previous : t list
     Antigravity Bridge for a shipped Gemini preset. *)
 val resolve_model : Model.t list -> string -> Model.t option
 
-(** Supported provider effort from live or documented catalogue metadata. *)
+(** Supported live or documented catalogue default, falling back to medium,
+    then the first supported effort, then off if it is the only choice. *)
 val effective_default : Model.t -> string option
 
 val to_json : t -> Json.t

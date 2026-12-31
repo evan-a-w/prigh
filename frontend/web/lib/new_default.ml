@@ -15,6 +15,21 @@ let builtin_mode = Default_mode.of_config Config.default
 let builtin_thinking = "default"
 let budget_usd = 5.
 
+let thinking_choice models (config : Config.t option) level =
+  if String.equal level builtin_thinking
+  then (
+    let known =
+      Option.bind config ~f:(fun c ->
+        Option.bind c.default_model ~f:(Model_preset.resolve_model models))
+      |> Option.bind ~f:Reasoning.known_default
+    in
+    match known with
+    | None -> "Model default", "varies by model"
+    | Some level ->
+      Reasoning.level_label level ^ " · default", "follows the model")
+  else String.capitalize (Thinking.label level), Thinking.description level
+;;
+
 let apply t (config : Config.t) =
   match t with
   | Model default_model -> { config with default_model }, [ "default_model" ]

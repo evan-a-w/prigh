@@ -286,14 +286,14 @@ let%expect_test "/thinking and Alt+T" =
     {|
     Cycle_thinking
     (Expire_toast (id 0) (after_ms 2500))
-    (Rpc (method_ set_thinking) (params ((thinking low))) (tag Thinking_set))
+    (Rpc (method_ set_thinking) (params ((thinking high))) (tag Thinking_set))
     Cycle_thinking
     (Expire_toast (id 1) (after_ms 2500))
-    (Rpc (method_ set_thinking) (params ((thinking medium))) (tag Thinking_set))
+    (Rpc (method_ set_thinking) (params ((thinking xhigh))) (tag Thinking_set))
     |}];
   let state = (H.model h).state |> Option.value_exn in
   print_endline state.thinking;
-  [%expect {| medium |}];
+  [%expect {| xhigh |}];
   H.act h (Set_model "deepseek/deepseek-chat");
   H.event
     h

@@ -470,14 +470,14 @@ let%expect_test
     (Open_chip Model)
     [tab] button "Favourites"
     Reasoning
-    Provider controlled (Off) (Minimal) (Low) (Medium) (High) (Extra High) (Max)
+    (Off) (Minimal) (Low) (Medium · default ✓) (High) (Extra High) (Max)
     Close_dialog
     (Open_chip Model)
     [tab] button "Favourites"
     [tab] button "OpenAI"
     GPT-6.2-Sol Current Alt+1 (Star: into the favourites (Alt+F)) ✓
     Reasoning
-    Provider controlled (Off) (Minimal) (Low) (Medium) (High) (Extra High) (Max)
+    (Off) (Minimal) (Low) (Medium · default ✓) (High) (Extra High) (Max)
     Close_dialog
     |}]
 ;;
@@ -620,7 +620,7 @@ let%expect_test
   in
   H.names h ~selector:".model-chip";
   [%expect
-    {| button "Model: Codex \194\183 loading models\226\128\166, Provider controlled" -- Codex · loading models…, reasoning Provider controlled: models, reasoning and access (Ctrl+L) |}];
+    {| button "Model: Codex \194\183 loading models\226\128\166, Medium" -- Codex · loading models…, reasoning Medium: models, reasoning and access (Ctrl+L) |}];
   set_state
     ~status:
       {|{"state":"failed","problem":"not_logged_in","summary":"not logged in on desktop","message":"Codex on desktop could not list its models: Codex is not logged in. Check that it is installed and logged in there (Settings → Engines).","fixes":[{"kind":"engines"},{"kind":"retry"}]}|}
@@ -630,9 +630,9 @@ let%expect_test
   H.names h ~selector:".model-chip.trouble";
   [%expect
     {|
-    button "Model: Codex: not logged in on desktop, Provider controlled" -- Codex: not logged in on desktop, reasoning Provider controlled: models, reasoning and access (Ctrl+L)
+    button "Model: Codex: not logged in on desktop, Medium" -- Codex: not logged in on desktop, reasoning Medium: models, reasoning and access (Ctrl+L)
     (Codex: not logged in on desktop)
-    button "Model: Codex: not logged in on desktop, Provider controlled" -- Codex: not logged in on desktop, reasoning Provider controlled: models, reasoning and access (Ctrl+L)
+    button "Model: Codex: not logged in on desktop, Medium" -- Codex: not logged in on desktop, reasoning Medium: models, reasoning and access (Ctrl+L)
     |}];
   H.quiet h (fun () -> H.click h ~selector:".model-chip");
   H.text h ~selector:".model-trouble";
@@ -661,6 +661,37 @@ let%expect_test
     {|
     (loading models…)
     (GPT 6.2 Sol)
+    |}]
+;;
+
+let%expect_test
+    "reasoning defaults follow supported levels and explicit choices"
+  =
+  let module M = Prigh_protocol.Model in
+  let module R = Prigh_web.Reasoning in
+  let base =
+    H.model_json ~provider:"backend:codex" ~id:"test" ~name:"Test" ()
+    |> Jsonaf.of_string
+    |> M.of_json
+    |> Or_error.ok_exn
+  in
+  let show ?thinking_default thinking_options =
+    let model = { base with thinking_options; thinking_default } in
+    let chip current =
+      Option.value (R.chip_label model ~current) ~default:"hidden"
+    in
+    printf "%s / %s\n" (chip "default") (chip "low")
+  in
+  show ~thinking_default:"high" [ "low"; "medium"; "high" ];
+  show ~thinking_default:"max" [ "default"; "low"; "medium" ];
+  show [ "off"; "high"; "low" ];
+  show [ "default" ];
+  [%expect
+    {|
+    High / Low
+    Medium / Low
+    High / Low
+    hidden / hidden
     |}]
 ;;
 
@@ -695,6 +726,7 @@ let%expect_test "Family presets across engines, older models and search" =
     H.quiet h (fun () -> H.act h action);
     H.text h ~selector:".model-list"
   in
+  show (Model_menu_tab (Provider "anthropic"));
   show (Model_menu_tab (Provider "google"));
   show (Picker_query "gemini-2");
   H.text h ~selector:".popover-empty";
@@ -715,19 +747,26 @@ let%expect_test "Family presets across engines, older models and search" =
   [%expect
     {|
     (Open_chip Model)
-    Gemini Helium Provider controlled Alt+1 (Star: into the favourites (Alt+F))
-    Gemini 4 Hydrogen Provider controlled Alt+2 (Star: into the favourites (Alt+F))
+    Opus 5.6 Medium Alt+1 (Star: into the favourites (Alt+F))
+    Opus 5.5 Medium Alt+2 (Star: into the favourites (Alt+F))
+    Sonnet 5.6 Medium Alt+3 (Star: into the favourites (Alt+F))
+    Fable 5.2 Medium Alt+4 (Star: into the favourites (Alt+F))
+    Haiku 5.5 Medium Alt+5 (Star: into the favourites (Alt+F))
+    Gemini Helium Medium Alt+1 (Star: into the favourites (Alt+F))
+    Gemini 4 Hydrogen Medium Alt+2 (Star: into the favourites (Alt+F))
     Gemini 4 Neon High Alt+3 (Star: into the favourites (Alt+F))
-    Gemini 4 Carbon Provider controlled Alt+4 (Star: into the favourites (Alt+F))
-    Gemini 4 Argon Provider controlled Alt+5 (Star: into the favourites (Alt+F))
-    Gemini 4 Neon Google High Alt+1 (Star: into the favourites (Alt+F))
-    Gemini 4 Argon Google Provider controlled Alt+1 (Star: into the favourites (Alt+F))
-    Gemini 4 Carbon Google Provider controlled Alt+2 (Star: into the favourites (Alt+F))
-    Gemini 4 Hydrogen Google Provider controlled Alt+3 (Star: into the favourites (Alt+F))
-    GPT-6.3-Astra Provider controlled Alt+1 (Star: into the favourites (Alt+F))
-    GPT-6.2-Sol Provider controlled Alt+2 (Star: into the favourites (Alt+F))
-    GPT-6.1 Terra Provider controlled Alt+3 (Star: into the favourites (Alt+F))
-    GPT-6 Luna Provider controlled Alt+4 (Star: into the favourites (Alt+F))
+    Gemini 4 Carbon Medium Alt+4 (Star: into the favourites (Alt+F))
+    Gemini 4 Argon Medium Alt+5 (Star: into the favourites (Alt+F))
+    Google
+    Gemini 4 Neon High Alt+1 (Star: into the favourites (Alt+F))
+    Google
+    Gemini 4 Argon Medium Alt+1 (Star: into the favourites (Alt+F))
+    Gemini 4 Carbon Medium Alt+2 (Star: into the favourites (Alt+F))
+    Gemini 4 Hydrogen Medium Alt+3 (Star: into the favourites (Alt+F))
+    GPT-6.3-Astra Medium Alt+1 (Star: into the favourites (Alt+F))
+    GPT-6.2-Sol Medium Alt+2 (Star: into the favourites (Alt+F))
+    GPT-6.1 Terra Medium Alt+3 (Star: into the favourites (Alt+F))
+    GPT-6 Luna Medium Alt+4 (Star: into the favourites (Alt+F))
     Nothing matches “GPT-5”: Backspace widens the search.
     |}];
   H.quiet h (fun () -> H.act h (Picker_query ""));
@@ -739,7 +778,7 @@ let%expect_test "Family presets across engines, older models and search" =
     (Rpc (method_ apply_model_preset)
      (params
       ((id builtin:astra) (name GPT-6.3-Astra)
-       (model backend:codex/gpt-6.3-astra) (thinking default) (compaction 80)
+       (model backend:codex/gpt-6.3-astra) (thinking medium) (compaction 80)
        (access auto)))
      (tag (Preset_set builtin:astra)))
     |}]
@@ -791,7 +830,7 @@ let%expect_test
     {|
     false
     true
-    (17 ()
+    (18 ()
      (((id builtin:astra) (name GPT-6.3-Astra)
        (model backend:codex/gpt-6.3-astra) (thinking default) (compaction (80))
        (access (auto))))
@@ -863,13 +902,13 @@ let%expect_test
      ((id "") (name gpt-7) (model backend:codex/gpt-7) (thinking default)
       (compaction (80)) (access ())))
     (Open_chip Model)
-    GPT-6.3-Astra Provider controlled Alt+1 (Star: into the favourites (Alt+F))
-    gpt-7 Provider controlled Alt+2 (Star: into the favourites (Alt+F))
+    GPT-6.3-Astra Medium Alt+1 (Star: into the favourites (Alt+F))
+    gpt-7 Medium Alt+2 (Star: into the favourites (Alt+F))
     Show 1 more
     Model_menu_more
     (Focus popover-filter)
-    GPT-6.3-Astra Provider controlled Alt+1 (Star: into the favourites (Alt+F))
-    gpt-7 Provider controlled Alt+2 (Star: into the favourites (Alt+F))
+    GPT-6.3-Astra Medium Alt+1 (Star: into the favourites (Alt+F))
+    gpt-7 Medium Alt+2 (Star: into the favourites (Alt+F))
     Mine Low Alt+3 (Star: into the favourites (Alt+F))
     |}]
 ;;
@@ -910,7 +949,7 @@ let%expect_test
     {|
     (Open_chip Model)
     No presets available. (Add from catalogue)
-    DeepSeek Flash Provider controlled Alt+1 (Star: into the favourites (Alt+F))
+    DeepSeek Flash Medium Alt+1 (Star: into the favourites (Alt+F))
     No presets available. (Add from catalogue)
     (Edit_preset
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
@@ -998,7 +1037,7 @@ let%expect_test
       (replacing ()) (catalogue false) (query "") (mode ())))
     GPT-6.3-Astra Built-in
     Engine Codex Bridge
-    Reasoning Provider controlled
+    Reasoning Medium · default
     Auto-compaction 80%
     The configured token limit can trigger compaction earlier.
     Access Full access
@@ -1010,15 +1049,15 @@ let%expect_test
       (replacing ()) (catalogue false) (query "") (mode ())))
     New preset (Save and use)
     Close_dialog
-    GPT-6.3-Astra Provider controlled Alt+1 (Star: into the favourites (Alt+F))
+    GPT-6.3-Astra Medium Alt+1 (Star: into the favourites (Alt+F))
     Fast Low Alt+2 (Star: into the favourites (Alt+F))
     (Open_chip Model)
     Reasoning
-    (Use provider setting) (Off) (Minimal) (Low · default ✓) (Medium) (High) (Extra High) (Max)
+    (Off) (Minimal) (Low · default ✓) (Medium) (High) (Extra High) (Max)
     (Rpc (method_ set_thinking) (params ((thinking high))) (tag Thinking_set))
     (Focus popover-filter)
     Reasoning
-    (Use provider setting) (Off) (Minimal) (Low · default) (Medium) (High ✓) (Extra High) (Max)
+    (Off) (Minimal) (Low · default) (Medium) (High ✓) (Extra High) (Max)
     |}]
 ;;
 

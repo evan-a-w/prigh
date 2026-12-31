@@ -1036,7 +1036,7 @@ try {
   // Searched: one row, naming its provider (with one provider signed in, the
   // unfiltered menu may have one row too).
   await page.waitForFunction(() => document.querySelectorAll("#chip-popover .model-row:not(.model-more)").length === 1
-    && document.querySelector("#chip-popover .model-row .model-provider"));
+    && document.querySelector("#chip-popover .model-list .model-list-head .provider-mark"));
   await show("the model chip's menu, filtered", "#chip-popover .popover-items");
   // Esc closes it unchanged; Tab and Shift+Tab go along the chips (← →
   // along the model menu's providers).

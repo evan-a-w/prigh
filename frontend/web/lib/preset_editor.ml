@@ -75,11 +75,7 @@ let favourites (presets : P.t list) keys =
 let model = P.resolve_model
 
 let effort model (p : P.t) =
-  if String.equal p.thinking "default"
-  then
-    Option.bind model ~f:Reasoning.known_default
-    |> Option.value_map ~default:"Provider controlled" ~f:Reasoning.level_label
-  else Reasoning.level_label p.thinking
+  Option.bind model ~f:(fun l -> Reasoning.chip_label l ~current:p.thinking)
 ;;
 
 let maker (l : Llm.t) =

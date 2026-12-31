@@ -2574,7 +2574,11 @@ let apply_initial_external_model t agent (engine : Engine_choice.t) spec =
            Some (External_model.model ~adapter:(Adapter_id.to_string a) raw_id)
          | _ -> None)
     in
-    Option.iter model ~f:(Agent.set_model agent)
+    Option.iter model ~f:(fun model ->
+      Agent.set_model
+        ?thinking:(Agent.config agent).default_thinking
+        agent
+        model)
   | _ -> ()
 ;;
 
@@ -4618,8 +4622,9 @@ let hello t (client : Client.t) params =
               Option.iter
                 initial_model
                 ~f:(apply_initial_external_model t agent engine);
+              Agent.initialise_thinking agent;
               Agent.prewarm agent
-            | _, None -> ());
+            | _, None -> Agent.initialise_thinking agent);
           if tools
           then
             (* The frontends on its machine that came before it. *)
@@ -4767,6 +4772,7 @@ let new_session
   Agent.set_unavailable agent (engine_unavailable t agent);
   attach_engine t agent;
   Option.iter initial_model ~f:(apply_initial_external_model t agent engine);
+  Agent.initialise_thinking agent;
   Agent.prewarm agent;
   match attached_state t client, key with
   | `Object fields, Some key ->
@@ -6515,12 +6521,7 @@ let apply_model_preset t agent params =
   let thinking =
     match thinking with
     | On None ->
-      Option.value
-        model.thinking_default
-        ~default:
-          (if Model.supports_thinking model
-           then Thinking.On None
-           else Thinking.Off)
+      Option.value (Model.concrete_thinking model) ~default:Thinking.Off
     | Off | On (Some _) -> thinking
   in
   let%bind thinking = Model.check_thinking model thinking in

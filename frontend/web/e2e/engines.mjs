@@ -1,7 +1,8 @@
 // The composer engine: a backend deployed with -engines harness,composer
 // -adapters codex,claude and stand-ins for the CLIs on the tool host's PATH
 // (`prigh fake-cli`, replaying a script: Codex installed and logged in,
-// Claude Code not installed). The new-session tray naming no engine for
+// Claude Code not installed). The opus case runs a fake Claude Bridge
+// instead, with separate versioned presets. The new-session tray naming no engine for
 // prigh's own harness, a new session on Codex (the CLI started on the
 // backend's own tool host) and its model menu's engine picker, a turn streaming
 // text, the model chip naming the model, a command Codex asks to run
@@ -26,15 +27,17 @@ import { normalVerbosity } from "./verbose_prefs.mjs";
 const { chromium, firefox, webkit } = await import(process.env.PLAYWRIGHT_MODULE);
 
 const [engineName, part = "desktop"] = process.argv.slice(2);
+const opus = part.startsWith("opus-");
+const size = part.replace(/^opus-/, "");
 const engine = { chromium, firefox, webkit }[engineName];
 const viewports = {
   desktop: { width: 1280, height: 800 },
   phone: { width: 390, height: 844 },
   small: { width: 320, height: 640 },
 };
-const viewport = viewports[part];
+const viewport = viewports[size];
 if (!engine || !viewport) throw new Error("usage: engines.mjs chromium|firefox|webkit desktop|phone|small");
-const touch = part !== "desktop";
+const touch = size !== "desktop";
 const { PRIGH_BACKEND: backend, SITE: site, TOKEN: token } = process.env;
 const dir = join(process.env.TEST_DIR, `engines-${part}`);
 const home = join(dir, "home");
@@ -100,14 +103,29 @@ const codexScript = () => {
 writeFileSync(join(dir, "codex.jsonl"), codexScript().map(l => JSON.stringify(l)).join("\n") + "\n");
 writeFileSync(join(bin, "codex"), `#!/bin/sh\nexec "${backend}" fake-cli codex --script "${join(dir, "codex.jsonl")}" -- "$@"\n`);
 chmodSync(join(bin, "codex"), 0o755);
-// No `claude` on the PATH: Claude Code is not installed (even where the
-// machine running the tests has one).
+if (opus) {
+  const models = ["opus", "sonnet", "haiku", "fable"].map(value => ({
+    value, displayName: value, supportedEffortLevels: ["low", "medium", "high"],
+  }));
+  const script = [
+    { type: "command", args: ["--version"], stdout: "2.1.330 (Claude Code)\n" },
+    { type: "command", args: ["auth", "status"], stdout: '{"loggedIn":true}\n' },
+    { type: "expect_outbound", frame: { type: "control_request", request: { subtype: "initialize" } } },
+    { type: "emit_inbound", frame: { type: "control_response", response: {
+      subtype: "success", request_id: "req_1_prigh", response: { models, commands: [] },
+    } } },
+  ];
+  const file = join(dir, "claude.jsonl");
+  writeFileSync(file, script.map(step => JSON.stringify(step)).join("\n") + "\n");
+  writeFileSync(join(bin, "claude"), `#!/bin/sh\nexec "${backend}" fake-cli claude --script "${file}" -- "$@"\n`, { mode: 0o755 });
+}
+// Keep the machine's Claude Code installation out of both fixtures.
 const path = [bin, ...process.env.PATH.split(delimiter).filter(d => d && !existsSync(join(d, "claude")))].join(delimiter);
 
 const server = spawn(
   backend,
   ["serve", "-web", "127.0.0.1:0", "-web-root", site, "-faux", "-token", token, "-cwd", cwd,
-    "-engines", "harness,composer", "-adapters", "codex,claude"],
+    "-engines", "harness,composer", "-adapters", opus ? "bridge:claude" : "codex,claude"],
   { env: { ...process.env, HOME: home, PATH: path, TMUX_TMPDIR: dir, SHELL: "/bin/sh", ANTHROPIC_API_KEY: "test" }, stdio: ["ignore", "ignore", "pipe"] },
 );
 const url = await new Promise((resolve, reject) => {
@@ -169,15 +187,57 @@ const pickerItem = label =>
   page.locator(".picker-dialog .picker-item", { has: page.locator(".picker-label", { hasText: exactly(label) }) });
 
 try {
+  if (opus && size === "phone") {
+    await page.addInitScript(() => {
+      const match = window.matchMedia.bind(window);
+      window.matchMedia = q => q === "(display-mode: standalone)" ? match("all") : match(q);
+    });
+  }
   await page.goto(url);
   await page.locator("form input[type=password]").fill(token);
   await page.locator("form button[type=submit]").click();
   await composer.waitFor();
-  if (part === "phone" && engineName === "chromium") {
+  if (size === "phone" && engineName === "chromium") {
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
   }
 
+  if (opus) await checkOpus();
+  else await checkCodex();
+} catch (e) {
+  console.log(`failed: ${e.message.split("\n")[0]}`);
+  await screenshot("failed");
+  process.exitCode = 1;
+}
+
+async function checkOpus() {
+  const chip = page.locator(".composer .model-chip");
+  for (const version of ["5.5", "5.6"]) {
+    await tap(chip);
+    await tap(page.getByRole("tab", { name: "Anthropic" }));
+    const row = name => page.locator(".model-row", { hasText: name });
+    for (const name of ["Opus 5.6", "Opus 5.5", "Sonnet 5.6", "Fable 5.2", "Haiku 5.5"]) {
+      await row(name).locator(".model-effort", { hasText: "Medium" }).waitFor();
+    }
+    const heading = page.locator(".model-list-head", { hasText: "Anthropic" });
+    await heading.locator(".provider-mark").waitFor();
+    await page.locator(".model-rail-tab.on .provider-mark").waitFor();
+    if (await page.locator(".model-row .provider-mark").count()) throw new Error("Repeated provider logos");
+    await settled(page.locator("#chip-popover"));
+    await screenshot("Opus " + version);
+    await tap(row("Opus " + version));
+    await page.locator(`.composer .model-chip[aria-label*="Opus ${version}"][aria-label*="Medium"]`).waitFor();
+  }
+  await tap(chip);
+  await page.locator(".reasoning-row.on", { hasText: "Medium · default" }).waitFor();
+  await page.locator("#popover-filter").fill("opus");
+  await page.locator(".model-list .model-list-head .provider-mark").waitFor();
+  if (await page.locator(".model-row", { hasText: "Opus" }).count() !== 2) throw new Error("Expected two Opus versions");
+  if (await page.locator(".model-row .provider-mark").count()) throw new Error("Repeated search logos");
+  await screenshot("Opus search");
+}
+
+async function checkCodex() {
   // The model menu owns engine selection even on a fresh session.
   section("the new-session tray");
   console.log(`engine chip: ${await page.locator(".tray-engine").count()}`);
@@ -294,10 +354,6 @@ try {
     console.log(`${mode}: ${await option.getAttribute("aria-pressed")}`);
     await screenshot("model catalogue " + mode);
   }
-} catch (e) {
-  console.log(`failed: ${e.message.split("\n")[0]}`);
-  await screenshot("failed");
-  process.exitCode = 1;
 }
 section("errors");
 console.log(errors.join("\n") || "none");

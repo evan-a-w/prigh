@@ -199,7 +199,7 @@ try {
   await pick(page, ".default-model-choice", "fable", "Claude Fable 5");
   await toast(page, "New sessions start with");
   await page.locator(".setting.default-thinking").getByRole("radio", { name: "High", exact: true }).click();
-  await toast(page, "think at high");
+  await toast(page, "use High reasoning");
   await page.locator(".setting.default-mode .segment", { hasText: "Smart" }).click();
   await toast(page, "Smart mode");
   await pick(page, ".default-host-choice", "lap", "laptop");
@@ -223,7 +223,6 @@ try {
   await other.locator(".default-host-choice .setting-select-value", { hasText: laptopName }).waitFor();
   section("the other browser");
   await show(other);
-  await other.close();
 
   // Refused: a budget that is not one.
   await page.locator("#default-budget").fill("lots");
@@ -290,10 +289,12 @@ try {
   await openSection(page);
   for (const row of ["default-model", "default-thinking", "default-mode", "default-host", "default-dir", "default-fallback"]) {
     await page.locator(`.setting.${row} .default-reset`).click();
-    await page.locator(`.setting.${row} .default-reset`).waitFor({ state: "detached" });
+    // The local button disappears optimistically. Wait for the saved change.
+    await other.locator(`.setting.${row} .default-reset`).waitFor({ state: "detached" });
   }
   await page.locator(".setting.default-budget .switch").click();
-  await page.locator("#default-budget").waitFor({ state: "detached" });
+  await other.locator("#default-budget").waitFor({ state: "detached" });
+  await other.close();
   section("reset");
   await show(page);
   console.log(configFile());

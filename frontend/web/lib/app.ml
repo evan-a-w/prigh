@@ -2432,38 +2432,17 @@ let model_picker ?query m =
   Dialog.Picker { kind = Models; picker = models_picker ?query m }
 ;;
 
-(* The session model's settings ([Thinking.all] before the state comes). *)
-let thinking_options (m : Model.t) =
-  Option.value_map m.state ~default:Thinking.all ~f:(fun s ->
-    Thinking.options s.model)
-;;
-
-(* "provider's default", and the level the provider picks when we know it. *)
-let thinking_detail (llm : Llm.t option) level =
-  match
-    Thinking.normalize level, Option.bind llm ~f:(fun l -> l.thinking_default)
-  with
-  | "default", Some known ->
-    sprintf "the provider picks: %s" (Thinking.label known)
-  | level, _ -> Thinking.description level
-;;
-
-let thinking_levels_picker (m : Model.t) =
-  let current =
-    Option.value_map m.state ~default:"" ~f:(fun s ->
-      Thinking.normalize s.thinking)
-  in
-  let llm = Option.map m.state ~f:(fun s -> s.model) in
+let thinking_levels_picker (state : State.t) =
+  let levels = Reasoning.rows state.model ~current:state.thinking in
   Picker.create
-    ~title:
-      (Option.value_map llm ~default:"Thinking level" ~f:(fun l ->
-         "Thinking level for " ^ l.name))
-    (List.map (thinking_options m) ~f:(fun level ->
+    ~title:("Thinking level for " ^ state.model.name)
+    (List.map levels ~f:(fun r ->
+       let detail = Thinking.description r.id in
        Picker.Item.create
-         ~id:level
-         ~detail:(thinking_detail llm level)
-         ~marked:(String.equal level current)
-         (Thinking.label level)))
+         ~id:r.id
+         ~detail:(if r.default then detail ^ " · default" else detail)
+         ~marked:r.current
+         r.label))
 ;;
 
 let custom_detail (c : Auth_status.Custom.t) =
@@ -2945,17 +2924,28 @@ let no_thinking (m : Model.t) (state : State.t) =
        state.model.name)
 ;;
 
-let open_thinking_picker (m : Model.t) =
+let current_state (m : Model.t) ~f =
   match m.state with
-  | Some state when not state.model.supports_thinking -> no_thinking m state
-  | _ ->
-    open_picker
-      m
-      (Dialog.Picker { kind = Thinking; picker = thinking_levels_picker m })
+  | Some state -> f state
+  | None -> error m "Not connected yet: wait for the backend."
+;;
+
+let open_thinking_picker (m : Model.t) =
+  current_state m ~f:(fun state ->
+    if Option.is_none (Reasoning.known_default state.model)
+    then no_thinking m state
+    else
+      open_picker
+        m
+        (Dialog.Picker
+           { kind = Thinking; picker = thinking_levels_picker state }))
 ;;
 
 let set_thinking (m : Model.t) level =
-  let level = Thinking.normalize level in
+  let level =
+    Option.bind m.state ~f:(fun state -> Reasoning.resolve state.model level)
+    |> Option.value ~default:(Thinking.normalize level)
+  in
   match m.state with
   | Some state when not state.model.supports_thinking -> no_thinking m state
   | Some state
@@ -4106,12 +4096,6 @@ let with_job (m : Model.t) arg ~f =
 
 (* ---- parity with the TUI's commands ------------------------------------ *)
 
-let current_state (m : Model.t) ~f =
-  match m.state with
-  | Some state -> f state
-  | None -> error m "Not connected yet: wait for the backend."
-;;
-
 let config (m : Model.t) = Option.value m.config ~default:Config.default
 
 (* Only [fields] are sent: the backend keeps the others, which another client
@@ -4194,16 +4178,15 @@ let cycle_model (m : Model.t) step =
 
 let cycle_thinking (m : Model.t) =
   current_state m ~f:(fun state ->
-    if not state.model.supports_thinking
-    then
-      error
-        m
-        (sprintf
-           "%s has no thinking levels: switch to a model that thinks with \
-            /model"
-           state.model.name)
-    else (
-      let next = Thinking.next state.model ~current:state.thinking in
+    match Reasoning.rows state.model ~current:state.thinking with
+    | [] -> no_thinking m state
+    | first :: _ as rows ->
+      let rec following = function
+        | (r : Reasoning.Row.t) :: next :: _ when r.current -> next.id
+        | _ :: rest -> following rest
+        | [] -> first.id
+      in
+      let next = following rows in
       let m = { m with state = Some { state with thinking = next } } in
       let m, cmds =
         toast
@@ -4213,7 +4196,7 @@ let cycle_thinking (m : Model.t) =
       in
       ( { m with pending = { m.pending with thinking = Some next } }
       , cmds @ [ rpc "set_thinking" [ "thinking", str next ] ~tag:Thinking_set ]
-      )))
+      ))
 ;;
 
 let verbosity_detail : Prigh_ui.Verbosity.t -> string = function
@@ -4483,7 +4466,10 @@ let apply_choice (m : Model.t) id =
      | None -> error m "Model unavailable. Open … to choose a loaded model."
      | Some l ->
        let fields =
-         match Model_preset.to_json { p with model = l.key } with
+         let thinking =
+           Option.value (Reasoning.resolve l p.thinking) ~default:p.thinking
+         in
+         match Model_preset.to_json { p with model = l.key; thinking } with
          | `Object fields -> fields
          | _ -> assert false
        in
@@ -4554,6 +4540,7 @@ let model_menu_picker ?(query = "") (m : Model.t) =
       ~query
       ~title:"Model"
       (List.map (Model_menu.newest_first offered) ~f:item)
+    |> Picker.group_by_detail
 ;;
 
 let with_model_menu (m : Model.t) ?query model_menu =
@@ -4956,13 +4943,10 @@ let default_set_notice
   | Model None -> "New sessions start with the backend's choice of model" ^ next
   | Model (Some key) ->
     sprintf "New sessions start with %s%s" (model_display m key) next
-  | Thinking None ->
-    sprintf
-      "New sessions think at the built-in level, %s%s"
-      (Thinking.label New_default.builtin_thinking)
-      next
-  | Thinking (Some level) ->
-    sprintf "New sessions think at %s%s" (Thinking.label level) next
+  | Thinking level ->
+    let level = Option.value level ~default:New_default.builtin_thinking in
+    let label, _ = New_default.thinking_choice m.models (Some config) level in
+    sprintf "New sessions use %s reasoning%s" label next
   | Mode (Approval _ as mode) ->
     sprintf
       "New sessions start in %s mode%s"
@@ -5054,7 +5038,7 @@ let default_hosts_picker (m : Model.t) (config : Config.t) =
          h.name))
 ;;
 
-let default_thinking_picker (config : Config.t) =
+let default_thinking_picker (m : Model.t) (config : Config.t) =
   let set = config.default_thinking in
   let current =
     Thinking.normalize (Option.value set ~default:New_default.builtin_thinking)
@@ -5062,11 +5046,14 @@ let default_thinking_picker (config : Config.t) =
   Picker.create
     ~title:"New sessions' thinking"
     (List.map Thinking.all ~f:(fun level ->
+       let label, detail =
+         New_default.thinking_choice m.models (Some config) level
+       in
        Picker.Item.create
          ~id:level
-         ~detail:(Thinking.description level)
+         ~detail
          ~marked:(String.equal level current)
-         (Thinking.label level)))
+         label))
 ;;
 
 let default_modes_picker (config : Config.t) =
@@ -5086,7 +5073,7 @@ let default_picker (m : Model.t) (config : Config.t) : New_default.Picker.t -> _
   | Model -> default_models_picker m config ~fallback:false
   | Fallback -> default_models_picker m config ~fallback:true
   | Host -> default_hosts_picker m config
-  | Thinking -> default_thinking_picker config
+  | Thinking -> default_thinking_picker m config
   | Mode -> default_modes_picker config
 ;;
 
@@ -12886,7 +12873,10 @@ let session_value (m : Model.t) (setting : Control_setting.t) =
        Session_engine.model_label
          state.engine
          ~model:(Llm.display_name state.model)
-     | Thinking -> Thinking.label (Thinking.normalize state.thinking)
+     | Thinking ->
+       Option.value
+         (Reasoning.chip_label state.model ~current:state.thinking)
+         ~default:""
      | Verbosity -> Prigh_ui.Verbosity.name m.verbosity
      | Host ->
        (match Active_host.of_state state with
@@ -12914,12 +12904,16 @@ let config_value (m : Model.t) (config : Config.t) (setting : Control_setting.t)
   match setting with
   | Default_model -> Some (model config.default_model ~default:"Auto")
   | Default_thinking ->
-    Some
-      (Thinking.label
-         (Thinking.normalize
-            (Option.value
-               config.default_thinking
-               ~default:New_default.builtin_thinking)))
+    let level =
+      Option.value config.default_thinking ~default:New_default.builtin_thinking
+    in
+    let label, _ =
+      New_default.thinking_choice
+        m.models
+        (Some config)
+        (Thinking.normalize level)
+    in
+    Some label
   | Default_mode -> Some (Default_mode.summary config)
   | Default_host ->
     Some (Option.value config.default_host ~default:"where you are")

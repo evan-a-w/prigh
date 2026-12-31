@@ -72,10 +72,9 @@ let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
               ]
           ; note (Option.value_map model ~default:"Unavailable" ~f:E.engine)
           ]
-      ; note
-          (if List.mem m.previous_presets p.id ~equal:String.equal
-           then "Previous"
-           else E.effort model p)
+      ; (if List.mem m.previous_presets p.id ~equal:String.equal
+         then note "Previous"
+         else Option.value_map (E.effort model p) ~default:Node.none ~f:note)
       ]
   in
   let rail =
@@ -163,15 +162,8 @@ let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
       ; info
           "Engine"
           (Option.value_map model ~default:"Unavailable" ~f:E.engine)
-      ; info
-          "Reasoning"
-          (E.effort model p
-           ^
-           if
-             String.equal p.thinking "default"
-             && Option.is_some (Option.bind model ~f:Reasoning.known_default)
-           then " · default"
-           else "")
+      ; Option.value_map (E.effort model p) ~default:Node.none ~f:(fun level ->
+          info "Reasoning" (level ^ " · default"))
       ; info
           "Auto-compaction"
           (Option.value_map p.compaction ~default:"Inherit" ~f:(sprintf "%d%%"))
@@ -243,18 +235,7 @@ let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
               ; span ~cls:"pe-link" "Change"
               ]
           ]
-      ; field
-          "Reasoning"
-          (if
-             Option.is_some (Option.bind model ~f:Reasoning.known_default)
-             && not (List.is_empty levels)
-           then levels
-           else
-             button
-               ~on:(String.equal p.thinking "default")
-               (change { p with thinking = "default" })
-               [ Node.text "Provider controlled" ]
-             :: levels)
+      ; (if List.is_empty levels then Node.none else field "Reasoning" levels)
       ; field
           "Auto-compaction"
           (if unsupported

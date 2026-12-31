@@ -156,7 +156,8 @@ let model (m : Model.t) =
     ; ( "thinking_options"
       , `Array (List.map (Model.thinking_options m) ~f:thinking) )
     ; ( "thinking_default"
-      , Option.value_map m.thinking_default ~default:`Null ~f:thinking )
+      , Option.value_map (Model.concrete_thinking m) ~default:`Null ~f:thinking
+      )
     ; "supports_images", bool m.supports_images
     ; "legacy", bool m.legacy
     ; ( "image_limit"

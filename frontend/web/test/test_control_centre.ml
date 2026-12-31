@@ -42,7 +42,7 @@ let%expect_test
     Set model
     Claude Opus 5.5 Ctrl+L
     Set thinking
-    provider's default Alt+T
+    Medium Alt+T
     Set verbosity
     normal Ctrl+O
     Switch host
@@ -172,6 +172,8 @@ let%expect_test "typing ranks the settings, their values, sessions and commands"
     auto
     Default mode l for new sessions
     Auto
+    New sessions' thinking: Mode l default
+    current
     Fallback models
     none
     Commands
@@ -516,7 +518,7 @@ let%expect_test "switching sessions resets it" =
     Set model
     Claude Opus 5.5 Ctrl+L
     Set thinking
-    provider's default Alt+T
+    Medium Alt+T
     Set verbosity
     normal Ctrl+O
     Switch host

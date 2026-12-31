@@ -419,6 +419,49 @@ let%expect_test "set_model transparently switches Native <-> Bridge <-> Host" =
 ;;
 
 let%expect_test
+    "new sessions resolve cold catalogues and keep configured effort"
+  =
+  (with_three_modes
+     ~config:{ Config.default with default_model = Some "codex/gpt-6.2-sol" }
+   @@ fun ~call:_ ~call_ok ~show_state:_ ~model_summary:_ ~next_change ->
+   ignore (call_ok "hello" : Json.t);
+   let rec await_catalogue () =
+     let loaded = next_change () in
+     match call_ok "list_models" with
+     | `Array models
+       when List.exists models ~f:(fun model ->
+              Option.equal
+                String.equal
+                (string_at [ "key" ] model)
+                (Some "codex/gpt-6.2-sol")) ->
+       printf
+         "catalogue %s\n"
+         (Option.value_exn (string_at [ "thinking" ] (call_ok "get_state")))
+     | _ ->
+       Eio.Promise.await loaded;
+       await_catalogue ()
+   in
+   await_catalogue ());
+  List.iter [ None; Some (Thinking.On (Some Low)) ] ~f:(fun default_thinking ->
+    with_three_modes ~config:{ Config.default with default_thinking }
+    @@ fun ~call:_ ~call_ok ~show_state:_ ~model_summary:_ ~next_change:_ ->
+    List.iter [ "hello"; "new_session" ] ~f:(fun meth ->
+      ignore (call_ok meth : Json.t);
+      printf
+        "%s %s\n"
+        meth
+        (Option.value_exn (string_at [ "thinking" ] (call_ok "get_state")))));
+  [%expect
+    {|
+    catalogue high
+    hello high
+    new_session high
+    hello low
+    new_session low
+    |}]
+;;
+
+let%expect_test
     "default_model works for Native, Bridge, and Host (with default_host)"
   =
   (* 1. Native default_model *)
