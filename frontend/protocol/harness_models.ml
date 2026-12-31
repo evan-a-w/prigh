@@ -38,7 +38,7 @@ module Fix = struct
 
   let label = function
     | Login _ -> "Log in again"
-    | Engines -> "Settings → Engines"
+    | Engines -> "Engine diagnostics"
     | Retry -> "Retry"
   ;;
 

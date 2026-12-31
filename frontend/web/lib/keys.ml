@@ -702,6 +702,28 @@ let code_key (m : App.Model.t) t : App.Action.t option =
   | _ -> None
 ;;
 
+let preset_key (m : App.Model.t) t : App.Action.t option =
+  match t.key, t.target, m.model_menu.editor with
+  | "Escape", _, _ -> Some Close_dialog
+  | "Enter", Field, Some editor when plain t ->
+    let available (l : Prigh_protocol.Model.t) =
+      Option.is_none (App.preset_problem m l.key (Some l))
+    in
+    if editor.catalogue
+    then
+      List.find (Preset_editor.visible editor m.models) ~f:available
+      |> Option.map ~f:(fun l ->
+        App.Action.Edit_preset (Preset_editor.choose editor l))
+    else
+      Option.bind editor.draft ~f:(fun p ->
+        Option.some_if
+          ((not (String.is_empty (String.strip p.name)))
+           && Option.exists (Preset_editor.model m.models p.model) ~f:available
+          )
+          (App.Action.Save_preset p))
+  | _ -> None
+;;
+
 let handle (m : App.Model.t) t : App.Action.t option =
   match t.target, m.confirms, m.questions, m.dialog with
   | _ when Option.is_some m.field_menu -> field_menu_key t
@@ -712,28 +734,11 @@ let handle (m : App.Model.t) t : App.Action.t option =
   | _, c :: _, _, _ -> confirm_key m c t
   | _, [], _ :: _, _ ->
     Option.map (question_key t) ~f:(fun a -> App.Action.Question a)
+  | Field, [], [], Some Settings
+    when Settings_section.equal m.settings_section Model_creator
+         && not m.settings_home -> preset_key m t
   | _, [], [], Some (Popover { chip = Model; _ })
-    when Option.is_some m.model_menu.editor ->
-    (match t.key, t.target, m.model_menu.editor with
-     | "Escape", _, _ -> Some Close_dialog
-     | "Enter", Field, Some editor when plain t ->
-       let available (l : Prigh_protocol.Model.t) =
-         Option.is_none (App.preset_problem m l.key (Some l))
-       in
-       if editor.catalogue
-       then
-         List.find (Preset_editor.visible editor m.models) ~f:available
-         |> Option.map ~f:(fun l ->
-           App.Action.Edit_preset (Preset_editor.choose editor l))
-       else
-         Option.bind editor.draft ~f:(fun p ->
-           Option.some_if
-             ((not (String.is_empty (String.strip p.name)))
-              && Option.exists
-                   (Preset_editor.model m.models p.model)
-                   ~f:available)
-             (App.Action.Save_preset p))
-     | _ -> None)
+    when Option.is_some m.model_menu.editor -> preset_key m t
   | _, [], [], Some dialog -> dialog_key dialog t
   | _, [], [], None when Files.asking m.files ->
     Files.key m.files ~key:t.key ~shift:t.shift ~ctrl:t.ctrl ~alt:t.alt

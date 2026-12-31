@@ -77,7 +77,7 @@ type t =
   ; login : string option
     (** the label of prigh's login its agent CLI runs on ([adapter_login]);
         [None]: the CLI's own *)
-  ; login_pin : string option (** [None] follows Settings → Engines. *)
+  ; login_pin : string option (** [None] follows Engine diagnostics. *)
   ; login_choices : Login_choice.t list (** Logins this session can pin. *)
   ; models : Harness_models.t option
     (** where its agent CLI is with listing its models, while the model is

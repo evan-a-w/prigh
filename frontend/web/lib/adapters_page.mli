@@ -1,7 +1,7 @@
 open! Core
 open! Import
 
-(** Settings → Engines: whether the composer's agent CLIs are installed and
+(** Engine diagnostics: whether the composer's agent CLIs are installed and
     logged in on each connected tool host ([list_adapters]), asked for when
     the section opens and on Refresh, and updated by [adapters_changed].
     Only on a backend deploying the composer. They belong to the user

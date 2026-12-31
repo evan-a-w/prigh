@@ -65,40 +65,96 @@ let provider m ~inject ~now ~lab (p : U.Provider_usage.t) =
     :: List.map windows ~f:(window m ~now)
 ;;
 
-let connections (m : App.Model.t) ~inject (lab : Lab.t) =
-  let hosts =
-    List.map lab.hosts ~f:(fun s ->
-      let _, state = Adapters_view.state ~now:m.now s in
-      row
-        ~cls:"lab-host"
-        ~name:(s.label ^ " on " ^ s.host_name)
-        ~about:
-          (Option.value (Option.first_some s.problem s.hint) ~default:state)
-        (match s.auth with
-         | Logged_out | Unknown ->
-           [ button
-               ~cls:"small"
-               ~title:"/adapters"
-               ~on_click:(inject (Action.Run "/adapters"))
-               [ Node.text "Check login" ]
-           ]
-         | _ -> []))
+let connections ~inject (lab : Lab.t) =
+  List.filter_map lab.hosts ~f:(fun s ->
+    match s.auth, s.problem with
+    | (Logged_in | Not_needed | Unknown), None -> None
+    | _ ->
+      let adapter =
+        Option.value
+          (String.chop_prefix s.adapter ~prefix:"backend:")
+          ~default:s.adapter
+      in
+      let choice =
+        List.find lab.choices ~f:(fun l ->
+          String.equal l.adapter adapter && not (List.is_empty l.choices))
+      in
+      let message =
+        Option.value
+          (Option.first_some s.problem s.hint)
+          ~default:
+            (sprintf "Sign in to %s on %s, then refresh." s.label s.host_name)
+      in
+      Some
+        (row
+           ~cls:"lab-problem"
+           ~name:(s.label ^ " on " ^ s.host_name)
+           ~about:message
+           (match choice with
+            | Some _ ->
+              [ button
+                  ~cls:"small"
+                  ~on_click:(inject (Action.Run ("/adapters login " ^ adapter)))
+                  [ Node.text "Choose login" ]
+              ]
+            | None ->
+              [ button
+                  ~cls:"small"
+                  ~on_click:(inject Action.Adapters_refresh)
+                  [ Node.text "Check again" ]
+              ])))
+;;
+
+let login_controls ~connect_codex ~inject (p : Auth_status.t) =
+  let action ?(cls = "small") label command =
+    button ~cls ~on_click:(inject command) [ Node.text label ]
   in
-  let choices =
-    List.filter_map lab.choices ~f:(fun l ->
-      if List.is_empty l.choices && Option.is_none l.login
-      then None
+  match p.custom with
+  | Some c ->
+    row
+      ~cls:"lab-custom"
+      ~name:c.api_label
+      ~about:c.base_url
+      [ action "Edit" (Action.Start_login p.provider)
+      ; action "Remove" (Action.Logout p.provider)
+      ]
+  | None ->
+    let label =
+      match p.provider with
+      | "openai-codex" -> "ChatGPT"
+      | "openai" -> "API key"
+      | _ -> Lab.connection p
+    in
+    let about =
+      match p.configured with
+      | None when connect_codex && String.equal p.provider "openai-codex" ->
+        "Subscription · also used by Codex on your tool hosts"
+      | None when String.equal p.provider "openai" -> "Billed separately"
+      | None ->
+        String.concat ~sep:" or " (List.map p.methods ~f:(fun m -> m.label))
+      | Some c when List.is_empty p.accounts -> c.source
+      | Some _ -> ""
+    in
+    let controls =
+      if List.is_empty p.accounts
+      then
+        [ (match p.configured with
+           | Some _ -> action "Log out" (Action.Logout p.provider)
+           | None ->
+             action
+               ~cls:
+                 (if String.equal p.provider "openai-codex"
+                  then "small primary"
+                  else "small")
+               (if String.equal p.provider "openai"
+                then "Add key"
+                else "Sign in")
+               (Action.Start_login p.provider))
+        ]
       else
-        Some
-          (row
-             ~cls:"lab-choice"
-             ~name:(Session_engine.adapter_label l.adapter ^ " login")
-             ~about:"Use a saved login or the tool host’s own."
-             ?note:
-               (Option.map (Adapter_login.warning l) ~f:(fun w -> "warm", w))
-             [ Adapters_view.login_choice ~inject l ]))
-  in
-  hosts @ choices
+        [ action "Add login" (Action.Run (sprintf "/login %s as" p.provider)) ]
+    in
+    row ~cls:"provider-login-add" ~name:label ~about controls
 ;;
 
 let refresh_row (m : App.Model.t) ~inject =
@@ -125,7 +181,7 @@ let refresh_row (m : App.Model.t) ~inject =
   row
     ~cls:"usage-refresh"
     ?note
-    ~name:"Subscription limits"
+    ~name:"Usage"
     ~about
     [ (if page.loading
        then
@@ -150,38 +206,76 @@ let groups (m : App.Model.t) ~inject =
     | Some (Ok u) -> u.providers
     | _ -> []
   in
-  group [ refresh_row m ~inject ]
-  :: List.filter_map (Lab.groups ~limits m.adapters m.auth) ~f:(fun lab ->
-    let logins =
-      Logins.all
-        (List.filter lab.providers ~f:(fun p -> Option.is_none p.custom))
-      |> List.filter ~f:(Login_usage_view.shown m)
+  let labs = Lab.groups ~limits m.adapters m.auth in
+  let rank (l : Lab.t) =
+    match l.name with
+    | "OpenAI" -> 0
+    | "Anthropic" -> 1
+    | "Google" -> 2
+    | "DeepSeek" -> 3
+    | _ -> 4
+  in
+  let labs =
+    List.stable_sort labs ~compare:(fun a b -> Int.compare (rank a) (rank b))
+  in
+  let section (lab : Lab.t) =
+    let providers =
+      List.stable_sort lab.providers ~compare:(fun a b ->
+        Bool.compare
+          (String.equal b.provider "openai-codex")
+          (String.equal a.provider "openai-codex"))
+    in
+    let connect_codex =
+      List.exists lab.choices ~f:(fun l ->
+        String.equal l.adapter "codex"
+        && Option.is_none l.login
+        && List.is_empty l.choices)
+    in
+    let login_rows =
+      List.concat_map providers ~f:(fun p ->
+        let accounts =
+          if Option.is_some p.custom then [] else Logins.all [ p ]
+        in
+        List.map accounts ~f:(Login_usage_view.row m ~inject ~lab:lab.name)
+        @ [ login_controls ~connect_codex ~inject p ])
     in
     let extra =
       match m.usage.usage with
       | Some (Ok u) ->
         List.concat_map lab.limits ~f:(fun p ->
-          if
-            (not (List.is_empty p.accounts))
-            && List.exists logins ~f:(fun l ->
-              String.equal l.provider.provider p.provider)
-          then []
-          else provider m ~inject ~now:(Usage_meter.now m u) ~lab:lab.name p)
+          let known =
+            List.exists providers ~f:(fun a ->
+              String.equal a.provider p.provider)
+          in
+          match p.status with
+          | (Not_signed_in | Api_key)
+            when known || not (List.is_empty lab.hosts) -> []
+          | _
+            when known
+                 && (not (List.is_empty p.accounts))
+                 && List.exists providers ~f:(fun a ->
+                   String.equal a.provider p.provider
+                   && not (List.is_empty a.accounts)) -> []
+          | _ -> provider m ~inject ~now:(Usage_meter.now m u) ~lab:lab.name p)
       | _ -> []
     in
-    let rows =
-      List.map logins ~f:(Login_usage_view.row m ~inject ~lab:lab.name)
-      @ extra
-      @ connections m ~inject lab
-    in
-    match rows with
-    | [] -> None
-    | _ ->
-      let redundant =
-        match logins, extra, lab.limits with
-        | [ login ], [], _ -> Login_usage_view.named_by_lab ~lab:lab.name login
-        | [], _, [ { status = Limits _; _ } ] -> true
-        | _ -> false
-      in
-      Some (group ?title:(Option.some_if (not redundant) lab.name) rows))
+    let rows = login_rows @ extra @ connections ~inject lab in
+    let connected = Lab.connected lab in
+    let note = if connected then "Signed in" else "Not signed in" in
+    if List.is_empty rows then None else Some (group ~title:lab.name ~note rows)
+  in
+  [ group [ refresh_row m ~inject ] ]
+  @ List.filter_map labs ~f:section
+  @ [ group
+        [ row
+            ~cls:"lab-add"
+            ~name:"Custom lab"
+            ~about:"Connect a compatible endpoint."
+            [ button
+                ~cls:"small"
+                ~on_click:(inject (Action.Start_login "custom"))
+                [ Node.text "Add custom lab" ]
+            ]
+        ]
+    ]
 ;;

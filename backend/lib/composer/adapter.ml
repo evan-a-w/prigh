@@ -231,7 +231,7 @@ module Driver = struct
   let start_failed ?(hint = fun (_ : Line_transport.Exit.t) -> None) t e
     : Start_error.t
     =
-    let check = sprintf "Check %s in Settings → Engines (/adapters)." t.name in
+    let check = sprintf "Check %s with /adapters." t.name in
     match t.exit with
     | Some exit ->
       Start_error.of_exit ~logged_out:t.logged_out exit

@@ -165,10 +165,10 @@ let%expect_test "Settings shows superusers the store; others do not see it" =
     {|
     (Focus dialog)
     General
-    (Appearance) (Sessions) (New sessions)
+    (Appearance) (Sessions) (Notifications) (Tools)
     Models
-    (Models) (Usage)
-    You
+    (Labs) (Models) (Model creator)
+    Instructions
     (Memory) (About you) (Custom instructions)
     Integrations
     (MCP servers) (Git hosting)

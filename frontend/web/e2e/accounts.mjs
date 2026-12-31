@@ -156,7 +156,7 @@ try {
   // Bob is no superuser: no Nix store in Settings, and no /nix-gc.
   await page.locator(".settings-toggle").first().click();
   await page.locator(".settings-dialog").waitFor();
-  if (await page.locator("[data-settings-tab=admin]").count()) throw new Error("Admin exposed to Bob");
+  if (await page.locator("[data-settings-tab=backups]").count()) throw new Error("Admin exposed to Bob");
   section("bob's settings");
   console.log((await page.locator(".settings-tab").allInnerTexts()).join("\n"));
   await page.keyboard.press("Escape");
@@ -199,7 +199,7 @@ try {
     await screenshot(label);
   };
   await page.locator(".settings-toggle").first().click();
-  await page.locator(".settings-tab-admin").click();
+  await page.locator(".settings-tab-backups").click();
   const daily = page.getByLabel("Daily time (UTC)", { exact: true });
   if (await daily.inputValue() !== "03:00") throw new Error("Unexpected backup default");
   await daily.fill("04:15");
@@ -231,7 +231,7 @@ try {
         await phone.locator("#signin-form button[type=submit]").tap();
         await phone.getByRole("button", { name: "Panels and settings" }).tap();
         await phone.locator(".chrome-menu .settings-row").tap();
-        await phone.locator(".settings-home-row[data-settings-tab=admin]").tap();
+        await phone.locator(".settings-home-row[data-settings-tab=backups]").tap();
         await phone.locator(".backup-time", { hasText: "04:15 UTC" }).waitFor();
         if (process.env.SHOTS) await phone.screenshot({ path: join(process.env.SHOTS, `admin-${width}-${standalone}.png`) });
         for (const selector of [".backup-enabled button", ".backup-time input", ".backup-status .ghost", ".backup-now"]) {

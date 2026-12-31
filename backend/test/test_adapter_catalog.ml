@@ -806,7 +806,7 @@ let%expect_test
     spawn grok on backend
     event: models_changed
     event: state, harness_models failed not_installed "not installed on <machine>" fixes=[engines retry]
-      Grok Build on <machine> could not list its models: grok: command not found. Install it there (prigh never installs it), then retry; Settings → Engines says what is missing.
+      Grok Build on <machine> could not list its models: grok: command not found. Install it there (prigh never installs it), then retry; /adapters says what is missing.
       acp:grok/default "loading models\226\128\166" thinking=[off]
       acp:grok/default "loading models\226\128\166" thinking=[off]
       acp:grok/default "loading models\226\128\166" thinking=[off]
@@ -849,7 +849,7 @@ let%expect_test
     agy got session/new
     event: models_changed
     event: state, harness_models failed not_logged_in "not logged in on <machine>" fixes=[engines retry]
-      Antigravity on <machine> could not list its models: Antigravity is not logged in on this host: run `agy acp --login` there. Check that it is installed and logged in there (Settings → Engines).
+      Antigravity on <machine> could not list its models: Antigravity is not logged in on this host: run `agy acp --login` there. Check that it is installed and logged in there (/adapters).
       acp:antigravity/default "loading models\226\128\166" thinking=[off]
     |}];
   let changed = next_change () in
@@ -1070,7 +1070,7 @@ let%expect_test "Bridge without a linked login directs users to Engines" =
     agy got session/new
     event: models_changed
     event: state, harness_models failed not_logged_in "not logged in on backend" fixes=[engines retry]
-      Antigravity on backend could not list its models: Antigravity Bridge is not logged in on the backend. Choose a prigh login for Antigravity in Settings → Engines (/login google-antigravity adds one). Check that it is installed and logged in there (Settings → Engines).
+      Antigravity on backend could not list its models: Antigravity Bridge is not logged in on the backend. Choose a prigh login for Antigravity with /adapters (/login google-antigravity adds one). Check that it is installed and logged in there (/adapters).
     |}]
 ;;
 
@@ -1106,7 +1106,7 @@ let%expect_test "prigh's login refused: what to do is about that login" =
     agy got session/new
     event: models_changed
     event: state, harness_models failed login_refused "login refused" fixes=[login:google-antigravity engines retry]
-      Antigravity on <machine> could not list its models: it was refused prigh's google-antigravity login "Work", or could not use it: /login google-antigravity logs in again, or Settings → Engines runs Antigravity on its own login.
+      Antigravity on <machine> could not list its models: it was refused prigh's google-antigravity login "Work", or could not use it: /login google-antigravity logs in again, or /adapters runs Antigravity on its own login.
       acp:antigravity/default "loading models\226\128\166" thinking=[off]
     |}]
 ;;

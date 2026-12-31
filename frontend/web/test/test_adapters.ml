@@ -1,7 +1,7 @@
 open! Core
 module H = Harness
 
-(* Settings → Engines: the composer's agent CLIs on each tool host, checked
+(* Engine diagnostics: the composer's agent CLIs on each tool host, checked
    as the page opens, on Refresh and when a host connects; only on a backend
    deploying the composer. *)
 
@@ -102,7 +102,7 @@ let statuses =
        ])
 ;;
 
-let%expect_test "no Engines section unless the backend deploys the composer" =
+let%expect_test "Labs is always visible and engine diagnostics stay out of navigation" =
   let h = H.create () in
   H.quiet h (fun () -> H.act h (hello ~features:[]));
   H.act h (Settings_section Engines);
@@ -115,9 +115,11 @@ let%expect_test "no Engines section unless the backend deploys the composer" =
     (Focus dialog)
     Appearance
     Sessions
-    New sessions
+    Notifications
+    Tools
+    Labs
     Models
-    Usage
+    Model creator
     Memory
     About you
     Custom instructions
@@ -127,10 +129,11 @@ let%expect_test "no Engines section unless the backend deploys the composer" =
     (Rpc (method_ list_adapters) (params ()) (tag Adapters_loaded))
     Appearance
     Sessions
-    New sessions
+    Notifications
+    Tools
+    Labs
     Models
-    Engines
-    Usage
+    Model creator
     Memory
     About you
     Custom instructions
@@ -169,13 +172,13 @@ let%expect_test
     {|
     (Focus dialog)
     (Rpc (method_ list_adapters) (params ()) (tag Adapters_loaded))
-    Engines
-    The agent CLIs the composer engine drives (Codex, Claude Code, ACP agents) on each tool host: whether they are installed and logged in. prigh only checks: install them and log in on the host itself.
+    Engine diagnostics
+    Installation and login checks on each tool host.
     Agent CLIs
     Checking the tool hosts…
     (Checking…)
-    Engines
-    The agent CLIs the composer engine drives (Codex, Claude Code, ACP agents) on each tool host: whether they are installed and logged in. prigh only checks: install them and log in on the host itself.
+    Engine diagnostics
+    Installation and login checks on each tool host.
     Agent CLIs
     Checked on each connected tool host when you open this page, when a host connects, and on Refresh. prigh never installs a CLI or logs in: do that on the host.
     (Refresh)
@@ -204,8 +207,8 @@ let%expect_test
     Agent CLIs
     Checked on each connected tool host when you open this page, when a host connects, and on Refresh. prigh never installs a CLI or logs in: do that on the host.
     (Checking…)
-    Engines
-    The agent CLIs the composer engine drives (Codex, Claude Code, ACP agents) on each tool host: whether they are installed and logged in. prigh only checks: install them and log in on the host itself.
+    Engine diagnostics
+    Installation and login checks on each tool host.
     Agent CLIs
     Checked on each connected tool host when you open this page, when a host connects, and on Refresh. prigh never installs a CLI or logs in: do that on the host.
     (Checking…)
@@ -229,8 +232,8 @@ let%expect_test "an error, and no host" =
     Could not check the tool hosts. This backend does not run the composer engine: try Refresh.
     (Refresh)
     Adapters_refresh
-    Engines
-    The agent CLIs the composer engine drives (Codex, Claude Code, ACP agents) on each tool host: whether they are installed and logged in. prigh only checks: install them and log in on the host itself.
+    Engine diagnostics
+    Installation and login checks on each tool host.
     Agent CLIs
     Checked on each connected tool host when you open this page, when a host connects, and on Refresh. prigh never installs a CLI or logs in: do that on the host.
     (Refresh)

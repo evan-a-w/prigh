@@ -820,7 +820,7 @@ let%expect_test "an agent that exits before starting says why and what to do" =
   [%expect
     {|
     spawn #1: agy acp
-    assistant (acp:antigravity/default, (Error"Antigravity exited before starting (code 2):\npanic: no config\nCheck Antigravity in Settings \226\134\146 Engines (/adapters).")): ""
+    assistant (acp:antigravity/default, (Error"Antigravity exited before starting (code 2):\npanic: no config\nCheck Antigravity with /adapters.")): ""
     |}]
 ;;
 

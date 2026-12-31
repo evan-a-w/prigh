@@ -380,7 +380,7 @@
 .app.narrow .model-menu-foot > .menu-keys { display: none; }
 .app.narrow .model-access-button { min-height: var(--tap); }
 .app.narrow .model-session-login.model-access-button { padding-left: max(12px, var(--safe-l)); padding-right: max(12px, var(--safe-r)); }
-.app.narrow .preset-editor {
+.app.narrow .preset-editor[role=dialog] {
   width: 100vw;
   height: var(--vvh, 100dvh);
   bottom: auto;
@@ -396,6 +396,9 @@
 .app.narrow .pe-catalogue, .app.narrow .pe-settings { padding: 12px; }
 .app.narrow .pe-field { margin-bottom: 12px; }
 .app.narrow .pe-settings { padding-bottom: 24px; scroll-padding-bottom: 24px; }
+.app.narrow .pe-summary .pe-detail { padding-block: 9px; }
+.app.narrow .pe-summary .pe-heading { margin-bottom: 12px; }
+.app.narrow .pe-summary .pe-fork { margin-top: 4px; }
 .app.narrow .pe-label { margin-bottom: 6px; }
 .app.narrow .pe-settings .pe-options > button { font-size: 13px; }
 .app.narrow .pe-button, .app.narrow .preset-editor input { min-height: 44px; padding: 6px 9px; }
@@ -617,3 +620,4 @@
 .app.narrow .delivery-foot { justify-content: flex-end; gap: 6px 8px; }
 .app.narrow .delivery-actions { justify-content: flex-end; }
 .app.narrow .delivery-action { min-height: 44px; padding: 0 14px; font-size: 13px; }
+.app.narrow .settings-dialog .default-model-choice { min-height: var(--tap); }

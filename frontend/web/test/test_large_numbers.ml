@@ -60,7 +60,7 @@ let%expect_test "an account's token totals past 2^31: decoded and shown" =
   H.quiet h (fun () ->
     H.act h (Clock H.now);
     H.act h (Reply (Auth_status Refresh, Ok (Jsonaf.of_string auth_json))));
-  H.act h (Settings_section Models);
+  H.act h (Settings_section Labs);
   H.text h ~selector:".provider-login";
   [%expect
     {|

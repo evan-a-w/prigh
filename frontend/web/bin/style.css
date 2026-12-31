@@ -795,7 +795,7 @@ kbd {
 /* Keep the backdrop full-screen. Only move the surface, by at most
    the space on either side of it less the viewport gutter. */
 .app:not(.narrow) .modal-backdrop > :not(.temporary-menu),
-.app:not(.narrow) .preset-editor {
+.app:not(.narrow) .preset-editor[role=dialog] {
   --room: max(0px, 50vw - 50% - 12px);
   translate: clamp(calc(-1 * var(--room)), var(--chat-shift, 0px), var(--room)) 0;
 }
@@ -1602,3 +1602,34 @@ kbd {
 .model-trouble-fixes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .model-trouble-fix { min-height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-control); background: transparent; color: var(--foreground); font-size: 13px; cursor: pointer; }
 .model-trouble-fix:hover { background: var(--accent); }
+
+.settings-dialog .default-model-choice {
+  height: auto;
+  min-height: 32px;
+}
+.settings-dialog .default-model-choice .setting-select-value {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.settings-dialog .settings-panel-model-creator {
+  padding: 0 var(--safe-r) var(--safe-b) var(--safe-l);
+  height: 100%;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+.app .settings-dialog .preset-editor {
+  position: static;
+  translate: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.app:not(.narrow) .settings-dialog .pe-body {
+  grid-template-columns: minmax(180px, 33%) minmax(0, 1fr);
+}

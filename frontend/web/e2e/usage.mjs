@@ -214,7 +214,7 @@ try {
   await page.locator(".usage-track[aria-label='5-hour session used'][aria-valuenow='75']").waitFor();
   await loaded(page);
   section("refreshed");
-  console.log(`asked: ${count()}; ChatGPT's session: ${await page.locator(".usage-percent").nth(3).innerText()}`);
+  console.log(`asked: ${count()}; ChatGPT's session: ${await page.locator(".usage-percent").first().innerText()}`);
 
   claudeFails = true;
   await page.locator(".usage-refresh button").click();
@@ -247,8 +247,8 @@ try {
     await phone.locator(".login-usage-window").last().scrollIntoViewIfNeeded();
     await screenshot(phone, `phone-${tag}-end`);
     await phone.locator(".modal-back").tap();
-    await phone.locator(".settings-home-row.settings-tab-usage").waitFor();
-    console.log(`back: ${(await phone.locator(".settings-tab-usage").innerText()).replace(/\n+/g, " | ")}`);
+    await phone.locator(".settings-home-row.settings-tab-labs").waitFor();
+    console.log(`back: ${(await phone.locator(".settings-tab-labs").innerText()).replace(/\n+/g, " | ")}`);
     await screenshot(phone, `phone-${tag}-home`);
     await phone.context().close();
   }

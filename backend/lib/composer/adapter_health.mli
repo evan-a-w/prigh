@@ -28,7 +28,7 @@ module Via : sig
   type t =
     | Status_command (** its own login-status command said so *)
     | Prigh_login of { label : string }
-    (** it runs on one of prigh's logins, chosen in Settings → Engines *)
+    (** it runs on one of prigh's logins, chosen with /adapters *)
     | Session of { at : float }
     (** it opened a session on its own login there at [at] (Unix seconds):
         a model-list check or a session's start *)

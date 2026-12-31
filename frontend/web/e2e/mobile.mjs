@@ -307,7 +307,7 @@ const visit = async (w, h, { safe = false } = {}) => {
   await page.locator(".modal-back").tap();
   await page.locator(".settings-home").waitFor();
   await step("settings: usage", async () => {
-    await page.locator(".settings-home-row[data-settings-tab=usage]").tap();
+    await page.locator(".settings-home-row[data-settings-tab=sessions]").tap();
     await page.locator(".setting.auto-resume .switch").waitFor();
   });
   await page.getByRole("button", { name: "Close" }).first().tap();

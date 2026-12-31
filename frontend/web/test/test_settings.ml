@@ -18,10 +18,10 @@ let%expect_test "the gear, /settings and Ctrl+, open it; Esc closes it" =
     Settings
     (Close (Esc))
     General
-    (Appearance) (Sessions) (New sessions)
+    (Appearance) (Sessions) (Notifications) (Tools)
     Models
-    (Models) (Usage)
-    You
+    (Labs) (Models) (Model creator)
+    Instructions
     (Memory) (About you) (Custom instructions)
     Integrations
     (MCP servers) (Git hosting)
@@ -103,7 +103,7 @@ let%expect_test "the gear, /settings and Ctrl+, open it; Esc closes it" =
 let%expect_test "notifications: the switch, and what the browser allows" =
   let h = H.create () in
   let notify () = H.text h ~selector:".setting.notify" in
-  H.quiet h (fun () -> H.act h (Settings_section Sessions));
+  H.quiet h (fun () -> H.act h (Settings_section Notifications));
   (* Wanted, but the browser has not been asked: Allow asks it. *)
   notify ();
   [%expect
@@ -215,49 +215,51 @@ let%expect_test "transcript detail, default mode, providers, shortcuts" =
     <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
     Quiet
     |}];
-  (* Changing the default access level leaves this session alone. *)
-  H.click h ~selector:".settings-tab-new-sessions";
-  H.text h ~selector:".setting.default-mode";
-  H.elements h ~selector:".setting.default-mode .segment";
-  H.click h ~selector:".setting.default-mode .segment:nth-child(1)";
-  H.elements h ~selector:".setting.default-mode .segment";
-  H.elements h ~selector:".settings-dialog";
-  [%expect
-    {|
-    (Settings_section New_sessions)
-    Mode
-    Smart checks risky actions. Full access runs tools without asking.
-    (Smart) (Full access)
-    <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
-    <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 on outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
-    (Set_default (Mode (Approval Smart)))
-    (Rpc (method_ set_config)
-     (params ((config ((approval_mode smart))) (defaults_only true)))
-     (tag (Default_set (Mode (Approval Smart)))))
-    <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 on outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
-    <button class="[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted bg-transparent border border-input dark:aria-invalid:ring-destructive/40 data-[state=on]:bg-muted disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:z-10 focus:z-10 font-medium gap-1 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:rounded-none group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0 group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0 group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg group/toggle h-7 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 hover:bg-muted hover:text-foreground inline-flex items-center justify-center min-w-7 narrow:flex-1 narrow:h-11 narrow:px-3 outline-none px-2.5 rounded-[min(var(--radius-md),12px)] rounded-lg segment shrink-0 text-[0.8rem] transition-all whitespace-nowrap">
-    <div class="[&>.modal-body]:flex-auto [&>.modal-body]:grid [&>.modal-body]:grid-cols-[208px_minmax(0,1fr)] [&>.modal-body]:overflow-hidden [&>.modal-body]:p-0 [&>.modal-buttons]:border-border [&>.modal-buttons]:border-t [&>.modal-head]:border-b [&>.modal-head]:border-border h-[min(720px,88vh)] max-h-none modal settings-dialog w-[min(940px,100%)]">
-    |}];
+  H.click h ~selector:".settings-tab-sessions";
+  H.text h ~selector:".settings-group-head";
   H.click h ~selector:".settings-tab-models";
-  H.text h ~selector:".setting.providers";
-  [%expect
-    {|
+  H.text h ~selector:".settings-group-head";
+  H.click h ~selector:".settings-tab-labs";
+  H.text h ~selector:".provider-login-add";
+  H.click h ~selector:".settings-tab-model-creator";
+  H.text h ~selector:".pe-summary";
+  H.click h ~selector:".pe-summary .pe-button";
+  H.elements h ~selector:"#preset-name";
+  [%expect {|
+    (Settings_section Sessions)
+    Defaults New sessions only
+    Session list
+    Limits
     (Settings_section Models)
+    Models prigh uses
+    Compaction
+    (Settings_section Labs)
     (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
     (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
-    Model providers
-    Logged in to Anthropic.
-    (Manage providers)
-    |}];
-  H.click h ~selector:".setting.providers .btn";
-  H.text h ~selector:".modal h2";
-  [%expect
-    {|
-    (Run /auth)
-    (Focus dialog)
-    (Rpc (method_ auth_status) (params ()) (tag (Auth_status Show)))
-    (Rpc (method_ forge_status) (params ()) (tag (Forge Status)))
-    Providers
+    API key
+    Billed separately
+    (Add key)
+    Claude
+    auth.json
+    (Log out)
+    DeepSeek
+    API key
+    (Sign in)
+    (Settings_section Model_creator)
+    GPT-6.3-Astra Built-in
+    Couldn’t load the Codex Bridge catalogue. Check installation and sign-in in Settings → Labs, then refresh.
+    Engine Codex Bridge
+    Reasoning Medium · default
+    Auto-compaction 80%
+    The configured token limit can trigger compaction earlier.
+    Access Full access
+    (Fork preset)
+    (Edit_preset
+     ((draft
+       (((id "") (name "GPT-6.3-Astra copy") (model backend:codex/gpt-6.3-astra)
+         (thinking default) (compaction (80)) (access (auto)))))
+      (replacing ()) (catalogue false) (query "") (mode ())))
+    <input class="">
     |}];
   H.key h "Escape" ~target:Page;
   H.quiet h (fun () -> H.act h Open_settings);
@@ -409,9 +411,9 @@ let%expect_test "sections: clicks, arrows, Home and End, /settings SECTION" =
     Close_dialog
     (Focus editor)
     Send
-    Nix store is only for superusers: try /settings appearance, /settings sessions, /settings new-sessions, /settings models, /settings usage, /settings memory, /settings user-info, /settings instructions, /settings mcp, /settings git, /settings account. (Dismiss)
+    Nix store is only for superusers: try /settings appearance, /settings sessions, /settings notifications, /settings tools, /settings labs, /settings models, /settings model-creator, /settings memory, /settings user-info, /settings instructions, /settings mcp, /settings git, /settings account. (Dismiss)
     Send
-    No settings section "colours": try /settings appearance, /settings sessions, /settings new-sessions, /settings models, /settings usage, /settings memory, /settings user-info, /settings instructions, /settings mcp, /settings git, /settings account. (Dismiss)
+    No settings section "colours": try /settings appearance, /settings sessions, /settings notifications, /settings tools, /settings labs, /settings models, /settings model-creator, /settings memory, /settings user-info, /settings instructions, /settings mcp, /settings git, /settings account. (Dismiss)
     |}]
 ;;
 
@@ -423,10 +425,12 @@ let%expect_test "/settings completes the sections" =
     {|
     Settings sections ↑↓ Tab Enter Esc   Ctrl+Enter as typed
     appearance How this page looks. Saved for your account, so it follows you to every browser you sign in on.
-    sessions How the session list shows sessions, and how this browser tells you that something happened. Kept on the backend.
-    new-sessions What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
-    models The providers whose models you use, the models prigh uses for its own work, and when long conversations are summarised. Kept on the backend.
-    usage Each login's usage: how much of its subscription's limits it has used, as the provider reports it (read when you open this page), and what ran on it. And whether a run stopped by a limit carries on when it resets.
+    sessions Choose how sessions start, when they archive and what happens at a limit.
+    notifications Choose when this browser alerts you.
+    tools Control how tools interact with your computer.
+    labs Manage logins, sharing and usage by lab.
+    models Choose models for background tasks and how long conversations are summarised.
+    model-creator Create or fork a model preset.
     memory What you asked the model to remember, for later sessions. Kept on the backend, for your account.
     user-info What the model should know about you, given to it in every session. Kept on the backend, for your account.
     instructions Standing instructions for the model, given to it in every session; it may also add or edit them when you state a lasting preference. Kept on the backend, for your account.
@@ -460,17 +464,15 @@ let%expect_test
     Settings
     (Close (Esc))
     General
-    (Appearance Theme, colour and text) (Sessions Sidebar and notifications) (New sessions Model, mode and folder)
+    (Appearance Theme, colour and text) (Sessions Defaults, session list and limits) (Notifications Browser alerts) (Tools Computer use)
     Models
-    (Models Providers and model choices) (Usage Limits and spending)
-    You
+    (Labs Logins, sharing and usage) (Models Background tasks and compaction) (Model creator Create and fork presets)
+    Instructions
     (Memory Saved notes) (About you Your profile) (Custom instructions How agents should respond)
     Integrations
     (MCP servers Servers and tools) (Git hosting Accounts and repositories)
     (Account Sign-in details)
     (Settings_section Models)
-    (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
-    (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
     <button class="btn ghost modal-back">
     <h2 class="">
     <button class="btn ghost icon">

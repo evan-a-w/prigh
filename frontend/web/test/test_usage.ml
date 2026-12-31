@@ -1,10 +1,10 @@
 open! Core
 module H = Harness
 
-(* Settings → Usage: the subscriptions' limits, read as the page opens and on
+(* Settings → Labs: the subscriptions' limits, read as the page opens and on
    Refresh. *)
 
-let section h = H.text h ~selector:".settings-panel-usage"
+let section h = H.text h ~selector:".settings-panel-labs"
 
 let usage_json =
   (* [H.now] is 1791194400000. *)
@@ -37,7 +37,7 @@ let failed_json =
 let opened () =
   let h = H.create () in
   H.act h (Clock H.now);
-  H.act h (Settings_section Usage);
+  H.act h (Settings_section Labs);
   h
 ;;
 
@@ -53,24 +53,47 @@ let%expect_test "Opening Usage asks once; loading, then each provider's windows"
     (Focus dialog)
     (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
     (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
+    Labs
+    Manage logins, sharing and usage by lab.
     Usage
-    Each login's usage: how much of its subscription's limits it has used, as the provider reports it (read when you open this page), and what ran on it. And whether a run stopped by a limit carries on when it resets.
-    At a limit
-    Resume after a usage limit
-    A run stopped by a provider's usage limit carries on by itself when the limit resets, if the provider says when. Off: it stays stopped until you send a message.
-    (Stay stopped at a usage limit (/resume off))
-    Subscription limits
     Reading your usage from the providers…
     (Reading…)
+    OpenAI Not signed in
+    API key
+    Billed separately
+    (Add key)
+    Anthropic Signed in
+    Claude
+    auth.json
+    (Log out)
+    DeepSeek Not signed in
+    DeepSeek
+    API key
+    (Sign in)
+    Custom lab
+    Connect a compatible endpoint.
+    (Add custom lab)
+    Labs
+    Manage logins, sharing and usage by lab.
     Usage
-    Each login's usage: how much of its subscription's limits it has used, as the provider reports it (read when you open this page), and what ran on it. And whether a run stopped by a limit carries on when it resets.
-    At a limit
-    Resume after a usage limit
-    A run stopped by a provider's usage limit carries on by itself when the limit resets, if the provider says when. Off: it stays stopped until you send a message.
-    (Stay stopped at a usage limit (/resume off))
-    Subscription limits
     Read 10:00 (just now). Updated when you open this page or press Refresh.
     (Refresh)
+    OpenAI Signed in
+    API key
+    Billed separately
+    (Add key)
+    OpenAI · Pro
+    ChatGPT
+    5-hour session
+    Resets in 42m · 10:42
+    72% used
+    Weekly
+    Resets in 6d · 11 Oct 10:00
+    0% used
+    Anthropic Signed in
+    Claude
+    auth.json
+    (Log out)
     Anthropic
     Claude
     5-hour session
@@ -82,18 +105,17 @@ let%expect_test "Opening Usage asks once; loading, then each provider's windows"
     Weekly · Opus
     Reset time not reported
     1.5% used
-    OpenAI · Pro
-    ChatGPT
-    5-hour session
-    Resets in 42m · 10:42
-    72% used
-    Weekly
-    Resets in 6d · 11 Oct 10:00
-    0% used
+    DeepSeek Not signed in
+    DeepSeek
+    API key
+    (Sign in)
+    Custom lab
+    Connect a compatible endpoint.
+    (Add custom lab)
+    <div class="[&>[data-slot=progress-indicator]]:bg-primary [&>[data-slot=progress-indicator]]:motion-reduce:transition-none bg-muted flex flex-1 h-1.5 items-center overflow-x-hidden relative rounded-full usage-track w-full">
+    <div class="[&>[data-slot=progress-indicator]]:bg-muted-foreground [&>[data-slot=progress-indicator]]:motion-reduce:transition-none bg-muted flex flex-1 h-1.5 items-center overflow-x-hidden relative rounded-full usage-track w-full">
     <div class="[&>[data-slot=progress-indicator]]:bg-muted-foreground [&>[data-slot=progress-indicator]]:motion-reduce:transition-none bg-muted flex flex-1 h-1.5 items-center overflow-x-hidden relative rounded-full usage-track w-full">
     <div class="[&>[data-slot=progress-indicator]]:bg-destructive [&>[data-slot=progress-indicator]]:motion-reduce:transition-none bg-muted flex flex-1 h-1.5 items-center overflow-x-hidden relative rounded-full usage-track w-full">
-    <div class="[&>[data-slot=progress-indicator]]:bg-muted-foreground [&>[data-slot=progress-indicator]]:motion-reduce:transition-none bg-muted flex flex-1 h-1.5 items-center overflow-x-hidden relative rounded-full usage-track w-full">
-    <div class="[&>[data-slot=progress-indicator]]:bg-primary [&>[data-slot=progress-indicator]]:motion-reduce:transition-none bg-muted flex flex-1 h-1.5 items-center overflow-x-hidden relative rounded-full usage-track w-full">
     <div class="[&>[data-slot=progress-indicator]]:bg-muted-foreground [&>[data-slot=progress-indicator]]:motion-reduce:transition-none bg-muted flex flex-1 h-1.5 items-center overflow-x-hidden relative rounded-full usage-track w-full">
     |}]
 ;;
@@ -111,15 +133,21 @@ let%expect_test "Refresh asks again and keeps the last answer meanwhile" =
     (Focus dialog)
     (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
     (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
-    Subscription limits
+    Usage
     Read 10:00 (5m ago). Updated when you open this page or press Refresh.
     (Refresh)
     Usage_refresh
     (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
     (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
-    Subscription limits
+    Usage
     Read 10:00 (5m ago). Updated when you open this page or press Refresh.
     (Reading…)
+    5-hour session
+    Resets in 37m · 10:42
+    72% used
+    Weekly
+    Resets in 5d 23h · 11 Oct 10:00
+    0% used
     5-hour session
     Resets in 2h 9m · 12:14
     33% used
@@ -129,12 +157,6 @@ let%expect_test "Refresh asks again and keeps the last answer meanwhile" =
     Weekly · Opus
     Reset time not reported
     1.5% used
-    5-hour session
-    Resets in 37m · 10:42
-    72% used
-    Weekly
-    Resets in 5d 23h · 11 Oct 10:00
-    0% used
     |}]
 ;;
 
@@ -150,32 +172,53 @@ let%expect_test "A provider's error, a plan without windows, a failed call" =
     (Focus dialog)
     (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
     (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
+    Labs
+    Manage logins, sharing and usage by lab.
     Usage
-    Each login's usage: how much of its subscription's limits it has used, as the provider reports it (read when you open this page), and what ran on it. And whether a run stopped by a limit carries on when it resets.
-    At a limit
-    Resume after a usage limit
-    A run stopped by a provider's usage limit carries on by itself when the limit resets, if the provider says when. Off: it stays stopped until you send a message.
-    (Stay stopped at a usage limit (/resume off))
-    Subscription limits
     Read 10:00 (just now). Updated when you open this page or press Refresh.
     (Refresh)
-    Anthropic
-    Claude
-    Could not read the limits Claude refused the login (HTTP 401): sign in again with /login anthropic
+    OpenAI Signed in
+    API key
+    Billed separately
+    (Add key)
     OpenAI · Plus
     ChatGPT reported no limits.
+    Anthropic Signed in
+    Claude
+    auth.json
+    (Log out)
+    Claude
+    Could not read the limits Claude refused the login (HTTP 401): sign in again with /login anthropic
+    DeepSeek Not signed in
+    DeepSeek
+    API key
+    (Sign in)
+    Custom lab
+    Connect a compatible endpoint.
+    (Add custom lab)
     (Focus dialog)
     (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
     (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
+    Labs
+    Manage logins, sharing and usage by lab.
     Usage
-    Each login's usage: how much of its subscription's limits it has used, as the provider reports it (read when you open this page), and what ran on it. And whether a run stopped by a limit carries on when it resets.
-    At a limit
-    Resume after a usage limit
-    A run stopped by a provider's usage limit carries on by itself when the limit resets, if the provider says when. Off: it stays stopped until you send a message.
-    (Stay stopped at a usage limit (/resume off))
-    Subscription limits
     Could not read your usage. Unknown method usage_limits: try Refresh.
     (Refresh)
+    OpenAI Not signed in
+    API key
+    Billed separately
+    (Add key)
+    Anthropic Signed in
+    Claude
+    auth.json
+    (Log out)
+    DeepSeek Not signed in
+    DeepSeek
+    API key
+    (Sign in)
+    Custom lab
+    Connect a compatible endpoint.
+    (Add custom lab)
     |}]
 ;;
 
@@ -212,8 +255,8 @@ let%expect_test "/usage opens the section; switching users forgets it" =
     (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
     (Rpc (method_ nix_store_status) (params ())
      (tag (Nix_status (open_settings false))))
-    Usage
-    /usage takes no argument: it opens Settings, Usage, with Refresh. (Dismiss)
+    Labs
+    /usage takes no argument: it opens Settings, Labs, with Refresh. (Dismiss)
     true
     false
     |}]
@@ -232,12 +275,14 @@ let%expect_test "independent CLI scopes keep their own windows and tiers" =
   H.text h ~selector:".settings-group-head";
   H.text h ~selector:".usage-subscription";
   H.text h ~selector:".usage-window";
-  [%expect {|
+  [%expect
+    {|
     (Focus dialog)
     (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
     (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
-    At a limit
-    OpenAI
+    OpenAI Signed in
+    Anthropic Signed in
+    DeepSeek Not signed in
     OpenAI · Pro 20x
     Codex on laptop
     OpenAI
@@ -269,7 +314,7 @@ let%expect_test "hosts and a linked account share one lab and one set of meters"
          ; features = [ "engines" ]
          ; deployed = Prigh_protocol.Deployed_engines.harness_only
          }));
-  H.act h (Settings_section Usage);
+  H.act h (Settings_section Labs);
   H.reply
     h
     "list_adapters"
@@ -287,25 +332,23 @@ let%expect_test "hosts and a linked account share one lab and one set of meters"
     {|{"fetched_at_ms":1791194400000,"providers":[{"provider":"openai-codex","name":"ChatGPT","status":"limits","plan":"pro","accounts":[{"ref":"openai-codex/work","id":"work","label":"Work","status":"limits","plan":"pro","windows":[{"id":"weekly","label":"Weekly","used_percent":70}]}]}]}|};
   H.text h ~selector:".settings-group-head";
   H.text h ~selector:".provider-login";
-  H.text h ~selector:".lab-host";
-  H.click h ~selector:".adapter-login-choice";
-  [%expect {|
+  H.text h ~selector:".lab-problem";
+  H.click h ~selector:".lab-problem button";
+  [%expect
+    {|
     (Focus dialog)
     (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
     (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
     (Rpc (method_ list_adapters) (params ()) (tag Adapters_loaded))
-    At a limit
-    OpenAI
+    OpenAI Signed in
     Work · OpenAI · Pro
     Subscription, default.
     (Manage)
     Weekly Reset time not reported
     70% used
-    Codex on laptop
-    Logged in
     Codex on office
     Run `codex login` on office
-    (Check login)
+    (Choose login)
     (Run "/adapters login codex")
     (Focus picker-input)
     |}]
@@ -344,30 +387,40 @@ let%expect_test
              {"id":"primary","label":"5-hour session","used_percent":42,
               "resets_at_ms":1791196920000}]},
           {"provider":"claude","name":"Claude Code","status":"error",
-           "error":"Claude Code on backend did not say: check that it is installed and logged in there (Settings → Engines)"}]}|});
+           "error":"Claude Code on backend did not say: check that it is installed and logged in there (/adapters)"}]}|});
   section h;
   [%expect
     {|
     (Focus dialog)
     (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
     (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
+    Labs
+    Manage logins, sharing and usage by lab.
     Usage
-    Each login's usage: how much of its subscription's limits it has used, as the provider reports it (read when you open this page), and what ran on it. And whether a run stopped by a limit carries on when it resets.
-    At a limit
-    Resume after a usage limit
-    A run stopped by a provider's usage limit carries on by itself when the limit resets, if the provider says when. Off: it stays stopped until you send a message.
-    (Stay stopped at a usage limit (/resume off))
-    Subscription limits
     Read 10:00 (just now). Updated when you open this page or press Refresh.
     (Refresh)
+    OpenAI Signed in
+    API key
+    Billed separately
+    (Add key)
     OpenAI · Pro
     Codex
     5-hour session
     Resets in 42m · 10:42
     42% used
-    Anthropic
+    Anthropic Signed in
+    Claude
+    auth.json
+    (Log out)
     Claude Code
-    Could not read the limits Claude Code on backend did not say: check that it is installed and logged in there (Settings → Engines)
+    Could not read the limits Claude Code on backend did not say: check that it is installed and logged in there (/adapters)
+    DeepSeek Not signed in
+    DeepSeek
+    API key
+    (Sign in)
+    Custom lab
+    Connect a compatible endpoint.
+    (Add custom lab)
     |}]
 ;;
 
@@ -418,7 +471,7 @@ let%expect_test "a card per login, by provider; shared ones from their owner" =
   H.quiet h (fun () ->
     H.act h (Clock H.now);
     H.act h (Reply (Auth_status Refresh, Ok (Jsonaf.of_string logins_json))));
-  H.act h (Settings_section Usage);
+  H.act h (Settings_section Labs);
   H.reply h "auth_status" logins_json;
   H.reply h "usage_limits" limits_json;
   H.reply
@@ -426,7 +479,7 @@ let%expect_test "a card per login, by provider; shared ones from their owner" =
     "account_usage"
     {|[{"user":"alice","you":true,"today":{"requests":1,"input":4000,"output":300,"cache_read":0,"cost_usd":1},"last_7_days":{"requests":3,"input":12000,"output":900,"cache_read":0,"cost_usd":3},"last_30_days":{"requests":3,"input":12000,"output":900,"cache_read":0,"cost_usd":3}},
        {"user":"bob","today":{"requests":1,"input":4000,"output":300,"cache_read":0,"cost_usd":1},"last_7_days":{"requests":2,"input":8000,"output":600,"cache_read":0,"cost_usd":2},"last_30_days":{"requests":2,"input":8000,"output":600,"cache_read":0,"cost_usd":2}}]|};
-  H.text h ~selector:".settings-panel-usage .settings-group:not(:first-child)";
+  H.text h ~selector:".settings-panel-labs .settings-group:not(:first-child)";
   [%expect
     {|
     (Focus dialog)
@@ -435,14 +488,14 @@ let%expect_test "a card per login, by provider; shared ones from their owner" =
     (Rpc (method_ account_usage) (params ((ref deepseek/default)))
      (tag (Login_users deepseek/default)))
     (Rpc (method_ account_share_targets) (params ()) (tag Share_targets))
-    At a limit
-    Resume after a usage limit
-    A run stopped by a provider's usage limit carries on by itself when the limit resets, if the provider says when. Off: it stays stopped until you send a message.
-    (Stay stopped at a usage limit (/resume off))
-    Subscription limits
+    Usage
     Read 10:00 (just now). Updated when you open this page or press Refresh.
     (Refresh)
-    Anthropic
+    OpenAI Not signed in
+    ChatGPT
+    ChatGPT Plus/Pro
+    (Sign in)
+    Anthropic Signed in
     Personal · Anthropic · Max
     Subscription, default, takes over at usage limits.
     (Share…) (Manage)
@@ -451,11 +504,9 @@ let%expect_test "a card per login, by provider; shared ones from their owner" =
     Work · Anthropic · Pro
     Subscription.
     (Share…) (Manage)
-    OpenAI
-    ChatGPT
-    Sign in to see your ChatGPT subscription limits.
-    (Sign in)
-    DeepSeek
+    Claude
+    (Add login)
+    DeepSeek Signed in
     API key
     API key, default, takes over at usage limits, shared with bob.
     (Share…) (Manage)
@@ -470,5 +521,66 @@ let%expect_test "a card per login, by provider; shared ones from their owner" =
     Today 0 req 0 tok $0.00
     7 days 1 req 4.3k tok $1.00
     30 days 1 req 4.3k tok $1.00
+    DeepSeek
+    (Add login)
+    Custom lab
+    Connect a compatible endpoint.
+    (Add custom lab)
+    |}]
+;;
+
+let%expect_test
+    "Labs connects the first ChatGPT subscription, preserving an existing \
+     Codex selection"
+  =
+  let sign_in choices =
+    let h = H.create () in
+    H.quiet h (fun () ->
+      H.act
+        h
+        (Hello
+           { client_id = "c1"
+           ; namespace = None
+           ; user = None
+           ; superuser = false
+           ; features = [ "engines" ]
+           ; deployed = Prigh_protocol.Deployed_engines.harness_only
+           });
+      H.act h (Settings_section Labs);
+      H.reply
+        h
+        "list_adapters"
+        (sprintf
+           {|{"adapters":[],"adapter_logins":[{"adapter":"codex","provider":"openai-codex","choices":%s}]}|}
+           choices);
+      H.reply
+        h
+        "auth_status"
+        {|[{"provider":"openai-codex","name":"ChatGPT","methods":[{"method":"oauth","label":"ChatGPT"}]}]|};
+      H.click h ~selector:".provider-login-add .primary");
+    H.event
+      h
+      {|{"event":"auth","kind":"done","provider":"openai-codex","method":"oauth","account":"main"}|};
+    H.text h ~selector:".settings-panel-head h3"
+  in
+  sign_in "[]";
+  sign_in {|[{"ref":"work","label":"Work"}]|};
+  [%expect {|
+    (Start_login openai-codex)
+    (Expire_toast (id 0) (after_ms 2820))
+    (Rpc (method_ set_adapter_login) (params ((adapter codex) (login main)))
+     (tag (Adapter_login_saved codex)))
+    (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
+    (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
+    (Rpc (method_ list_adapters) (params ()) (tag Adapters_loaded))
+    (Rpc (method_ list_models) (params ()) (tag Models))
+    Labs
+    (Start_login openai-codex)
+    (Expire_toast (id 0) (after_ms 2820))
+    (Rpc (method_ auth_status) (params ()) (tag (Auth_status Refresh)))
+    (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
+    (Rpc (method_ list_adapters) (params ()) (tag Adapters_loaded))
+    (Rpc (method_ list_models) (params ()) (tag Models))
+    Labs
     |}]
 ;;

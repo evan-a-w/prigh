@@ -2216,7 +2216,7 @@ let catalog_login_error
   let provider = Provider_id.to_string (Cli_credential.provider credential) in
   let what_next =
     sprintf
-      "/login %s logs in again, or Settings → Engines runs %s on its own login"
+      "/login %s logs in again, or /adapters runs %s on its own login"
       provider
       (Adapter_id.label adapter_id)
   in
@@ -2560,6 +2560,8 @@ let default_engine_and_model t (config : Config.t)
        when Adapter_id.is_external adapter_id
             && List.mem t.engines.adapters adapter_id ~equal:Adapter_id.equal ->
        { Engine_choice.engine = Composer; adapter = Some adapter_id }, Some spec
+     | None when Option.is_some config.default_preset && harness_deployed t ->
+       Engine_choice.harness, None
      | _ -> Engines.default_choice t.engines, None)
   | None -> Engines.default_choice t.engines, None
 ;;
@@ -2579,10 +2581,32 @@ let apply_initial_external_model t agent (engine : Engine_choice.t) spec =
     in
     Option.iter model ~f:(fun model ->
       Agent.set_model
+        ?compact_percent:(Agent.config agent).default_compact_percent
         ?thinking:(Agent.config agent).default_thinking
         agent
         model)
   | _ -> ()
+;;
+
+let initialise_session t agent engine initial_model =
+  let config = Agent.config agent in
+  (match initial_model, engine.Engine_choice.engine with
+   | Some spec, _ -> apply_initial_external_model t agent engine spec
+   | None, Harness ->
+     let model = Agent.harness_model agent in
+     if
+       Option.is_some config.default_compact_percent
+       && Option.equal
+            String.equal
+            config.default_model
+            (Some (Model.key model))
+     then
+       Agent.set_model
+         ?compact_percent:config.default_compact_percent
+         agent
+         model
+   | None, Composer -> ());
+  Agent.initialise_thinking agent
 ;;
 
 (* The namespace's file as it is now, which another session may have
@@ -2635,13 +2659,13 @@ let active_harness_usage t agent : Subscription_usage.Harness_usage.t list =
            | None ->
              sprintf
                "%s on %s did not say: check that it is installed and logged in \
-                there (Settings → Engines)"
+                there (/adapters)"
                label
                host_label
            | Some (provider, ref_) ->
              sprintf
                "%s on %s did not say, on prigh's %s login %S: check that it is \
-                installed there and that the login works (Settings → Engines)"
+                installed there and that the login works (/adapters)"
                label
                host_label
                (Provider_id.to_string provider)
@@ -4686,12 +4710,9 @@ let hello t (client : Client.t) params =
               Agent.set_engine agent engine;
               Agent.set_unavailable agent (engine_unavailable t agent);
               attach_engine t agent;
-              Option.iter
-                initial_model
-                ~f:(apply_initial_external_model t agent engine);
-              Agent.initialise_thinking agent;
+              initialise_session t agent engine initial_model;
               Agent.prewarm agent
-            | _, None -> Agent.initialise_thinking agent);
+            | engine, None -> initialise_session t agent engine None);
           if tools
           then
             (* The frontends on its machine that came before it. *)
@@ -4838,8 +4859,7 @@ let new_session
   Agent.set_engine agent engine;
   Agent.set_unavailable agent (engine_unavailable t agent);
   attach_engine t agent;
-  Option.iter initial_model ~f:(apply_initial_external_model t agent engine);
-  Agent.initialise_thinking agent;
+  initialise_session t agent engine initial_model;
   Agent.prewarm agent;
   match attached_state t client, key with
   | `Object fields, Some key ->
@@ -6171,7 +6191,7 @@ let list_adapters t (client : Client.t) params =
            in
            let changed = List.exists statuses ~f:differs in
            Adapter_health.Cache.set cache statuses;
-           (* Settings → Engines says when Codex's sandbox cannot run. *)
+           (* /adapters says when Codex's sandbox cannot run. *)
            if
              List.exists statuses ~f:(fun s ->
                match s.adapter, s.install with

@@ -509,8 +509,8 @@ let%expect_test "Alt+E with one engine says how to have more" =
     {|
     (Open_chip Model)
     Model_menu_engine_picker
-    (Expire_toast (id 0) (after_ms 6000))
-    This backend runs one engine: start it with more (-engines, -adapters) to switch here; Settings → Engines shows them
+    (Expire_toast (id 0) (after_ms 5780))
+    This backend runs one engine: start it with more (-engines, -adapters) to switch here; /adapters shows them
     |}]
 ;;
 
@@ -623,7 +623,7 @@ let%expect_test
     {| button "Model: Codex \194\183 loading models\226\128\166, Medium" -- Codex · loading models…, reasoning Medium: models, reasoning and access (Ctrl+L) |}];
   set_state
     ~status:
-      {|{"state":"failed","problem":"not_logged_in","summary":"not logged in on desktop","message":"Codex on desktop could not list its models: Codex is not logged in. Check that it is installed and logged in there (Settings → Engines).","fixes":[{"kind":"engines"},{"kind":"retry"}]}|}
+      {|{"state":"failed","problem":"not_logged_in","summary":"not logged in on desktop","message":"Codex on desktop could not list its models: Codex is not logged in. Check that it is installed and logged in there (Engine diagnostics).","fixes":[{"kind":"engines"},{"kind":"retry"}]}|}
     placeholder;
   H.names h ~selector:".model-chip";
   H.text h ~selector:".model-chip";
@@ -640,9 +640,9 @@ let%expect_test
   [%expect
     {|
     (Open_chip Model)
-    Codex on desktop could not list its models: Codex is not logged in. Check that it is installed and logged in there (Settings → Engines).
-    (Settings → Engines) (Retry)
-    button "Settings \226\134\146 Engines" -- /adapters refresh
+    Codex on desktop could not list its models: Codex is not logged in. Check that it is installed and logged in there (Engine diagnostics).
+    (Engine diagnostics) (Retry)
+    button "Engine diagnostics" -- /adapters refresh
     button "Retry" -- /adapters retry
     |}];
   H.click h ~selector:".model-trouble-fix" ~nth:1;
@@ -953,9 +953,9 @@ let%expect_test
     No presets available. (Add from catalogue)
     (Edit_preset
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
-    (DeepSeek Flash deepseek/deepseek-flash Sign in to DeepSeek in Settings → Models. API)
+    (DeepSeek Flash deepseek/deepseek-flash Sign in to DeepSeek in Settings → Labs. API)
     (browser default)
-    (DeepSeek Flash deepseek/deepseek-flash Sign in to DeepSeek in Settings → Models. API)
+    (DeepSeek Flash deepseek/deepseek-flash Sign in to DeepSeek in Settings → Labs. API)
     |}]
 ;;
 
@@ -1124,7 +1124,7 @@ let%expect_test
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
     (Edit_preset
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Native))))
-    (Astra openai/astra Sign in to OpenAI API in Settings → Models. API)
+    (Astra openai/astra Sign in to OpenAI API in Settings → Labs. API)
     (Edit_preset
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Bridge))))
     (Astra backend:codex/astra Codex Bridge)
@@ -1133,7 +1133,7 @@ let%expect_test
     (Astra codex/astra Codex Host)
     (Edit_preset
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
-    (Astra openai/astra Sign in to OpenAI API in Settings → Models. API) (Astra backend:codex/astra Codex Bridge) (Astra codex/astra Codex Host)
+    (Astra openai/astra Sign in to OpenAI API in Settings → Labs. API) (Astra backend:codex/astra Codex Bridge) (Astra codex/astra Codex Host)
     (Edit_preset
      ((draft ()) (replacing ()) (catalogue true) (query backend:codex) (mode ())))
     (Edit_preset
@@ -1265,13 +1265,13 @@ let%expect_test
     {|
     Loading models…
     Couldn’t load models. Reload the page to try again.
-    Couldn’t load the Antigravity Bridge catalogue. Check installation and sign-in in Settings → Engines, then refresh.
-    Antigravity Bridge didn’t list this model. Check Settings → Engines or choose another model.
-    Choose a Google login for Antigravity in Settings → Engines. Add one in Settings → Models if needed.
+    Couldn’t load the Antigravity Bridge catalogue. Check installation and sign-in in Settings → Labs, then refresh.
+    Antigravity Bridge didn’t list this model. Check Settings → Labs or choose another model.
+    Sign in to Google in Settings → Labs. Choose a login for Antigravity if needed.
     Available
     Available
-    Choose a Google login for Antigravity in Settings → Engines. Add one in Settings → Models if needed.
-    Choose a Google login for Antigravity in Settings → Engines. Add one in Settings → Models if needed.
+    Sign in to Google in Settings → Labs. Choose a login for Antigravity if needed.
+    Sign in to Google in Settings → Labs. Choose a login for Antigravity if needed.
     |}]
 ;;
 
@@ -1396,10 +1396,17 @@ let%expect_test "Advanced catalogue probes the host" =
     Close_dialog
     Place_popover
     (Focus popover-filter)
+    |}];
+  H.quiet h (fun () -> H.act h (Settings_section Sessions));
+  H.act h (Settings_section Model_creator);
+  [%expect
+    {|
+    (Settings_section Model_creator)
+    (Rpc (method_ list_models) (params ((probe_host true))) (tag Models))
     |}]
 ;;
 
-let%expect_test "Settings -> New sessions default_model shows @ mode tags" =
+let%expect_test "Settings shows preset names and labs, retaining the engine in the saved key" =
   let h = H.create () in
   let models =
     [ Jsonaf.of_string
@@ -1437,7 +1444,7 @@ let%expect_test "Settings -> New sessions default_model shows @ mode tags" =
       h;
     H.act h (Reply (Models, Ok (`Array models)));
     H.act h Open_settings;
-    H.act h (Settings_section New_sessions);
+    H.act h (Settings_section Sessions);
     H.act
       h
       (Reply
@@ -1453,21 +1460,33 @@ let%expect_test "Settings -> New sessions default_model shows @ mode tags" =
   [%expect
     {|
     Model
-    New sessions start with Gemini 4 Neon @ bridge.
-    (Gemini 4 Neon @ bridge) (This session’s) (Back to the built-in: Auto)
+    The preset sets the engine, reasoning and access for new sessions.
+    (Gemini 4 Neon · Google) (Back to the built-in: Auto)
     Fallback models
     When a model's usage runs out, the next in this list takes over the conversation. Every session follows it, open ones too.
     1 GPT 6.2 Sol @ host (Take GPT 6.2 Sol @ host out of the chain)
     (Add) (Back to the built-in: none)
     (Pick_default Model)
     (Focus picker-input)
-    New sessions' model
+    Default model
     (Close (Esc))
     []
-    Auto From signed-in providers
-    Gemini 4 Neon @ API google, 200k ctx
-    Gemini 4 Neon @ bridge Antigravity, 200k ctx ✓
-    Gemini 4 Neon @ host Antigravity, 200k ctx
+    GPT-6.3-Astra OpenAI
+    GPT-6.2-Sol OpenAI
+    GPT-6.1 Terra OpenAI
+    GPT-6 Luna OpenAI
+    Opus 5.6 Anthropic
+    Opus 5.5 Anthropic
+    Sonnet 5.6 Anthropic
+    Fable 5.2 Anthropic
+    Haiku 5.5 Anthropic
+    Gemini Helium Google
+    Gemini 4 Hydrogen Google
+    Gemini 4 Neon Google ✓
+    Gemini 4 Carbon Google
+    Gemini 4 Argon Google
+    DeepSeek V4 Pro DeepSeek
+    DeepSeek Flash DeepSeek
     ↑↓ to move, Enter to choose, Esc to close
     |}]
 ;;

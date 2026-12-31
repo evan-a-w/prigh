@@ -139,8 +139,8 @@ let adapter_problem (s : Adapter_status.t) =
   match s.problem, s.installed, s.auth with
   | _, Yes, Logged_out when String.equal s.adapter "backend:acp:antigravity" ->
     Some
-      "Choose a Google login for Antigravity in Settings → Engines. Add one in \
-       Settings → Models if needed."
+      "Sign in to Google in Settings → Labs. Choose a login for Antigravity if \
+       needed."
   | Some problem, _, _ -> Some problem
   | None, No, _ -> Some (sprintf "Install %s on %s." s.label s.host_name)
   | None, _, Logged_out ->
@@ -197,7 +197,7 @@ let problem
   match login_required auth provider, Option.bind status ~f:adapter_problem with
   | _ when pinned -> unavailable
   | Some login, _ ->
-    Some (sprintf "Sign in to %s in Settings → Models." login.name)
+    Some (sprintf "Sign in to %s in Settings → Labs." login.name)
   | _, Some reason -> Some reason
   | _ when Option.is_some unavailable -> unavailable
   | _ when Option.exists model ~f:(Fn.non placeholder) -> None
@@ -220,7 +220,7 @@ let problem
     Some (sprintf "Checking %s…" engine)
   | _ when not external_engine ->
     Some
-      "Model missing from the API catalogue. Check Settings → Models or choose \
+      "Model missing from the API catalogue. Check Settings → Labs or choose \
        another model."
   | _
     when Option.is_none model
@@ -228,13 +228,13 @@ let problem
            same_provider l && not (placeholder l)) ->
     Some
       (engine
-       ^ " didn’t list this model. Check Settings → Engines or choose another \
+       ^ " didn’t list this model. Check Settings → Labs or choose another \
           model.")
   | _ ->
     Some
       (sprintf
          "Couldn’t load the %s catalogue. Check installation and sign-in in \
-          Settings → Engines, then refresh."
+          Settings → Labs, then refresh."
          engine)
 ;;
 

@@ -29,7 +29,7 @@ let create ?account () =
 
 let%expect_test "settings: each login, its menu, renaming one, adding one" =
   let h = create () in
-  H.quiet h (fun () -> H.act h (Settings_section Models));
+  H.quiet h (fun () -> H.act h (Settings_section Labs));
   H.text h ~selector:".provider-login";
   H.text h ~selector:".provider-login-add";
   [%expect
@@ -40,9 +40,11 @@ let%expect_test "settings: each login, its menu, renaming one, adding one" =
     Work · OpenAI
     Subscription.
     (Manage)
-    Another ChatGPT login
-    Pin a session to a named account with /model MODEL@LABEL.
+    API key
     (Add login)
+    DeepSeek
+    API key
+    (Sign in)
     |}];
   H.act h (Run "/accounts menu openai/work");
   H.text h ~selector:".picker-items";
@@ -237,7 +239,7 @@ let%expect_test
   H.event h {|{"type":"event","event":"accounts_changed"}|};
   H.reply h "auth_status" sharing_json;
   H.reply h "account_share_targets" {|["bob","carol"]|};
-  H.quiet h (fun () -> H.act h (Settings_section Models));
+  H.quiet h (fun () -> H.act h (Settings_section Labs));
   H.text h ~selector:".provider-login";
   [%expect
     {|
@@ -369,7 +371,7 @@ let%expect_test "settings and the context card show each login's usage" =
     H.act h (Clock H.now);
     H.act h (Reply (Auth_status Refresh, Ok (Jsonaf.of_string usage_json)));
     H.act h (Reply (Share_targets, Ok (Jsonaf.of_string {|["bob"]|}))));
-  H.act h (Settings_section Models);
+  H.act h (Settings_section Labs);
   H.reply h "usage_limits" limits_json;
   H.reply
     h
@@ -449,25 +451,22 @@ let%expect_test "ChatGPT, OpenAI API and a login shared with the user" =
        (notice
         "hid Anthropic: Max (from lloyd): /accounts show ~lloyd/anthropic/main brings it back"))))
     |}];
-  H.quiet h (fun () -> H.act h (Settings_section Models));
+  H.quiet h (fun () -> H.act h (Settings_section Labs));
   H.text h ~selector:".settings-group-head";
   H.text h ~selector:".provider-login";
   [%expect
     {|
-    Providers
-    Anthropic
-    OpenAI
-    Models prigh uses Besides the conversation's
-    Compaction
-    Max (from lloyd) · Anthropic
-    Subscription, default, shared by lloyd.
-    (Hide) (Manage)
-    API key
-    API key, default.
-    (Manage)
+    OpenAI Signed in
+    Anthropic Signed in
     OpenAI
     Subscription, default.
     (Manage)
+    API key
+    API key, default.
+    (Manage)
+    Max (from lloyd) · Anthropic
+    Subscription, default, shared by lloyd.
+    (Hide) (Manage)
     |}]
 ;;
 

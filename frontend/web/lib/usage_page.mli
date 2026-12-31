@@ -1,7 +1,7 @@
 open! Core
 open! Import
 
-(** Settings → Usage: the subscriptions' usage limits ([usage_limits]), asked
+(** Settings → Labs: the subscriptions' usage limits ([usage_limits]), asked
     for when the section opens and on Refresh, never polled. They belong to
     the user (switching starts over). *)
 

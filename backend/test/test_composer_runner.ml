@@ -866,7 +866,7 @@ let%expect_test "codex without the mode, or no token: its own login, saying so" 
     prigh fetches a token
     spawn #1: codex app-server
     codex login: tok-1 acct-1 null
-    notice: Codex 0.120.0 did not take prigh's ChatGPT login "work" (unknown variant `chatgptAuthTokens`): this session runs on Codex's own login on its tool host (codex login there). Update Codex there (npm install -g @openai/codex) to run on prigh's, or choose Codex's own login in Settings → Engines.
+    notice: Codex 0.120.0 did not take prigh's ChatGPT login "work" (unknown variant `chatgptAuthTokens`): this session runs on Codex's own login on its tool host (codex login there). Update Codex there (npm install -g @openai/codex) to run on prigh's, or choose Codex's own login with /adapters.
     codex refreshed: {"id":0,"error":{"code":-32603,"message":"prigh handed this Codex no login: it runs on its own"}}
     assistant (codex/gpt-5, End_turn): "ok"
     |}];
@@ -1243,7 +1243,7 @@ let%expect_test "claude: no token, or an apiKeyHelper: its own login, saying so"
     prigh fetches a token
     spawn #1: claude --output-format
       env (), tok-1 on CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR (else CLAUDE_CODE_OAUTH_TOKEN), unset CLAUDECODE ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN
-    notice: Claude Code uses its apiKeyHelper instead of prigh's Anthropic login "max", which it prefers to a token handed to it: remove apiKeyHelper from its settings (~/.claude/settings.json on its tool host), or choose Claude Code's own login in Settings → Engines.
+    notice: Claude Code uses its apiKeyHelper instead of prigh's Anthropic login "max", which it prefers to a token handed to it: remove apiKeyHelper from its settings (~/.claude/settings.json on its tool host), or choose Claude Code's own login with /adapters.
     assistant (claude/claude-sonnet-4-6, End_turn): "ok"
     |}]
 ;;

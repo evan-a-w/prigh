@@ -324,7 +324,7 @@ NAME=TOKEN,...` sign in as NAME but never as a superuser, for tool hosts.
 
 Every `prigh serve` installation takes [daily backups](BACKUPS.md) at 03:00 UTC
 by default. Superusers can change the time, pause or check results under
-Settings → Admin. The seven local copies include credentials.
+Settings → Admin → Backups. The seven local copies include credentials.
 
 ### Engines
 
@@ -382,8 +382,7 @@ latest message. The original stays intact and nothing is sent.
 The agent CLIs ask prigh before they act, so your approval mode, rules and
 Smart mode apply to their commands and edits (Codex runs commands it knows
 to be read-only without asking). A repository's `.claude` settings and
-hooks are not loaded. Settings → Engines in prigh-web, and `/adapters` in
-the TUI, show whether each CLI is installed and logged in on each tool host,
+hooks are not loaded. `/adapters` in prigh-web and the TUI shows whether each CLI is installed and logged in on each tool host,
 and what to run there when not ("Claude Code on laptop is not logged in:
 run `claude auth login` there"); prigh never installs one or logs in for
 you. The Home Manager module installs Codex, Claude Code, Antigravity
@@ -494,7 +493,7 @@ symlink it (`ln -s ~/.pi/agent/auth.json ~/.config/prigh/auth.json`)
 rather than copying it, because Anthropic rotates refresh tokens.
 
 A provider can have several logins (accounts): `/login PROVIDER as LABEL`
-adds one (prigh-web: Settings → Models, Add login). `/accounts` lists them
+adds one (prigh-web: Settings → Labs, Add login). `/accounts` lists them
 to use, rename, make the default, reorder or log out of (prigh-web: each
 login's Manage), and `/account` picks the session's. The first stays under pi's key;
 the others are `account:PROVIDER:ID`, with labels, order and the default
@@ -504,8 +503,8 @@ provider's next login that allows fallback (OAuth ones by default, API
 keys only if you turn it on) before handing over to `fallback_models`.
 A composer session on Codex, Claude Code or an ACP agent runs on that
 CLI's own login, except that Codex can run on one of your ChatGPT logins in
-prigh (yours or one shared with you): Settings → Engines, or `/adapters
-login codex [LOGIN|own]` in the TUI. prigh hands Codex short-lived access
+prigh (yours or one shared with you): Settings → Labs, or `/adapters
+login codex [LOGIN|own]`. prigh hands Codex short-lived access
 tokens over its stdin (never a file on the host), refreshes them, and
 counts the usage on that login; the status line reads `Codex · MODEL@LOGIN`.
 A Codex too old for that runs on its own login, with a notice to update it.
@@ -523,7 +522,7 @@ prigh finds in an installed `agy` (or `PRIGH_ANTIGRAVITY_CLIENT_ID`/`_SECRET`).
 Use `/login google-antigravity as LABEL` to add another account. Importing
 a different login from the same host keeps both.
 
-Built-in Gemini presets use Antigravity Bridge. In Settings → Engines,
+Built-in Gemini presets use Antigravity Bridge. With `/adapters login acp:antigravity`,
 choose a personal or shared Google login for Antigravity. This choice
 applies to both Bridge and Host. With the CLI’s own login selected, Bridge
 uses the backend’s sign-in and Host uses the tool host’s sign-in.
@@ -591,8 +590,15 @@ for tool calls Gemini did not write (another model's history).
 If `config.json` fails validation, new sessions use built-in settings.
 Fix the reported field in the file before saving settings again.
 
-In **Settings → New sessions**, choose the model and thinking level for
-new sessions. Previous Chat sessions and Chat defaults migrate to Ask.
+In **Settings → Sessions**, choose a built-in or custom preset for new
+sessions. This saves its model and engine, reasoning, compaction and any
+explicit access mode. Select it again to pick up later edits. The same page
+sets the tool host, directory, archiving, fallback models, budget and
+automatic resumption. **Tools** controls computer use. **Notifications**
+controls browser alerts. Under **Models**, use **Labs** for sign-in,
+sharing and usage, **Models** for background tasks and compaction, and
+**Model creator** for the same editor as the model picker’s … menu.
+Previous Chat sessions and Chat defaults migrate to Ask.
 If no tool host is available, the composer keeps your draft until you
 connect one and send again.
 

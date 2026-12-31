@@ -16,7 +16,7 @@ let custom_icon () =
     [ icon User ]
 ;;
 
-let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
+let view ?(embedded = false) (m : App.Model.t) (t : E.t) ~inject ~access_label =
   let resolve = E.model m.models in
   let problem = App.preset_problem m in
   let blocked key = Option.is_some (problem key (resolve key)) in
@@ -292,19 +292,25 @@ let view (m : App.Model.t) (t : E.t) ~inject ~access_label =
   div
     ~cls:"preset-editor"
     ~attrs:
-      [ Attr.id "chip-popover"
-      ; Attr.role "dialog"
-      ; Attr.create "aria-modal" "true"
-      ; Attr.create "aria-label" "Model presets"
-      ]
-    [ div
-        ~cls:"pe-head"
-        [ span ~cls:"pe-title" "Model presets"
-        ; button
-            ~attrs:[ Attr.id "preset-close" ]
-            A.Close_dialog
-            [ Node.text "Back" ]
-        ]
+      (if embedded
+       then []
+       else
+         [ Attr.id "chip-popover"
+         ; Attr.role "dialog"
+         ; Attr.create "aria-modal" "true"
+         ; Attr.create "aria-label" "Model presets"
+         ])
+    [ (if embedded
+       then Node.none
+       else
+         div
+           ~cls:"pe-head"
+           [ span ~cls:"pe-title" "Model presets"
+           ; button
+               ~attrs:[ Attr.id "preset-close" ]
+               A.Close_dialog
+               [ Node.text "Back" ]
+           ])
     ; div
         ~cls:"pe-body"
         [ rail

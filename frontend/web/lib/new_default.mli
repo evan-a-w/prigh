@@ -1,11 +1,12 @@
 open! Core
 open! Import
 
-(** A default new sessions start with, as the settings page's "New sessions"
+(** A default new sessions start with, as the settings page's "Sessions"
     section changes it: each is a field of the backend's config, saved with
     [set_config]'s [defaults_only] so that no open session changes. *)
 
 type t =
+  | Preset of Model_preset.t
   | Model of string option (** a model key; [None]: the backend picks *)
   | Thinking of string option (** a level; [None]: the built-in, [on] *)
   | Mode of Default_mode.t (** an approval mode *)
@@ -40,3 +41,12 @@ module Picker : sig
     | Mode (** the default mode (the control centre) *)
   [@@deriving sexp_of, equal]
 end
+
+val selected
+  :  Model_preset.t list
+  -> Llm.t list
+  -> Config.t
+  -> Model_preset.t option
+
+val label : Model_preset.t list -> Llm.t list -> Config.t -> string
+val lab : Llm.t list -> Model_preset.t -> string

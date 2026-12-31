@@ -60,7 +60,7 @@ let%expect_test
     /new
     start a new session (/new ENGINE: on another engine or adapter, e.g. codex or claude, when the backend runs several; the new-session screen picks one too)
     /settings
-    appearance, sessions, new sessions' defaults, models, git hosting and your account; a section opens at it (Ctrl+,)
+    open settings or a section such as sessions, tools, labs or model-creator (Ctrl+,)
     /review
     the review page, the changes file by file to approve, comment on and edit (Alt+R): of the session's worktree or another (its branch, path or name), against its base or REV; /review BASE [instructions] (HEAD: the uncommitted changes) has the model review them for prioritised findings
     /files
@@ -177,8 +177,6 @@ let%expect_test "typing ranks the settings, their values, sessions and commands"
     Fallback models
     none
     Commands
-    /settings
-    appearance, sessions, new sessions' defaults, models, git hosting and your account; a section opens at it (Ctrl+,)
     /change_default
     save the model and thinking level as the default for new sessions
     ↑↓ move ↵ open ⌫ back esc close
@@ -536,7 +534,7 @@ let%expect_test "switching sessions resets it" =
     /new
     start a new session (/new ENGINE: on another engine or adapter, e.g. codex or claude, when the backend runs several; the new-session screen picks one too)
     /settings
-    appearance, sessions, new sessions' defaults, models, git hosting and your account; a section opens at it (Ctrl+,)
+    open settings or a section such as sessions, tools, labs or model-creator (Ctrl+,)
     /review
     the review page, the changes file by file to approve, comment on and edit (Alt+R): of the session's worktree or another (its branch, path or name), against its base or REV; /review BASE [instructions] (HEAD: the uncommitted changes) has the model review them for prioritised findings
     /files

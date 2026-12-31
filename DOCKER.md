@@ -284,7 +284,7 @@ only the agents). Users and settings are the same on either engine.
   `claude auth login`, `opencode auth login`; for Antigravity, `/login
   google-antigravity` in prigh (or `agy acp --login`, then `/adapters
   import antigravity`). Logins (`~/.codex`, `~/.claude`, …) stay in the
-  user's home. Settings → Engines (`/adapters` in the TUI) shows each CLI's
+  user's home. `/adapters` shows each CLI's
   state per host and what to run next.
 - The CLIs are part of the image's Nix seed (a layer of their own):
   about 2 GB unpacked (a
@@ -298,7 +298,7 @@ only the agents). Users and settings are the same on either engine.
   default seccomp profile forbids without `CAP_SYS_ADMIN`. prigh finds
   this out once per tool host and Codex binary (`codex sandbox -- true`)
   and then runs Codex there without its sandbox, in every access mode,
-  saying so once per session (and in Settings → Engines): prigh still
+  saying so once per session (and in `/adapters`): prigh still
   asks before Codex's commands and edits as the session's mode says. To
   keep Codex's sandbox, give the container a seccomp profile that allows
   `unshare` and `clone` with `CLONE_NEWUSER`, if the host's kernel

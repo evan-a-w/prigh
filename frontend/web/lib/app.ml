@@ -2582,6 +2582,26 @@ let fetch_adapters ?(refresh = false) (m : Model.t) =
   , [ call (List_adapters { refresh }) ~tag:Adapters_loaded ] )
 ;;
 
+let has_pending_host_models (m : Model.t) =
+  List.exists m.models ~f:(fun (model : Llm.t) ->
+    Engine_mode.equal (Engine_mode.of_provider model.provider) Host
+    && String.equal model.id "default")
+;;
+
+let probe_host_if_needed (m : Model.t) mode =
+  if Engine_mode.equal mode Host && has_pending_host_models m
+  then [ rpc "list_models" [ "probe_host", `True ] ~tag:Models ]
+  else []
+;;
+
+let probe_preset_catalogue (m : Model.t) =
+  let probe = probe_host_if_needed m Host in
+  let m =
+    if List.is_empty probe then m else { m with catalogue = Probing_host }
+  in
+  m, probe
+;;
+
 let fetch_connections (m : Model.t) =
   if composer_engine m && not m.adapters.loading
   then fetch_adapters m
@@ -2593,7 +2613,7 @@ let fetch_usage (m : Model.t) =
   , [ call Usage_limits ~tag:Usage_loaded ] )
 ;;
 
-(* Settings → Models and Usage: each login's limits and what ran on it, and
+(* Settings → Labs: each login's limits and what ran on it, and
    who used the logins the user shares. *)
 let fetch_logins_usage (m : Model.t) =
   let m, limits = fetch_usage m in
@@ -2666,7 +2686,14 @@ let fetch_section (m : Model.t) : Settings_section.t -> _ = function
   | About_you -> fetch_about_you m
   | Mcp -> fetch_mcp m
   | Custom_instructions -> fetch_instructions m
-  | Usage | Models -> fetch_logins_usage m
+  | Labs -> fetch_logins_usage m
+  | Model_creator ->
+    let editor = Some (Preset_editor.create (List.hd m.presets)) in
+    let m, adapters =
+      fetch_connections { m with model_menu = { m.model_menu with editor } }
+    in
+    let m, probe = probe_preset_catalogue m in
+    m, adapters @ probe
   | Engines when composer_engine m -> fetch_adapters m
   | Engines -> m, []
   | Admin when superuser m ->
@@ -2675,7 +2702,9 @@ let fetch_section (m : Model.t) : Settings_section.t -> _ = function
   | Admin
   | Appearance
   | Sessions
-  | New_sessions
+  | Models
+  | Notifications
+  | Tools
   | Git_hosting
   | Nix_store
   | Account -> m, []
@@ -4502,18 +4531,6 @@ let apply_choice (m : Model.t) id =
        , [ rpc "apply_model_preset" params ~tag:(Preset_set id) ] ))
 ;;
 
-let has_pending_host_models (m : Model.t) =
-  List.exists m.models ~f:(fun (model : Llm.t) ->
-    Engine_mode.equal (Engine_mode.of_provider model.provider) Host
-    && String.equal model.id "default")
-;;
-
-let probe_host_if_needed (m : Model.t) mode =
-  if Engine_mode.equal mode Host && has_pending_host_models m
-  then [ rpc "list_models" [ "probe_host", `True ] ~tag:Models ]
-  else []
-;;
-
 (* Search all providers by preset name and the underlying model's name. *)
 let model_menu_picker ?(query = "") (m : Model.t) =
   let current = current_row m in
@@ -4964,6 +4981,7 @@ let default_set_notice
   =
   let next = " (open sessions keep theirs)" in
   match change with
+  | Preset p -> sprintf "New sessions start with %s%s" p.name next
   | Model None -> "New sessions start with the backend's choice of model" ^ next
   | Model (Some key) ->
     sprintf "New sessions start with %s%s" (model_display m key) next
@@ -4991,7 +5009,7 @@ let default_set_notice
 
 let default_set_failed (change : New_default.t) =
   match change with
-  | Model _ -> "the default model"
+  | Preset _ | Model _ -> "the default model"
   | Thinking _ -> "the default thinking level"
   | Mode _ -> "the default mode"
   | Host _ -> "the default host"
@@ -5015,7 +5033,8 @@ let set_default (m : Model.t) (change : New_default.t) =
       | Budget now ->
         let usd = Option.value ~default:0. in
         remember_on m Budget ~was:(usd was.max_budget_usd) ~now:(usd now)
-      | Model _ | Thinking _ | Mode _ | Host _ | Dir _ | Fallback _ -> m
+      | Preset _ | Model _ | Thinking _ | Mode _ | Host _ | Dir _ | Fallback _
+        -> m
     in
     let config, fields = New_default.apply change was in
     ( { m with config = Some config }
@@ -5026,19 +5045,18 @@ let set_default (m : Model.t) (change : New_default.t) =
 let default_models_picker (m : Model.t) (config : Config.t) ~fallback =
   if fallback
   then models_picker m ~title:"Add a fallback model" ~current:None
-  else
-    models_picker
-      m
-      ~title:"New sessions' model"
-      ~current:config.default_model
-      ~leading:
-        [ Picker.Item.create
-            ~id:"builtin"
-            ~detail:"From signed-in providers"
-            ~search:"auto builtin default backend"
-            ~marked:(Option.is_none config.default_model)
-            "Auto"
-        ]
+  else (
+    let selected = New_default.selected m.presets m.models config in
+    Picker.create
+      ~title:"Default model"
+      (List.map m.presets ~f:(fun p ->
+         let lab = New_default.lab m.models p in
+         Picker.Item.create
+           ~id:p.id
+           ~detail:lab
+           ~search:(p.name ^ " " ^ lab)
+           ~marked:(Option.exists selected ~f:(fun q -> String.equal p.id q.id))
+           p.name)))
 ;;
 
 let default_hosts_picker (m : Model.t) (config : Config.t) =
@@ -5116,7 +5134,18 @@ let pick_default (m : Model.t) (which : New_default.Picker.t) =
 let default_picked (m : Model.t) (which : New_default.Picker.t) id =
   let builtin = String.equal id "builtin" in
   match which with
-  | Model -> set_default m (Model (Option.some_if (not builtin) id))
+  | Model ->
+    (match Preset_editor.find m.presets id with
+     | None -> error m "Choose a saved preset in Settings → Model creator."
+     | Some p ->
+       let model = Preset_editor.model m.models p.model in
+       (match preset_problem m p.model model with
+        | Some reason -> error m reason
+        | None ->
+          let model =
+            Option.value_map model ~default:p.model ~f:(fun l -> l.key)
+          in
+          set_default m (Preset { p with model })))
   | Host -> set_default m (Host (Option.some_if (not builtin) id))
   | Thinking -> set_default m (Thinking (Some id))
   | Mode ->
@@ -7349,10 +7378,7 @@ let open_presets (m : Model.t) =
     then "preset-selected"
     else "preset-close"
   in
-  let probe = probe_host_if_needed m Host in
-  let m =
-    if List.is_empty probe then m else { m with catalogue = Probing_host }
-  in
+  let m, probe = probe_preset_catalogue m in
   m, (Command.Focus focus :: cmds) @ probe
 ;;
 
@@ -7378,7 +7404,7 @@ let model_menu_engine_picker (m : Model.t) =
     toast
       m
       "This backend runs one engine: start it with more (-engines, -adapters) \
-       to switch here; Settings → Engines shows them"
+       to switch here; /adapters shows them"
   else if Model.running m
   then toast m engine_busy
   else open_picker m (engine_picker m ~switch:(not (fresh m)))
@@ -8220,9 +8246,9 @@ let run_command_unchecked (m : Model.t) ({ name; rest } : Slash.Parsed.t) =
       m
       "/user-info takes no argument here: it opens Settings, About you, where \
        you fill in the form."
-  | "usage", "" -> open_settings ~section:Usage m
+  | "usage", "" -> open_settings ~section:Labs m
   | "usage", _ ->
-    error m "/usage takes no argument: it opens Settings, Usage, with Refresh."
+    error m "/usage takes no argument: it opens Settings, Labs, with Refresh."
   | "memory", "" -> open_settings ~section:Memory m
   | "instructions", "" -> open_settings ~section:Custom_instructions m
   | "instructions", ("on" | "off") ->
@@ -11750,7 +11776,29 @@ let reply (m : Model.t) (tag : Reply_tag.t) result =
 
 let auth_event (m : Model.t) (e : Auth_event.t) =
   match e, m.dialog with
-  | Done { provider; method_; account = _ }, dialog ->
+  | Done { provider; method_; account }, dialog ->
+    let from_labs =
+      m.return_to_settings
+      && Settings_section.equal m.settings_section Labs
+      &&
+      match dialog with
+      | Some (Login flow) ->
+        String.equal flow.provider provider
+        || String.equal flow.provider "custom"
+      | _ -> false
+    in
+    let bind_chatgpt =
+      from_labs
+      && String.equal provider "openai-codex"
+      && String.equal method_ "oauth"
+      && (match dialog with
+          | Some (Login { provider = "openai-codex"; _ }) -> true
+          | _ -> false)
+      && List.exists m.adapters.logins ~f:(fun l ->
+        String.equal l.adapter "codex"
+        && Option.is_none l.login
+        && List.is_empty l.choices)
+    in
     let custom =
       is_custom m.auth provider
       ||
@@ -11760,7 +11808,7 @@ let auth_event (m : Model.t) (e : Auth_event.t) =
     in
     let m =
       match dialog with
-      | Some (Login _) -> { m with dialog = None; return_to_settings = false }
+      | Some (Login _) -> fst (close_dialog m)
       | _ -> m
     in
     let m, cmds =
@@ -11774,11 +11822,18 @@ let auth_event (m : Model.t) (e : Auth_event.t) =
              provider
          else sprintf "Logged in to %s (%s)" provider method_)
     in
-    ( m
-    , cmds
-      @ [ rpc "auth_status" [] ~tag:(Auth_status Refresh)
-        ; rpc "list_models" [] ~tag:Models
-        ] )
+    let m, login =
+      match account with
+      | Some id when bind_chatgpt ->
+        set_adapter_login m ~adapter:"codex" id
+      | _ -> m, []
+    in
+    let m, refresh =
+      if from_labs
+      then fetch_logins_usage m
+      else m, [ rpc "auth_status" [] ~tag:(Auth_status Refresh) ]
+    in
+    m, cmds @ login @ refresh @ [ rpc "list_models" [] ~tag:Models ]
   | Logged_out { provider; account = _ }, dialog ->
     let m =
       match dialog with
@@ -12872,7 +12927,7 @@ let setting_opener (m : Model.t) (setting : Control_setting.t) =
   | Mcp
   | Git_hosts
   | Engines
-  | Usage
+  | Model_creator
   | Nix_store
   | Admin
   | Account ->
@@ -12937,7 +12992,7 @@ let config_value (m : Model.t) (config : Config.t) (setting : Control_setting.t)
   =
   let model = Option.value_map ~f:(model_display m) in
   match setting with
-  | Default_model -> Some (model config.default_model ~default:"Auto")
+  | Default_model -> Some (New_default.label m.presets m.models config)
   | Default_thinking ->
     let level =
       Option.value config.default_thinking ~default:New_default.builtin_thinking
@@ -13320,7 +13375,7 @@ let dialog_accept (m : Model.t) =
          && Option.is_some (Compact_at.draft m.compact_at) ->
     commit_compact_at m
   | Some Settings
-    when settings_showing m New_sessions
+    when settings_showing m Sessions
          && not (List.is_empty (Default_fields.drafted m.default_fields)) ->
     List.fold
       (Default_fields.drafted m.default_fields)
@@ -13343,12 +13398,12 @@ let dialog_accept (m : Model.t) =
         let m, more = commit_memory_limit m field in
         m, cmds @ more)
   | Some Settings
-    when settings_showing m Sessions
+    when settings_showing m Tools
          && Option.is_some (Computer_keybind.draft m.computer_keybind) ->
     commit_computer_stop_keybind m
   | Some Settings
-    when settings_showing m Sessions && Option.is_some m.computer_monitor_draft
-    -> commit_computer_monitor m
+    when settings_showing m Tools && Option.is_some m.computer_monitor_draft ->
+    commit_computer_monitor m
   | Some
       ( Help
       | Hotkeys
@@ -13912,7 +13967,17 @@ let update_connected (m : Model.t) (action : Action.t) =
     let presets =
       List.filter m.presets ~f:(fun p -> not (String.equal p.id id))
     in
-    hub_keeps_focus m (store_presets m presets)
+    let saved, cmds = store_presets m presets in
+    if settings_showing m Model_creator
+    then
+      ( { saved with
+          model_menu =
+            { saved.model_menu with
+              editor = Some (Preset_editor.create (List.hd presets))
+            }
+        }
+      , cmds )
+    else hub_keeps_focus m (saved, cmds)
   | Model_menu_engine_picker -> model_menu_engine_picker m
   | Model_menu_nth n -> model_menu_nth m n
   | Toggle_favourite key ->
@@ -14203,7 +14268,15 @@ let update_connected (m : Model.t) (action : Action.t) =
        let flow = Login_flow.move flow (i - flow.selected) in
        respond_login m flow
      | _ -> m, [])
-  | Start_login provider -> start_login m ~provider ~method_:None
+  | Start_login provider ->
+    let opened, cmds = start_login m ~provider ~method_:None in
+    ( { opened with
+        return_to_settings =
+          (match m.dialog with
+           | Some Settings -> true
+           | _ -> false)
+      }
+    , cmds )
   | Logout provider -> logout m provider
   | Cancel_subagent id -> stop m (Agent id)
   | Finish_subagent id ->

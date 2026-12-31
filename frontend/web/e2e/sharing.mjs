@@ -1,6 +1,6 @@
 // Sharing a model login between users of `prigh serve -tokens
 // alice=a,bob=b`: alice, on a phone, shares her DeepSeek key with bob from
-// Settings → Models (Share…, a picker of the other users); bob's open
+// Settings → Labs (Share…, a picker of the other users); bob's open
 // Settings show it at once ("from alice"), without its key; alice revokes
 // it at 320x640 and it is gone from bob's. At each phone step the audit
 // checks nothing overflows or is under 44px. Prints normalised snapshots
@@ -98,14 +98,14 @@ const step = async (page, label) => {
     await page.screenshot({ path: join(process.env.SHOTS, `${engineName}-sharing-${String(shot).padStart(2, "0")}-${label.replace(/\W+/g, "-")}.png`) });
   }
 };
-// Settings → Models, by the phone's ⋯ sheet, or /settings on a desktop.
+// Settings → Labs, by the phone's ⋯ sheet, or /settings on a desktop.
 const models = async (page, phone) => {
   if (phone) {
     await page.getByRole("button", { name: "Panels and settings" }).tap();
     await page.locator(".chrome-menu .settings-row").tap();
-    await page.locator(".settings-home-row[data-settings-tab=models]").tap();
+    await page.locator(".settings-home-row[data-settings-tab=labs]").tap();
   } else {
-    await page.locator(".composer textarea").fill("/settings models");
+    await page.locator(".composer textarea").fill("/settings labs");
     await page.locator(".composer textarea").press("Enter");
   }
   await page.locator(".provider-login").first().waitFor();
@@ -114,7 +114,7 @@ const logins = async page => lines((await page.locator(".provider-login").allInn
 
 try {
   const bob = await open("bob", "b", 1280, 800, false);
-  await bob.locator(".composer textarea").fill("/settings models");
+  await bob.locator(".composer textarea").fill("/settings labs");
   await bob.locator(".composer textarea").press("Enter");
   await bob.locator(".settings-panel").waitFor();
   section("bob's logins before");

@@ -31,7 +31,7 @@ let%expect_test "failure kinds, and what to do" =
     ~prigh_login:"google-antigravity"
     (fun e -> Not_logged_in e)
     "it was refused prigh's google-antigravity login \"Work\", or could not \
-     use it: /login google-antigravity logs in again, or Settings → Engines \
+     use it: /login google-antigravity logs in again, or /adapters \
      runs Antigravity on its own login";
   show
     ~install:(Installed { version = Some "1.5.13"; path = "/bin/agy" })
@@ -45,23 +45,23 @@ let%expect_test "failure kinds, and what to do" =
      (fixes (Retry)))
     (Failed (problem Not_installed) (summary "not installed on desktop")
      (message
-      "Antigravity on desktop could not list its models: exited before answering. Install it there (prigh never installs it), then retry; Settings \226\134\146 Engines says what is missing.")
+      "Antigravity on desktop could not list its models: exited before answering. Install it there (prigh never installs it), then retry; /adapters says what is missing.")
      (fixes (Engines Retry)))
     (Failed (problem Not_installed) (summary "not installed on desktop")
      (message
-      "Antigravity on desktop could not list its models: agy: command not found. Install it there (prigh never installs it), then retry; Settings \226\134\146 Engines says what is missing.")
+      "Antigravity on desktop could not list its models: agy: command not found. Install it there (prigh never installs it), then retry; /adapters says what is missing.")
      (fixes (Engines Retry)))
     (Failed (problem Not_logged_in) (summary "not logged in on desktop")
      (message
-      "Antigravity on desktop could not list its models: Antigravity is not logged in on this host: run `agy acp --login` there. Check that it is installed and logged in there (Settings \226\134\146 Engines).")
+      "Antigravity on desktop could not list its models: Antigravity is not logged in on this host: run `agy acp --login` there. Check that it is installed and logged in there (/adapters).")
      (fixes (Engines Retry)))
     (Failed (problem Login_refused) (summary "login refused")
      (message
-      "Antigravity on desktop could not list its models: it was refused prigh's google-antigravity login \"Work\", or could not use it: /login google-antigravity logs in again, or Settings \226\134\146 Engines runs Antigravity on its own login.")
+      "Antigravity on desktop could not list its models: it was refused prigh's google-antigravity login \"Work\", or could not use it: /login google-antigravity logs in again, or /adapters runs Antigravity on its own login.")
      (fixes ((Login (provider google-antigravity)) Engines Retry)))
     (Failed (problem Failed) (summary "couldn't list models")
      (message
-      "Antigravity on desktop could not list its models: initialize: timed out after 30s. Check that it is installed and logged in there (Settings \226\134\146 Engines).")
+      "Antigravity on desktop could not list its models: initialize: timed out after 30s. Check that it is installed and logged in there (/adapters).")
      (fixes (Engines Retry)))
     |}]
 ;;

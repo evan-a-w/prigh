@@ -119,7 +119,7 @@ let overridden t ~api_key_source =
          "Claude Code uses its %s instead of prigh's Anthropic login %S, which \
           it prefers to a token handed to it: remove %s from its settings \
           (~/.claude/settings.json on its tool host), or choose Claude Code's \
-          own login in Settings → Engines."
+          own login with /adapters."
          source
          (Cli_credential.label t.credential)
          source)

@@ -22,7 +22,7 @@ module Fix : sig
   type t =
     | Login of { provider : string } (** [/login PROVIDER] *)
     | Engines
-    (** Settings → Engines: install hints, importing or checking its login *)
+    (** /adapters: install hints, importing or checking its login *)
     | Retry (** ask again *)
   [@@deriving sexp_of, equal]
 end

@@ -743,7 +743,7 @@ let auth (m : App.Model.t) (statuses : Auth_status.t list) ~inject =
                       "ml-2 border-l border-border pl-3 \
                        [overflow-wrap:anywhere]"
                     (List.map lab.providers ~f:connection
-                     @ Usage_view.connections m ~inject lab)
+                     @ Usage_view.connections ~inject lab)
                 ])))
     ; div
         ~cls:"auth-git-hosts"

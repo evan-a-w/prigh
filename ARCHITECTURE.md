@@ -255,7 +255,7 @@ logs in. An ACP agent's login is what starting it showed (`session/new` in
 the model-list check or a session, or `-32000 Authentication required`),
 the prigh login it runs on, or Antigravity's token file; else "Login not
 checked yet" until the page, Refresh or Check runs the model-list check.
-prigh-web shows them in Settings → Engines, the TUI with `/adapters`.
+Both frontends show diagnostics with `/adapters`. Settings → Labs groups logins and usage in prigh-web.
 
 Codex can run on one of prigh's ChatGPT logins (`Cli_login`: the user's
 choice per adapter; `Cli_credential`: an `Account_ref`, own or shared

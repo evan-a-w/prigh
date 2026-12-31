@@ -113,7 +113,7 @@ module Driver : sig
 
   (** Why the harness did not start, saying what to do: when its process
       exited, its exit code and the first lines of its stderr, then [hint]'s
-      advice for that exit, else to check it in Settings → Engines; [e] when
+      advice for that exit, else to check it with /adapters; [e] when
       it runs but did not answer. *)
   val start_failed
     :  ?hint:(Line_transport.Exit.t -> string option)

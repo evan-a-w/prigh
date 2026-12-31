@@ -642,11 +642,13 @@ Settings
 General
 Appearance
 Sessions
-New sessions
+Notifications
+Tools
 Models
+Labs
 Models
-Usage
-You
+Model creator
+Instructions
 Memory
 About you
 Custom instructions
@@ -696,7 +698,7 @@ host: under .modal-backdrop
 a choice keeps it open: true
 === firefox: settings: the sections ===
 clicked Sessions: tab Sessions, focus Sessions, showing Sessions (labelled by settings-tab-sessions)
-ArrowDown: tab New sessions, focus New sessions, showing New sessions (labelled by settings-tab-new-sessions)
+ArrowDown: tab Notifications, focus Notifications, showing Notifications (labelled by settings-tab-notifications)
 End: tab T token, focus T token, showing Account (labelled by settings-tab-account)
 ArrowDown wraps: tab Appearance, focus Appearance, showing Appearance (labelled by settings-tab-appearance)
 desktop: dialog 940x704, in the window: true; sections down the side; panel fits: true
@@ -885,9 +887,11 @@ I am bob
 === firefox: accounts: bob's settings ===
 Appearance
 Sessions
-New sessions
+Notifications
+Tools
+Labs
 Models
-Usage
+Model creator
 Memory
 About you
 Custom instructions
@@ -952,6 +956,8 @@ bob
 === firefox: accounts: sessions ===
 I am bob
 === firefox: accounts: acting as bob ===
+Archive
+0
 acting as bob
 A
 === firefox: accounts: sessions ===
@@ -973,6 +979,8 @@ Password
 Backend
 Sign in
 === firefox: accounts: alice again ===
+Archive
+0
 A
 === firefox: accounts: saved accounts ===
 alice
@@ -2898,7 +2906,7 @@ focus in the filter: control-input
   Deploy checklist | <age> · <CWD>
 -- Commands --
   /new | start a new session (/new ENGINE: on another engine or adapter, e.g. codex or claude, when the backend runs several; the new-session screen picks one too)
-  /settings | appearance, sessions, new sessions' defaults, models, git hosting and your account; a section opens at it (Ctrl+,)
+  /settings | open settings or a section such as sessions, tools, labs or model-creator (Ctrl+,)
   /review | the review page, the changes file by file to approve, comment on and edit (Alt+R): of the session's worktree or another (its branch, path or name), against its base or REV; /review BASE [instructions] (HEAD: the uncommitted changes) has the model review them for prioritised findings
   /files | browse, preview, upload and download files where the tools run (Ctrl+Shift+F)
   /edit | the editor mode: edit the session's files (PATH, or the last one) beside the chat, and ask about a selection (Alt+E toggles it)
@@ -3297,7 +3305,7 @@ Jump to a message, Filter the transcript, Files, Terminal, Review changes, Activ
 === firefox: mobile: 390x844: the settings' list ===
 ok
 === firefox: mobile: 390x844: the settings ===
-Appearance, Sessions, New sessions, Models, Usage, Memory, About you, Custom instructions, MCP servers, Git hosting, Account
+Appearance, Sessions, Notifications, Tools, Labs, Models, Model creator, Memory, About you, Custom instructions, MCP servers, Git hosting, Account
 === firefox: mobile: 390x844: settings: appearance ===
 ok
 title: Appearance; back: Settings
@@ -3346,7 +3354,7 @@ Jump to a message, Filter the transcript, Files, Terminal, Review changes, Activ
 === firefox: mobile: 320x640: the settings' list ===
 ok
 === firefox: mobile: 320x640: the settings ===
-Appearance, Sessions, New sessions, Models, Usage, Memory, About you, Custom instructions, MCP servers, Git hosting, Account
+Appearance, Sessions, Notifications, Tools, Labs, Models, Model creator, Memory, About you, Custom instructions, MCP servers, Git hosting, Account
 === firefox: mobile: 320x640: settings: appearance ===
 ok
 title: Appearance; back: Settings
@@ -3715,35 +3723,23 @@ thinking: High
 mode: Auto: never asks
 host: Tools run on <host>, in <cwd> (/host switches)
 === firefox: new sessions: the built-ins ===
-New sessions
-What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
-Start with
-From the next new session
+Sessions
+Choose how sessions start, when they archive and what happens at a limit.
+Defaults
+New sessions only
 Model
-The backend picks a model from your signed-in providers.
+The preset sets the engine, reasoning and access for new sessions.
 Auto
-This session’s
-Thinking
-How hard new sessions think, on models that can. A model without the level takes its nearest one.
-Off
-Model default
-Minimal
-Low
-Medium
-High
-Xhigh
-Max
-Mode
-Smart checks risky actions. Full access runs tools without asking.
-Smart
-Full access
 Tool host
 New sessions you start here run their tools where the session you are on does.
 Where you are
 Starting directory
 New sessions start in their tool host's working directory. ~/ is its home.
+Session list
+Archive after
+Sessions without activity for 7 days move to Archived (pinned and running ones never do).
+days
 Limits
-Every session without its own
 Fallback models
 When a model's usage runs out, the next in this list takes over the conversation. Every session follows it, open ones too.
 None: a model whose usage runs out stops.
@@ -3751,36 +3747,26 @@ Add
 Budget
 Sessions without their own /budget start no turn once they have cost this much, open ones too.
 Off: no limit.
+Resume after a usage limit
+A run stopped by a provider's usage limit carries on by itself when the limit resets, if the provider says when. Off: it stays stopped until you send a message.
 === firefox: new sessions: all set ===
-New sessions
-What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
-Start with
-From the next new session
+Sessions
+Choose how sessions start, when they archive and what happens at a limit.
+Defaults
+New sessions only
 Model
-New sessions start with Claude Fable 5.
-Claude Fable 5
-This session’s
-Thinking
-How hard new sessions think, on models that can. A model without the level takes its nearest one.
-Off
-High · default
-Minimal
-Low
-Medium
-High
-Xhigh
-Max
-Mode
-Smart checks risky actions. Full access runs tools without asking.
-Smart
-Full access
+The preset sets the engine, reasoning and access for new sessions.
+DeepSeek V4 Pro · DeepSeek
 Tool host
 New sessions you start here run their tools on laptop, while it is connected.
 laptop
 Starting directory
 New sessions start in ~/proj, on their tool host.
+Session list
+Archive after
+Sessions without activity for 7 days move to Archived (pinned and running ones never do).
+days
 Limits
-Every session without its own
 Fallback models
 When a model's usage runs out, the next in this list takes over the conversation. Every session follows it, open ones too.
 1
@@ -3789,37 +3775,27 @@ Add
 Budget
 Sessions without their own /budget start no turn once they have cost this much, open ones too.
 USD
-default_model="anthropic/claude-fable-5" default_thinking="high" approval_mode="smart" default_host="host-laptop" default_cwd="~/proj" fallback_models=["deepseek/deepseek-flash"] max_budget_usd=2.5
+Resume after a usage limit
+A run stopped by a provider's usage limit carries on by itself when the limit resets, if the provider says when. Off: it stays stopped until you send a message.
+default_model="deepseek/deepseek-v4-pro" default_thinking="default" approval_mode="auto" default_host="host-laptop" default_cwd="~/proj" fallback_models=["deepseek/deepseek-flash"] max_budget_usd=2.5
 === firefox: new sessions: the other browser ===
-New sessions
-What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
-Start with
-From the next new session
+Sessions
+Choose how sessions start, when they archive and what happens at a limit.
+Defaults
+New sessions only
 Model
-New sessions start with Claude Fable 5.
-Claude Fable 5
-This session’s
-Thinking
-How hard new sessions think, on models that can. A model without the level takes its nearest one.
-Off
-High · default
-Minimal
-Low
-Medium
-High
-Xhigh
-Max
-Mode
-Smart checks risky actions. Full access runs tools without asking.
-Smart
-Full access
+The preset sets the engine, reasoning and access for new sessions.
+DeepSeek V4 Pro · DeepSeek
 Tool host
 New sessions you start here run their tools on laptop, while it is connected.
 laptop
 Starting directory
 New sessions start in ~/proj, on their tool host.
+Session list
+Archive after
+Sessions without activity for 7 days move to Archived (pinned and running ones never do).
+days
 Limits
-Every session without its own
 Fallback models
 When a model's usage runs out, the next in this list takes over the conversation. Every session follows it, open ones too.
 1
@@ -3828,6 +3804,8 @@ Add
 Budget
 Sessions without their own /budget start no turn once they have cost this much, open ones too.
 USD
+Resume after a usage limit
+A run stopped by a provider's usage limit carries on by itself when the limit resets, if the provider says when. Off: it stays stopped until you send a message.
 === firefox: new sessions: refused ===
 Budget
 Sessions without their own /budget start no turn once they have cost this much, open ones too.
@@ -3839,50 +3817,38 @@ thinking: High
 mode: Auto: never asks
 host: Tools run on <host>, in <cwd> (/host switches)
 === firefox: new sessions: a new session ===
-model: Claude Fable 5, reasoning High: models, reasoning and access (Ctrl+L)
+model: DeepSeek V4 Pro, reasoning High: models, reasoning and access (Ctrl+L)
 thinking: High
-mode: Smart: a model decides
+mode: Auto: never asks
 host: Tools run on laptop, in <dir>/laptop-home/proj (/host switches)
 Budget $2.50, $0.00 spent: /budget DOLLARS changes it, /budget off removes it
-Fallback: deepseek/deepseek-flash (now on anthropic/claude-fable-5)
+Fallback: deepseek/deepseek-flash (now on deepseek/deepseek-v4-pro)
 === firefox: new sessions: phone 390x844 ===
 fits: yes; targets: all ok
 after the picker: back on the settings
-back: New sessions | Model, mode and folder
+back: Sessions | Defaults, session list and limits
 === firefox: new sessions: phone 320x640 ===
 fits: yes; targets: all ok
 after the picker: back on the settings
-back: New sessions | Model, mode and folder
+back: Sessions | Defaults, session list and limits
 === firefox: new sessions: reset ===
-New sessions
-What a new session starts with. A change applies from the next new session: open ones keep theirs. Kept on the backend.
-Start with
-From the next new session
+Sessions
+Choose how sessions start, when they archive and what happens at a limit.
+Defaults
+New sessions only
 Model
-The backend picks a model from your signed-in providers.
+The preset sets the engine, reasoning and access for new sessions.
 Auto
-This session’s
-Thinking
-How hard new sessions think, on models that can. A model without the level takes its nearest one.
-Off
-Model default
-Minimal
-Low
-Medium
-High
-Xhigh
-Max
-Mode
-Smart checks risky actions. Full access runs tools without asking.
-Smart
-Full access
 Tool host
 New sessions you start here run their tools where the session you are on does.
 Where you are
 Starting directory
 New sessions start in their tool host's working directory. ~/ is its home.
+Session list
+Archive after
+Sessions without activity for 7 days move to Archived (pinned and running ones never do).
+days
 Limits
-Every session without its own
 Fallback models
 When a model's usage runs out, the next in this list takes over the conversation. Every session follows it, open ones too.
 None: a model whose usage runs out stops.
@@ -3890,6 +3856,8 @@ Add
 Budget
 Sessions without their own /budget start no turn once they have cost this much, open ones too.
 Off: no limit.
+Resume after a usage limit
+A run stopped by a provider's usage limit carries on by itself when the limit resets, if the provider says when. Off: it stays stopped until you send a message.
 default_model=null default_thinking=null approval_mode="auto" default_host=null default_cwd=null fallback_models=[] max_budget_usd=null
 === firefox: new sessions: errors ===
 (none)
@@ -3950,14 +3918,29 @@ back: Memory | What you asked the model to remember, for later sessions. Kept on
 === firefox: memory: errors ===
 (none)
 === firefox: usage: opened ===
+Labs
+Manage logins, sharing and usage by lab.
 Usage
-Each login's usage: how much of its subscription's limits it has used, as the provider reports it (read when you open this page), and what ran on it. And whether a run stopped by a limit carries on when it resets.
-At a limit
-Resume after a usage limit
-A run stopped by a provider's usage limit carries on by itself when the limit resets, if the provider says when. Off: it stays stopped until you send a message.
-Subscription limits
 Read TIME (just now). Updated when you open this page or press Refresh.
 Refresh
+OpenAI
+Signed in
+OpenAI · Plus
+Subscription, default, takes over at usage limits.
+Manage
+5-hour session
+Resets in 43m · TIME
+72% used
+Weekly
+Resets in 6d · TIME
+12% used
+ChatGPT
+Add login
+API key
+Billed separately
+Add key
+Anthropic
+Signed in
 Anthropic
 Subscription, default, takes over at usage limits.
 Manage
@@ -3970,36 +3953,33 @@ Resets in 3d 4h · TIME
 Weekly · Opus
 Reset time not reported
 4% used
-OpenAI · Plus
-Subscription, default, takes over at usage limits.
-Manage
-5-hour session
-Resets in 43m · TIME
-72% used
-Weekly
-Resets in 6d · TIME
-12% used
+Claude
+Add login
 Google
-Antigravity
-Sign in to see your Antigravity subscription limits.
+Not signed in
+Antigravity (Google)
+Antigravity (Google account)
 Sign in
-bars: 5-hour session used=33, Weekly · all models used=91, Weekly · Opus used=4, 5-hour session used=72, Weekly used=12
+DeepSeek
+Not signed in
+DeepSeek
+DeepSeek API key
+Sign in
+Custom lab
+Connect a compatible endpoint.
+Add custom lab
+bars: 5-hour session used=72, Weekly used=12, 5-hour session used=33, Weekly · all models used=91, Weekly · Opus used=4
 asked: Claude 1, ChatGPT 1
 === firefox: usage: refreshed ===
 asked: Claude 2, ChatGPT 2; ChatGPT's session: 75% used
 === firefox: usage: Claude rate limited ===
+Labs
+Manage logins, sharing and usage by lab.
 Usage
-Each login's usage: how much of its subscription's limits it has used, as the provider reports it (read when you open this page), and what ran on it. And whether a run stopped by a limit carries on when it resets.
-At a limit
-Resume after a usage limit
-A run stopped by a provider's usage limit carries on by itself when the limit resets, if the provider says when. Off: it stays stopped until you send a message.
-Subscription limits
 Read TIME (just now). Updated when you open this page or press Refresh.
 Refresh
-Anthropic
-Subscription, default, takes over at usage limits.
-Manage
-Limits unknown: Claude is limiting how often usage is read (HTTP 429): Refresh in a minute
+OpenAI
+Signed in
 OpenAI · Plus
 Subscription, default, takes over at usage limits.
 Manage
@@ -4009,19 +3989,41 @@ Resets in 43m · TIME
 Weekly
 Resets in 6d · TIME
 12% used
+ChatGPT
+Add login
+API key
+Billed separately
+Add key
+Anthropic
+Signed in
+Anthropic
+Subscription, default, takes over at usage limits.
+Manage
+Limits unknown: Claude is limiting how often usage is read (HTTP 429): Refresh in a minute
+Claude
+Add login
 Google
-Antigravity
-Sign in to see your Antigravity subscription limits.
+Not signed in
+Antigravity (Google)
+Antigravity (Google account)
 Sign in
+DeepSeek
+Not signed in
+DeepSeek
+DeepSeek API key
+Sign in
+Custom lab
+Connect a compatible endpoint.
+Add custom lab
 bars: 5-hour session used=75, Weekly used=12
 === firefox: usage: reopened ===
 asked again: 2
 === firefox: usage: phone 390x844 ===
 fits: yes; targets: all ok
-back: Usage | Limits and spending
+back: Labs | Logins, sharing and usage
 === firefox: usage: phone 320x640 ===
 fits: yes; targets: all ok
-back: Usage | Limits and spending
+back: Labs | Logins, sharing and usage
 === firefox: usage: errors ===
 (none)
 === firefox: user info: moved from user_info.md ===
@@ -5096,7 +5098,7 @@ card: bash ls
 Two entries: README.md and src. <TIME>
 === firefox: engines (desktop): a control Codex sessions do not have ===
 Codex sessions have no side questions (/btw): ask in the session instead
-=== firefox: engines (desktop): Settings → Engines ===
+=== firefox: engines (desktop): Engine diagnostics ===
 Agent CLIs Checked on each connected tool host when you open this page, when a host connects, and on Refresh. prigh never installs a CLI or logs in: do that on the host. Refresh
 Codex 0.166.0 · <BIN>/codex Logged in · ChatGPT
 Claude Code Not on the tool host's PATH Not installed Claude Code is not installed on server-laptop, please install it Copy
@@ -5133,7 +5135,7 @@ card: bash ls
 Two entries: README.md and src. <TIME>
 === firefox: engines (phone): a control Codex sessions do not have ===
 Codex sessions have no side questions (/btw): ask in the session instead
-=== firefox: engines (phone): Settings → Engines ===
+=== firefox: engines (phone): Engine diagnostics ===
 Agent CLIs Checked on each connected tool host when you open this page, when a host connects, and on Refresh. prigh never installs a CLI or logs in: do that on the host. Refresh
 Codex 0.166.0 · <BIN>/codex Logged in · ChatGPT
 Claude Code Not on the tool host's PATH Not installed Claude Code is not installed on server-laptop, please install it Copy
@@ -5171,7 +5173,7 @@ card: bash ls
 Two entries: README.md and src. <TIME>
 === firefox: engines (small): a control Codex sessions do not have ===
 Codex sessions have no side questions (/btw): ask in the session instead
-=== firefox: engines (small): Settings → Engines ===
+=== firefox: engines (small): Engine diagnostics ===
 Agent CLIs Checked on each connected tool host when you open this page, when a host connects, and on Refresh. prigh never installs a CLI or logs in: do that on the host. Refresh
 Codex 0.166.0 · <BIN>/codex Logged in · ChatGPT
 Claude Code Not on the tool host's PATH Not installed Claude Code is not installed on server-laptop, please install it Copy

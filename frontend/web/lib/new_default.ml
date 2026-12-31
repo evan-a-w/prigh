@@ -2,6 +2,7 @@ open! Core
 open! Import
 
 type t =
+  | Preset of Model_preset.t
   | Model of string option
   | Thinking of string option
   | Mode of Default_mode.t
@@ -30,9 +31,73 @@ let thinking_choice models (config : Config.t option) level =
   else String.capitalize (Thinking.label level), Thinking.description level
 ;;
 
+let lab models (p : Model_preset.t) =
+  let provider = Preset_editor.provider p.model in
+  let maker =
+    Option.value_map
+      (Preset_editor.model models p.model)
+      ~default:provider
+      ~f:Preset_editor.maker
+  in
+  match Provider_mark.icon maker with
+  | Some Openai -> "OpenAI"
+  | Some Anthropic -> "Anthropic"
+  | Some Gemini -> "Google"
+  | Some Deepseek -> "DeepSeek"
+  | _ -> String.capitalize provider
+;;
+
+let selected presets models (config : Config.t) =
+  let matches (p : Model_preset.t) =
+    Option.exists config.default_model ~f:(fun key ->
+      String.equal p.model key
+      || Option.exists (Preset_editor.model models p.model) ~f:(fun l ->
+        String.equal key l.key))
+  in
+  match config.default_preset with
+  | Some id -> Option.filter (Preset_editor.find presets id) ~f:matches
+  | None -> List.find presets ~f:matches
+;;
+
+let label presets models (config : Config.t) =
+  match selected presets models config with
+  | Some p -> p.name ^ " · " ^ lab models p
+  | None ->
+    Option.value_map config.default_model ~default:"Auto" ~f:Llm.label_of_id
+;;
+
 let apply t (config : Config.t) =
   match t with
-  | Model default_model -> { config with default_model }, [ "default_model" ]
+  | Preset p ->
+    let mode = Option.bind p.access ~f:Default_mode.of_string in
+    let config =
+      Option.value_map mode ~default:config ~f:(fun m ->
+        Default_mode.apply m config)
+    in
+    ( { config with
+        default_model = Some p.model
+      ; default_preset = Some p.id
+      ; default_compact_percent = p.compaction
+      ; default_thinking = Some p.thinking
+      }
+    , [ "default_model"
+      ; "default_preset"
+      ; "default_compact_percent"
+      ; "default_thinking"
+      ]
+      @ Option.value_map mode ~default:[] ~f:Default_mode.fields )
+  | Model default_model ->
+    ( { config with
+        default_model
+      ; default_preset = None
+      ; default_compact_percent = None
+      ; default_thinking = None
+      }
+    , [ "default_model"
+      ; "default_preset"
+      ; "default_compact_percent"
+      ; "default_thinking"
+      ] )
   | Thinking default_thinking ->
     { config with default_thinking }, [ "default_thinking" ]
   | Mode mode -> Default_mode.apply mode config, Default_mode.fields mode

@@ -17,7 +17,7 @@ end
 module Fix : sig
   type t =
     | Login of { provider : string } (** [/login PROVIDER] *)
-    | Engines (** Settings → Engines ([/adapters refresh]) *)
+    | Engines (** Engine diagnostics ([/adapters refresh]) *)
     | Retry (** [/adapters retry] *)
   [@@deriving sexp_of, equal]
 

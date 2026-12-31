@@ -558,90 +558,6 @@ let compaction (m : App.Model.t) ~inject =
   [ compact_at m m.config ~inject; mask m.config ~inject ]
 ;;
 
-let providers (m : App.Model.t) ~inject =
-  let logged_in =
-    List.filter_map (Lab.groups m.adapters m.auth) ~f:(fun lab ->
-      Option.some_if (Lab.connected lab) lab.name)
-  in
-  row
-    ~cls:"providers"
-    ~name:"Model providers"
-    ~about:
-      (match logged_in with
-       | [] -> "Not logged in to any: log in to one to use its models."
-       | names -> "Logged in to " ^ String.concat ~sep:", " names ^ ".")
-    [ button
-        ~cls:"small"
-        ~title:"/auth (/login, /logout)"
-        ~on_click:(inject (Action.Run "/auth"))
-        [ Node.text "Manage providers" ]
-    ]
-;;
-
-(* Each provider's logins, once it has one, in a card under its name: open
-   a login's menu (use it, make it the default, rename, log out...), share
-   it, hide one shared with the user, or add another. *)
-let logins (m : App.Model.t) ~inject =
-  let module Logins = Prigh_ui.Provider_logins in
-  let run command = inject (Action.Run command) in
-  let rows ~lab (p : Auth_status.t) =
-    if Option.is_some p.custom || List.is_empty p.accounts
-    then []
-    else
-      List.map p.accounts ~f:(fun account ->
-        Login_usage_view.row
-          m
-          ~inject
-          ~lab
-          { Logins.Login.provider = p; account })
-      @ [ row
-            ~cls:"provider-login-add"
-            ~name:("Another " ^ Lab.connection p ^ " login")
-            ~about:
-              (if String.equal p.provider "google-antigravity"
-               then
-                 "Choose a login per Antigravity session from the model menu."
-               else "Pin a session to a named account with /model MODEL@LABEL.")
-            [ button
-                ~cls:"small"
-                ~title:(sprintf "/login %s as LABEL" p.provider)
-                ~label:(sprintf "Add a %s login" p.name)
-                ~on_click:(run (sprintf "/login %s as" p.provider))
-                [ Node.text "Add login" ]
-            ]
-        ]
-  in
-  List.filter_map (Lab.groups m.adapters m.auth) ~f:(fun lab ->
-    let accounts = List.concat_map lab.providers ~f:(rows ~lab:lab.name) in
-    let missing =
-      if List.is_empty lab.hosts
-      then []
-      else
-        List.filter_map lab.providers ~f:(fun p ->
-          if
-            Option.is_some p.configured
-            || Option.is_some p.custom
-            || not
-                 (List.exists p.methods ~f:(fun meth ->
-                    String.equal meth.method_ "oauth"))
-          then None
-          else
-            Some
-              (row
-                 ~cls:"lab-extra-login"
-                 ~name:(Lab.connection p ^ " in prigh")
-                 ~about:"Sign in to use this subscription outside the CLI."
-                 [ button
-                     ~cls:"small"
-                     ~on_click:(inject (Action.Start_login p.provider))
-                     [ Node.text "Sign in" ]
-                 ]))
-    in
-    match accounts @ Usage_view.connections m ~inject lab @ missing with
-    | [] -> None
-    | entries -> Some (group ~title:lab.name entries))
-;;
-
 let git_host (m : App.Model.t) (a : Forge_account.t) ~inject =
   let run command = inject (Action.Run command) in
   let login = "/login " ^ Forge_account.login_arg a in
@@ -1804,28 +1720,38 @@ let content (m : App.Model.t) (section : Section.t) ~inject =
     ; group ~title:"Layout" [ verbosity m ~inject ]
     ]
   | Sessions ->
-    [ group ~title:"Session list" [ auto_archive m ~inject ]
-    ; group ~title:"Notifications" [ notifications m ~inject ]
-    ; group
+    [ New_sessions_view.defaults m ~inject
+    ; group ~title:"Session list" [ auto_archive m ~inject ]
+    ; New_sessions_view.limits m ~inject ~resume:(auto_resume m.config ~inject)
+    ]
+  | Notifications -> [ group [ notifications m ~inject ] ]
+  | Tools ->
+    [ group
         ~title:"Computer use"
         [ computer_stop_on_input m.config ~inject
         ; computer_stop_keybind m m.config ~inject
         ; computer_monitor m m.config ~inject
         ]
     ]
-  | New_sessions -> New_sessions_view.groups m ~inject
+  | Labs -> Usage_view.groups m ~inject
+  | Model_creator ->
+    [ Preset_editor_view.view
+        ~embedded:true
+        m
+        (Option.value m.model_menu.editor ~default:(Preset_editor.create None))
+        ~inject
+        ~access_label:Model_menu_view.access_label
+    ]
   | Models ->
-    (group ~title:"Providers" [ providers m ~inject ] :: logins m ~inject)
-    @ [ group
-          ~title:"Models prigh uses"
-          ~note:"Besides the conversation's"
-          [ generate_model m ~inject
-          ; approval_model m ~inject
-          ; naming_model m ~inject
-          ; summary_model m m.config ~inject
-          ]
-      ; group ~title:"Compaction" (compaction m ~inject)
-      ]
+    [ group
+        ~title:"Models prigh uses"
+        [ generate_model m ~inject
+        ; approval_model m ~inject
+        ; naming_model m ~inject
+        ; summary_model m m.config ~inject
+        ]
+    ; group ~title:"Compaction" (compaction m ~inject)
+    ]
   | Memory ->
     group
       [ memory_switch m ~inject
@@ -1871,16 +1797,16 @@ let content (m : App.Model.t) (section : Section.t) ~inject =
   | Admin -> if App.superuser m then [ group (backups m ~inject) ] else []
   | Nix_store -> [ group (nix_store m ~inject) ]
   | Engines -> Adapters_view.groups m ~inject
-  | Usage ->
-    group ~title:"At a limit" [ auto_resume m.config ~inject ]
-    :: Usage_view.groups m ~inject
   | Account -> [ group (account m ~inject) ]
 ;;
 
 let section_icon : Section.t -> Icon.t = function
   | Appearance -> Palette
   | Sessions -> Bot
-  | New_sessions -> Plus
+  | Notifications -> Bell
+  | Tools -> Monitor
+  | Labs -> Plug
+  | Model_creator -> Plus
   | Models -> Brain
   | Engines -> Monitor
   | Memory -> Book
@@ -1890,18 +1816,17 @@ let section_icon : Section.t -> Icon.t = function
   | Git_hosting -> Repo
   | Admin -> Shield
   | Nix_store -> Package
-  | Usage -> Gauge
   | Account -> User
 ;;
 
 (* The sections down the side in groups (in the sections' order), as tabs:
    the arrows move between them. The account's tab, last and apart, is the user. *)
 let nav_groups : (string * Section.t list) list =
-  [ "General", [ Appearance; Sessions; New_sessions ]
-  ; "Models", [ Models; Engines; Usage ]
-  ; "You", [ Memory; About_you; Custom_instructions ]
+  [ "General", [ Appearance; Sessions; Notifications; Tools ]
+  ; "Models", [ Labs; Models; Model_creator ]
+  ; "Instructions", [ Memory; About_you; Custom_instructions ]
   ; "Integrations", [ Mcp; Git_hosting; Nix_store ]
-  ; "Server", [ Admin ]
+  ; "Admin", [ Admin ]
   ]
 ;;
 
@@ -2000,17 +1925,19 @@ let phone_home (m : App.Model.t) ~inject =
   in
   let summary : Section.t -> string = function
     | Appearance -> "Theme, colour and text"
-    | Sessions -> "Sidebar and notifications"
-    | New_sessions -> "Model, mode and folder"
-    | Models -> "Providers and model choices"
+    | Sessions -> "Defaults, session list and limits"
+    | Notifications -> "Browser alerts"
+    | Tools -> "Computer use"
+    | Labs -> "Logins, sharing and usage"
+    | Models -> "Background tasks and compaction"
+    | Model_creator -> "Create and fork presets"
     | Engines -> "Agents on each host"
-    | Usage -> "Limits and spending"
     | Memory -> "Saved notes"
     | About_you -> "Your profile"
     | Custom_instructions -> "How agents should respond"
     | Mcp -> "Servers and tools"
     | Git_hosting -> "Accounts and repositories"
-    | Admin -> "Backups"
+    | Admin -> "Schedule and run backups"
     | Nix_store -> "Shared packages"
     | Account -> "Sign-in details"
   in
@@ -2105,7 +2032,11 @@ let panel (m : App.Model.t) current ~inject =
       [ Attr.class_
           ("settings-panel settings-panel-"
            ^ Section.arg current
-           ^ " loon min-h-0 overflow-y-auto px-6 pt-5 pb-6 \
+           ^
+           if Section.equal current Model_creator
+           then " min-w-0 min-h-0"
+           else
+             " loon min-h-0 overflow-y-auto px-6 pt-5 pb-6 \
               [scrollbar-gutter:stable] animate-in fade-in-0 \
               slide-in-from-bottom-1 duration-150 motion-reduce:animate-none \
               narrow:overflow-visible narrow:px-[max(16px,var(--safe-r))] \
@@ -2120,22 +2051,26 @@ let panel (m : App.Model.t) current ~inject =
              ; Attr.create "aria-labelledby" (Section.tab_id current)
              ])
       ]
-    (Node.header
-       ~attrs:[ Attr.class_ "settings-panel-head mb-1" ]
-       [ Node.h3
-           ~attrs:
-             [ Attr.class_ "text-lg font-semibold tracking-tight narrow:hidden"
-             ]
-           [ Node.text (Section.name current) ]
-       ; Node.p
-           ~attrs:
-             [ Attr.class_
-                 "mt-1 max-w-[62ch] text-[13px] leading-normal \
-                  text-muted-foreground narrow:mt-0 narrow:text-sm"
-             ]
-           [ Node.text (Section.about current) ]
-       ]
-     :: content m current ~inject)
+    (if Section.equal current Model_creator
+     then content m current ~inject
+     else
+       Node.header
+         ~attrs:[ Attr.class_ "settings-panel-head mb-1" ]
+         [ Node.h3
+             ~attrs:
+               [ Attr.class_
+                   "text-lg font-semibold tracking-tight narrow:hidden"
+               ]
+             [ Node.text (Section.name current) ]
+         ; Node.p
+             ~attrs:
+               [ Attr.class_
+                   "mt-1 max-w-[62ch] text-[13px] leading-normal \
+                    text-muted-foreground narrow:mt-0 narrow:text-sm"
+               ]
+             [ Node.text (Section.about current) ]
+         ]
+       :: content m current ~inject)
 ;;
 
 let view (m : App.Model.t) ~inject =
