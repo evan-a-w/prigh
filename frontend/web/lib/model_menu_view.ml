@@ -95,11 +95,6 @@ let row
       [ icon ~cls:"model-more-icon" Chevron; span ~cls:"model-name" item.label ]
   else (
     let preset = Preset_editor.find m.presets item.id in
-    let model =
-      Preset_editor.model
-        m.models
-        (Option.value_map preset ~default:item.id ~f:(fun p -> p.model))
-    in
     let starred =
       List.mem
         (Preset_editor.favourites m.presets m.favourite_models)
@@ -128,23 +123,6 @@ let row
              then Preset_editor_view.custom_icon ()
              else Node.none)
           ]
-      ; (match preset with
-         | Some p ->
-           Option.value_map
-             (Preset_editor.effort model p)
-             ~default:Node.none
-             ~f:(fun label -> span ~cls:"model-effort" label)
-         | None when item.marked -> span ~cls:"model-effort" "Current"
-         | _ -> Node.none)
-      ; (if i < 9
-         then
-           Node.kbd
-             ~attrs:
-               [ Attr.class_ "model-key"
-               ; Attr.title (sprintf "Alt+%d switches to it" (i + 1))
-               ]
-             [ Node.textf "Alt+%d" (i + 1) ]
-         else Node.none)
       ; Node.button
           ~attrs:
             [ classes [ "model-star" ] [ "on", starred ]

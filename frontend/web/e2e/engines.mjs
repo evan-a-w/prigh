@@ -229,6 +229,13 @@ try {
   process.exitCode = 1;
 }
 
+async function checkModelRows() {
+  await page.locator(".model-row .model-name").first().waitFor();
+  if (await page.locator(".model-row .model-effort, .model-row .model-key").count()) {
+    throw new Error("Unexpected reasoning or shortcut badge in model list");
+  }
+}
+
 async function checkOpus() {
   const chip = page.locator(".composer .model-chip");
   for (const version of ["5.5", "5.6"]) {
@@ -236,15 +243,24 @@ async function checkOpus() {
     await tap(page.getByRole("tab", { name: "Anthropic" }));
     const row = name => page.locator(".model-row", { hasText: name });
     for (const name of ["Opus 5.6", "Opus 5.5", "Sonnet 5.6", "Fable 5.2", "Haiku 5.5"]) {
-      await row(name).locator(".model-effort", { hasText: "Medium" }).waitFor();
+      await row(name).waitFor();
     }
+    await checkModelRows();
     const heading = page.locator(".model-list-head", { hasText: "Anthropic" });
     await heading.locator(".provider-mark").waitFor();
     await page.locator(".model-rail-tab.on .provider-mark").waitFor();
     if (await page.locator(".model-row .provider-mark").count()) throw new Error("Repeated provider logos");
     await settled(page.locator("#chip-popover"));
     await screenshot("Opus " + version);
-    await tap(row("Opus " + version));
+    if (version === "5.5") {
+      // Alt+digit still selects the Nth model without a visible shortcut badge.
+      const names = await page.locator(".model-row .model-name").allTextContents();
+      const n = names.indexOf("Opus 5.5") + 1;
+      if (n < 1 || n > 9) throw new Error("Opus 5.5 outside shortcut range");
+      await page.keyboard.press(`Alt+${n}`);
+    } else {
+      await tap(row("Opus " + version));
+    }
     await page.locator(`.composer .model-chip[aria-label*="Opus ${version}"][aria-label*="Medium"]`).waitFor();
   }
   await tap(chip);
@@ -253,6 +269,7 @@ async function checkOpus() {
   await page.locator(".model-list .model-list-head .provider-mark").waitFor();
   if (await page.locator(".model-row", { hasText: "Opus" }).count() !== 2) throw new Error("Expected two Opus versions");
   if (await page.locator(".model-row .provider-mark").count()) throw new Error("Repeated search logos");
+  await checkModelRows();
   await screenshot("Opus search");
 
   // The previous login's empty catalogue arrives after the new login's models.
@@ -307,6 +324,9 @@ async function checkCodex() {
   await screenshot("first turn");
 
   await tap(model);
+  await checkModelRows();
+  await settled(page.locator("#chip-popover"));
+  await screenshot("model picker");
   const advanced = page.locator(".preset-open");
   await tap(advanced);
   const editor = page.locator(".preset-editor");
@@ -321,18 +341,21 @@ async function checkCodex() {
   await screenshot("model presets");
 
   // Antigravity isn't deployed here. The preset still identifies its maker and engine.
-  await tap(editor.locator(".pe-rail .pe-row", { hasText: "Gemini Helium" }));
   const summary = editor.locator(".pe-summary");
-  const heading = summary.locator(".pe-heading", { hasText: "Gemini Helium" });
-  // The Gemini star, not the fallback letter or a different provider's SVG.
-  await heading.locator('svg.provider-mark path[d^="M20.616 10.835"]').waitFor();
-  await summary.locator(".pe-detail", { hasText: "Antigravity Bridge" }).waitFor();
-  await summary.locator(".pe-detail", { hasText: "High · default" }).waitFor();
-  await summary.locator(".pe-reason", {
-    hasText: "Antigravity Bridge isn’t enabled on this server. Choose another engine or ask the administrator to enable it.",
-  }).waitFor();
-  await editor.locator(".pe-save:disabled").waitFor();
-  await screenshot("Gemini Helium unavailable");
+  for (const [name, level] of [["Gemini Helium", "High"], ["Gemini 4 Argon", "Medium"]]) {
+    await tap(editor.locator(".pe-rail .pe-row", { hasText: name }));
+    const heading = summary.locator(".pe-heading", { hasText: name });
+    // The Gemini star, not the fallback letter or a different provider's SVG.
+    await heading.locator('svg.provider-mark path[d^="M20.616 10.835"]').waitFor();
+    await summary.locator(".pe-detail", { hasText: "Antigravity Bridge" }).waitFor();
+    await summary.locator(".pe-detail", { hasText: `${level} · default` })
+      .getByText("Reasoning", { exact: true }).waitFor();
+    await summary.locator(".pe-reason", {
+      hasText: "Antigravity Bridge isn’t enabled on this server. Choose another engine or ask the administrator to enable it.",
+    }).waitFor();
+    await editor.locator(".pe-save:disabled", { hasText: "Use preset" }).waitFor();
+    await screenshot(`${name} unavailable`);
+  }
   await page.keyboard.press("Escape");
   await editor.waitFor({ state: "detached" });
   await page.keyboard.press("Escape");

@@ -75,8 +75,9 @@ let favourites (presets : P.t list) keys =
 let model = P.resolve_model
 
 let effort model (p : P.t) =
-  match model with
-  | Some l -> Reasoning.chip_label l ~current:p.thinking
+  match Option.bind model ~f:(Reasoning.chip_label ~current:p.thinking) with
+  | Some _ as level -> level
+  | None when Option.is_some model && not (builtin p) -> None
   | None when not (String.equal p.thinking "default") ->
     Some (Reasoning.level_label p.thinking)
   | None ->
@@ -86,11 +87,10 @@ let effort model (p : P.t) =
      | "backend:acp:antigravity/gemini-4-neon"
      | "deepseek/deepseek-v4-pro"
      | "deepseek/deepseek-flash" -> Some "High"
-     | "backend:acp:antigravity/gemini-4-hydrogen" -> Some "Medium"
+     | "backend:codex/gpt-6.2-sol" | "backend:codex/gpt-6.1-terra" -> Some "Low"
      | key
-       when String.is_prefix key ~prefix:"backend:claude/"
-            && List.exists P.defaults ~f:(fun preset ->
-              String.equal preset.model key) -> Some "Medium"
+       when List.exists shipped ~f:(fun preset -> String.equal preset.model key)
+       -> Some "Medium"
      | _ -> None)
 ;;
 

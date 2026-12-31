@@ -413,7 +413,7 @@ let%expect_test
     (Open_chip Model)
     [tab] button "Favourites"
     [tab] button "Google"
-    Gemini 3.8 Flash Current Alt+1 (Star: into the favourites (Alt+F)) ✓
+    Gemini 3.8 Flash (Star: into the favourites (Alt+F)) ✓
     Reasoning
     Antigravity chooses how much it reasons.
     Close_dialog
@@ -475,7 +475,7 @@ let%expect_test
     (Open_chip Model)
     [tab] button "Favourites"
     [tab] button "OpenAI"
-    GPT-6.2-Sol Current Alt+1 (Star: into the favourites (Alt+F)) ✓
+    GPT-6.2-Sol (Star: into the favourites (Alt+F)) ✓
     Reasoning
     (Off) (Minimal) (Low) (Medium · default ✓) (High) (Extra High) (Max)
     Close_dialog
@@ -747,26 +747,26 @@ let%expect_test "Family presets across engines, older models and search" =
   [%expect
     {|
     (Open_chip Model)
-    Opus 5.6 Medium Alt+1 (Star: into the favourites (Alt+F))
-    Opus 5.5 Medium Alt+2 (Star: into the favourites (Alt+F))
-    Sonnet 5.6 Medium Alt+3 (Star: into the favourites (Alt+F))
-    Fable 5.2 Medium Alt+4 (Star: into the favourites (Alt+F))
-    Haiku 5.5 Medium Alt+5 (Star: into the favourites (Alt+F))
-    Gemini Helium Medium Alt+1 (Star: into the favourites (Alt+F))
-    Gemini 4 Hydrogen Medium Alt+2 (Star: into the favourites (Alt+F))
-    Gemini 4 Neon High Alt+3 (Star: into the favourites (Alt+F))
-    Gemini 4 Carbon Medium Alt+4 (Star: into the favourites (Alt+F))
-    Gemini 4 Argon Medium Alt+5 (Star: into the favourites (Alt+F))
+    Opus 5.6 (Star: into the favourites (Alt+F))
+    Opus 5.5 (Star: into the favourites (Alt+F))
+    Sonnet 5.6 (Star: into the favourites (Alt+F))
+    Fable 5.2 (Star: into the favourites (Alt+F))
+    Haiku 5.5 (Star: into the favourites (Alt+F))
+    Gemini Helium (Star: into the favourites (Alt+F))
+    Gemini 4 Hydrogen (Star: into the favourites (Alt+F))
+    Gemini 4 Neon (Star: into the favourites (Alt+F))
+    Gemini 4 Carbon (Star: into the favourites (Alt+F))
+    Gemini 4 Argon (Star: into the favourites (Alt+F))
     Google
-    Gemini 4 Neon High Alt+1 (Star: into the favourites (Alt+F))
+    Gemini 4 Neon (Star: into the favourites (Alt+F))
     Google
-    Gemini 4 Argon Medium Alt+1 (Star: into the favourites (Alt+F))
-    Gemini 4 Carbon Medium Alt+2 (Star: into the favourites (Alt+F))
-    Gemini 4 Hydrogen Medium Alt+3 (Star: into the favourites (Alt+F))
-    GPT-6.3-Astra Medium Alt+1 (Star: into the favourites (Alt+F))
-    GPT-6.2-Sol Medium Alt+2 (Star: into the favourites (Alt+F))
-    GPT-6.1 Terra Medium Alt+3 (Star: into the favourites (Alt+F))
-    GPT-6 Luna Medium Alt+4 (Star: into the favourites (Alt+F))
+    Gemini 4 Argon (Star: into the favourites (Alt+F))
+    Gemini 4 Carbon (Star: into the favourites (Alt+F))
+    Gemini 4 Hydrogen (Star: into the favourites (Alt+F))
+    GPT-6.3-Astra (Star: into the favourites (Alt+F))
+    GPT-6.2-Sol (Star: into the favourites (Alt+F))
+    GPT-6.1 Terra (Star: into the favourites (Alt+F))
+    GPT-6 Luna (Star: into the favourites (Alt+F))
     Nothing matches “GPT-5”: Backspace widens the search.
     |}];
   H.quiet h (fun () -> H.act h (Picker_query ""));
@@ -902,14 +902,14 @@ let%expect_test
      ((id "") (name gpt-7) (model backend:codex/gpt-7) (thinking default)
       (compaction (80)) (access ())))
     (Open_chip Model)
-    GPT-6.3-Astra Medium Alt+1 (Star: into the favourites (Alt+F))
-    gpt-7 Medium Alt+2 (Star: into the favourites (Alt+F))
+    GPT-6.3-Astra (Star: into the favourites (Alt+F))
+    gpt-7 (Star: into the favourites (Alt+F))
     Show 1 more
     Model_menu_more
     (Focus popover-filter)
-    GPT-6.3-Astra Medium Alt+1 (Star: into the favourites (Alt+F))
-    gpt-7 Medium Alt+2 (Star: into the favourites (Alt+F))
-    Mine Low Alt+3 (Star: into the favourites (Alt+F))
+    GPT-6.3-Astra (Star: into the favourites (Alt+F))
+    gpt-7 (Star: into the favourites (Alt+F))
+    Mine (Star: into the favourites (Alt+F))
     |}]
 ;;
 
@@ -949,7 +949,7 @@ let%expect_test
     {|
     (Open_chip Model)
     No presets available. (Add from catalogue)
-    DeepSeek Flash Medium Alt+1 (Star: into the favourites (Alt+F))
+    DeepSeek Flash (Star: into the favourites (Alt+F))
     No presets available. (Add from catalogue)
     (Edit_preset
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode ())))
@@ -1049,8 +1049,8 @@ let%expect_test
       (replacing ()) (catalogue false) (query "") (mode ())))
     New preset (Save and use)
     Close_dialog
-    GPT-6.3-Astra Medium Alt+1 (Star: into the favourites (Alt+F))
-    Fast Low Alt+2 (Star: into the favourites (Alt+F))
+    GPT-6.3-Astra (Star: into the favourites (Alt+F))
+    Fast (Star: into the favourites (Alt+F))
     (Open_chip Model)
     Reasoning
     (Off) (Minimal) (Low · default ✓) (Medium) (High) (Extra High) (Max)
@@ -1149,6 +1149,30 @@ let%expect_test
     (Edit_preset
      ((draft ()) (replacing ()) (catalogue true) (query "") (mode (Bridge))))
     No Bridge models available. Choose All engines or check Settings.
+    |}]
+;;
+
+let%expect_test "Every shipped preset shows reasoning without a catalogue" =
+  List.iter Preset_editor.shipped ~f:(fun p ->
+    printf "%s %s\n" p.name (Option.value_exn (Preset_editor.effort None p)));
+  [%expect
+    {|
+    GPT-6.3-Astra Medium
+    GPT-6.2-Sol Low
+    GPT-6.1 Terra Low
+    GPT-6 Luna Medium
+    Opus 5.6 Medium
+    Opus 5.5 Medium
+    Sonnet 5.6 Medium
+    Fable 5.2 Medium
+    Haiku 5.5 Medium
+    Gemini Helium High
+    Gemini 4 Hydrogen Medium
+    Gemini 4 Neon High
+    Gemini 4 Carbon Medium
+    Gemini 4 Argon Medium
+    DeepSeek V4 Pro High
+    DeepSeek Flash High
     |}]
 ;;
 
