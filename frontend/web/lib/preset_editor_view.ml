@@ -205,7 +205,7 @@ let view ?(embedded = false) (m : App.Model.t) (t : E.t) ~inject ~access_label =
             (Option.value_map approval ~default:"Keep current" ~f:access_label)
         ]
     in
-    let percent = Option.value p.compaction ~default:80 in
+    let percent = Option.value p.compaction ~default:60 in
     let compact = Option.is_some p.compaction in
     let unsupported =
       Option.exists m.state ~f:(fun state ->

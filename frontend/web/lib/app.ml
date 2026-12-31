@@ -5221,8 +5221,8 @@ let default_budget_command (m : Model.t) rest =
   | Set usd -> set_default m (Budget usd)
 ;;
 
-let compaction_summary config =
-  String.capitalize (Prigh_ui.Compaction_command.summary config)
+let compaction_summary (m : Model.t) config =
+  String.capitalize (Prigh_ui.Compaction_command.summary ~state:m.state config)
 ;;
 
 (* The backend resolves the model as /model does, and says which models
@@ -5278,7 +5278,7 @@ let compaction_command (m : Model.t) rest =
   then compaction_models_picker m
   else (
     match Prigh_ui.Compaction_command.parse rest with
-    | Show -> with_config m ~f:(fun c -> toast m (compaction_summary c))
+    | Show -> with_config m ~f:(fun c -> toast m (compaction_summary m c))
     | Error e -> error m (String.capitalize e)
     | (Set_at _ | Set_model _ | Set_mask _) as action -> set_compaction m action)
 ;;
@@ -5744,7 +5744,7 @@ let switch_number (m : Model.t) (key : Switched_off.Key.t) on =
     let default =
       match key with
       | Archive_days -> Config.default.archive_after_days
-      | Compact_at -> Float.of_int Config.default.compact_at_tokens
+      | Compact_at -> 200_000.
       | Budget -> New_default.budget_usd
     in
     set_number
@@ -11542,7 +11542,7 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
       toast { m with config = Some config } (auto_archive_summary config))
   | Compaction_saved, Ok json ->
     decode m json Config.of_json ~f:(fun config ->
-      toast { m with config = Some config } (compaction_summary config))
+      toast { m with config = Some config } (compaction_summary m config))
   | Memory_limits_saved field, Ok json ->
     decode m json Config.of_json ~f:(fun config ->
       toast { m with config = Some config } (memory_limit_summary config field))
@@ -13029,7 +13029,10 @@ let config_value (m : Model.t) (config : Config.t) (setting : Control_setting.t)
   | Approval_model ->
     Some (model config.approval_model ~default:"the session's")
   | Naming_model -> Some (model config.naming_model ~default:"the drafting one")
-  | Compact_at -> Some (sprintf "%d tokens" config.compact_at_tokens)
+  | Compact_at ->
+    if config.compact_at_tokens > 0
+    then Some (sprintf "%d tokens" config.compact_at_tokens)
+    else Some "Off"
   | Memory_note_limit ->
     Some
       (sprintf

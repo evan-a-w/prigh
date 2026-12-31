@@ -22,8 +22,9 @@ let window_only =
 let threshold t (model : Model.t) =
   if model.context_window > 0
   then (
-    let window = model.context_window * 4 / 5 in
-    Option.value_map t.max_tokens ~default:window ~f:(Int.min window))
+    match t.max_tokens with
+    | None -> model.context_window * 3 / 5
+    | Some cap -> Int.min cap (model.context_window * 4 / 5))
   else Option.value t.max_tokens ~default:0
 ;;
 

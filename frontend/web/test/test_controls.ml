@@ -456,6 +456,7 @@ let%expect_test "the context ring: idle, running, and what applies" =
         (H.state_json
            ~fields:
              [ "context_tokens", `Number "130000"
+             ; "compact_percent", `Number "80"
              ; "cost_usd", `Number "0.42"
              ; ( "usage"
                , Jsonaf.of_string
@@ -509,7 +510,7 @@ let%expect_test "the context ring: idle, running, and what applies" =
     Toggle_context_card
     (Rpc (method_ usage_limits) (params ()) (tag Usage_loaded))
     Context 180k / 200k
-    90% used · compacts at 160k (80%)
+    90% used · compacts at 120k (60%)
     This session $0.00
     Tokens 0 in · 0 out
     Status Working

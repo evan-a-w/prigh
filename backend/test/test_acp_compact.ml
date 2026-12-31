@@ -601,7 +601,7 @@ let%expect_test
   =
   with_agent
     { Script.default with
-      used = (fun turn -> if turn = 1 then 7000 else 0)
+      used = (fun turn -> if turn = 1 then 5000 else 0)
     ; native = (fun turn -> Option.some_if (turn = 2) {|"compactionId":"n1"|})
     }
   @@ fun agent ->
@@ -700,6 +700,17 @@ let%expect_test "context windows of external models" =
       , Some "Claude Sonnet 4.6 (Thinking)" )
     ; "acp:antigravity", "gpt-oss-120b", Some "GPT-OSS 120B (Medium)"
     ; "acp:antigravity", "default", None
+    ; "acp:antigravity", "gemini-4-neon-xhigh", None
+    ; "backend:acp:antigravity", "gemini-helium", None
+    ; "acp:antigravity", "opaque", Some "Gemini Helium (High)"
+    ; "acp:antigravity", "gemini-4-carbon", None
+    ; "acp:other", "gemini-4-neon", None
+    ; "claude", "claude-opus-4-6", None
+    ; "claude", "claude-opus-4-7", None
+    ; "backend:claude", "sonnet", Some "Sonnet 5.6"
+    ; "claude", "claude-haiku-5-5", None
+    ; "claude", "claude-fable-5-2", None
+    ; "claude", "claude-mythos-5", None
     ; "claude", "opus[1m]", Some "Opus (1M context)"
     ; "codex", "gpt-5", None
     ; "backend:codex", "gpt-5", None
@@ -714,26 +725,57 @@ let%expect_test "context windows of external models" =
         adapter
         id
         (External_model.model ~adapter ?name id).context_window);
-  let reported =
-    External_model.model
-      ~adapter:"codex"
-      ~context_window:872_000
-      "gpt-6.3-astra"
+  let resolved id =
+    let model =
+      External_model.model
+        ~adapter:"backend:claude"
+        ~name:"Opus 5.6"
+        ~resolved:id
+        "opus"
+    in
+    printf "resolved %s: %d\n" id model.context_window
   in
-  printf "reported: %d\n" reported.context_window;
+  List.iter
+    [ "claude-opus-5-6"; "claude-opus-4-6"; "claude-opus-4-6[1m]" ]
+    ~f:resolved;
+  let reported adapter id context_window =
+    let model = External_model.model ~adapter ~context_window id in
+    printf "reported %s: %d\n" adapter model.context_window
+  in
+  reported "codex" "gpt-6.3-astra" 872_000;
+  reported "backend:codex" "gpt-6.2-sol" 475_000;
+  reported "claude" "claude-opus-5-6" 200_000;
+  reported "acp:antigravity" "gemini-4-neon" 524_288;
   [%expect
     {|
     acp:antigravity/gemini-3.1-pro: 1048576
     acp:antigravity/claude-sonnet-4-6: 200000
     acp:antigravity/gpt-oss-120b: 131072
     acp:antigravity/default: 0
+    acp:antigravity/gemini-4-neon-xhigh: 512000
+    backend:acp:antigravity/gemini-helium: 512000
+    acp:antigravity/opaque: 512000
+    acp:antigravity/gemini-4-carbon: 1048576
+    acp:other/gemini-4-neon: 1048576
+    claude/claude-opus-4-6: 200000
+    claude/claude-opus-4-7: 1000000
+    backend:claude/sonnet: 1000000
+    claude/claude-haiku-5-5: 1000000
+    claude/claude-fable-5-2: 1000000
+    claude/claude-mythos-5: 1000000
     claude/opus[1m]: 1000000
     codex/gpt-5: 200000
     backend:codex/gpt-5: 200000
     backend:claude/default: 200000
     backend:claude/sonnet[1m]: 1000000
-    codex/gpt-6.3-astra: 272000
-    backend:codex/gpt-6.2-sol: 500000
-    reported: 872000
+    codex/gpt-6.3-astra: 258400
+    backend:codex/gpt-6.2-sol: 475000
+    resolved claude-opus-5-6: 1000000
+    resolved claude-opus-4-6: 200000
+    resolved claude-opus-4-6[1m]: 1000000
+    reported codex: 872000
+    reported backend:codex: 475000
+    reported claude: 200000
+    reported acp:antigravity: 524288
     |}]
 ;;

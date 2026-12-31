@@ -4,7 +4,7 @@ module H = Harness
 (* Settings' Compaction section: what [/compaction] sets, shown and set on
    the settings page. *)
 
-let config ?(at = 200_000) ?model ?(mask = true) () =
+let config ?(at = 0) ?model ?(mask = true) () =
   Jsonaf.to_string
     (`Object
         [ "scoped_models", `Array []
@@ -37,16 +37,22 @@ let%expect_test "the section: defaults, then each control" =
     {|
     Compaction
     Compact at
-    Also summarise once the context passes this many tokens (default 200k), not only at 80% of the model's window.
-    [200k] tokens
-    (Only at 80% of the model's window (/compaction at off))
+    By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage. No token limit.
+    (Set a token limit (/compaction at TOKENS))
     Mask old tool outputs
     Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
     (Keep old tool outputs (/compaction mask off))
-    input "Compact at, in tokens" -- /compaction at TOKENS, e.g. 150k or 200000
-    [switch] button "Compact at" -- Only at 80% of the model's window (/compaction at off)
+    [switch] button "Compact at" -- Set a token limit (/compaction at TOKENS)
     [switch] button "Mask old tool outputs" -- Keep old tool outputs (/compaction mask off)
     |}];
+  H.click h ~selector:".setting.compact-at .switch";
+  [%expect
+    {|
+    (Switch_number Compact_at true)
+    (Rpc (method_ set_config) (params ((config ((compact_at_tokens 200000)))))
+     (tag Compaction_saved))
+    |}];
+  H.quiet h (fun () -> H.reply h "set_config" (config ~at:200_000 ()));
   (* A threshold: typed, applied with Enter, shown at once and saved. *)
   H.act h (Compact_at_input "150k");
   H.key h "Enter" ~target:Field;
@@ -71,7 +77,7 @@ let%expect_test "the section: defaults, then each control" =
            #value="150k"
            @on_change
            @on_input/>
-    (Expire_toast (id 0) (after_ms 6000))
+    (Expire_toast (id 1) (after_ms 6000))
     Compaction: at 150k tokens, or 80% of the model's window if that is less; summaries by the conversation's model; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
     |}];
   (* Leaving the field ([change]) applies it too; the settings stay open. *)
@@ -85,7 +91,7 @@ let%expect_test "the section: defaults, then each control" =
     (Rpc (method_ set_config) (params ((config ((compact_at_tokens 120000)))))
      (tag Compaction_saved))
     [120k] tokens
-    (Only at 80% of the model's window (/compaction at off))
+    (Remove the token limit (/compaction at off))
     true
     |}];
   H.quiet h (fun () -> H.reply h "set_config" (config ~at:120_000 ()));
@@ -109,7 +115,7 @@ let%expect_test "the section: defaults, then each control" =
            #value="lots"
            @on_change
            @on_input/>
-    “lots” isn't a number of tokens: type one like 150k or 200000, or off to compact only at 80% of the window.
+    “lots” isn't a number of tokens: type one like 150k or 200000, or off to remove the token limit.
     |}];
   (* Typing again clears the error; Off (or typing off) turns it off. *)
   H.act h (Compact_at_input "15");
@@ -136,8 +142,8 @@ let%expect_test "the section: defaults, then each control" =
     (Rpc (method_ set_config) (params ((config ((compact_at_tokens 0)))))
      (tag Compaction_saved))
     Compact at
-    Also summarise once the context passes this many tokens (default 200k), not only at 80% of the model's window. Off: only at 80% of the window.
-    (Also at a number of tokens (/compaction at TOKENS))
+    By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage. No token limit.
+    (Set a token limit (/compaction at TOKENS))
     <button class="after:-inset-x-3 after:-inset-y-2 after:absolute aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 border border-transparent dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:data-unchecked:bg-input/80 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] data-checked:bg-primary data-disabled:cursor-not-allowed data-disabled:opacity-50 data-unchecked:bg-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 group-has-[:focus-visible]/field-label:border-transparent group-has-[:focus-visible]/field-label:ring-0 group/switch inline-flex items-center narrow:-my-3 narrow:[&>span]:relative narrow:before:absolute narrow:before:bg-input narrow:before:inset-x-[6px] narrow:before:inset-y-[13px] narrow:before:rounded-full narrow:before:transition-colors narrow:bg-transparent! narrow:border-0 narrow:data-checked:before:bg-primary narrow:h-11! narrow:px-[7px] narrow:w-11! outline-none peer relative rounded-full shrink-0 switch transition-all">
     |}];
   H.quiet h (fun () -> H.reply h "set_config" (config ~at:0 ()));
@@ -159,7 +165,7 @@ let%expect_test "the section: defaults, then each control" =
     (Rpc (method_ set_config) (params ((config ((compact_at_tokens 120000)))))
      (tag Compaction_saved))
     [120k] tokens
-    (Only at 80% of the model's window (/compaction at off))
+    (Remove the token limit (/compaction at off))
     |}];
   H.quiet h (fun () -> H.reply h "set_config" (config ~at:0 ()));
   (* With nothing typed, Enter accepts the page: it closes. *)
@@ -272,9 +278,9 @@ let%expect_test
     {|
     Compaction
     Compact at
-    Also summarise once the context passes this many tokens (default 200k), not only at 80% of the model's window.
+    By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage.
     [90k] tokens
-    (Only at 80% of the model's window (/compaction at off))
+    (Remove the token limit (/compaction at off))
     Mask old tool outputs
     Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
     (Mask old tool outputs (/compaction mask on))
@@ -287,7 +293,7 @@ let%expect_test
   [%expect
     {|
     [250k] tokens
-    (Only at 80% of the model's window (/compaction at off))
+    (Remove the token limit (/compaction at off))
     |}];
   (* A half-typed threshold is the page's: Esc drops it. *)
   H.act h (Compact_at_input "33");
@@ -299,7 +305,7 @@ let%expect_test
     Close_dialog
     (Focus editor)
     [250k] tokens
-    (Only at 80% of the model's window (/compaction at off))
+    (Remove the token limit (/compaction at off))
     |}];
   (* Another account: its own settings, once the backend sends them. *)
   H.act h (Compact_at_input "lots");
@@ -321,16 +327,15 @@ let%expect_test
     Dialog_accept
     Compaction
     Compact at
-    Also summarise once the context passes this many tokens (default 200k), not only at 80% of the model's window. Waiting for the backend's settings…
-    (Also at a number of tokens (/compaction at TOKENS))
+    By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage. Waiting for the backend's settings…
+    (Set a token limit (/compaction at TOKENS))
     Mask old tool outputs
     Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
     (Mask old tool outputs (/compaction mask on))
     Compaction
     Compact at
-    Also summarise once the context passes this many tokens (default 200k), not only at 80% of the model's window.
-    [200k] tokens
-    (Only at 80% of the model's window (/compaction at off))
+    By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage. No token limit.
+    (Set a token limit (/compaction at TOKENS))
     Mask old tool outputs
     Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
     (Keep old tool outputs (/compaction mask off))

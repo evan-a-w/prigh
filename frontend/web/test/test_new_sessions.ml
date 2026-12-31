@@ -26,6 +26,25 @@ let config fields =
   Jsonaf.to_string (`Object (("scoped_models", `Array []) :: fields))
 ;;
 
+let%expect_test "new sessions inherit preset percentages until reset" =
+  let module D = Prigh_web.New_default in
+  let preset = List.hd_exn Prigh_protocol.Model_preset.defaults in
+  let show config choice =
+    let config, _ = D.apply choice config in
+    print_s [%sexp (config.default_compact_percent : int option)];
+    config
+  in
+  let config = show Prigh_protocol.Config.default (Preset preset) in
+  let config = show config (Preset { preset with compaction = Some 80 }) in
+  ignore (show config (Model None) : Prigh_protocol.Config.t);
+  [%expect
+    {|
+    (60)
+    (80)
+    ()
+    |}]
+;;
+
 let section () =
   let h = H.create ~state:(H.state_json ~fields:[ "hosts", hosts ] ()) () in
   H.quiet h (fun () ->
@@ -155,7 +174,8 @@ let%expect_test
   H.text h ~selector:".settings-group-head";
   H.act h (Settings_section Notifications);
   H.text h ~selector:".setting.notify";
-  [%expect {|
+  [%expect
+    {|
     Defaults New sessions only
     Session list
     Limits

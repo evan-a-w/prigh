@@ -2570,14 +2570,14 @@ let compaction_eval_command =
          (optional int)
          ~doc:
            "TOKENS compact once the context exceeds this, if under 80% of the \
-            window; 0: off (default: config.json's compact_at_tokens)"
+            window; 0: use 60% (default: config.json's compact_at_tokens)"
      and threshold_tokens =
        flag
          "-threshold-tokens"
          (optional int)
          ~doc:
-           "TOKENS summarise above this (default: 80% of the window, or \
-            -compact-at when less, as the agent)"
+           "TOKENS summarise above this (default: 60% of the window, or \
+            -compact-at capped at 80%)"
      and keep_recent_tokens =
        flag
          "-keep-recent-tokens"

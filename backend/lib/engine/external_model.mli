@@ -37,8 +37,9 @@ val default_id : string
 
 (** A model of [adapter]'s, as the session's [Model.t]: free, with the
     context window and thinking levels the harness gave (when it did). Without
-    a window, its family's ({!known_window}); else, for Codex and Claude Code,
-    200k, and for an ACP agent 0: unknown. *)
+    a window, estimate from the harness and model (including Claude Code's
+    [resolved] id and Codex's 95% effective window) or {!known_window}.
+    Unknown models default to 200k for Codex and Claude Code, 0 for ACP. *)
 val model
   :  adapter:string
   -> ?name:string

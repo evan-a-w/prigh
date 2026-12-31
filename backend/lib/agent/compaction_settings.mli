@@ -9,8 +9,8 @@ open! Import
 
 type t =
   { max_tokens : int option
-    (** compact once the context exceeds this, even when it is under 80% of
-        the window ({!threshold}); [None]: 80% only *)
+    (** Explicit token or resolved percentage override, capped at 80% of
+        the window. [None] uses 60%. *)
   ; model : Model.t option (** the summariser; [None]: the conversation's *)
   ; mask_observations : bool
   ; computer_screenshots : int
@@ -21,12 +21,12 @@ type t =
   }
 [@@deriving sexp_of]
 
-(** 80% of the window, summarised by the conversation's model; masking on;
+(** 60% of the window, summarised by the conversation's model; masking on;
     3 to 8 computer screenshots. *)
 val window_only : t
 
 (** The input tokens above which a conversation held by [model] is
-    compacted: 80% of its window, or [t.max_tokens] when that is less. *)
+    compacted. With an unknown window only an explicit token cap applies. *)
 val threshold : t -> Model.t -> int
 
 (** True when [input_tokens] exceed {!threshold}. *)

@@ -253,7 +253,7 @@ let from_model (l : Llm.t) =
   ; model = l.key
   ; thinking = "default"
   ; access = None
-  ; compaction = Some 80
+  ; compaction = Some 60
   }
 ;;
 

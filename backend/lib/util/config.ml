@@ -213,7 +213,7 @@ let default =
   ; computer_stop_on_input = true
   ; computer_stop_keybind = Some default_computer_stop_keybind
   ; computer_monitor = None
-  ; compact_at_tokens = 200_000
+  ; compact_at_tokens = 0
   ; compaction_model = None
   ; naming_model = None
   ; approval_model = None
@@ -488,8 +488,8 @@ let of_json json =
     let%bind compact_at_tokens =
       let error () =
         Or_error.error_string
-          "config.compact_at_tokens must be a whole number of tokens (0: only \
-           at 80% of the model's window)"
+          "config.compact_at_tokens must be a whole number of tokens (0: use \
+           the session percentage or 60% of the model's window)"
       in
       match find "compact_at_tokens" with
       | None | Some `Null -> Ok default.compact_at_tokens
@@ -702,8 +702,41 @@ let write_fields ~home fields =
     Core_unix.rename ~src:tmp ~dst:path)
 ;;
 
+(* Old saves materialised the 200k default alongside the other settings.
+   A sparse file can be a hand-written cap. Mark new saves so even an
+   explicit 200k or built-in preset at 80% round-trips unchanged. *)
+let compaction_version = "compaction_version"
+
 let load ~home =
-  Or_error.bind (read_fields ~home) ~f:(fun f -> of_json (`Object f))
+  let open Or_error.Let_syntax in
+  let%bind fields = read_fields ~home in
+  let%map config = of_json (`Object fields) in
+  let has = List.Assoc.mem fields ~equal:String.equal in
+  if has compaction_version
+  then config
+  else (
+    let generated =
+      List.for_all
+        [ "scoped_models"
+        ; "approval_mode"
+        ; "default_thinking"
+        ; "mask_observations"
+        ; "compaction_model"
+        ; "trace"
+        ]
+        ~f:has
+    in
+    let compact_at_tokens =
+      if generated && config.compact_at_tokens = 200_000
+      then default.compact_at_tokens
+      else config.compact_at_tokens
+    in
+    let default_compact_percent =
+      match config.default_preset, config.default_compact_percent with
+      | Some id, Some 80 when String.is_prefix id ~prefix:"builtin:" -> None
+      | _, percent -> percent
+    in
+    { config with compact_at_tokens; default_compact_percent })
 ;;
 
 (* These fields are omitted from the JSON when no preset is selected. *)
@@ -748,7 +781,8 @@ let problems ~home =
     let unknown =
       List.filter_map fields ~f:(fun (name, _) ->
         if
-          List.mem known_fields name ~equal:String.equal
+          String.equal name compaction_version
+          || List.mem known_fields name ~equal:String.equal
           || List.mem retired_fields name ~equal:String.equal
         then None
         else if String.equal name "reminders"
@@ -805,6 +839,7 @@ let save ~home t =
       | `Object fields ->
         List.filter fields ~f:(fun (name, _) ->
           not (String.equal name "permissions"))
+        @ [ compaction_version, `Number "1" ]
       | _ -> assert false
     in
     (* [approval_mode] replaces [confirm_tools]. *)

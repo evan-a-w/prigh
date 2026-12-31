@@ -425,10 +425,10 @@ let%expect_test "codex: its models, picked and thought about per turn" =
     |}]
 ;;
 
-let%expect_test "bridge Codex: compact above 80% of the reported window" =
+let%expect_test "bridge Codex: compact above 60% of the reported window" =
   with_session
     ~adapter:(Codex_adapter.create ~backend_hosted:true ())
-    ~peer:(codex_with ~window:"3700" ~self_compact:false)
+    ~peer:(codex_with ~window:"5000" ~self_compact:false)
   @@ fun agent ->
   prompt agent "hi";
   show_model agent;
@@ -438,7 +438,7 @@ let%expect_test "bridge Codex: compact above 80% of the reported window" =
     assistant (backend:codex/gpt-5, End_turn): "done"
     codex got thread/compact/start
     notice: Codex compacted its context
-    model backend:codex/gpt-5 (GPT-5), thinking default, context 3020 of 3700
+    model backend:codex/gpt-5 (GPT-5), thinking default, context 3020 of 5000
     |}]
 ;;
 

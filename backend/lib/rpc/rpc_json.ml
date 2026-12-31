@@ -371,6 +371,8 @@ let state (s : Agent.State.t) =
        , Option.value_map s.computer_control ~default:`Null ~f:str )
      ; "session_rules", `Array (List.map s.session_rules ~f:str)
      ]
+     @ Option.value_map s.compact_percent ~default:[] ~f:(fun n ->
+       [ "compact_percent", int n ])
      @ (if List.is_empty s.allowed_calls
         then []
         else [ "allowed_calls", `Array (List.map s.allowed_calls ~f:str) ])

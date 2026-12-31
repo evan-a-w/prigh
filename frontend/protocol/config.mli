@@ -46,8 +46,8 @@ type t =
         [desktop] *)
   ; snippets : Snippet.t list (** [/snippet]'s, shared by every frontend *)
   ; compact_at_tokens : int
-    (** compact once the context exceeds this many tokens (or 80% of the
-        model's window, if less); [0]: at 80% only *)
+    (** Optional token limit, subject to the session percentage and the
+        80% ceiling. [0] uses the session percentage alone (default 60%). *)
   ; compaction_model : string option
     (** the model that writes compaction summaries; [None]: the
         conversation's *)

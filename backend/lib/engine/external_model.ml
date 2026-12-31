@@ -68,25 +68,57 @@ let known_window ~id ~name =
     Option.some_if (String.is_substring text ~substring:word) window)
 ;;
 
-(* Codex and Claude Code say their window after a turn: until then, one big
-   enough for their models. An ACP agent's model of no known family has no
-   window until its agent says (0). *)
-let window ~adapter ~id ~name =
-  match known_window ~id ~name with
-  | Some window -> window
-  | None ->
-    let adapter =
-      Option.value
-        (String.chop_prefix adapter ~prefix:"backend:")
-        ~default:adapter
+let normalise s =
+  String.lowercase s
+  |> String.map ~f:(function
+    | ' ' | '.' -> '-'
+    | c -> c)
+;;
+
+(* Claude Code needs an explicit 1M selection for Opus and Sonnet 4.6. *)
+let claude_window s =
+  let id = String.chop_prefix_if_exists (normalise s) ~prefix:"claude-" in
+  match id with
+  | "opus-4-6" | "sonnet-4-6" -> Some 200_000
+  | _ ->
+    Option.map
+      (Model.find ("anthropic/claude-" ^ id))
+      ~f:(fun m -> m.context_window)
+;;
+
+let antigravity_512k s =
+  let s = normalise s in
+  List.exists
+    [ "gemini-neon"; "gemini-4-neon"; "gemini-helium"; "gemini-4-helium" ]
+    ~f:(fun id -> String.equal s id || String.is_prefix s ~prefix:(id ^ "-"))
+;;
+
+let window ~adapter ~id ~name ~resolved =
+  let adapter = String.chop_prefix_if_exists adapter ~prefix:"backend:" in
+  let family = known_window ~id ~name in
+  match adapter, family with
+  | _, Some 1_000_000 -> 1_000_000
+  | "acp:antigravity", _
+    when antigravity_512k id || Option.exists name ~f:antigravity_512k ->
+    512_000
+  | "claude", _ ->
+    let window =
+      match resolved with
+      | Some canonical
+        when String.is_suffix (String.lowercase canonical) ~suffix:"[1m]" ->
+        Some 1_000_000
+      | Some canonical -> claude_window canonical
+      | None ->
+        Option.first_some (claude_window id) (Option.bind name ~f:claude_window)
     in
-    (match adapter with
-     | "codex" ->
-       (match Model.find ("openai-codex/" ^ id) with
-        | Some m -> m.context_window
-        | None -> 200_000)
-     | "claude" -> 200_000
-     | _ -> 0)
+    Option.value (Option.first_some window family) ~default:200_000
+  | _, Some window -> window
+  | "codex", None ->
+    (* Codex reports the effective window. Only its raw catalogue needs scaling. *)
+    (match Model.find ("openai-codex/" ^ id) with
+     | Some m -> m.context_window * 95 / 100
+     | None -> 200_000)
+  | _, None -> 0
 ;;
 
 let claude_versions =
@@ -101,12 +133,6 @@ let claude_versions =
 (* Only versioned, documented defaults. A CLI's current option can be
    a remembered user choice. See the model presets section of README.md. *)
 let documented_effort ~adapter ~resolved ~name id : Thinking.Level.t option =
-  let normalise s =
-    String.lowercase s
-    |> String.map ~f:(function
-      | ' ' | '.' -> '-'
-      | c -> c)
-  in
   let matches ids =
     let known s = List.mem ids (normalise s) ~equal:String.equal in
     match resolved with
@@ -151,7 +177,7 @@ let model
   ; name = Option.value name ~default:id
   ; context_window =
       Option.value_or_thunk context_window ~default:(fun () ->
-        window ~adapter ~id ~name)
+        window ~adapter ~id ~name ~resolved)
   ; max_output = 0
   ; thinking_levels
   ; can_disable_thinking

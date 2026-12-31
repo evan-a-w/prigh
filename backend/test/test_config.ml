@@ -21,7 +21,7 @@ let%expect_test "a missing file yields the default" =
       (computer_screenshots 3) (computer_screenshots_max 8)
       (computer_native true) (computer_stop_on_input true)
       (computer_stop_keybind (Ctrl+Shift+Escape)) (computer_monitor ())
-      (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
+      (compact_at_tokens 0) (compaction_model ()) (naming_model ())
       (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
       (trace Default)))
     |}]
@@ -113,7 +113,8 @@ let%expect_test "save then load round trips" =
       "memory_max_notes": 500,
       "trace": "detailed",
       "default_preset": "custom:review",
-      "default_compact_percent": 52
+      "default_compact_percent": 52,
+      "compaction_version": 1
     }
     (Ok
      ((scoped_models (anthropic/claude-fable-5 deepseek-v4-pro))
@@ -159,7 +160,7 @@ let%expect_test "unknown fields are ignored" =
       (computer_screenshots 3) (computer_screenshots_max 8)
       (computer_native true) (computer_stop_on_input true)
       (computer_stop_keybind (Ctrl+Shift+Escape)) (computer_monitor ())
-      (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
+      (compact_at_tokens 0) (compaction_model ()) (naming_model ())
       (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
       (trace Default)))
     |}]
@@ -275,7 +276,7 @@ let%expect_test "null defaults are unset" =
       (computer_screenshots 3) (computer_screenshots_max 8)
       (computer_native true) (computer_stop_on_input true)
       (computer_stop_keybind (Ctrl+Shift+Escape)) (computer_monitor ())
-      (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
+      (compact_at_tokens 0) (compaction_model ()) (naming_model ())
       (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
       (trace Default)))
     (Ok
@@ -290,7 +291,7 @@ let%expect_test "null defaults are unset" =
       (computer_screenshots 3) (computer_screenshots_max 8)
       (computer_native true) (computer_stop_on_input true)
       (computer_stop_keybind (Ctrl+Shift+Escape)) (computer_monitor ())
-      (compact_at_tokens 200000) (compaction_model ()) (naming_model ())
+      (compact_at_tokens 0) (compaction_model ()) (naming_model ())
       (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
       (trace Default)))
     |}]
@@ -347,7 +348,48 @@ let%expect_test "a leftover reminders setting says where reminders went" =
      computer_screenshots computer_screenshots_max computer_native
      computer_stop_on_input computer_stop_keybind computer_monitor
      compact_at_tokens compaction_model naming_model approval_model
-     memory_note_max_bytes memory_max_notes trace)
+     memory_note_max_bytes memory_max_notes trace compaction_version)
+    |}]
+;;
+
+let%expect_test "only old generated settings lose the implicit 200k cap" =
+  with_sandbox
+  @@ fun t ->
+  let home = t.dir in
+  let load () =
+    List.iter (Config.problems ~home) ~f:print_endline;
+    let c = Or_error.ok_exn (Config.load ~home) in
+    print_s
+      [%sexp
+        (c.compact_at_tokens : int), (c.default_compact_percent : int option)]
+  in
+  write t ".prigh/config.json" {|{"compact_at_tokens":200000}|};
+  load ();
+  let config =
+    { Config.default with
+      compact_at_tokens = 200_000
+    ; default_preset = Some "builtin:opus"
+    ; default_compact_percent = Some 80
+    }
+  in
+  let legacy config =
+    write t ".prigh/config.json" (Jsonaf.to_string (Config.to_json config));
+    load ()
+  in
+  legacy config;
+  legacy
+    { config with
+      compact_at_tokens = 150_000
+    ; default_preset = Some "custom:review"
+    };
+  Or_error.ok_exn (Config.save ~home config);
+  load ();
+  [%expect
+    {|
+    (200000 ())
+    (0 ())
+    (150000 (80))
+    (200000 (80))
     |}]
 ;;
 
@@ -376,7 +418,7 @@ let%expect_test "preset defaults load quietly and can be cleared" =
   ignore (load () : Config.t);
   [%expect
     {|
-    ((builtin:opus) (80))
+    ((builtin:opus) ())
     (() ())
     |}]
 ;;
@@ -406,7 +448,7 @@ let%expect_test "retired settings are ignored quietly and dropped on save" =
      computer_screenshots computer_screenshots_max computer_native
      computer_stop_on_input computer_stop_keybind computer_monitor
      compact_at_tokens compaction_model naming_model approval_model
-     memory_note_max_bytes memory_max_notes trace)
+     memory_note_max_bytes memory_max_notes trace compaction_version)
     |}]
 ;;
 

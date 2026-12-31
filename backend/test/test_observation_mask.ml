@@ -195,23 +195,23 @@ let%expect_test "when masking is worth it: relative to the compaction threshold"
            ~overflowed
            (plan saved)))
   in
-  (* 80% of the window: masks past half of it when that frees a tenth, past
+  (* At 60%, mask above 37.5% when that frees 7.5%, past
      the threshold too (only an overflow masks whatever it frees). *)
   show
     ~window:100_000
     ~cap:None
-    [ 40_000, false, 50_000
-    ; 50_000, false, 10_000
-    ; 50_001, false, 10_000
-    ; 60_000, false, 9_999
-    ; 60_000, false, 10_000
-    ; 90_000, false, 9_999
-    ; 90_000, false, 10_000
+    [ 30_000, false, 50_000
+    ; 37_500, false, 7_500
+    ; 37_501, false, 7_500
+    ; 60_000, false, 7_499
+    ; 60_000, false, 7_500
+    ; 90_000, false, 7_499
+    ; 90_000, false, 7_500
     ; 60_000, true, 5
     ; 0, true, 1
     ];
   (* A 1M window compacted at the 200k cap masks past 125k when that frees
-     25k, as a 250k window would; the window alone would wait for 500k. *)
+     25k. The window alone would wait for 375k. *)
   show
     ~window:1_000_000
     ~cap:(Some 200_000)
@@ -224,14 +224,14 @@ let%expect_test "when masking is worth it: relative to the compaction threshold"
   show ~window:1_000_000 ~cap:None [ 400_000, false, 30_000 ];
   [%expect
     {|
-    window 100000, cap none: compacts past 80000
-       40000 tokens, overflowed false, saves 50000: false
-       50000 tokens, overflowed false, saves 10000: false
-       50001 tokens, overflowed false, saves 10000: true
-       60000 tokens, overflowed false, saves  9999: false
-       60000 tokens, overflowed false, saves 10000: true
-       90000 tokens, overflowed false, saves  9999: false
-       90000 tokens, overflowed false, saves 10000: true
+    window 100000, cap none: compacts past 60000
+       30000 tokens, overflowed false, saves 50000: false
+       37500 tokens, overflowed false, saves  7500: false
+       37501 tokens, overflowed false, saves  7500: true
+       60000 tokens, overflowed false, saves  7499: false
+       60000 tokens, overflowed false, saves  7500: true
+       90000 tokens, overflowed false, saves  7499: false
+       90000 tokens, overflowed false, saves  7500: true
        60000 tokens, overflowed true , saves     5: true
            0 tokens, overflowed true , saves     1: true
     window 1000000, cap 200000: compacts past 200000
@@ -240,13 +240,13 @@ let%expect_test "when masking is worth it: relative to the compaction threshold"
       125001 tokens, overflowed false, saves 25000: true
       400000 tokens, overflowed false, saves 30000: true
       400000 tokens, overflowed false, saves 24999: false
-    window 1000000, cap none: compacts past 800000
+    window 1000000, cap none: compacts past 600000
       400000 tokens, overflowed false, saves 30000: false
     |}]
 ;;
 
-(* 40k tokens: masks past 20k when it frees 4k, summarises past 32k. *)
-let model = { Model.default with context_window = 40_000 }
+(* A 32k threshold masks past 20k when it frees 4k. *)
+let model = { Model.default with context_window = 53_334 }
 
 (* Reports the request's estimated size as its input tokens, as a real
    provider would. *)
@@ -445,7 +445,7 @@ let%expect_test "over the threshold, masking still waits for a large batch" =
 ;;
 
 let%expect_test "a capped window masks as early, relative to the cap" =
-  (* 400k tokens, compacted at the 32k cap: masks as the 40k window does. *)
+  (* 400k tokens, compacted at the 32k cap: masks as the smaller window does. *)
   let model = { model with context_window = 400_000 } in
   let replies =
     List.map (List.range 1 18) ~f:filler_call @ [ Reply.text "done" ]
@@ -479,7 +479,7 @@ let%expect_test "a capped window masks as early, relative to the cap" =
     request: 35 messages, ~22216 tokens, masked [c1 c2 c3 c4 c5 c6]
     added: 36 messages
     |}];
-  (* Without the cap, 36k tokens are far from 320k: nothing is masked. *)
+  (* Without the cap, 36k tokens are far from 240k: nothing is masked. *)
   run_loop ~model replies;
   [%expect
     {|

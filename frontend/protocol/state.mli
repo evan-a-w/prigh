@@ -62,6 +62,7 @@ type t =
   ; message_count : int
   ; usage : Usage.t
   ; cost_usd : float
+  ; compact_percent : int option [@sexp.option]
   ; context_tokens : int
   ; active_host : string (** [Host.id]; "backend" or a client id *)
   ; active_host_name : string option

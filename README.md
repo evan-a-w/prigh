@@ -395,8 +395,10 @@ Goose with `agents.goose`; Grok Build is not in nixpkgs.
 The 16 built-in presets are read-only and shared by all users. The menu
 shows those available on your account. Selecting one switches the session
 to **Full access** (`auto`), which allows tools to run without asking.
-Permission rules still apply. Auto-compaction starts at 80%
-of the context window or the configured token cap, whichever comes first.
+Permission rules still apply. By default, prigh requests compaction at 60%
+of the active model's context window. A 500,000-token window gives a
+300,000-token threshold. The engine can report a smaller usable window
+than the API advertises and can compact earlier on its own.
 
 | Engine | Built-in models | Reasoning default |
 |---|---|---|
@@ -406,6 +408,19 @@ of the context window or the configured token cap, whichever comes first.
 | Antigravity Bridge | Gemini 4 Hydrogen | [Medium](https://antigravity.google/blog/gemini-4-hydrogen-in-google-antigravity/) |
 | Antigravity Bridge | Gemini 4 Carbon, Gemini 4 Argon | Medium when supported |
 | API | DeepSeek V4 Pro, Flash | [High](https://api-docs.deepseek.com/guides/thinking_mode) |
+
+The context meter uses the window the engine reports. Before the first
+report, Bridge estimates the usable window. For example, [Codex](https://learn.chatgpt.com/docs/models)
+normally gives GPT-6.3 Astra 95% of 272,000 tokens (258,400 usable),
+so prigh starts compaction at 155,040. The [direct API](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+has a 1,050,000-token window, giving a threshold of 630,000.
+Changing the compaction threshold does not change the engine's window.
+
+Older generated config files stored the old 200,000-token limit even
+when you never chose one. Prigh treats that value in those files and
+the old built-in 80% setting as defaults. If you deliberately chose
+200,000, set it again after upgrading. Existing sessions with a saved
+percentage retain it until you reselect the preset.
 
 For built-ins and new sessions, prigh uses the model’s reported default,
 then its documented default, then Medium, then the first supported effort.
@@ -611,7 +626,7 @@ connect one and send again.
 | `approval_mode` | the mode new sessions start in | `/confirm` |
 | `permissions` | allow/ask/deny rules | edit by hand; `/permissions` shows them |
 | `approval_model`, `generate_model`, `naming_model`, `compaction_model` | models for `smart` approvals, drafting text, naming sessions, summaries | `/approval-model`, `/generate-model`, `/naming`, `/compaction` |
-| `compact_at_tokens`, `mask_observations` | when to compact, and whether to mask old tool output | `/compaction` |
+| `compact_at_tokens`, `mask_observations` | token override (0 uses the session percentage or 60%), and whether to mask old tool output | `/compaction` |
 | `max_budget_usd` | finite positive dollar limit, or `null` for none. A saved `/budget` (including `off`) overrides `-max-budget-usd`, which overrides this default | `/default-budget` |
 | `worktrees_dir` | where `/worktree new` puts worktrees (default `~/.prigh/worktrees`) | |
 | `notify`, `snippets`, `ask_user_timeout_seconds`, `auto_background_seconds` | notifications, snippets, question timeout, when commands go to the background (0: only after 4m50s) | `/notify`, `/snippet` |

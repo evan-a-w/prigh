@@ -126,7 +126,7 @@ let%expect_test "offline: each strategy on a session" =
     |}]
 ;;
 
-let%expect_test "offline: the defaults, and the aggregate over sessions" =
+let%expect_test "offline: aggregate over sessions at a fixed threshold" =
   with_sandbox
   @@ fun t ->
   let sessions = [ make_session t ~turns:4; make_session t ~turns:30 ] in
@@ -136,7 +136,10 @@ let%expect_test "offline: the defaults, and the aggregate over sessions" =
          sessions
          ~f:
            (Compaction_eval.session
-              { config with window = Some 30_000; threshold_tokens = None }))
+              { config with
+                window = Some 30_000
+              ; threshold_tokens = Some 24_000
+              }))
   in
   print_string (mask t (Compaction_eval.Report.to_table report));
   [%expect
@@ -456,7 +459,7 @@ let%expect_test "the threshold: the compaction settings' cap, or the flag" =
         report.threshold_tokens);
   [%expect
     {|
-    window 20000, cap none, -threshold-tokens none: summarise over 16000
+    window 20000, cap none, -threshold-tokens none: summarise over 12000
     window 20000, cap 12000, -threshold-tokens none: summarise over 12000
     window 20000, cap 50000, -threshold-tokens none: summarise over 16000
     window 20000, cap 12000, -threshold-tokens 9000: summarise over 9000

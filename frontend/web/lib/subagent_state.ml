@@ -106,6 +106,7 @@ let of_agent (s : State.t) ~models (a : Agents.Agent.t) ~transcript ~cost_usd =
   ; cost_usd =
       Option.value_or_thunk cost_usd ~default:(fun () ->
         List.sum (module Float) usages ~f:(Llm.cost_usd model))
+  ; compact_percent = None
   ; context_tokens =
       (match List.last usages with
        | Some u -> Float.iround_nearest_exn (u.input +. u.output)

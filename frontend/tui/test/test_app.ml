@@ -5518,7 +5518,7 @@ let%expect_test
       (archive_after_days 7)
       (notify             bell)
       (snippets ())
-      (compact_at_tokens 200000)
+      (compact_at_tokens 0)
       (compaction_model ())
       (mask_observations true)
       (generate_model        ())
@@ -5547,7 +5547,7 @@ let%expect_test
       (archive_after_days 7)
       (notify             bell)
       (snippets ())
-      (compact_at_tokens 200000)
+      (compact_at_tokens 0)
       (compaction_model ())
       (mask_observations true)
       (generate_model        ())
@@ -5890,8 +5890,8 @@ let%expect_test "status context percentage is green/yellow/red" =
     print_s [%sexp (style : Style.t option)]
   in
   show 40;
+  show 50;
   show 60;
-  show 85;
   [%expect
     {|
     ((
@@ -6540,7 +6540,7 @@ let%expect_test "/change_default saves the model and thinking level" =
       (archive_after_days 7)
       (notify             bell)
       (snippets ())
-      (compact_at_tokens 200000)
+      (compact_at_tokens 0)
       (compaction_model ())
       (mask_observations true)
       (generate_model        ())
@@ -9652,7 +9652,7 @@ let%expect_test
   [%expect
     {|
     [gray]/work[/]  [gray]M[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [gray]ctx:0.8%/200k[/]  [gray]$0.01[/]
-    [gray]/work[/]  [gray]M[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [yellow]ctx:60%/200k[/]  [gray]$0.01[/]
+    [gray]/work[/]  [gray]M[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [red]ctx:60%/200k[/]  [gray]$0.01[/]
     [gray]/work[/]  [gray]M[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [red]ctx:85%/200k[/]  [gray]$0.01[/]
     [gray]/work[/]  [gray]M[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]ctx:0.0%/200k[/]  [gray]$0.01[/]  [yellow]⠋ working · Esc aborts · Enter steers[/]
     (Rpc (method_ set_thinking) (params ((thinking default))) (tag Show_error))

@@ -90,6 +90,7 @@ type t =
   ; message_count : int
   ; usage : Usage.t
   ; cost_usd : float
+  ; compact_percent : int option [@sexp.option]
   ; context_tokens : int
   ; active_host : string (** [Host.id]; "backend" or a client id *)
   ; active_host_name : string option
@@ -139,6 +140,11 @@ let of_json j =
   let%bind message_count = Json.int_field j "message_count" in
   let%bind usage = Json.object_field j "usage" >>= Usage.of_json in
   let%bind cost_usd = Json.float_field j "cost_usd" in
+  let%bind compact_percent =
+    match Json.field j "compact_percent" with
+    | None | Some `Null -> Ok None
+    | Some _ -> Or_error.map (Json.int_field j "compact_percent") ~f:Option.some
+  in
   let%bind context_tokens = Json.int_field j "context_tokens" in
   let%bind active_host =
     match Json.string_field j "active_host" with
@@ -209,6 +215,7 @@ let of_json j =
   ; message_count
   ; usage
   ; cost_usd
+  ; compact_percent
   ; context_tokens
   ; active_host
   ; active_host_name

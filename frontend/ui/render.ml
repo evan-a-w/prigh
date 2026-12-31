@@ -30,10 +30,10 @@ let level_style : Loop_status.Level.t -> Style.t = function
   | Over -> Style.fg Red
 ;;
 
-let context_style percent =
-  if percent >= 80
+let context_style ~threshold percent =
+  if Float.(percent >= threshold)
   then Style.fg Red
-  else if percent >= 50
+  else if Float.(percent >= max 1. (threshold - 15.))
   then attention
   else gray
 ;;
@@ -961,9 +961,13 @@ let status (m : App.Model.t) : Content.Line.t =
     let base = gray in
     let context =
       if s.model.context_window > 0
-      then 100 * s.context_tokens / s.model.context_window
-      else 0
+      then
+        100.
+        *. Float.of_int s.context_tokens
+        /. Float.of_int s.model.context_window
+      else 0.
     in
+    let threshold = Compaction_command.threshold m.config s in
     (* Each part after the model carries a priority: at narrow widths the mode
        hint and context survive before think, the mode and the cost, those
        before view. Display order is fixed. *)
@@ -1000,7 +1004,7 @@ let status (m : App.Model.t) : Content.Line.t =
           ~default:[]
           ~f:(fun summary ->
             [ 3, [ span ~style:attention ("filter: " ^ summary) ] ])
-      @ [ 2, [ span ~style:(context_style context) (context_text s) ]
+      @ [ 2, [ span ~style:(context_style ~threshold context) (context_text s) ]
         ; ( 4
           , match Loop_status.budget_part s with
             | None -> [ span ~style:base (Loop_status.cost s) ]

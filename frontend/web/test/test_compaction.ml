@@ -12,7 +12,7 @@ let run h command =
 
 let toasts h = H.text h ~selector:".toast"
 
-let config ?(at = 200_000) ?model ?(mask = true) () =
+let config ?(at = 0) ?model ?(mask = true) () =
   Jsonaf.to_string
     (`Object
         [ "scoped_models", `Array []
@@ -40,7 +40,7 @@ let%expect_test "/compaction shows, sets only its own field, and refusals" =
     (Rpc (method_ push_pref)
      (params ((key history) (value /compaction) (max 500))) (tag Ignore))
     (Expire_toast (id 0) (after_ms 6000))
-    Compaction: at 200k tokens, or 80% of the model's window if that is less; summaries by the conversation's model; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
+    Compaction: at 60% of the model's window; summaries by the conversation's model; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
     |}];
   run h "/compaction at 150k";
   H.reply h "set_config" (config ~at:150_000 ());
@@ -108,7 +108,7 @@ let%expect_test "/compaction shows, sets only its own field, and refusals" =
     (Rpc (method_ push_pref)
      (params ((key history) (value "/compaction at lots") (max 500)))
      (tag Ignore))
-    "lots" is not a number of tokens (e.g. 150k or 200000; off: at 80% of the model's window only); usage: /compaction, /compaction at TOKENS|off, /compaction model MODEL|off or /compaction mask on|off (Dismiss)
+    "lots" is not a number of tokens (e.g. 150k or 200000; off: remove the token limit); usage: /compaction, /compaction at TOKENS|off, /compaction model MODEL|off or /compaction mask on|off (Dismiss)
     |}]
 ;;
 
@@ -133,7 +133,7 @@ let%expect_test "/compaction mask: completed, then set" =
     (Rpc (method_ set_config) (params ((config ((mask_observations false)))))
      (tag Compaction_saved))
     (Expire_toast (id 0) (after_ms 6000))
-    Compaction: at 200k tokens, or 80% of the model's window if that is less; summaries by the conversation's model; observation masking off (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
+    Compaction: at 60% of the model's window; summaries by the conversation's model; observation masking off (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
     (false)
     |}]
 ;;
