@@ -15,13 +15,13 @@
 
 /* Keep the current name in view. Only the ancestors scroll when even
    their shortened labels no longer fit. */
-.session-crumbs .session-owners { flex: none; max-width: 70%; }
-.session-owners > ol { overflow-x: auto; scrollbar-width: thin; }
-.session-owners > ol > li { flex: none; }
+.session-crumbs .session-owners { flex: none; max-width: 65%; }
+.session-owners > ol { overflow-x: auto; scrollbar-width: none; }
+.session-owners > ol::-webkit-scrollbar { display: none; }
+.session-owners > ol > li { flex: none; max-width: 100%; }
 .session-owner a { min-width: 44px; max-width: 22rem; line-height: 32px; }
 .session-owner a:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .app.narrow .session-owner a { max-width: min(36vw, 12rem); line-height: 44px; }
-.app.narrow .session-owners > ol { scrollbar-width: none; }
 
 /* Slide the fade into view as the first ancestor scrolls off the edge. */
 @supports (animation-timeline: scroll(self x)) {

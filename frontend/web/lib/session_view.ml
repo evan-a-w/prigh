@@ -187,7 +187,7 @@ let breadcrumb (m : App.Model.t) ~inject (state : State.t) =
   let module B = Loon.Breadcrumb in
   let separator =
     B.separator
-      ~class_:"text-muted-foreground/60"
+      ~class_:"shrink-0 text-muted-foreground"
       ~children:[ Node.text "/" ]
       ()
   in
@@ -238,25 +238,26 @@ let breadcrumb (m : App.Model.t) ~inject (state : State.t) =
       ])
   in
   let ancestors =
-    List.concat_map state.session_ancestors ~f:(fun a ->
+    List.map state.session_ancestors ~f:(fun a ->
       let title =
         match List.find m.sessions ~f:(fun s -> String.equal s.id a.id) with
         | Some s -> Session_list.title s
         | None -> a.name
       in
-      [ B.item
-          ~class_:"session-owner"
-          [ B.link
-              ~class_:"truncate"
-              ~href:(Session_link.href a.id)
-              ~attrs:
-                [ Attr.title title
-                ; Attr.create Session_link_view.id_attribute a.id
-                ]
-              [ Node.text title ]
-          ]
-      ; separator
-      ])
+      B.item
+        ~class_:"session-owner"
+        [ B.link
+            ~class_:"truncate"
+            ~href:(Session_link.href a.id)
+            ~attrs:
+              [ Attr.title title
+              ; Attr.create Session_link_view.id_attribute a.id
+              ; Attr.on_focus (fun _ ->
+                  Loon.Scroll.into_view ".session-owner a:focus-visible")
+              ]
+            [ Node.text title ]
+        ])
+    |> List.intersperse ~sep:separator
   in
   B.root
     ~class_:"loon session-crumbs min-w-0"
@@ -268,6 +269,7 @@ let breadcrumb (m : App.Model.t) ~inject (state : State.t) =
             [ B.item
                 ~class_:"session-owners min-w-0"
                 [ B.list ~class_:"flex-nowrap min-w-0" ancestors ]
+            ; separator
             ])
          @ [ B.item
                ~class_:

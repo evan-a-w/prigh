@@ -689,7 +689,12 @@ let known_fields =
 (* Settings of features since removed: ignored without a word, and dropped
    when the file is next saved. *)
 let retired_fields =
-  [ "dictation_model"; "default_chat_mode"; "chat_model"; "chat_thinking" ]
+  [ "dictation_model"
+  ; "default_chat_mode"
+  ; "chat_model"
+  ; "chat_thinking"
+  ; "goal_max_continuations"
+  ]
 ;;
 
 let problems ~home =

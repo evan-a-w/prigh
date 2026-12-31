@@ -26,9 +26,9 @@ for (const d of [home, repo]) mkdirSync(d, { recursive: true });
 writeFileSync(join(dir, "script.json"), JSON.stringify([
   {
     text: "handing it over",
-    tool_calls: [{ id: "s1", name: "subagent", arguments: { task: "Count the modules" } }],
+    tool_calls: [{ id: "s1", name: "subagent", arguments: { task: "Count to 50" } }],
   },
-  ...Array(10).fill({ text: "There are 42 modules." }),
+  ...Array(10).fill({ text: "1, 2, 3, …, 50." }),
 ]));
 
 const git = (cwd, ...args) =>
@@ -44,7 +44,7 @@ writeFileSync(join(feat, "README.md"), "# Repo\n\nChanged.\n");
 // sessions are hidden, so their links must work without sidebar entries.
 const sessions = join(home, ".prigh", "sessions");
 mkdirSync(sessions, { recursive: true });
-const chain = ["Review the module dependency graph", "Imports", "Cycles", "Check libraries", "Report"];
+const chain = ["Review the module dependency graph and document all circular imports across libraries", "Imports", "Cycles", "Check libraries", "Report"];
 const sessionId = i => `abcde0000000000${i}`;
 chain.forEach((name, i) => {
   const id = sessionId(i);
@@ -142,26 +142,34 @@ try {
   await page.locator("form button[type=submit]").click();
   await editor().waitFor();
 
-  await editor().fill("Count the modules with a subagent");
+  await editor().fill("Count to 50 with a subagent");
   await editor().press("Enter");
-  await page.locator(".chat", { hasText: "There are 42 modules." }).first().waitFor();
+  await page.locator(".chat", { hasText: "1, 2, 3, …, 50." }).first().waitFor();
   await idle();
   await open();
-  await popup.getByRole("button", {name:"Subagents", exact:true}).waitFor();
-  await popup.locator(".related-session", {hasText:"Done"}).waitFor();
-  if (/\d+ agent/.test(await trigger.innerText()))
-    throw new Error("Completed child counted as active");
+  await popup.locator(".quick-empty").waitFor();
+  if (await popup.getByText("This session", {exact:true}).count() ||
+      await popup.locator(".related-session, .session-tree").count() ||
+      await popup.getByText("Subagents", {exact:true}).count() ||
+      /\d+ agent/.test(await trigger.innerText()))
+    throw new Error("Finished child shown as active");
   await screenshot("idle");
-  await popup.locator(".related-session", { hasText: "Count the modules" }).click();
-  await page.locator("#chat .note-text", { hasText: "Count the modules" }).waitFor();
-  const childRow = page.locator(".sidebar .session.selected .session-title", { hasText: "Count the modules" });
+  await popup.locator(".quick-history").click();
+  await popup.locator(".quick-finished").click();
+  const child = popup.getByRole("button", { name: /^Count to 50, Done/ });
+  if (await child.innerText() !== "Count to 50")
+    throw new Error("Finished child should show only its name");
+  await screenshot("single finished child");
+  await child.click();
+  await page.locator("#chat .note-text", { hasText: "Count to 50" }).waitFor();
+  const childRow = page.locator(".sidebar .session.selected .session-title", { hasText: "Count to 50" });
   await command("/unhide");
   await childRow.waitFor();
   await command("/hide");
   await childRow.waitFor({ state: "detached" });
   await open();
   await popup.locator(".related-session", { hasText: "Parent" }).click();
-  await page.locator("#chat", { hasText: "Count the modules with a subagent" }).waitFor();
+  await page.locator("#chat", { hasText: "Count to 50 with a subagent" }).waitFor();
 
   await command("!&echo started; sleep 600");
   await trigger.filter({ hasText: "1 job" }).waitFor();
@@ -188,7 +196,7 @@ try {
   await popup.locator(".quick-history").click();
   await popup.locator(".quick-failed").waitFor();
   await idle();
-  if (await popup.locator(".session-card-job, .session-card-agent").count())
+  if (await popup.locator(".session-card-job, .session-card-agent, .related-session").count())
     throw new Error("History initially shows completed rows");
   await screenshot("history");
   await popup.locator(".quick-failed").click();
@@ -228,16 +236,16 @@ try {
 
   // A hidden child is still reachable from History after reloading the parent.
   await page.reload();
-  await page.locator("#chat", { hasText: "Count the modules with a subagent" }).waitFor();
+  await page.locator("#chat", { hasText: "Count to 50 with a subagent" }).waitFor();
   await open();
   await popup.locator(".quick-history").click();
   await popup.locator(".quick-finished").click();
-  const finishedChild = popup.locator(".session-card-agent", {hasText:"Count the modules"});
+  const finishedChild = popup.locator(".related-session", {hasText:"Count to 50"});
   await finishedChild.waitFor();
   await screenshot("finished child history");
   await finishedChild.click();
-  await page.locator("#chat .note-text", {hasText:"Count the modules"}).waitFor();
-  await page.locator("#chat", {hasText:"There are 42 modules."}).waitFor();
+  await page.locator("#chat .note-text", {hasText:"Count to 50"}).waitFor();
+  await page.locator("#chat", {hasText:"1, 2, 3, …, 50."}).waitFor();
   section("child session");
   console.log("composer:", await editor().count());
   console.log("visible task:", await page.locator("#chat .note-text").first().isVisible());
@@ -247,7 +255,7 @@ try {
   const owner = page.locator(".session-crumbs a[data-session-link]");
   await owner.waitFor();
   await owner.click();
-  await page.locator("#chat", {hasText:"Count the modules with a subagent"}).waitFor();
+  await page.locator("#chat", {hasText:"Count to 50 with a subagent"}).waitFor();
   console.log("returned to parent");
   if (await page.locator(".session-crumbs a, .session-crumbs [data-slot=breadcrumb-separator]").count())
     throw new Error("Root header should contain only the current title");
@@ -270,6 +278,72 @@ try {
   await editor().click();
   await popup.waitFor({ state: "hidden" });
 
+  const checkPath = async (p, label, touch) => {
+    const deep = new URL(childUrl);
+    const owners = p.locator(".session-owners a");
+    const check = async (depth, atEnd = false) => {
+      if (await p.evaluate(({ depth, atEnd, touch }) => {
+        const list = document.querySelector(".session-owners > ol");
+        const box = list.getBoundingClientRect();
+        const title = document.querySelector(".chrome-title-text").getBoundingClientRect();
+        const right = document.querySelector(".chrome-right, .chrome-tools").getBoundingClientRect();
+        const links = [...list.querySelectorAll("a")];
+        const slashes = [...document.querySelectorAll(".session-crumbs [data-slot=breadcrumb-separator]")];
+        const slash = slashes.at(-1).getBoundingClientRect();
+        const items = [...list.querySelectorAll("a, [data-slot=breadcrumb-separator]")];
+        return document.documentElement.scrollWidth > innerWidth || title.width < 1 ||
+          title.right > right.left || list.offsetHeight !== list.clientHeight ||
+          (CSS.supports("scrollbar-width: none") && getComputedStyle(list).scrollbarWidth !== "none") ||
+          slashes.length !== depth || slashes.some(s => s.textContent !== "/") ||
+          slash.width < 1 || slash.left < box.right || slash.right > title.left ||
+          (depth === 1 && links[0].scrollWidth <= links[0].clientWidth) ||
+          (atEnd && links.at(-1).getBoundingClientRect().right > box.right + 1) ||
+          items.some((item, i) => i > 0 &&
+            item.getBoundingClientRect().left < items[i - 1].getBoundingClientRect().right - 0.5) ||
+          links.some(a => {
+            const r = a.getBoundingClientRect();
+            return r.width < 44 || (touch && r.height < 44);
+          });
+      }, { depth, atEnd, touch })) throw new Error(`Breadcrumb layout failed on ${label} at depth ${depth}`);
+    };
+    deep.searchParams.set("session", sessionId(1));
+    await p.goto(deep.href);
+    await owners.first().waitFor();
+    await check(1, true);
+    await screenshot(`${label} long parent`, p);
+    deep.searchParams.set("session", sessionId(chain.length - 1));
+    await p.goto(deep.href);
+    await owners.nth(chain.length - 2).waitFor();
+    if ((await owners.allTextContents()).join("/") !== chain.slice(0, -1).join("/"))
+      throw new Error("Ancestor order changed on reload");
+    await check(chain.length - 1);
+    if (touch) await owners.last().scrollIntoViewIfNeeded();
+    else {
+      await owners.first().focus();
+      for (let i = 1; i < chain.length - 1; i++) await p.keyboard.press("Tab");
+      // Tab can finish before the browser has scrolled the focused link into view.
+      await p.waitForFunction(() => {
+        const list = document.querySelector(".session-owners > ol");
+        const last = list.querySelector("li:last-child a");
+        return document.activeElement === last &&
+          last.getBoundingClientRect().right <= list.getBoundingClientRect().right + 1;
+      });
+    }
+    if (touch && engineName === "chromium") {
+      await p.waitForFunction(() => {
+        const list = document.querySelector(".session-owners > ol");
+        const style = getComputedStyle(list);
+        return list.scrollLeft >= 24 && style.maskImage !== "none" &&
+          parseFloat(style.maskPosition) === 0;
+      });
+    }
+    await check(chain.length - 1, true);
+    await screenshot(`${label} nested`, p);
+    if (touch) await owners.last().tap();
+    else await p.keyboard.press("Enter");
+    await p.locator(".chrome-title-text", { hasText: chain.at(-2) }).waitFor();
+  };
+
   // Phones: no card beside the chat; the ⋯ sheet opens it as a sheet.
   for (const [w, h] of [[390, 844], [320, 640]]) {
     const phone = await browser.newContext({
@@ -283,7 +357,7 @@ try {
     await p.locator("form input[type=password]").fill(token).catch(() => {});
     if (await p.locator("form button[type=submit]").count()) await p.locator("form button[type=submit]").click();
     await p.locator(".composer textarea").waitFor();
-    await p.locator(".chat", { hasText: "There are 42 modules." }).first().waitFor();
+    await p.locator(".chat", { hasText: "1, 2, 3, …, 50." }).first().waitFor();
     section(`a phone, ${w}x${h}`);
     console.log(`card beside the chat: ${await p.locator(".session-card-anchor").count()}`);
     await p.locator(".more-toggle").tap();
@@ -302,6 +376,9 @@ try {
         `rows 44px or more: ${rows.every(h => h >= 44)} (${rows.length})`;
     }));
     await screenshot(`phone ${w}x${h} sheet`, p);
+    await sheet.getByRole("button", { name: /^History 1$/ }).tap();
+    await sheet.getByRole("button", { name: /^Count to 50, Done/ }).waitFor();
+    await screenshot(`phone ${w}x${h} history`, p);
     await p.keyboard.press("Escape");
     await p.waitForSelector(".session-card.sheet", { state: "detached" });
     console.log("Esc closes it");
@@ -316,43 +393,23 @@ try {
     })) throw new Error("Child breadcrumb does not fit the phone strip");
     await screenshot(`phone ${w}x${h} child`, p);
     await parentLink.tap();
-    await p.locator("#chat", { hasText: "Count the modules with a subagent" }).waitFor();
-    const deep = new URL(childUrl);
-    deep.searchParams.set("session", sessionId(chain.length - 1));
-    await p.goto(deep.href);
-    const owners = p.locator(".session-owners a");
-    await owners.nth(chain.length - 2).waitFor();
-    if ((await owners.allTextContents()).join("/") !== chain.slice(0, -1).join("/"))
-      throw new Error("Ancestor order changed on reload");
-    await owners.last().scrollIntoViewIfNeeded();
-    if (engineName === "chromium") {
-      await p.waitForFunction(() => {
-        const list = document.querySelector(".session-owners > ol");
-        const style = getComputedStyle(list);
-        return list.scrollLeft >= 24 && style.maskImage !== "none" &&
-          parseFloat(style.maskPosition) === 0;
+    await p.locator("#chat", { hasText: "Count to 50 with a subagent" }).waitFor();
+    await checkPath(p, `phone ${w}x${h}`, true);
+    if (engineName === "chromium" && w === 390) {
+      await p.addInitScript(() => {
+        const match = window.matchMedia.bind(window);
+        window.matchMedia = q => q === "(display-mode: standalone)" ? match("all") : match(q);
       });
+      const cdp = await phone.newCDPSession(p);
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", {
+        insets: { top: 47, bottom: 34, left: 0, right: 0 },
+      });
+      await checkPath(p, "standalone", true);
     }
-    await screenshot(`phone ${w}x${h} nested`, p);
-    if (await p.evaluate(() => {
-      const title = document.querySelector(".chrome-title-text").getBoundingClientRect();
-      const links = [...document.querySelectorAll(".session-owners a")];
-      const last = links.at(-1).getBoundingClientRect();
-      const items = [...document.querySelectorAll(".session-owners a, .session-owners [data-slot=breadcrumb-separator]")];
-      const overlap = items.some((item, i) => i > 0 &&
-        item.getBoundingClientRect().left < items[i - 1].getBoundingClientRect().right - 0.5);
-      return document.documentElement.scrollWidth > innerWidth || title.width < 1 ||
-        title.right > document.querySelector(".chrome-right").getBoundingClientRect().left ||
-        overlap || last.right > title.left || links.some(a => {
-          const r = a.getBoundingClientRect();
-          return r.width < 44 || r.height < 44;
-        });
-    })) throw new Error("Deep breadcrumbs do not fit the phone strip");
-    await owners.last().tap();
-    await p.locator(".chrome-title-text", { hasText: chain.at(-2) }).waitFor();
     await phone.close();
   }
 
+  await checkPath(page, "desktop", false);
   section("errors");
   console.log(errors.length ? errors.join("\n") : "none");
 } catch (error) {

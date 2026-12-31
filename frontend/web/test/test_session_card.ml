@@ -660,9 +660,49 @@ let%expect_test "toolbar shows only active counts beside the pulse" =
     []
     [1 job]
     [2 jobs]
-    [1 agent]
-    [3 agents]
-    [3 agents · 2 jobs]
+    []
+    [2 agents]
+    [2 agents · 2 jobs]
+    |}]
+;;
+
+let%expect_test "children move from activity to blocked to history" =
+  let state status =
+    let tree =
+      Jsonaf.of_string
+        (sprintf
+           {|[{"id":"s1","name":"Parent","parent":null,"status":"Working","reason":""},
+      {"id":"child","name":"Review","parent":"s1","status":%S,"reason":%S}]|}
+           status
+           (if String.equal status "Blocked" then "Need input" else ""))
+    in
+    H.state_json ~fields:[ "session_tree", tree ] ()
+  in
+  let h = H.create ~state:(state "Working") () in
+  open_activity h;
+  let show () =
+    let text selector = H.texts h ~selector |> String.concat ~sep:" " in
+    printf "[%s] %s\n" (text "#quick-look-trigger") (text ".quick-popover")
+  in
+  show ();
+  List.iter [ "Partially blocked"; "Blocked"; "Done" ] ~f:(fun status ->
+    H.quiet h (fun () ->
+      H.act h (Reply (State, Ok (Jsonaf.of_string (state status)))));
+    show ());
+  H.quiet h (fun () ->
+    H.click h ~selector:".quick-history";
+    H.click h ~selector:".quick-finished");
+  show ();
+  [%expect
+    {|
+    (Session_card (Sheet true))
+    [1 agent] Running now Subagents Review Working History
+    [1 agent] Running now Subagents Review Partially blocked History
+    [] Session activity Blocked Review Blocked Need input History
+    [] Session activity Nothing running History
+    (Session_card (Fold History))
+    (Session_card (Fold Finished))
+    [] History Finished 1 Review
     |}]
 ;;
 
