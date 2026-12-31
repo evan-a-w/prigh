@@ -127,6 +127,12 @@ let table =
         ~doing:"Checking on subagents"
         ~one:"checked on subagents"
         ~many:"checked on subagents # times" )
+  ; ( [ "subagent_finish" ]
+    , Phrase.v
+        "subagent_finish"
+        ~doing:"Finishing a subagent"
+        ~one:"finished a subagent"
+        ~many:"finished # subagents" )
   ; ( [ "subagent_cancel" ]
     , Phrase.v
         "subagent_cancel"

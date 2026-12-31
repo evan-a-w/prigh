@@ -647,9 +647,12 @@ engine, model and thinking combinations. Choosing another model or engine
 follows the usual tool permissions. Remote hosts still require permission.
 `session_status` lists the parent
 and children and lets the model explain unfinished work. Child replies
-wake the parent, and `subagent_message` works in either direction. The
-session log preserves delivered messages. Messages still waiting in the
-mailbox when the backend stops are held only in memory.
+wake the parent, and `subagent_message` works in either direction. A parent
+can use `subagent_finish` with a blocked direct child’s ID to move it to
+History without waking it. Running or queued work must finish first.
+Use `subagent_continue` to resume it later. The session log preserves
+delivered messages. Messages still waiting in the mailbox when the backend
+stops are held only in memory.
 
 ### Keys
 

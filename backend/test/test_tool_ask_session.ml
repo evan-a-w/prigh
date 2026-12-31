@@ -841,6 +841,44 @@ let%expect_test
   in
   visibility `False;
   visibility `True;
+  let finish target = rpc "subagent_finish" [ "id", `String target ] in
+  printf
+    "reject parent: %b\n"
+    (String.is_substring (finish (id parent)) ~substring:"direct child");
+  ignore (rpc "switch_session" [ "path", `String (id parent) ] : string);
+  Agent.report_status agent Partially_blocked "Still working";
+  printf
+    "reject active: %b\n"
+    (String.is_substring (finish child.id) ~substring:"Wait for the child");
+  Agent.report_status agent Blocked "Need input";
+  Session_questions.set_wake w.questions (fun ~session:_ -> Ok ());
+  Or_error.ok_exn
+    (Session_questions.send
+       w.questions
+       ~from:{ Session_questions.Party.id = id parent; name = None }
+       ~session:child.id
+       ~text:"Queued");
+  let rejected =
+    String.is_substring (finish child.id) ~substring:"Wait for the child"
+  in
+  printf
+    "reject queued: %b, mail kept: %b\n"
+    rejected
+    (Session_questions.has_mail w.questions ~session:child.id);
+  ignore
+    (Session_questions.take_mail w.questions ~session:child.id : Message.t list);
+  for _ = 1 to 2 do
+    printf
+      "finished: %b\n"
+      (String.is_substring (finish child.id) ~substring:{|"result":{}|})
+  done;
+  printf
+    "sidebar cleared: %b\n"
+    (not
+       (String.is_substring
+          (rpc "list_sessions" [])
+          ~substring:"Partially blocked"));
+  ignore (rpc "switch_session" [ "path", `String child.id ] : string);
   let original = Model.key (Agent.state parent).model in
   let model =
     List.find_exn Model.all ~f:(fun m ->
@@ -869,6 +907,12 @@ let%expect_test
     sidebar status: true
     listed: true, searchable: true, persisted visible: true, linked: true
     listed: false, searchable: false, persisted visible: false, linked: true
+    reject parent: true
+    reject active: true
+    reject queued: true, mail kept: true
+    finished: true
+    finished: true
+    sidebar cleared: true
     opened: true, linked: true, persisted: true, parent unchanged: true
     |}]
 ;;
@@ -959,6 +1003,85 @@ let%expect_test "restored delegation stops at a fork and keeps Activity local" =
     {|
     session_ancestors: Fork / dave
     session_tree: jane / dave
+    |}]
+;;
+
+let%expect_test "finish a saved child without opening it, then resume it" =
+  with_world ~children:(fun _ ->
+    [ Reply.tool_call ~id:"gate" ~name:"gate" ~arguments:"{}" ()
+    ; Reply.text "Resumed"
+    ])
+  @@ fun w ->
+  let _, parent = World.session w "Parent" [] in
+  let child =
+    Session.create
+      ~dir:(World.sessions_dir w.sandbox)
+      ~cwd:w.sandbox.dir
+      ~parent:(id parent)
+      ()
+  in
+  let child_id = Session.id child in
+  ignore (Session.append_message child (Message.user "Task") : Session.Entry.t);
+  Session.set_work
+    child
+    { Session_tree.idle with
+      delegated = true
+    ; status = Blocked
+    ; reason = "Waiting"
+    };
+  Rpc_server.restore_resumes w.server;
+  World.script
+    w
+    parent
+    [ Reply.tool_call
+        ~id:"finish"
+        ~name:"subagent_finish"
+        ~arguments:(sprintf {|{"id":"%s"}|} child_id)
+        ()
+    ; Reply.text "Finished"
+    ; Reply.text "Received"
+    ];
+  Or_error.ok_exn (Agent.prompt parent "Finish");
+  Agent.wait_idle parent;
+  let saved = Session.load (Session.path child) |> Or_error.ok_exn in
+  let service = Option.value_exn (Session_questions.service w.questions) in
+  let node = List.nth_exn (service.family (id parent)) 1 in
+  printf
+    "%s %S, saved: %b, messages: %d, opened: %b\n"
+    (Session_tree.Status.label node.work.status)
+    node.work.reason
+    (Session_tree.equal node.work (Session.work saved))
+    (List.length (Session.messages saved))
+    (Hashtbl.mem w.scripts child_id);
+  Or_error.ok_exn
+    (Session_questions.send
+       w.questions
+       ~from:{ Session_questions.Party.id = id parent; name = None }
+       ~session:child_id
+       ~text:"Resume");
+  let client = Rpc_server.connect w.server ~send:ignore in
+  ignore
+    (Rpc_server.handle
+       w.server
+       client
+       (`Object
+           [ "id", `String "r"
+           ; "method", `String "switch_session"
+           ; "params", `Object [ "path", `String child_id ]
+           ])
+     : Json.t);
+  let agent = Rpc_server.agent_of_client w.server client in
+  wait_until ~what:"child running" (at_the_gate agent);
+  Agent.report_status agent Blocked "Waiting for tool";
+  printf
+    "reject running: %b\n"
+    (Result.is_error (service.finish ~parent:(id parent) child_id));
+  Eio.Promise.resolve (snd w.gate) ();
+  wait_for_message ~what:"resumed child" parent ~substring:"Resumed";
+  [%expect
+    {|
+    Done "", saved: true, messages: 1, opened: false
+    reject running: true
     |}]
 ;;
 
