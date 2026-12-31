@@ -124,6 +124,7 @@ let%expect_test "a subagent finishes: how long ago, then failed" =
       ; end_ ~error:true ~call:"s2" ~agent:"a2" ~turns:1 "The phone died."
       ]);
   open_phone_sheet h;
+  H.click h ~selector:"[aria-controls=session-card-history-content]";
   H.text h ~selector:".session-card";
   H.click h ~selector:".session-card-ended";
   H.texts h ~selector:".session-card-agent" |> List.iter ~f:print_endline;
@@ -281,6 +282,7 @@ let%expect_test
     events h [ end_ ~call:"s1" ~agent:"a1" ~turns:2 "Done: 44px everywhere." ]);
   open_phone_sheet h;
   H.text h ~selector:".session-card";
+  H.click h ~selector:"[aria-controls=session-card-history-content]";
   H.names h ~selector:".session-card-ended";
   H.quiet h (fun () ->
     events
@@ -359,6 +361,7 @@ let%expect_test
   [%expect {| npm run dev j1 ready on :3000 running 1m 25s |}];
   (* Unfolded, the latest first: how each ended, and for how long it ran
      (not under a second); a failure in the destructive colour. *)
+  H.click h ~selector:"[aria-controls=session-card-history-content]";
   H.click h ~selector:".session-card-jobs-ended";
   H.texts h ~selector:".session-card-job" |> List.iter ~f:print_endline;
   H.elements h ~selector:".session-card-job .text-destructive";
@@ -433,7 +436,9 @@ let%expect_test
   two_agents h;
   H.reply h "list_jobs" jobs;
   open_phone_sheet h;
-  H.quiet h (fun () -> H.click h ~selector:".session-card-jobs-ended");
+  H.quiet h (fun () ->
+    H.click h ~selector:"[aria-controls=session-card-history-content]";
+    H.click h ~selector:".session-card-jobs-ended");
   H.quiet h (fun () -> H.act h (Open_subagent_chat "a1"));
   H.elements h ~selector:".session-card-job";
   H.text h ~selector:".session-card";
@@ -685,10 +690,19 @@ let%expect_test "children move from activity to blocked to history" =
     printf "[%s] %s\n" (text "#quick-look-trigger") (text ".quick-popover")
   in
   show ();
-  List.iter [ "Partially blocked"; "Blocked"; "Done" ] ~f:(fun status ->
+  List.iter [ "Partially blocked"; "Blocked" ] ~f:(fun status ->
     H.quiet h (fun () ->
       H.act h (Reply (State, Ok (Jsonaf.of_string (state status)))));
     show ());
+  let selector = "[aria-label='Move to history']" in
+  H.names h ~selector;
+  H.click h ~selector;
+  H.fail h "subagent_finish" "Child has queued work. Try again later.";
+  show ();
+  H.click h ~selector;
+  H.reply h "subagent_finish" "{}";
+  H.quiet h (fun () -> H.reply h "get_state" (state "Done"));
+  show ();
   H.quiet h (fun () ->
     H.click h ~selector:".quick-history";
     H.click h ~selector:".quick-finished");
@@ -704,6 +718,24 @@ let%expect_test "children move from activity to blocked to history" =
     (Session_card (Fold Finished))
     [] History Finished 1 Review
     |}]
+;;
+
+let%expect_test "jobs and subagents fold independently" =
+  let h = H.create () in
+  H.reply h "list_jobs" two_jobs;
+  open_activity h;
+  let show () = H.text h ~selector:".quick-popover" in
+  let toggle name =
+    H.click h ~selector:("[aria-controls=session-card-" ^ name ^ "-content]");
+    show ()
+  in
+  show ();
+  toggle "jobs";
+  two_agents h;
+  show ();
+  toggle "jobs";
+  toggle "subagents";
+  [%expect {| |}]
 ;;
 
 let%expect_test

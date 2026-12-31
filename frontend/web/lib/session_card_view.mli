@@ -12,8 +12,8 @@ val has_running_job : App.Model.t -> bool
 (** A desktop row displays elapsed time. *)
 val has_running_activity : App.Model.t -> bool
 
-(** Desktop header trigger and its transient activity panel. *)
+(** Desktop header trigger and its activity panel. *)
 val quick_look : App.Model.t -> inject:(App.Action.t -> unit Effect.t) -> Node.t
 
-(** A phone's activity sheet. *)
+(** A phone's activity sheet, inline above the chat when pinned. *)
 val view : App.Model.t -> inject:(App.Action.t -> unit Effect.t) -> Node.t

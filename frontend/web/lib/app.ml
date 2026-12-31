@@ -166,6 +166,7 @@ module Reply_tag = struct
         { title : string
         ; pinned : bool
         }
+    | Subagent_finished
     | Refresh_sessions
     | Login_started
     | Notice of string
@@ -631,6 +632,7 @@ module Action = struct
     | Start_login of string
     | Logout of string
     | Cancel_subagent of string
+    | Finish_subagent of string
     | Retry_subagent of string
     | Kill_job of string
     | Inspect_job of string
@@ -1825,7 +1827,7 @@ let with_review (m : Model.t) ((review : Code_review.t), outs) =
       { m with
         files = fst (Files.update m.files Close)
       ; sidebar_open = false
-      ; session_card = Session_card.apply m.session_card (Sheet false)
+      ; session_card = Session_card.dismiss m.session_card
       }
     else m
   in
@@ -1864,7 +1866,7 @@ let with_code (m : Model.t) ((code : Code_editor.t), outs) =
       ; sidebar_open = m.sidebar_open && not m.narrow
       ; session_card =
           (if m.narrow
-           then Session_card.apply m.session_card (Sheet false)
+           then Session_card.dismiss m.session_card
            else m.session_card)
       }
     else m
@@ -1922,7 +1924,7 @@ let with_files (m : Model.t) ((files : Files.t), outs) =
     then
       { m with
         sidebar_open = false
-      ; session_card = Session_card.apply m.session_card (Sheet false)
+      ; session_card = Session_card.dismiss m.session_card
       }
     else m
   in
@@ -2541,7 +2543,7 @@ let logout_picker (statuses : Auth_status.t list) ~forges =
    including when its controls temporarily bring up a dialog. *)
 let leave_activity (m : Model.t) =
   if m.narrow
-  then Session_card.apply m.session_card (Sheet false)
+  then Session_card.dismiss m.session_card
   else m.session_card
 ;;
 
@@ -3727,7 +3729,7 @@ let open_terminal (m : Model.t) =
     ; review_drawer = false
     ; session_card =
         (if m.narrow
-         then Session_card.apply m.session_card (Sheet false)
+         then Session_card.dismiss m.session_card
          else m.session_card)
     }
   , (if m.terminal.open_ then [] else save_pref m Key.terminal_open (Some `True))
@@ -11342,6 +11344,8 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
       decode m json Session_hits.of_json ~f:(fun hits ->
         { m with session_hits = Some hits }, [])
     else m, []
+  | Subagent_finished, Ok _ ->
+    m, [ rpc "get_state" [] ~tag:State; rpc "list_sessions" [] ~tag:Sessions ]
   | Refresh_sessions, Ok _ -> m, [ rpc "list_sessions" [] ~tag:Sessions ]
   | Models, Ok json ->
     decode
@@ -13644,7 +13648,7 @@ let update_connected (m : Model.t) (action : Action.t) =
     else
       ( { m with
           narrow
-        ; session_card = Session_card.apply m.session_card (Sheet false)
+        ; session_card = Session_card.dismiss m.session_card
         ; sidebar_open = not narrow
         ; review_drawer = false
         ; review = { m.review with narrow; display_open = false }
@@ -14214,6 +14218,13 @@ let update_connected (m : Model.t) (action : Action.t) =
   | Start_login provider -> start_login m ~provider ~method_:None
   | Logout provider -> logout m provider
   | Cancel_subagent id -> stop m (Agent id)
+  | Finish_subagent id ->
+    if
+      Option.is_none m.subagent_chat
+      && List.exists (child_sessions m) ~f:(fun node ->
+        String.equal node.id id && String.equal node.status "Blocked")
+    then m, [ call (Subagent_finish id) ~tag:Subagent_finished ]
+    else error m "This child is no longer blocked. Check session activity."
   | Retry_subagent id ->
     (match Agents.find_agent m.agents id with
      | Some { status = Failed; _ } ->

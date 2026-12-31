@@ -229,6 +229,22 @@ kbd {
   min-height: 0;
 }
 
+.main > .activity-pinned {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: min(40dvh, 40%);
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+}
+.activity-pinned-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 12px 8px;
+}
+
 /* Sidebar */
 
 .sidebar {

@@ -54,7 +54,7 @@ chain.forEach((name, i) => {
   for (const payload of [
     ["Name", { name }],
     ["Message", ["User", { text: name }]],
-    ["Session_work", { status: ["Done"], reason: "", delegated: i > 0 }],
+    ["Session_work", { status: [i === 1 ? "Blocked" : "Done"], reason: i === 1 ? "Waiting for your review" : "", delegated: i > 0 }],
   ]) {
     const entry = `${id.slice(1)}${lines.length}`;
     lines.push(["Entry", { id: entry, parent, at: 1790848800 + lines.length, payload }]);
@@ -344,6 +344,69 @@ try {
     await p.locator(".chrome-title-text", { hasText: chain.at(-2) }).waitFor();
   };
 
+  const parentUrl = page.url();
+  const activityUrl = new URL(childUrl);
+  activityUrl.searchParams.set("session", sessionId(0));
+  await page.goto(activityUrl.href);
+  await page.locator("#chat", { hasText: chain[0] }).waitFor();
+  await command("!&echo indexing; sleep 600");
+  await trigger.filter({ hasText: "1 job" }).waitFor();
+
+  const checkActivity = async (p, label, touch) => {
+    await p.goto(activityUrl.href);
+    await p.locator("#chat", { hasText: chain[0] }).waitFor();
+    const press = locator => touch ? locator.tap() : locator.click();
+    if (touch) {
+      await p.locator(".more-toggle").tap();
+      await p.getByRole("button", { name: "Activity", exact: true }).tap();
+    } else await open();
+    const card = p.locator(".session-card:visible");
+    const move = card.getByRole("button", { name: "Move to history" });
+    const job = card.locator(".session-card-job.running");
+    const group = name => card.locator(`[aria-controls=session-card-${name}-content]`);
+    await move.waitFor();
+    await job.waitFor();
+    await animationsOver(p);
+    if (await move.evaluate(b => {
+      const r = b.getBoundingClientRect();
+      return r.width < 44 || r.height < 44 || r.right > innerWidth ||
+        b.title !== "Move to history" || b.closest(".related-session") ||
+        b.closest(".session-card").scrollWidth > b.closest(".session-card").clientWidth;
+    })) throw new Error("Move to history must be a separate, reachable control");
+    await screenshot(`${label} activity`, p);
+    await press(group("jobs"));
+    await job.waitFor({ state: "hidden" });
+    await move.waitFor();
+    await press(group("jobs"));
+    await press(group("subagents"));
+    await move.waitFor({ state: "hidden" });
+    await job.waitFor();
+    await press(group("subagents"));
+    await press(card.locator(".activity-pin"));
+    await card.locator('.activity-pin[aria-pressed="true"]').waitFor();
+    await animationsOver(p);
+    const draft = p.locator(".composer textarea");
+    await press(draft);
+    await p.keyboard.type("Still here");
+    if (await draft.inputValue() !== "Still here") throw new Error("Activity captured the draft");
+    if (touch) await p.setViewportSize({ width: p.viewportSize().width, height: 380 });
+    await move.waitFor();
+    await screenshot(`${label} pinned`, p);
+    await draft.fill("");
+    if (touch) {
+      await press(card.getByRole("button", { name: "Close session activity" }));
+      await card.waitFor({ state: "hidden" });
+    } else {
+      await move.click();
+      await move.waitFor({ state: "hidden" });
+      await job.waitFor();
+      await card.locator(".quick-history").click();
+      await card.locator(".quick-finished").click();
+      await card.locator(".related-session", { hasText: chain[1] }).click();
+      await p.locator("#chat", { hasText: chain[1] }).waitFor();
+    }
+  };
+
   // Phones: no card beside the chat; the ⋯ sheet opens it as a sheet.
   for (const [w, h] of [[390, 844], [320, 640]]) {
     const phone = await browser.newContext({
@@ -353,7 +416,7 @@ try {
     });
     const p = await phone.newPage();
     watch(p);
-    await p.goto(page.url());
+    await p.goto(parentUrl);
     await p.locator("form input[type=password]").fill(token).catch(() => {});
     if (await p.locator("form button[type=submit]").count()) await p.locator("form button[type=submit]").click();
     await p.locator(".composer textarea").waitFor();
@@ -376,7 +439,7 @@ try {
         `rows 44px or more: ${rows.every(h => h >= 44)} (${rows.length})`;
     }));
     await screenshot(`phone ${w}x${h} sheet`, p);
-    await sheet.getByRole("button", { name: /^History 1$/ }).tap();
+    await sheet.getByRole("button", { name: /^History 3$/ }).tap();
     await sheet.getByRole("button", { name: /^Count to 50, Done/ }).waitFor();
     await screenshot(`phone ${w}x${h} history`, p);
     await p.keyboard.press("Escape");
@@ -395,6 +458,8 @@ try {
     await parentLink.tap();
     await p.locator("#chat", { hasText: "Count to 50 with a subagent" }).waitFor();
     await checkPath(p, `phone ${w}x${h}`, true);
+    await checkActivity(p, `phone ${w}x${h}`, true);
+    await p.setViewportSize({ width: w, height: h });
     if (engineName === "chromium" && w === 390) {
       await p.addInitScript(() => {
         const match = window.matchMedia.bind(window);
@@ -405,11 +470,13 @@ try {
         insets: { top: 47, bottom: 34, left: 0, right: 0 },
       });
       await checkPath(p, "standalone", true);
+      await checkActivity(p, "standalone", true);
     }
     await phone.close();
   }
 
   await checkPath(page, "desktop", false);
+  await checkActivity(page, "desktop", false);
   section("errors");
   console.log(errors.length ? errors.join("\n") : "none");
 } catch (error) {

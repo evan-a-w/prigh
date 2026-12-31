@@ -189,6 +189,7 @@ module Reply_tag : sig
         { title : string
         ; pinned : bool
         }
+    | Subagent_finished
     | Refresh_sessions (** on success, list the sessions again *)
     | Login_started
     | Notice of string (** shown on success *)
@@ -786,6 +787,7 @@ module Action : sig
     | Start_login of string (** provider, with its default method *)
     | Logout of string (** provider *)
     | Cancel_subagent of string (** agent id *)
+    | Finish_subagent of string
     | Retry_subagent of string
     | Kill_job of string (** job id *)
     | Inspect_job of string

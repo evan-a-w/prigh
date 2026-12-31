@@ -53,7 +53,9 @@ val trigger_id : t -> string
 (** The content ([role="dialog"]), shown while open, beside the trigger
     ([side] [Bottom], [side_offset] 4, [align] [Center] by default; it flips
     when there is no room). Set [dismiss_on_focus_outside] to false when
-    choosing an item moves focus outside but should leave the popover open. *)
+    choosing an item moves focus outside but should leave the popover open.
+    A [pinned] non-modal popover lets Tab leave and has no document-level
+    dismissal. The page handles Escape outside the popover. *)
 val content
   :  ?attrs:Attr.t list
   -> ?class_:string
@@ -63,6 +65,7 @@ val content
   -> ?align_offset:float
   -> ?avoid_collisions:bool
   -> ?dismiss_on_focus_outside:bool
+  -> ?pinned:bool
   -> t
   -> Node.t list
   -> Node.t

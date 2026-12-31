@@ -18,6 +18,7 @@ end
 module Action = struct
   type t =
     | Fold of Section.t
+    | Toggle_pin
     | Sheet of bool
   [@@deriving sexp_of]
 end
@@ -32,6 +33,7 @@ type t =
   ; failed_open : bool
   ; finished_open : bool
   ; sheet : bool
+  ; pinned : bool
   }
 [@@deriving sexp_of, equal]
 
@@ -45,6 +47,7 @@ let default =
   ; failed_open = false
   ; finished_open = false
   ; sheet = false
+  ; pinned = false
   }
 ;;
 
@@ -57,6 +60,7 @@ let for_session t =
     ended_open = false
   ; ended_jobs_open = false
   ; sheet = false
+  ; pinned = false
   }
 ;;
 
@@ -84,8 +88,12 @@ let apply t (action : Action.t) =
   | Fold History -> { (reset_history t) with history_open = not t.history_open }
   | Fold Failed -> { t with failed_open = not t.failed_open }
   | Fold Finished -> { t with finished_open = not t.finished_open }
-  | Sheet sheet -> { (reset_history t) with sheet }
+  | Toggle_pin -> { t with sheet = true; pinned = not t.pinned }
+  | Sheet true when t.pinned -> t
+  | Sheet sheet -> { (reset_history t) with sheet; pinned = false }
 ;;
+
+let dismiss t = if t.pinned then t else apply t (Sheet false)
 
 module Activity = struct
   type t =
