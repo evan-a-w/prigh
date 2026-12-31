@@ -78,12 +78,12 @@ let%expect_test "the model menu: the rail, Alt+N labels, Show more, ← →" =
     [tab] button "OpenAI"
     Anthropic
     <button class="model-rail-tab on">
-    Claude Opus 5.5 Medium Alt+1 (Star: into the favourites (Alt+F)) ✓
-    Claude Sonnet 5 Medium Alt+2 (Star: into the favourites (Alt+F))
-    Claude Haiku 5 Medium Alt+3 (Star: into the favourites (Alt+F))
-    Claude Opus 5 Medium Alt+4 (Star: into the favourites (Alt+F))
-    Claude Sonnet 4.5 Medium Alt+5 (Star: into the favourites (Alt+F))
-    Claude Haiku 4.5 Medium Alt+6 (Star: into the favourites (Alt+F))
+    Claude Opus 5.5 (Star: into the favourites (Alt+F)) ✓
+    Claude Sonnet 5 (Star: into the favourites (Alt+F))
+    Claude Haiku 5 (Star: into the favourites (Alt+F))
+    Claude Opus 5 (Star: into the favourites (Alt+F))
+    Claude Sonnet 4.5 (Star: into the favourites (Alt+F))
+    Claude Haiku 4.5 (Star: into the favourites (Alt+F))
     Show 1 more
     |}];
   (* Show more: the older ones, the legacy one left out. *)
@@ -94,13 +94,13 @@ let%expect_test "the model menu: the rail, Alt+N labels, Show more, ← →" =
     Model_menu_more
     (Focus popover-filter)
     <button class="model-rail-tab on">
-    Claude Opus 5.5 Medium Alt+1 (Star: into the favourites (Alt+F)) ✓
-    Claude Sonnet 5 Medium Alt+2 (Star: into the favourites (Alt+F))
-    Claude Haiku 5 Medium Alt+3 (Star: into the favourites (Alt+F))
-    Claude Opus 5 Medium Alt+4 (Star: into the favourites (Alt+F))
-    Claude Sonnet 4.5 Medium Alt+5 (Star: into the favourites (Alt+F))
-    Claude Haiku 4.5 Medium Alt+6 (Star: into the favourites (Alt+F))
-    Claude Opus 4.1 Medium Alt+7 (Star: into the favourites (Alt+F))
+    Claude Opus 5.5 (Star: into the favourites (Alt+F)) ✓
+    Claude Sonnet 5 (Star: into the favourites (Alt+F))
+    Claude Haiku 5 (Star: into the favourites (Alt+F))
+    Claude Opus 5 (Star: into the favourites (Alt+F))
+    Claude Sonnet 4.5 (Star: into the favourites (Alt+F))
+    Claude Haiku 4.5 (Star: into the favourites (Alt+F))
+    Claude Opus 4.1 (Star: into the favourites (Alt+F))
     |}];
   (* ← → go along the rail, round. *)
   H.key h "ArrowRight" ~target:Field;
@@ -113,12 +113,12 @@ let%expect_test "the model menu: the rail, Alt+N labels, Show more, ← →" =
     {|
     (Model_menu_step 1)
     <button class="model-rail-tab on">
-    GPT-6 Medium Alt+1 (Star: into the favourites (Alt+F))
+    GPT-6 (Star: into the favourites (Alt+F))
     (Model_menu_step 1)
     <button class="favourites model-rail-tab on">
     (Model_menu_step -1)
     <button class="model-rail-tab on">
-    GPT-6 Medium Alt+1 (Star: into the favourites (Alt+F))
+    GPT-6 (Star: into the favourites (Alt+F))
     |}];
   (* A provider's tab by click. *)
   H.click h ~selector:".model-rail-tab" ~nth:2;
@@ -128,7 +128,7 @@ let%expect_test "the model menu: the rail, Alt+N labels, Show more, ← →" =
     (Model_menu_tab (Provider openai))
     (Focus popover-filter)
     <button class="model-rail-tab on">
-    GPT-6 Medium Alt+1 (Star: into the favourites (Alt+F))
+    GPT-6 (Star: into the favourites (Alt+F))
     |}]
 ;;
 
@@ -175,8 +175,8 @@ let%expect_test "Alt+F stars into the favourites; Alt+N switches" =
     (Focus popover-filter)
     favourites: 2 personal presets
     <button class="favourites model-rail-tab on">
-    Claude Opus 5.5 Medium Alt+1 (Unstar: out of the favourites (Alt+F)) ✓
-    Claude Sonnet 5 Medium Alt+2 (Unstar: out of the favourites (Alt+F))
+    Claude Opus 5.5 (Unstar: out of the favourites (Alt+F)) ✓
+    Claude Sonnet 5 (Unstar: out of the favourites (Alt+F))
     |}];
   (* Alt+2: the list's second, at once. *)
   H.key h "2" ~alt:true ~code:"Digit2" ~target:Field;
@@ -221,7 +221,7 @@ let%expect_test "searching finds models across the providers" =
     Place_popover
     (Picker_query 6)
     OpenAI
-    GPT-6 Medium Alt+1 (Star: into the favourites (Alt+F))
+    GPT-6 (Star: into the favourites (Alt+F))
     |}];
   H.quiet h (fun () -> H.input h ~selector:"#popover-filter" "a");
   let headings =
@@ -322,13 +322,13 @@ let%expect_test "the session's model is listed even when it is an old one" =
     (Focus popover-filter)
     Place_popover
     <button class="model-rail-tab on">
-    Claude Opus 5.5 Medium Alt+1 (Star: into the favourites (Alt+F))
-    Claude Sonnet 5 Medium Alt+2 (Star: into the favourites (Alt+F))
-    Claude Haiku 5 Medium Alt+3 (Star: into the favourites (Alt+F))
-    Claude Opus 5 Medium Alt+4 (Star: into the favourites (Alt+F))
-    Claude Sonnet 4.5 Medium Alt+5 (Star: into the favourites (Alt+F))
-    Claude Haiku 4.5 Medium Alt+6 (Star: into the favourites (Alt+F))
-    Claude Opus 4.1 Medium Alt+7 (Star: into the favourites (Alt+F)) ✓
+    Claude Opus 5.5 (Star: into the favourites (Alt+F))
+    Claude Sonnet 5 (Star: into the favourites (Alt+F))
+    Claude Haiku 5 (Star: into the favourites (Alt+F))
+    Claude Opus 5 (Star: into the favourites (Alt+F))
+    Claude Sonnet 4.5 (Star: into the favourites (Alt+F))
+    Claude Haiku 4.5 (Star: into the favourites (Alt+F))
+    Claude Opus 4.1 (Star: into the favourites (Alt+F)) ✓
     |}]
 ;;
 

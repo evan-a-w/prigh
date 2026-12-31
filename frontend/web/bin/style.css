@@ -1387,18 +1387,6 @@ kbd {
 @media (hover: hover) { .model-row:hover { background: var(--accent); } }
 .model-list-head .provider-mark, .model-row .provider-mark { width: 15px; height: 15px; color: var(--muted-foreground); flex: none; }
 .model-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* loon's Kbd. */
-.model-key {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 4px;
-  border-radius: calc(var(--radius) * 0.6);
-  background: var(--muted);
-  color: var(--muted-foreground);
-  font: 500 11px var(--sans);
-}
 .model-star {
   flex: none;
   display: grid;
@@ -1468,7 +1456,6 @@ kbd {
 .model-menu-foot > .menu-keys { padding: 0; border-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-foot-controls { display: flex; align-items: center; gap: 2px; flex: none; min-width: 0; }
 .model-access { position: relative; flex: none; }
-.model-effort { color: var(--muted-foreground); font-size: 12px; text-align: right; max-width: 84px; white-space: normal; line-height: 1.25; }
 .model-foot-controls .preset-open { font-size: 20px; min-width: 44px; justify-content: center; padding-bottom: 9px; }
 .preset-editor {
   position: fixed;

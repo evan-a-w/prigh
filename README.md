@@ -410,7 +410,9 @@ then its documented default, then Medium, then the first supported effort.
 It skips unsupported levels and uses Off as a fallback only when it’s
 the sole choice. Prigh sets the level explicitly so a remembered CLI choice
 cannot override it. Your saved reasoning settings take precedence.
-Models without adjustable reasoning have no level picker.
+Models without adjustable reasoning have no level picker. If the catalogue
+is missing or omits reasoning details, Advanced still shows the built-in
+preset’s fallback level. This does not enable an unavailable model.
 
 The reasoning checkmark shows the session's current choice. Changing it
 affects only this session. Selecting the preset again applies its saved
