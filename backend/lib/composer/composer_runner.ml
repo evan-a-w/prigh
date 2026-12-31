@@ -387,6 +387,18 @@ let note_thread
 
 let start_process t (s : Engine_intf.Services.t) (start : Adapter.Start.t) =
   let (module A) = t.adapter in
+  let injected = injected t s in
+  let start =
+    if Injected_tools.host_session_status injected
+    then (
+      let developer_instructions =
+        match start.developer_instructions with
+        | Some text -> System_prompt.with_status_guidance text
+        | None -> String.concat ~sep:"\n" System_prompt.status_guidance
+      in
+      { start with developer_instructions = Some developer_instructions })
+    else start
+  in
   let spawned =
     match Turn_timings.phase "launch" (fun () -> A.launch start) with
     | exception Adapter.Launch.Login_failed e ->
@@ -401,7 +413,6 @@ let start_process t (s : Engine_intf.Services.t) (start : Adapter.Start.t) =
       then (
         t.transport_noted <- true;
         s.notice notice));
-    let injected = injected t s in
     (* A harness with no MCP in its protocol reaches prigh's tools through
        the bridge on its host. *)
     let start =
@@ -778,19 +789,22 @@ let live t s input ~starting =
     Turn_timings.phase "warming_up" (fun () -> Promise.await w.done_));
   let (module A) = t.adapter in
   Option.iter t.injected ~f:(fun injected ->
-    match Injected_tools.set_tools injected (selected_injected_tools t s) with
-    | Added when A.tools_fixed_at_open ->
-      (* Its tools are read only when its session opens: drop the live
-         handle (keeping t.thread_id) so live_now re-attaches with the
-         grown MCP toolset. A tool only redefined (another host's MCP
-         server) runs as it is now under the definition it read. *)
-      (match t.live with
-       | Some (Live ((module L), a)) ->
-         L.stop a;
-         t.live <- None;
-         t.live_cwd <- None
-       | None -> ())
-    | Added | Redefined | Unchanged -> ());
+    let had_status = Injected_tools.host_session_status injected in
+    let change =
+      Injected_tools.set_tools injected (selected_injected_tools t s)
+    in
+    (* Reattach to the thread when its Host instructions change or a
+       harness reads its tools only at open and the toolset grew. *)
+    if
+      Bool.(had_status <> Injected_tools.host_session_status injected)
+      || (A.tools_fixed_at_open && Injected_tools.Change.equal change Added)
+    then (
+      match t.live with
+      | Some (Live ((module L), a)) ->
+        L.stop a;
+        t.live <- None;
+        t.live_cwd <- None
+      | None -> ()));
   live_now t s input ~starting
 ;;
 

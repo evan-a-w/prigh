@@ -78,6 +78,43 @@ let%expect_test "default set" =
     |}]
 ;;
 
+let%expect_test "Host session status follows current tool access" =
+  let select names =
+    Injected_tools.select ~native_questions:true (List.map names ~f:fake)
+  in
+  let execute _ _ ~cancel:_ = Tool_result.ok "" in
+  let tools = select [ "session_status" ] in
+  let host = Injected_tools.create ~tools:[] ~execute () in
+  let show current =
+    ignore (Injected_tools.set_tools host current : Injected_tools.Change.t);
+    printf "guidance=%b\n" (Injected_tools.host_session_status host)
+  in
+  show (select [ "subagent_status" ]);
+  show tools;
+  show [];
+  let restricted = Injected_tools.create ~previous:host ~tools:[] ~execute () in
+  print_s
+    [%sexp
+      (List.map (Injected_tools.tools restricted) ~f:Tool.name : string list)];
+  show tools;
+  let bridge = Injected_tools.create_all ~tools ~execute () in
+  printf "bridge=%b\n" (Injected_tools.host_session_status bridge);
+  print_s
+    [%sexp
+      (Injected_tools.canonical_of_mcp ~server:"prigh" ~tool:"session_status"
+       : string option)];
+  [%expect
+    {|
+    guidance=false
+    guidance=true
+    guidance=false
+    (subagent_status)
+    guidance=true
+    bridge=false
+    (session_status)
+    |}]
+;;
+
 let server () =
   let execute tool args ~cancel:_ =
     print_s

@@ -1819,9 +1819,9 @@ let for_sessions ~current ~questions ~models ~sessions_dir ~worktrees_dir =
   let report =
     control
       "session_status"
-      "Show this session, parent and children. Optionally report status for \
-       this turn. End with a reason for outstanding work. Completed replies \
-       default to done."
+      "Set your status as the last tool call of every turn. Use done when \
+       complete. Otherwise give a current reason. Omit arguments only to \
+       inspect this session, its parent and children."
       (Tool_args.schema
          [ "status", `String, "working, partially_blocked, blocked or done"
          ; "reason", `String, "Short progress or blocker description"

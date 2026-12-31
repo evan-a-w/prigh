@@ -22,7 +22,7 @@ val server_name : string
     [answer_session], [pull_request], [issue], [repo], [worktree],
     [reply_to_comment], [subagent] and its control tools
     ([subagent_status], [subagent_cancel], [subagent_message],
-    [subagent_continue]), and [ask_user] only when the harness has no
+    [subagent_continue], [session_status]), and [ask_user] only when the harness has no
     questions of its own ([native_questions] false; Codex and Claude Code
     have them). Never the file and process tools ([bash], [read], [edit],
     ...): the harness has its own. *)
@@ -93,7 +93,8 @@ type t
     would cost a new process and its prompt cache). One that is no longer
     current ({!set_tools}) is refused when called ({!Tool_refusal.Refused}),
     without running. [previous]: the server of the process this one
-    replaces on the same thread, whose served tools this one serves too. *)
+    replaces on the same thread, whose served tools this one serves too,
+    except for a withdrawn [session_status] on Host. *)
 val create
   :  ?previous:t
   -> tools:Tool.t list
@@ -112,6 +113,10 @@ val create_all
 
 (** What [tools/list] serves: the current tools and those served before. *)
 val tools : t -> Tool.t list
+
+(** Whether to include status instructions in the Host prompt. Only current
+    tools count. Bridge receives the full system prompt separately. *)
+val host_session_status : t -> bool
 
 module Change : sig
   type t =

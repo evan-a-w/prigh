@@ -6,7 +6,11 @@ let continue_name = "subagent_continue"
 let status_name = "subagent_status"
 let cancel_name = "subagent_cancel"
 let message_name = "subagent_message"
-let control_names = [ status_name; cancel_name; message_name; continue_name ]
+let session_status_name = "session_status"
+
+let control_names =
+  [ status_name; cancel_name; message_name; continue_name; session_status_name ]
+;;
 
 let worktree_arg args =
   match Json.member "worktree" args with
