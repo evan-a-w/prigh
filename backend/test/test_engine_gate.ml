@@ -110,7 +110,7 @@ let%expect_test "a session's engine refuses what it lacks, saying what to do" =
   call "clone";
   [%expect
     {|
-    rewind: Composer sessions can't rewind in place: fork from that message instead (/fork)
+    rewind: Composer sessions can't rewind in place: copy the current session (/fork)
     trim: Composer sessions can't trim or delete messages, the agent keeps its own context: start a new session (/new) for a fresh one
     trim_after: Composer sessions can't trim or delete messages, the agent keeps its own context: start a new session (/new) for a fresh one
     untrim: Composer sessions can't trim or delete messages, the agent keeps its own context: start a new session (/new) for a fresh one

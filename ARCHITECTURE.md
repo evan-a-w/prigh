@@ -331,7 +331,7 @@ Assist's `loadCodeAssist` and `retrieveUserQuotaSummary`.
 session's engine lacks (`Capabilities.method_feature`: fork, rewind, trim
 and delete, compact, `downsize_images`, `btw`, steering subagents),
 with what to do instead, named after the adapter ("Codex sessions
-can't rewind in place: fork from that message instead (/fork)"); the
+can't rewind in place: copy the current session (/fork)"); the
 `Agent` vals behind them check too, and the frontends mirror the check
 (`Session_engine`) to hide or disable the controls.
 

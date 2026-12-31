@@ -11,7 +11,6 @@ module Picker_kind = struct
     | Engines of { switch : bool }
     | Confirm_tools
     | Modes
-    | Fork of Entry.t list
     | Rewind of Entry.t list
     | Tree
     | Hosts
@@ -208,8 +207,7 @@ let per_session = function
   | Remove_worktree _
   | Picker
       { kind =
-          ( Fork _
-          | Rewind _
+          ( Rewind _
           | Tree
           | Hosts
           | Skills

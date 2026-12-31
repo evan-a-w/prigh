@@ -193,7 +193,7 @@ let%expect_test "a session's menu: right-click, Shift+F10, ContextMenu, ⋯; Esc
     Open Enter
     Open in new window
     Rename… /name
-    Fork… /fork
+    Fork /fork
     New worktree… /worktree new
     Review changes /review
     Open in file browser /files
@@ -269,7 +269,7 @@ let%expect_test "a session's menu: right-click, Shift+F10, ContextMenu, ⋯; Esc
              @on_click
              @on_mouseenter>
           <icon class="fork"> </icon>
-          <span class="menu-label truncate"> Fork… </span>
+          <span class="menu-label truncate"> Fork </span>
           <kbd data-slot="dropdown-menu-shortcut"
                class="font-mono group-data-highlighted/dropdown-menu-item:text-accent-foreground group-hover/dropdown-menu-item:text-accent-foreground menu-command min-w-0 ml-auto pl-3 text-muted-foreground text-xs truncate"> /fork </kbd>
         </div>
@@ -411,7 +411,7 @@ let%expect_test "a session's menu: right-click, Shift+F10, ContextMenu, ⋯; Esc
     Main work prigh main
     Open in new window
     Rename… /name
-    Fork… /fork
+    Fork /fork
     New worktree… /worktree new
     Review changes /review
     Open in file browser /files
@@ -431,7 +431,7 @@ let%expect_test "a session's menu: right-click, Shift+F10, ContextMenu, ⋯; Esc
     Open Enter
     Open in new window
     Rename… /name
-    Fork… /fork
+    Fork /fork
     Review changes /review
     Open in file browser /files
     Open terminal there /terminal
@@ -449,7 +449,7 @@ let%expect_test "a session's menu: right-click, Shift+F10, ContextMenu, ⋯; Esc
     [menuitem] div "Open Enter"
     [menuitem] div "Open in new window"
     [menuitem] div "Rename\226\128\166 /name"
-    [menuitem] div "Fork\226\128\166 /fork"
+    [menuitem] div "Fork /fork"
     [menuitem] div "New worktree\226\128\166 /worktree new"
     [menuitem] div "Review changes /review"
     [menuitem] div "Open in file browser /files"
@@ -920,7 +920,7 @@ let%expect_test
     Switch back to main /worktree back
     Open in new window
     Rename… /name
-    Fork… /fork
+    Fork /fork
     New worktree… /worktree new
     Review changes /review
     Open in file browser /files
@@ -941,7 +941,7 @@ let%expect_test
     Open Enter
     Open in new window
     Rename… /name
-    Fork… /fork
+    Fork /fork
     New worktree… /worktree new
     Review changes /review
     Open in file browser /files
@@ -961,7 +961,7 @@ let%expect_test
     Open Enter
     Open in new window
     Rename… /name
-    Fork… /fork
+    Fork /fork
     New worktree… /worktree new
     Review changes /review
     Open in file browser /files

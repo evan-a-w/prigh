@@ -379,7 +379,7 @@ let every =
        there; open [-n] TARGET (-n: in a new session); back [main]: back where \
        the session switched into worktrees from; rm [-f] TARGET (-f: with \
        uncommitted changes)"
-  ; c "fork" "" "fork at a previous user message"
+  ; c "fork" "" "open a copy through the latest message"
   ; c "rewind" "" "rewind the head to a previous user message"
   ; c "tree" "" "show the session tree and switch head"
   ; c "clone" "" "clone the current session"

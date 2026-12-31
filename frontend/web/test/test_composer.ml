@@ -369,7 +369,7 @@ let%expect_test "slash commands: the popup, arguments, running, unknown ones" =
     /delete-archived delete every archived session, after a confirmation
     /auto-archive [DAYS|off] show how long a session goes without activity before it is archived; DAYS|off: archive after DAYS days (off: never, only by hand), in Settings
     /clone copy this session into a new one
-    /fork start a new session from an earlier message
+    /fork open a copy through the latest message
     |}];
   H.type_ h "/mod";
   H.key h "Tab";

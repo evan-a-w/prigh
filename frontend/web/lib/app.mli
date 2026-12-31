@@ -18,7 +18,6 @@ end
 module Entries_purpose : sig
   (** Why we asked for [get_entries]. *)
   type t =
-    | Fork
     | Rewind
     | Tree
   [@@deriving sexp_of, equal]

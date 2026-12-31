@@ -314,8 +314,7 @@ let refusal t (feature : Feature.t) =
     if supports t Fork
     then
       sprintf
-        "%s sessions can't rewind in place: fork from that message instead \
-         (/fork)"
+        "%s sessions can't rewind in place: copy the current session (/fork)"
         who
     else
       sprintf

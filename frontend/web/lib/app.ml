@@ -12,7 +12,6 @@ end
 
 module Entries_purpose = struct
   type t =
-    | Fork
     | Rewind
     | Tree
   [@@deriving sexp_of, equal]
@@ -6234,17 +6233,16 @@ let entries_picker (m : Model.t) (purpose : Entries_purpose.t) json =
   | Error e -> error m (Error.to_string_hum e)
   | Ok (head, entries) ->
     (match purpose with
-     | Fork | Rewind ->
+     | Rewind ->
        (match Session_tree.user_items entries with
         | [] -> toast m "No messages yet: there is nothing to go back to."
         | items ->
-          let kind, title =
-            match purpose with
-            | Fork ->
-              Dialog.Picker_kind.Fork entries, "Fork from (edit and resend)"
-            | Rewind | Tree -> Rewind entries, "Rewind to"
-          in
-          open_picker m (Picker { kind; picker = Picker.create ~title items }))
+          open_picker
+            m
+            (Picker
+               { kind = Rewind entries
+               ; picker = Picker.create ~title:"Rewind to" items
+               }))
      | Tree ->
        (match Session_tree.tree_items entries ~head with
         | [] -> toast m "No messages yet: the tree is empty."
@@ -8441,9 +8439,8 @@ let run_command_unchecked (m : Model.t) ({ name; rest } : Slash.Parsed.t) =
      | Error e -> prompt_failed m e)
   | "delete-archived", _ -> ask_delete_archived m
   | "switch", path -> switch_session m path
-  | "clone", _ -> starting m, [ rpc "clone" [] ~tag:Reload_state ]
-  | "fork", _ ->
-    loading m "Fork from" [ rpc "get_entries" [] ~tag:(Entries Fork) ]
+  | (("clone" | "fork") as method_), _ ->
+    starting m, [ rpc method_ [] ~tag:Reload_state ]
   | "rewind", _ ->
     loading m "Rewind to" [ rpc "get_entries" [] ~tag:(Entries Rewind) ]
   | "trim", "" ->
@@ -12691,21 +12688,6 @@ let picker_accepted (m : Model.t) ~kind (item : Picker.Item.t) =
         , Command.Focus "dialog" :: cmds )
       else m, cmds
     | Modes -> mode_by_name m item.id
-    | Fork entries ->
-      let m =
-        match Session_tree.user_text entries item.id with
-        | Some text ->
-          (* Its pasted texts are chips again, sent with it. *)
-          { (set_draft m text) with
-            pasted = Session_tree.user_pasted entries item.id
-          ; paste_undo = None
-          }
-        | None -> m
-      in
-      let m, cmds =
-        toast m "Forked into a new session: edit the message and send it"
-      in
-      starting m, cmds @ [ rpc "fork" [ "at", str item.id ] ~tag:Reload_state ]
     | Rewind entries ->
       open_dialog
         m

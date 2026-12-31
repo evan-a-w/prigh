@@ -376,6 +376,9 @@ refused with what to do instead, its controls hidden. A session made on an
 engine the backend does not run can still be read there. `/engine api` and
 `/new api` also accept the old `native` spelling.
 
+`/fork` (also `/clone`) opens a new session with the conversation through the
+latest message. The original stays intact and nothing is sent.
+
 The agent CLIs ask prigh before they act, so your approval mode, rules and
 Smart mode apply to their commands and edits (Codex runs commands it knows
 to be read-only without asking). A repository's `.claude` settings and

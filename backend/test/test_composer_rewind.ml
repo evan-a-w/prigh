@@ -487,7 +487,7 @@ let%expect_test "files changed between turns: refused" =
     codex: thread/start
     codex got: "first"
     codex got: "second"
-    error: files changed between Codex's turns being rewound, outside them: b.txt. Rewinding would undo those changes too: commit or stash them first, or fork from that message instead (/fork)
+    error: files changed between Codex's turns being rewound, outside them: b.txt. Rewinding would undo those changes too: commit or stash them first, or copy the current session (/fork)
     ./a.txt: two
     ./b.txt: mine
     |}]
@@ -507,7 +507,7 @@ let%expect_test "outside a git repository: no rewind, and why" =
     codex: thread/start
     codex got: "first"
     external turn codex-thread tu-1, files not checkpointed
-    error: Codex sessions can't rewind here: $DIR/work is not in a git repository, so prigh can't put its files back: fork from that message instead (/fork)
+    error: Codex sessions can't rewind here: $DIR/work is not in a git repository, so prigh can't put its files back: copy the current session (/fork)
     |}];
   let state = s.call "get_state" in
   let note =
@@ -519,7 +519,7 @@ let%expect_test "outside a git repository: no rewind, and why" =
     (Option.value_map note ~default:"no note" ~f:(fun n ->
        s.mask (Json.to_string n)));
   [%expect
-    {| "$DIR/work is not in a git repository, so prigh can't put its files back: fork from that message instead (/fork)" |}]
+    {| "$DIR/work is not in a git repository, so prigh can't put its files back: copy the current session (/fork)" |}]
 ;;
 
 let%expect_test "codex: a fork forks its thread at the turn" =

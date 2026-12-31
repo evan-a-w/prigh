@@ -195,16 +195,13 @@ let%expect_test "a note arriving live, before the user's text" =
     |}]
 ;;
 
-let%expect_test
-    "/fork lists the harness's messages by their notes and restores only what \
-     the user typed"
-  =
+let%expect_test "/rewind lists the harness's messages by their notes" =
   let h = Test_app.connected ~width:72 ~height:12 () in
-  H.keys h "/fork";
+  H.keys h "/rewind";
   H.enter h;
   H.reply
     h
-    Entries_for_fork
+    Entries_for_rewind
     (sprintf
        {|{"head":"u3","entries":[{"id":"u1","parent":null,"kind":"message","message":%s},{"id":"u2","parent":"u1","kind":"message","message":%s},{"id":"u3","parent":"u2","kind":"message","message":%s}]}|}
        noted_json
@@ -213,12 +210,12 @@ let%expect_test
   H.show h;
   [%expect
     {|
-    (Rpc (method_ get_entries) (params ()) (tag Entries_for_fork))
+    (Rpc (method_ get_entries) (params ()) (tag Entries_for_rewind))
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
     ▌ earlier question
       earlier answer
-    Fork at  (3)
+    Rewind to  (3)
     / ▏
        fix the build                    #1
        • Goal: continuing (3/20)        #2
@@ -226,26 +223,6 @@ let%expect_test
     ────────────────────────────────────────────────────────────────────────
     >
     DeepSeek V4.1 Flash  ctx:0.1%/1.0M  $0.01  Enter selects · Esc closes
-    |}];
-  H.step ~quiet:true h (Key (Key.plain Up));
-  H.step ~quiet:true h (Key (Key.plain Up));
-  H.enter h;
-  H.show h;
-  [%expect
-    {|
-    (Rpc (method_ fork) (params ((at u1))) (tag Reload_messages))
-
-
-
-
-
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ────────────────────────────────────────────────────────────────────────
-    > fix the build▏
-    /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}]
 ;;
 
@@ -318,11 +295,11 @@ let%expect_test
     > ▏
     /work  DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M  $0.01
     |}];
-  H.keys h "/fork";
+  H.keys h "/rewind";
   H.enter h;
   H.reply
     h
-    Entries_for_fork
+    Entries_for_rewind
     (sprintf
        {|{"head":"u2","entries":[{"id":"u1","parent":null,"kind":"message","message":%s},{"id":"u2","parent":"u1","kind":"message","message":%s}]}|}
        (sprintf
@@ -334,7 +311,7 @@ let%expect_test
   H.show h;
   [%expect
     {|
-    (Rpc (method_ get_entries) (params ()) (tag Entries_for_fork))
+    (Rpc (method_ get_entries) (params ()) (tag Entries_for_rewind))
     ▌ earlier question
       earlier answer
 
@@ -348,7 +325,7 @@ let%expect_test
     • Plan mode on: the model was told to plan, not change files
     • Goal: ship it
       planning the goal
-    Fork at  (2)
+    Rewind to  (2)
     / ▏
        look around                           #1
     ▸* • Plan mode off: the model was told it can change files  #2

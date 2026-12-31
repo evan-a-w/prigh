@@ -1300,7 +1300,7 @@ none
 Tidy the docs in a worktree — prigh — main
 ▸ Open in new window
 Rename…  /name
-Fork…  /fork
+Fork  /fork
 New worktree…  /worktree new
 Review changes  /review
 Open in file browser  /files
@@ -1346,7 +1346,7 @@ A landing page — site — trunk
 Open  Enter
 ▸ Open in new window
 Rename…  /name
-Fork…  /fork
+Fork  /fork
 New worktree…  /worktree new
 Review changes  /review
 Open in file browser  /files
@@ -1373,7 +1373,7 @@ Tidy the docs in a worktree — prigh — docs
 ▸ Switch back to main  /worktree back
 Open in new window
 Rename…  /name
-Fork…  /fork
+Fork  /fork
 New worktree…  /worktree new
 Review changes  /review
 Open in file browser  /files

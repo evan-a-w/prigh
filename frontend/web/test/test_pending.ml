@@ -203,7 +203,7 @@ let%expect_test "a command that lists something opens its dialog at once" =
     (Focus editor)
     |}];
   (* The answer replaces it; a failure closes it and says why. *)
-  H.type_ h "/fork";
+  H.type_ h "/rewind";
   H.quiet h (fun () -> H.act h Send);
   H.elements h ~selector:".modal";
   H.fail h "get_entries" "no session file yet";

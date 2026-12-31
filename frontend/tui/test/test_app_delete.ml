@@ -590,7 +590,7 @@ let%expect_test "only a trim after: /trim show asks for its range alone" =
     |}]
 ;;
 
-let%expect_test "/rewind and /fork do not offer deleted messages" =
+let%expect_test "/rewind does not offer deleted messages" =
   let h = connected ~height:10 () in
   H.event
     h

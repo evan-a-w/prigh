@@ -547,7 +547,20 @@ let%expect_test "sessions: list, new, switch, fork, rewind" =
   call t h "list_sessions";
   call t h ~params:(sprintf {|{"path": "%s"}|} first) "switch_session";
   call t h ~params:{|{"path": "/nowhere.jsonl"}|} "switch_session";
+  let original = Agent.session (current h) in
+  let messages = Session.messages original in
   call t h "fork";
+  let copy = Agent.session (current h) in
+  printf
+    "new session: %b, parent: %b, copied both messages: %b, original intact: %b\n"
+    (not (String.equal (Session.id original) (Session.id copy)))
+    (Option.equal
+       String.equal
+       (Session.parent copy)
+       (Some (Session.id original)))
+    (List.length messages = 2
+     && List.equal Message.equal messages (Session.messages copy))
+    (List.equal Message.equal messages (Session.messages original));
   call t h ~params:{|{"to": "bogus"}|} "rewind";
   [%expect
     {|
@@ -557,6 +570,7 @@ let%expect_test "sessions: list, new, switch, fork, rewind" =
     {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":2,"usage":{"input":10,"output":5,"cache_read":0},"cost_usd":9e-06,"context_tokens":10,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}}
     {"type":"response","id":"r1","ok":false,"error":"no session \"/nowhere.jsonl\""}
     {"type":"response","id":"r1","ok":true,"result":{"state":{"session_id":"<id>","session_path":"$DIR/sessions/<stamp>_<id>.jsonl","session_name":null,"session_description":null,"cwd":"$DIR","git_branch":null,"model":{"id":"deepseek-flash","provider":"deepseek","key":"deepseek/deepseek-flash","name":"DeepSeek V4.1 Flash","context_window":1000000,"max_output":384000,"supports_thinking":true,"thinking_options":["off","default","low","high","max"],"thinking_default":"high","supports_images":true,"legacy":false,"image_limit":{"max_bytes":3538944,"max_dimension":8000},"cost":{"input":0.3,"output":1.2,"cache_read":0.006}},"thinking":"default","running":false,"message_count":2,"usage":{"input":10,"output":5,"cache_read":0},"cost_usd":9e-06,"context_tokens":10,"active_host":"backend","active_host_name":"<host>","hosts":[{"id":"backend","name":"<host>","cwd":"$DIR","session_id":null,"session_name":null,"home":"$HOME"}],"subagents":[],"jobs":[],"budget_usd":null,"reminders":[],"resume_at_ms":null,"approval_mode":"auto","no_host":null,"computer_control":null,"session_rules":[]}}}
+    new session: true, parent: true, copied both messages: true, original intact: true
     {"type":"response","id":"r1","ok":false,"error":"(\"no such entry\" (to_ bogus))"}
     |}]
 ;;

@@ -274,7 +274,7 @@ let every =
        DAYS|off: archive after DAYS days (off: never, only by hand), in \
        Settings"
   ; c "clone" "copy this session into a new one"
-  ; c "fork" "start a new session from an earlier message"
+  ; c "fork" "open a copy through the latest message"
   ; c "rewind" "go back to an earlier message in this session"
   ; c
       ~argument:Trim
