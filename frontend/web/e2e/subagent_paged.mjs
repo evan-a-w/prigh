@@ -111,7 +111,9 @@ try {
   await composer.fill("count the files");
   await composer.press("Enter");
   await page.locator(".quick-trigger").click();
-  await page.locator(".related-session").filter({ hasText: "Done" }).waitFor();
+  await page.locator(".quick-history").click();
+  await page.locator(".quick-finished").click();
+  await page.locator('.related-session[aria-label*=", Done"]').waitFor();
   await screenshot("session-tree");
   await page.keyboard.press("Escape");
   writeFileSync(join(cwd, "main-go"), "");
@@ -143,6 +145,7 @@ try {
         await phone.locator("form button[type=submit]").click();
         await phone.getByRole("button", { name: "Panels and settings" }).tap();
         await phone.locator(".chrome-menu .session-card-toggle").tap();
+        await phone.getByRole("button", { name: /^History 1$/ }).tap();
         const row = phone.locator(".related-session");
         await row.tap({trial:true});
         const box = await row.boundingBox();

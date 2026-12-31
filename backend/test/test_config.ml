@@ -221,6 +221,9 @@ let%expect_test
   in
   show {|{"scoped_models": [], "providers": {}, "default_cwd": null}|};
   [%expect {| |}];
+  show {|{"goal_max_continuations": 5, "providrs": {}}|};
+  [%expect
+    {| unknown setting "providrs" in $DIR/.prigh/config.json is ignored; did you mean "providers"? |}];
   show {|{"confirm_tools": "yes", "providrs": {}, "colour": "blue"}|};
   [%expect
     {|
@@ -343,15 +346,13 @@ let%expect_test "a leftover reminders setting says where reminders went" =
     |}]
 ;;
 
-let%expect_test
-    "a leftover dictation_model is ignored quietly and dropped on save"
-  =
+let%expect_test "retired settings are ignored quietly and dropped on save" =
   with_sandbox
   @@ fun t ->
   write
     t
     ".prigh/config.json"
-    {|{"dictation_model": "openai/whisper-1", "notify": "off"}|};
+    {|{"dictation_model": "openai/whisper-1", "goal_max_continuations": 5, "notify": "off"}|};
   List.iter (Config.problems ~home:t.dir) ~f:(fun p -> print_endline (mask t p));
   let config = Or_error.ok_exn (Config.load ~home:t.dir) in
   print_s [%sexp (config.notify : Config.Notify.t)];

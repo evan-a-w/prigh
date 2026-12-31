@@ -57,24 +57,17 @@ let child_sessions m =
       Option.equal String.equal node.parent (Some self.id))
 ;;
 
-let active_children m =
-  List.count (child_sessions m) ~f:(fun node ->
-    not (String.equal node.status "Done"))
+let working (node : State.Session_node.t) =
+  match node.status with
+  | "Working" | "Partially blocked" -> true
+  | _ -> false
 ;;
 
-let family_row
-      ~inject
-      (self : State.Session_node.t)
-      (node : State.Session_node.t)
-  =
-  let current = String.equal node.id self.id in
-  let label =
-    if current
-    then "This session"
-    else if Option.equal String.equal self.parent (Some node.id)
-    then "↑ Parent · " ^ node.name
-    else "↳ " ^ node.name
-  in
+let active_children m = List.count (child_sessions m) ~f:working
+
+let family_row ~inject ~parent (node : State.Session_node.t) =
+  let label = if parent then "↑ Parent · " ^ node.name else node.name in
+  let finished_child = (not parent) && String.equal node.status "Done" in
   let tone =
     match node.status with
     | "Blocked" -> "text-destructive"
@@ -85,7 +78,7 @@ let family_row
     [ div
         ~cls:"flex gap-2 items-baseline"
         [ span ~cls:"flex-1 text-left truncate text-foreground" label
-        ; span ~cls:tone node.status
+        ; (if finished_child then Node.none else span ~cls:tone node.status)
         ]
     ; (if String.is_empty node.reason
        then Node.none
@@ -95,25 +88,48 @@ let family_row
            node.reason)
     ]
   in
-  if current
-  then div ~cls:"px-2 py-2 font-medium" content
-  else
-    Node.button
-      ~attrs:
-        [ Attr.class_
-            "related-session w-full rounded-md px-2 py-1 min-h-11 \
-             hover:bg-muted"
-        ; Attr.type_ "button"
-        ; Attr.title node.name
-        ; Attr.on_click (fun _ -> inject (Action.Switch_session node.id))
-        ]
-      content
+  Node.button
+    ~attrs:
+      [ Attr.class_
+          "related-session w-full rounded-md px-2 py-1 min-h-11 hover:bg-muted"
+      ; Attr.type_ "button"
+      ; Attr.title node.name
+      ; (if finished_child
+         then
+           Attr.create
+             "aria-label"
+             (String.concat
+                ~sep:", "
+                (List.filter
+                   [ label; node.status; node.reason ]
+                   ~f:(Fn.non String.is_empty)))
+         else Attr.empty)
+      ; Attr.on_click (fun _ -> inject (Action.Switch_session node.id))
+      ]
+    content
 ;;
 
-let child_rows m ~inject =
-  match related m with
+let child_rows m ~inject ~f =
+  child_sessions m
+  |> List.filter ~f
+  |> List.map ~f:(family_row ~inject ~parent:false)
+;;
+
+let blocked_rows m ~inject =
+  match
+    child_rows m ~inject ~f:(fun node -> String.equal node.status "Blocked")
+  with
   | [] -> []
-  | self :: _ -> List.map (child_sessions m) ~f:(family_row ~inject self)
+  | rows ->
+    [ div
+        ~cls:"session-card-blocked"
+        (span ~cls:"block px-2 py-1 font-medium text-destructive" "Blocked"
+         :: rows)
+    ]
+;;
+
+let finished_rows m ~inject =
+  child_rows m ~inject ~f:(fun node -> String.equal node.status "Done")
 ;;
 
 let family_rows m ~inject =
@@ -124,14 +140,17 @@ let family_rows m ~inject =
       List.filter rest ~f:(fun node ->
         Option.equal String.equal self.parent (Some node.id))
     in
-    [ div
-        ~cls:"session-tree border-b border-border pb-1"
-        (List.map (self :: parents) ~f:(family_row ~inject self))
-    ]
+    List.map parents ~f:(family_row ~inject ~parent:true)
+;;
+
+let has_relatives m =
+  match related m with
+  | _ :: _ :: _ -> true
+  | _ -> false
 ;;
 
 let something (m : Model.t) =
-  (not (List.is_empty (related m)))
+  has_relatives m
   || Option.is_some m.subagent_chat
   || Option.is_some (Automation_view.entries m)
   || not
@@ -166,7 +185,8 @@ let section
   let open_ = Session_card.is_open m.session_card which in
   let id =
     match which with
-    | History | Finished | Failed -> assert false
+    | History -> "session-card-history"
+    | Finished | Failed -> assert false
     | Parents -> "session-card-parents"
     | Subagents -> "session-card-subagents"
     | Ended -> "session-card-ended"
@@ -591,7 +611,7 @@ let worktree_row
 
 let sections (m : Model.t) ~inject =
   let agents = agents m in
-  let children = child_rows m ~inject in
+  let children = child_rows m ~inject ~f:working in
   let jobs = jobs m in
   let worktrees = worktrees m in
   let in_subagent = Option.is_some m.subagent_chat in
@@ -638,6 +658,19 @@ let sections (m : Model.t) ~inject =
            ~name:"Subagents"
            ~count:(Option.some_if (active > 0) active)
            (children @ subagent_rows m ~inject agents)))
+    ]
+  @ blocked_rows m ~inject
+  @ [ (match finished_rows m ~inject with
+       | [] -> Node.none
+       | rows ->
+         section
+           m
+           ~inject
+           ~which:History
+           ~glyph:Rotate_ccw
+           ~name:"History"
+           ~count:(Some (List.length rows))
+           rows)
     ; (if List.is_empty jobs
        then Node.none
        else (
@@ -755,7 +788,11 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
   in
   let fold which = inject (Action.Session_card (Fold which)) in
   let history = Session_card.is_open m.session_card History in
-  let idle = List.is_empty active && List.is_empty running in
+  let children = child_rows m ~inject ~f:working in
+  let blocked = blocked_rows m ~inject in
+  let idle =
+    List.is_empty active && List.is_empty running && List.is_empty children
+  in
   let header =
     div
       ~cls:"flex items-center gap-1"
@@ -801,20 +838,6 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
         | Failed _ -> true
         | Killed | Done | Running -> false)
     in
-    let finished_children =
-      List.filter (child_sessions m) ~f:(fun node ->
-        String.equal node.status "Done")
-    in
-    let child (node : State.Session_node.t) =
-      quick_row
-        ~cls:"session-card-agent"
-        ~attrs:[ Attr.title node.name ]
-        ~on_click:(inject (Action.Switch_session node.id))
-        ~icon:Bot
-        ~label:node.name
-        ~running:false
-        ~time:node.status
-    in
     let group which cls label agents jobs children =
       let count =
         List.length agents + List.length jobs + List.length children
@@ -832,10 +855,7 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
           ; Node.text (Int.to_string count)
           ; Icon.view (if expanded then Chevron_down else Chevron_right)
           ]
-        ::
-        (if expanded
-         then history_rows agents jobs @ List.map children ~f:child
-         else [])
+        :: (if expanded then history_rows agents jobs @ children else [])
     in
     let groups =
       group Failed "quick-failed" "Failed" failed_agents failed_jobs []
@@ -845,7 +865,7 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
           "Finished"
           finished_agents
           finished_jobs
-          finished_children
+          (finished_rows m ~inject)
     in
     [ header ]
     @
@@ -887,7 +907,7 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
     in
     [ header ]
     @ family_rows m ~inject
-    @ (match child_rows m ~inject with
+    @ (match children with
        | [] -> []
        | rows ->
          [ section
@@ -899,9 +919,10 @@ let quick_content (m : Model.t) ~inject ~change ~active ~running =
              ~count:None
              rows
          ])
+    @ blocked
     @ (if idle
        then
-         if List.is_empty (related m)
+         if List.is_empty blocked
          then [ span ~cls:"quick-empty" "Nothing running" ]
          else []
        else
