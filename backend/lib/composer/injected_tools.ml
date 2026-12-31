@@ -144,10 +144,23 @@ let grow ~served tools =
     not (List.exists served ~f:(same_name tool)))
 ;;
 
+let is_session_status tool =
+  String.equal (Tool.name tool) Subagent_spec.session_status_name
+;;
+
 let make ~all_tools ?previous ~tools ~execute () =
   let served =
     match previous with
-    | Some previous -> grow ~served:previous.served tools
+    | Some previous ->
+      let served =
+        if all_tools || List.exists tools ~f:is_session_status
+        then previous.served
+        else
+          (* Host reopens on a status change. Do not carry a withdrawn
+             status tool into the new process with its old instructions. *)
+          List.filter previous.served ~f:(Fn.non is_session_status)
+      in
+      grow ~served tools
     | None -> tools
   in
   { served
@@ -168,6 +181,10 @@ let create_all ?previous ~tools ~execute () =
 ;;
 
 let tools t = t.served
+
+let host_session_status t =
+  (not t.all_tools) && List.exists t.current ~f:is_session_status
+;;
 
 let list_changed_notification =
   Json.to_string

@@ -655,8 +655,11 @@ child from Activity → History → Finished, even when it is hidden.
 The model can call `subagent_models` before delegating to get the available
 engine, model and thinking combinations. Choosing another model or engine
 follows the usual tool permissions. Remote hosts still require permission.
-`session_status` lists the parent
-and children and lets the model explain unfinished work. Child replies
+The system prompt asks every session with `session_status` to update its
+status when work changes and again as the last tool call of every turn,
+including after a job or child report. Unfinished work needs a current
+reason. A completed assignment should explicitly report `done`.
+`session_status` also lists the parent and children. Child replies
 wake the parent, and `subagent_message` works in either direction. A parent
 can use `subagent_finish` with a blocked direct child’s ID to move it to
 History without waking it. Running or queued work must finish first.

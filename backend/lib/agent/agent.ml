@@ -3072,7 +3072,12 @@ let mcp_sign_out t ~source ~server =
 
 let system_prompt ?(cancel = Cancellation.never) t =
   match Session.system_prompt t.session with
-  | Some text -> text
+  | Some text ->
+    if
+      List.exists (tools t) ~f:(fun tool ->
+        String.equal (Tool.name tool) "session_status")
+    then System_prompt.with_status_guidance text
+    else text
   | None ->
     let now = environment t in
     let text = build_system_prompt ~cancel now t in
