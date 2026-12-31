@@ -503,7 +503,7 @@ let linear =
 
 let%expect_test "/fork opens the latest conversation without a picker or draft" =
   let h = H.create () in
-  with_messages h;
+  H.quiet h (fun () -> with_messages h);
   run h "/fork";
   H.elements h ~selector:".modal";
   print_s [%sexp ((H.model h).draft : string)];

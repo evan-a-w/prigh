@@ -530,8 +530,7 @@ let%expect_test "a session's items on another session: switch there first" =
     (Rpc (method_ list_subagents) (params ()) (tag Subagents))
     (Rpc (method_ list_jobs) (params ()) (tag Jobs))
     (Rpc (method_ get_review) (params ()) (tag (Review Review)))
-    (Focus dialog)
-    (Rpc (method_ get_entries) (params ()) (tag (Entries Fork)))
+    (Rpc (method_ fork) (params ()) (tag Reload_state))
     (Rpc (method_ list_worktrees) (params ())
      (tag
       (Worktrees (place  "s3\
