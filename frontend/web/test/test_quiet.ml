@@ -361,6 +361,7 @@ let%expect_test "every tool the backend has reads in plain words" =
     subagent             Starting a subagent          | Started a subagent | Started 3 subagents
     subagent_cancel      Cancelling a subagent        | Cancelled a subagent | Cancelled 3 subagents
     subagent_continue    Continuing a subagent        | Continued a subagent | Continued 3 subagents
+    subagent_finish      Finishing a subagent         | Finished a subagent | Finished 3 subagents
     subagent_message     Messaging a subagent         | Messaged a subagent | Messaged subagents 3 times
     subagent_status      Checking on subagents        | Checked on subagents | Checked on subagents 3 times
     web_fetch            Fetching a page              | Fetched a page | Fetched 3 pages

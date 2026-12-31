@@ -97,7 +97,8 @@ let%expect_test "activity opens worktrees without moving the transcript" =
     {|
     button "Session activity: 2 agents"
     (Session_card (Sheet true))
-    Running now ()
+    Running now (Keep activity open) ()
+    (Subagents)
     (Review the phone layout 0s) (Fix the touch targets 0s)
     (History) (2)
     <main class="main">
@@ -133,8 +134,10 @@ let%expect_test "a subagent finishes: how long ago, then failed" =
   H.texts h ~selector:".session-card-agent" |> List.iter ~f:print_endline;
   [%expect
     {|
+    (Session_card (Fold History))
     Activity
-    (Subagents)
+    (Keep activity open) ()
+    (History 2)
     (1 finished · 1 failed)
     (Session_card (Fold Ended))
     Review the phone layout failed now
@@ -163,6 +166,7 @@ let%expect_test "a subagent's chat in the session's place; Esc goes back" =
     (Session_card (Sheet false))
     bash dune build
     <div class="chrome-anchor loon">
+    <Vdom.Node.none-widget class="">
     <Vdom.Node.none-widget class="">
     <div class="chat-frame">
     <div class="toast-anchor">
@@ -266,6 +270,7 @@ let%expect_test
     Toggle_status_tray
     Toggle_session_card
     Activity
+    (Keep activity open) ()
     (Subagents 2)
     (Review the phone layout thinking…) (Fix the touch targets working…)
     (Session_card (Sheet false))
@@ -304,24 +309,30 @@ let%expect_test
   [%expect
     {|
     Activity
+    (Keep activity open) ()
     (Subagents 1)
-    (Review the phone layout thinking…) (1 finished)
+    (Review the phone layout thinking…)
+    (History 1)
+    (Session_card (Fold History))
     button "1 finished"
     Activity
-    (Subagents)
+    (Keep activity open) ()
+    (History 2)
     (1 finished · 1 failed)
     (Session_card (Fold Ended))
     Activity
-    (Subagents)
+    (Keep activity open) ()
+    (History 2)
     (1 finished · 1 failed) (Review the phone layout failed now) (Fix the touch targets now)
     (Session_card (Fold Ended))
     Activity
-    (Subagents)
+    (Keep activity open) ()
+    (History 2)
     (1 finished · 1 failed)
     (Session_card (Fold Ended))
     ((subagents_open true) (ended_open false) (jobs_open true)
      (ended_jobs_open false) (worktrees_open false) (history_open false)
-     (failed_open false) (finished_open false) (sheet false))
+     (failed_open false) (finished_open false) (sheet false) (pinned false))
     |}]
 ;;
 
@@ -347,11 +358,12 @@ let%expect_test
   [%expect
     {|
     Activity
+    (Keep activity open) ()
     (Subagents 2)
     (Review the phone layout thinking…) (Fix the touch targets working…)
     (Jobs 1)
     (npm run dev j1 ready on :3000 running 1m 15s) (Kill j1 (/jobs kill j1))
-    (1 finished · 1 killed · 1 failed)
+    (History 3)
     (Worktrees 2)
     |}];
   (* Its elapsed time goes on with the clock. *)
@@ -367,6 +379,7 @@ let%expect_test
   H.elements h ~selector:".session-card-job .text-destructive";
   [%expect
     {|
+    (Session_card (Fold History))
     (Session_card (Fold Ended_jobs))
     npm run dev j1 ready on :3000 running 1m 25s
     cat missing.txt j4 cat: missing.txt: No such file or directory exit 2 12s
@@ -392,9 +405,15 @@ let%expect_test
     {|
     (Session_card (Fold Jobs))
     Activity
+    (Keep activity open) ()
     (Subagents 2)
     (Review the phone layout thinking…) (Fix the touch targets working…)
     (Jobs 1)
+    (History 3)
+    (1 finished · 1 killed · 1 failed)
+    (cat missing.txt j4 cat: missing.txt: No such file or directory exit 2 12s)
+    (sleep 600 j3 killed)
+    (dune build j2 done 3s)
     (Worktrees 2)
     |}]
 ;;
@@ -423,8 +442,8 @@ let%expect_test "a running job's button kills it: acknowledged at once" =
     <button class="[&_svg:not([class*='size-'])]:size-3 [&_svg]:pointer-events-none [&_svg]:shrink-0 active:not-aria-[haspopup]:translate-y-px aria-expanded:bg-muted aria-expanded:text-foreground aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-clip-padding border border-transparent dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:hover:bg-muted/50 disabled:opacity-50 disabled:pointer-events-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 font-medium group/button hover:bg-muted hover:text-destructive in-data-[slot=button-group]:rounded-lg inline-flex items-center justify-center narrow:size-11 outline-none rounded-[min(var(--radius-md),10px)] rounded-lg select-none session-card-kill shrink-0 size-6 text-muted-foreground text-sm transition-all whitespace-nowrap">
     (Rpc (method_ list_jobs) (params ()) (tag Jobs))
     Activity
-    (Jobs)
-    (1 killed)
+    (Keep activity open) ()
+    (History 1)
     |}]
 ;;
 
@@ -453,10 +472,11 @@ let%expect_test
   print_s [%sexp ((H.model h).session_card : Prigh_web.Session_card.t)];
   [%expect
     {|
+    (Session_card (Fold History))
     (Session_card (Fold Ended_jobs))
     ((subagents_open true) (ended_open false) (jobs_open true)
      (ended_jobs_open false) (worktrees_open false) (history_open false)
-     (failed_open false) (finished_open false) (sheet false))
+     (failed_open false) (finished_open false) (sheet false) (pinned false))
     |}]
 ;;
 
@@ -534,8 +554,11 @@ let%expect_test
     {|
     button "Session activity: 2 agents \194\183 1 job"
     (Session_card (Sheet true))
-    Running now ()
-    (Review the phone layout 0s) (Fix the touch targets 0s) (npm run dev 1m 15s)
+    Running now (Keep activity open) ()
+    (Subagents)
+    (Review the phone layout 0s) (Fix the touch targets 0s)
+    (Jobs)
+    (npm run dev 1m 15s)
     (History)
     (Inspect_job j1)
     (Focus dialog)
@@ -599,14 +622,14 @@ let%expect_test
     {|
     (Session activity)
     (Session_card (Sheet true))
-    Session activity ()
+    Session activity (Keep activity open) ()
     Nothing running
     (History)
     (Session_card (Fold History))
-    () History ()
+    () History (Keep activity open) ()
     (Failed 1) (Finished 1)
     (Session_card (Fold Failed))
-    () History ()
+    () History (Keep activity open) ()
     (Failed 1)
     (Review the phone layout failed now) (Retry)
     (Finished 1)
@@ -615,7 +638,7 @@ let%expect_test
      (params ((agent_id a2) (text "Retry your last task.")))
      (tag (Notice "Retry requested")))
     keep this
-    Session activity ()
+    Session activity (Keep activity open) ()
     Nothing running
     (History)
     |}]
@@ -712,7 +735,15 @@ let%expect_test "children move from activity to blocked to history" =
     (Session_card (Sheet true))
     [1 agent] Running now Subagents Review Working History
     [1 agent] Running now Subagents Review Partially blocked History
-    [] Session activity Blocked Review Blocked Need input History
+    [] Session activity Subagents Review Blocked Need input History
+    button "Move to history"
+    (Finish_subagent child)
+    (Rpc (method_ subagent_finish) (params ((id child))) (tag Subagent_finished))
+    [] Session activity Subagents Review Blocked Need input History
+    (Finish_subagent child)
+    (Rpc (method_ subagent_finish) (params ((id child))) (tag Subagent_finished))
+    (Rpc (method_ get_state) (params ()) (tag State))
+    (Rpc (method_ list_sessions) (params ()) (tag Sessions))
     [] Session activity Nothing running History
     (Session_card (Fold History))
     (Session_card (Fold Finished))
@@ -735,7 +766,35 @@ let%expect_test "jobs and subagents fold independently" =
   show ();
   toggle "jobs";
   toggle "subagents";
-  [%expect {| |}]
+  [%expect {|
+    (Session_card (Sheet true))
+    Running now (Keep activity open) ()
+    (Jobs)
+    (newer 1s) (older 2s)
+    (History)
+    (Session_card (Fold Jobs))
+    Running now (Keep activity open) ()
+    (Jobs)
+    (History)
+    Running now (Keep activity open) ()
+    (Subagents)
+    (Review the phone layout 0s) (Fix the touch targets 0s)
+    (Jobs)
+    (History)
+    (Session_card (Fold Jobs))
+    Running now (Keep activity open) ()
+    (Subagents)
+    (Review the phone layout 0s) (Fix the touch targets 0s)
+    (Jobs)
+    (newer 1s) (older 2s)
+    (History)
+    (Session_card (Fold Subagents))
+    Running now (Keep activity open) ()
+    (Subagents)
+    (Jobs)
+    (newer 1s) (older 2s)
+    (History)
+    |}]
 ;;
 
 let%expect_test
@@ -764,12 +823,15 @@ let%expect_test
   [%expect
     {|
     (Session_card (Sheet true))
-    Running now ()
-    (Review the phone layout 0s) (Fix the touch targets 0s) (newer 1s) (older 2s)
+    Running now (Keep activity open) ()
+    (Subagents)
+    (Review the phone layout 0s) (Fix the touch targets 0s)
+    (Jobs)
+    (newer 1s) (older 2s)
     (History)
     (Session_card (Fold History))
     (Session_card (Fold Finished))
-    () History ()
+    () History (Keep activity open) ()
     (Finished 3) (last done 3s) (Fix the touch targets now) (first done)
     |}]
 ;;

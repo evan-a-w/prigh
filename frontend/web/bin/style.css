@@ -234,14 +234,16 @@ kbd {
   flex-direction: column;
   flex: 0 1 auto;
   min-height: 0;
-  max-height: min(40dvh, 40%);
+  /* Leave the strip, composer and a few lines of chat above the keyboard.
+     Scroll the header with the rows when only one touch target fits. */
+  max-height: clamp(48px, calc(100% - 288px - var(--safe-t) - var(--safe-b)), 40%);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-bottom: 1px solid var(--border);
   background: var(--background);
 }
 .activity-pinned-body {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  flex-shrink: 0;
   padding: 0 12px 8px;
 }
 
