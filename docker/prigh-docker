@@ -218,7 +218,7 @@ check_user_name() {
 		die "user name '$1' is taken by a system user or group of the image; choose another namespace name"
 }
 
-# users (in PRIGH_TOKENS order), user_tokens, superusers, auth (tokens|none).
+# users (in PRIGH_TOKENS order), user_tokens, superusers, auth (tokens|accounts|none).
 declare -A user_tokens=() is_superuser=() gh_tokens=()
 users=()
 superusers=()
@@ -241,6 +241,8 @@ load_users() {
 		users=(default)
 		user_tokens[default]="$PRIGH_TOKEN"
 		auth=tokens
+	elif [ "${PRIGH_ACCOUNTS:-}" = 1 ]; then
+		auth=accounts
 	elif [ "${PRIGH_ALLOW_NO_TOKEN:-}" = 1 ]; then
 		users=(default)
 		auth=none
@@ -1046,7 +1048,7 @@ start() {
 	load_users
 	wait_writable /home /nix
 	setup_service_home
-	allocate_uids
+	if [ ${#users[@]} -gt 0 ]; then allocate_uids; fi
 	write_accounts
 	local name
 	for name in "${users[@]}"; do
@@ -1106,6 +1108,10 @@ start() {
 		)")
 	fi
 	local hosts="one per user, as that user"
+	if [ "$auth" = accounts ]; then
+		summary=(managed)
+		hosts="pair using the web login"
+	fi
 	! $no_backend_host || hosts="none in the container (PRIGH_NO_BACKEND_HOST=1)"
 	log "mode=$mode users: ${summary[*]}; tool hosts: $hosts; nix: $nix_status; garbage: $nix_gc_summary"
 	cd "$root/home/$service_user"

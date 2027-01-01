@@ -1777,8 +1777,8 @@ let nav_groups : (string * Section.t list) list =
   [ "General", [ Appearance; Sessions; Notifications; Tools ]
   ; "Models", [ Labs; Models; Model_creator ]
   ; "Instructions", [ Memory; About_you; Custom_instructions ]
-  ; "Integrations", [ Mcp; Git_hosting; Nix_store ]
-  ; "Admin", [ Admin; Credentials ]
+  ; "Integrations", [ Mcp; Git_hosting ]
+  ; "Admin", [ Nix_store; Admin; Credentials ]
   ]
 ;;
 

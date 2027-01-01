@@ -96,7 +96,7 @@ namespace and signed-in user.
 | `Update_coalescer` | merges pending `message_update`s of one stream for a slow reader |
 | `Stream_sync` | per connection: send bare deltas when the client has every earlier piece, else a resync |
 | `Rpc_router`, `Namespace` | `-tokens`: one `Rpc_server` per namespace (own home under `~/.prigh/namespaces/<name>`) |
-| `User_access`, `Account_store` | namespace identities, Argon2id hashes, temporary browser credentials, legacy and host tokens, superusers and impersonation |
+| `User_access`, `Account_store` | namespace identities, first-user admin assignment in an empty account store, Argon2id hashes, temporary browser credentials, legacy and host tokens, superusers and impersonation |
 | `Account_http`, `Authentik` | same-origin web login and registration, OIDC code flow with PKCE and a browser-bound one-time handoff |
 | `Authentik_import` | explicit administrator pull of active users in a configured group, keyed by issuer and UUID subject |
 | `Credentials_admin`, `Account_merge` | privileged account operations, confirmed restart queue, backup and recovery |

@@ -348,15 +348,23 @@ NAME=TOKEN,...` sign in as NAME but never as a superuser, for tool hosts.
 
 #### Sign-in and registration
 
-**Self-registration is off by default.** Existing username and token
-logins still work in the same form. On a server using `-tokens`, open
+For a new deployment without token accounts, run
+`prigh serve -web 127.0.0.1:8080 -accounts` or set `PRIGH_ACCOUNTS=1`.
+Keep the server private until you complete setup. **The first person to
+create an account or sign in through Authentik becomes the superuser.**
+Setup works with registration disabled and closes as soon as the first
+account is saved. Keep account mode enabled on subsequent starts.
+
+Existing username and token logins still work. Accounts supplied by
+`-tokens` count as existing accounts and keep their configured permissions.
+On a server using `-accounts` or `-tokens`, open
 **Settings → Admin → Credentials** as a superuser to create a local
 account, set an email and password for an existing account, or disable a
 password. Use the server's own web page over HTTPS. The local password
 is separate from CLI and tool-host tokens. Web sign-ins with passwords
 or Authentik expire after 24 hours or a server restart.
 
-To allow registration, pass `-allow-signup` or set `PRIGH_ALLOW_SIGNUP=1`.
+Further registration is off by default. To enable it, pass `-allow-signup` or set `PRIGH_ALLOW_SIGNUP=1`.
 This allows both email registration and first-login account creation
 through Authentik when configured. Local email addresses are login names,
 not verified proof of ownership. Only enable registration for a trusted
@@ -378,7 +386,7 @@ export PRIGH_AUTHENTIK_CLIENT_SECRET_FILE=/run/secrets/prigh-oidc
 export PRIGH_AUTHENTIK_REDIRECT_URI=https://chat.example.org/auth/authentik/callback
 ```
 
-Restart with the usual `-web`, `-tokens` and `-superusers` arguments.
+Restart with `-web` and either `-accounts` or your existing `-tokens` and `-superusers` arguments.
 Forward the public Host header and the `/auth/` routes to prigh.
 The sign-in page now offers Authentik alongside email or username.
 Prigh identifies a login by issuer and subject. A matching email never

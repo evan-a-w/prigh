@@ -68,7 +68,24 @@ let create namespaces ~host_tokens ~superusers =
 ;;
 
 let create_persistent ~home ~allow_signup namespaces ~host_tokens ~superusers =
-  build (Some home) allow_signup namespaces ~host_tokens ~superusers
+  let open Or_error.Let_syntax in
+  let%bind access =
+    build (Some home) allow_signup namespaces ~host_tokens ~superusers
+  in
+  if not (List.is_empty (Account_store.all access.store))
+  then Ok access
+  else (
+    (* Missing account metadata on a populated volume is not a new deployment. *)
+    let dir = home ^/ ".prigh/namespaces" in
+    match Sys_unix.file_exists dir with
+    | `No -> Ok access
+    | `Yes | `Unknown ->
+      (match Sys_unix.ls_dir dir with
+       | [] -> Ok access
+       | _ | (exception _) ->
+         Or_error.error_string
+           "Found existing namespaces without accounts. Restore accounts.json \
+            or start with the original -tokens."))
 ;;
 
 let check_single ~home =
@@ -81,8 +98,9 @@ let check_single ~home =
   | _ -> Ok ()
 ;;
 
-let allow_signup t = t.allow_signup
 let rows t = Account_store.all t.store
+let first_account t = List.is_empty (rows t)
+let allow_signup t = t.allow_signup || first_account t
 let active (a : Account.t) = Option.is_none a.retired_into
 let has_token t user = known t.namespaces user
 
@@ -246,7 +264,7 @@ let store_password t ~user ~email ~password ~create ~authorised =
         create, Option.filter (Account_store.find t.store user) ~f:active
       with
       | true, None when Account_store.available t.store user ->
-        Ok (Account.make user)
+        Ok { (Account.make user) with admin = first_account t }
       | false, Some a -> Ok a
       | _ ->
         Or_error.error_string
@@ -271,7 +289,7 @@ let store_password t ~user ~email ~password ~create ~authorised =
 ;;
 
 let register_password t ~user ~email ~password =
-  if not t.allow_signup
+  if not (allow_signup t)
   then signup_error ()
   else
     Or_error.bind
@@ -281,7 +299,9 @@ let register_password t ~user ~email ~password =
          ~email
          ~password
          ~create:true
-         ~authorised:(fun () -> Ok ()))
+         ~authorised:(fun () ->
+           (* Password hashing yields. Another login may have completed setup. *)
+           if allow_signup t then Ok () else signup_error ()))
       ~f:(fun () -> issue t user)
 ;;
 
@@ -306,9 +326,10 @@ let login_oidc t ~issuer ~sub ~email =
     match List.find (rows t) ~f:(matches issuer sub) with
     | Some a when active a -> issue t a.user
     | Some _ -> denied ()
-    | None when not t.allow_signup -> signup_error ()
+    | None when not (allow_signup t) -> signup_error ()
     | None ->
       let%bind row = oidc_account t issuer sub email in
+      let row = { row with admin = first_account t } in
       let%bind () = Account_store.update t.store (rows t @ [ row ]) in
       issue t row.user)
 ;;

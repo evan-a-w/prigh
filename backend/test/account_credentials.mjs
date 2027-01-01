@@ -15,14 +15,18 @@ const other = { user: "other", token: "unrelated-login" };
 const account = { email: "new@example.test", password: "Synthetic-passphrase-27!" };
 const oldAccount = { email: "old@example.test", password: "Original-passphrase-36!" };
 const pair = { source: legacy.user, target: "new" };
-const home = await mkdtemp(join(tmpdir(), "prigh-credentials-"));
+const managedHome = await mkdtemp(join(tmpdir(), "prigh-managed-"));
+const legacyHome = await mkdtemp(join(tmpdir(), "prigh-credentials-"));
 
-async function serve(check, flags = []) {
+async function serve(check, flags = [], managed = false) {
+  const home = managed ? managedHome : legacyHome;
   // Keep the CLI configuration identical even after retiring the source.
   const server = spawn(backend, [
     "serve", "-web", "127.0.0.1:0", "-faux", "-cwd", home, "-no-backend-host",
-    "-tokens", `old=${legacy.token},other=${other.token}`,
-    "-superusers", "old", "-host-tokens", `old=${host.token}`, ...flags,
+    ...(managed ? ["-accounts"] : [
+      "-tokens", `old=${legacy.token},other=${other.token}`,
+      "-superusers", "old", "-host-tokens", `old=${host.token}`,
+    ]), ...flags,
   ], {
     cwd: home,
     env: { PATH: process.env.PATH, HOME: home, PRIGH_HOME: home, TMPDIR: home },
@@ -189,6 +193,26 @@ async function merged({ login, auth, passwordLogin }) {
 }
 
 try {
+  const first = { user: "first", ...account };
+  const second = { user: "second", ...oldAccount };
+  await serve(async ({ auth, login }) => {
+    assert.equal((await auth("config")).signup, true);
+    assert.ok((await auth("register", { ...first, password: "short" })).error);
+    const results = await Promise.all([first, second].map(user => auth("register", user)));
+    assert.equal(results.filter(r => r.token).length, 1);
+    const winner = results.find(r => r.token);
+    const admin = await login(winner, true);
+    assert.equal((await admin("credentials_list")).accounts.length, 1);
+    assert.equal((await auth("config")).signup, false);
+    await admin("backup_status");
+  }, [], true);
+  await serve(async ({ auth, login }) => {
+    assert.equal((await auth("config")).signup, false);
+    const results = await Promise.all([account, oldAccount].map(user => auth("password", user)));
+    await login(results.find(r => r.token), true);
+  }, [], true);
+  console.log("First registration grants one durable admin and closes signup");
+
   await serve(queue);
   await serve(merged);
   await serve(merged);
@@ -208,5 +232,5 @@ try {
   });
   console.log("Opt-in registration works and disabling it preserves existing logins");
 } finally {
-  await rm(home, { recursive: true, force: true });
+  for (const home of [legacyHome, managedHome]) await rm(home, { recursive: true, force: true });
 }
