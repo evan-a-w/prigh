@@ -146,6 +146,8 @@ docker run --rm -it -v "$PWD:/work" -w /work ghcr.io/evan-a-w/prigh:main prigh t
 | `PRIGH_TOKENS` | – | `name=token,name2=token2`; replaces `PRIGH_TOKEN` |
 | `PRIGH_SUPERUSERS` | – | comma-separated administrators for Credentials, backups, `/setusr` and Nix store cleaning |
 | `PRIGH_ACCOUNTS` | off | `1` starts web account management without requiring token users. Keep the web port private until the first registration or Authentik sign-in creates the superuser, even with signup disabled. Pair tool hosts separately for managed users. |
+| `PRIGH_APP_ORIGIN`, `PRIGH_ARTIFACT_ORIGIN` | unset | distinct public HTTPS origins for [artifact hosting](README.md#configure-hosting). Preserve Host on both proxies. Files live on the existing home volume. |
+| `PRIGH_ARTIFACT_QUOTA_MIB` | 1024 | artifact file bytes per owner across all versions, in MiB |
 | `PRIGH_ALLOW_SIGNUP` | off | `1` allows self-registration. Admin provisioning and Authentik import work with it off. |
 | `PRIGH_AUTHENTIK_*` | unset | [Optional Authentik sign-in and directory import](README.md#optional-authentik-sign-in). Mount secret files read-only for the service user. Imported and registered users need separate tool hosts. |
 | `PRIGH_NO_BACKEND_HOST` | – | `1`: no tool hosts in the container |

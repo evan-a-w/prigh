@@ -118,6 +118,7 @@ let inventory ~home ~auth =
           file (base ^/ rel) (prefix ^/ rel))))
   in
   world home "home";
+  subtree (home ^/ ".prigh/artifacts") "home/.prigh/artifacts";
   file (home ^/ ".prigh/accounts.json") "home/.prigh/accounts.json";
   let namespaces = ".prigh/namespaces" in
   let root = home ^/ namespaces in

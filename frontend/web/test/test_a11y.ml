@@ -23,6 +23,7 @@ let%expect_test "the names of the controls" =
   [%expect
     {|
     button "Hide sidebar" -- Hide sidebar (Ctrl+B)
+    button "Artifacts"
     button "New session"
     button "Search" -- Search sessions, settings and commands (Ctrl+K)
     button "Select" -- Select sessions to archive or delete (or Ctrl/⌘- or Shift-click them)
@@ -64,6 +65,7 @@ let%expect_test "the names of the controls" =
   [%expect
     {|
     button "Hide sidebar" -- Hide sidebar (Ctrl+B)
+    button "Artifacts"
     button "Search" -- Search sessions, settings and commands (Ctrl+K)
     button "Cancel" -- Stop selecting (Esc)
     [checkbox] button "work 0 B Fix the build" -- /sessions/s1.jsonl

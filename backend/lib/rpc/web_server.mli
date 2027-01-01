@@ -45,6 +45,7 @@ val respond : flow -> Static_site.Response.t -> unit
 val handle
   :  ?clock:_ Eio.Time.Mono.t
   -> ?local_port:int
+  -> ?isolate:(Request.t -> on_http option)
   -> ?routes:(Request.t -> on_http option)
   -> root:string option
   -> websockets:(string * on_websocket) list
@@ -81,6 +82,7 @@ val listen
   :  env:Env.t
   -> sw:Switch.t
   -> ?local:bool
+  -> ?isolate:(Request.t -> on_http option)
   -> ?routes:(Request.t -> on_http option)
   -> addr:Eio.Net.Ipaddr.v4v6
   -> port:int

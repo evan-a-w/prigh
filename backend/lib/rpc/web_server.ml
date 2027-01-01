@@ -164,6 +164,7 @@ let header_timeout = 30.
 let handle
       ?clock
       ?local_port
+      ?(isolate = fun _ -> None)
       ?(routes = fun _ -> None)
       ~root
       ~websockets
@@ -203,6 +204,8 @@ let handle
       flow
   | Ok (`Request request) when Option.is_some (refused request) ->
     respond flow (Option.value_exn (refused request))
+  | Ok (`Request request) when Option.is_some (isolate request) ->
+    (Option.value_exn (isolate request)) request ~reader (flow :> flow)
   | Ok (`Request request)
     when Option.is_some (upgrade_handler ~websockets request) ->
     let on_websocket = Option.value_exn (upgrade_handler ~websockets request) in
@@ -372,6 +375,7 @@ let listen
       ~env
       ~sw
       ?(local = false)
+      ?isolate
       ?routes
       ~addr
       ~port
@@ -407,6 +411,7 @@ let listen
          handle
            ~clock:(Eio.Stdenv.mono_clock env)
            ?local_port:(Option.some_if local port)
+           ?isolate
            ?routes
            ~root
            ~websockets

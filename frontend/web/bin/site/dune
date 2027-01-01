@@ -9,9 +9,15 @@
 ; as immutable, and a new build's are new names.
 
 (rule
+ (target artifacts.js)
+ (deps ../artifacts.js)
+ (action (copy ../artifacts.js artifacts.js)))
+
+(rule
  (target index.html)
  (deps
   ../index.html
+  artifacts.js
   app.css
   main.bc.js
   temporal-polyfill.js
@@ -178,6 +184,7 @@
  (target sw.js)
  (deps
   ../sw.template.js
+  artifacts.js
   index.html
   main.bc.js
   app.css
@@ -212,6 +219,7 @@
  (package prigh_frontend)
  (files
   (index.html as web/index.html)
+  (artifacts.js as web/artifacts.js)
   (main.bc.js as web/main.bc.js)
   (app.css as web/app.css)
   (recursive-sans.woff2 as web/recursive-sans.woff2)

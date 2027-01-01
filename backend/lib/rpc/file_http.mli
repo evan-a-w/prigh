@@ -31,7 +31,5 @@ val serve
   -> _ Eio.Flow.sink
   -> unit
 
-module For_testing : sig
-  val content_disposition : inline:bool -> string -> string
-  val content_type : string -> string
-end
+val content_disposition : inline:bool -> string -> string
+val content_type : string -> string

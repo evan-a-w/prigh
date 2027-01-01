@@ -18,6 +18,7 @@ let default_names ~native_questions =
   ; Tool_computer.name
   ; Subagent_spec.name
   ]
+  @ Tool_artifact.names
   @ Subagent_spec.control_names
   @ if native_questions then [] else [ Tool_ask_user.name ]
 ;;

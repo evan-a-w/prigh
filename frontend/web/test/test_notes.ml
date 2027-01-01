@@ -71,7 +71,16 @@ let%expect_test
         </details>
         <div class="msg user">
           <div class="attachments">
-            <span title="Attached file" class="attachment"> @Makefile </span>
+            <span title="Attached file" class="attachment">
+              @Makefile
+              <button type="button"
+                      data-artifact-path="Makefile"
+                      title="Create artifact"
+                      aria-label="Create artifact"
+                      class="artifact-promote">
+                <icon class="package"> </icon>
+              </button>
+            </span>
           </div>
           <div dir="auto" class="bubble"> fix the build </div>
           <time title="Monday 5 October 2026, 11:58:00" datetime="2026-10-05T09:58:00Z" class="time"> 11:58 </time>
