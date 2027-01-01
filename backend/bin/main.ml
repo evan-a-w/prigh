@@ -1381,7 +1381,7 @@ let tool_host_command =
            "NAME how the host is shown (default: $PRIGH_HOST_NAME or the \
             hostname)"
      and paste =
-       flag "-paste" no_arg ~doc:" accept a browser sign-in code on stdin"
+       flag "-code" no_arg ~doc:" accept a browser sign-in code on stdin"
      and host_id =
        flag
          "-host-id"
