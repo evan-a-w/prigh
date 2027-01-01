@@ -139,7 +139,13 @@ let common_params =
         "PATH JSON array of scripted provider replies (implies -faux; loops \
          when exhausted)"
   and auth_file = auth_file_path_flag in
-  fun ~env ~sw ?(backend_host = true) ?world ?member () ->
+  fun ~env
+    ~sw
+    ?(backend_host = true)
+    ?world
+    ?member
+    ?(artifact_tools = [])
+    () ->
     let world =
       match world with
       | Some world -> world
@@ -339,6 +345,7 @@ let common_params =
                  ; Tool_custom_instructions.create ~custom_instructions ()
                  ; Tool_on_host.create ~hosts:tool_hosts ()
                  ]
+               @ artifact_tools
                @ Tool_jobs.tools
                @ Tools.interaction)
           ~sessions_dir
@@ -922,6 +929,9 @@ let serve_command =
            in
            Some access, Some admin
        in
+       let artifacts =
+         or_exit (Artifact_http.configure ~home:home_dir access)
+       in
        let nix_store =
          Nix_store.create
            ~sw
@@ -980,7 +990,12 @@ let serve_command =
              ; search
              }
            =
-           make_agent ~env ~sw ~backend_host ?world ?member ()
+           let artifact_tools =
+             match artifacts, namespace with
+             | Some t, Some user -> Artifact_http.tools t ~user
+             | _ -> []
+           in
+           make_agent ~env ~sw ~backend_host ?world ?member ~artifact_tools ()
          in
          let login =
            Login_manager.create
@@ -1106,10 +1121,14 @@ let serve_command =
                ~addr
                ~port
                ~root
+               ?isolate:(Option.map artifacts ~f:Artifact_http.isolate)
                ~routes:(fun request ->
                  match
                    List.find_map
-                     [ Mcp_callback.route; account_route ]
+                     [ Mcp_callback.route
+                     ; account_route
+                     ; Artifact_http.dispatch ~env artifacts
+                     ]
                      ~f:(fun route -> route request)
                  with
                  | Some handler -> Some handler

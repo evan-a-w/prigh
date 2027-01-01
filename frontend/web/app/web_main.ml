@@ -1771,6 +1771,34 @@ let time_zone () =
   | exception _ -> None
 ;;
 
+let install_artifacts client (settings : Settings.t) =
+  if String.equal settings.backend (Browser.same_origin_ws_url ()) then
+    Option.iter settings.login.password ~f:(fun token ->
+      let download path callback =
+        don't_wait_for
+          (let%map.Deferred result =
+             Client.call client "fs_download" [ "path", `String (Js.to_string path) ]
+           in
+           let payload =
+             match result with
+             | Ok value -> Jsonaf.to_string value
+             | Error e ->
+               Jsonaf.to_string (`Object [ "error", `String (Error.to_string_hum e) ])
+           in
+           ignore
+             (Js.Unsafe.fun_call callback [| Js.Unsafe.inject (Js.string payload) |]
+              : Js.Unsafe.any))
+      in
+      ignore
+        (Js.Unsafe.meth_call
+           Dom_html.window
+           "prighArtifacts"
+           [| Js.Unsafe.inject (Js.string token)
+            ; Js.Unsafe.inject (Js.wrap_callback download)
+           |]
+         : Js.Unsafe.any))
+;;
+
 let run_app (settings : Settings.t) =
   let client =
     Client.create ~connect:(fun () ->
@@ -1819,6 +1847,7 @@ let run_app (settings : Settings.t) =
            (component client settings ~init ~current)
        in
        handle_ref := Some handle;
+       if Result.is_ok result then install_artifacts client settings;
        Option.iter (Result.ok result) ~f:(fun (reply, _) ->
          Option.iter
            (Prigh_protocol.Hello_reply.of_json reply |> Or_error.ok)

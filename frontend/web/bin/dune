@@ -75,6 +75,7 @@
  (deps
   loon.out.css
   theme.css
+  artifacts.css
   style.css
   chat.css
   editor.css
@@ -104,4 +105,5 @@
     (echo "\n}\n")
     ; Unlayered: it overrides CodeMirror's own theme, which CodeMirror
     ; injects unlayered and which would beat any layer.
+    (cat artifacts.css)
     (cat editor.css)))))

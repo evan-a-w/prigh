@@ -194,6 +194,54 @@ on `https://` or `http://localhost`: `./prigh -web` (with or without
 `ssh -L 7790:localhost:7790 server`. On plain `http://` elsewhere the page
 works without installing, notifications or the Clipboard API.
 
+### Artifacts
+
+On the backend's own web page, sign in and open the package icon beside
+**prigh**. Choose **New artifact** to upload files or a folder, or use
+**Create artifact** on a transcript file attachment while its host is online.
+Pick the entry file (usually `index.html`). Each upload is a complete snapshot
+of up to 128 files and 16 MiB. Hidden paths and the `deps/` prefix are
+reserved. Files are copied to the server and outlive their tool host.
+
+Artifacts start private. **Share** grants named Prigh users or everyone
+signed into the deployment read access to all versions, including future
+ones. Clear recipients and the everyone checkbox to revoke access. Already
+downloaded copies remain with their recipients. **Copy link** uses the
+selected version, either `/<id>/latest` (also `/<id>`) or a permanent
+snapshot such as `/<id>/v1`. Deleting an artifact removes all versions.
+
+The agent can use `create_artifact`, `update_artifact`, `list_artifacts`
+and `read_artifact`. Only the owner controls sharing in the web UI.
+For dependencies, enter comma-separated `ID/v1` or `ID/latest` references.
+Prigh pins the resolved versions at publication. A root-level page can load
+`./deps/ID/chart.js`. Readers need access to each dependency separately.
+
+#### Configure hosting
+
+Artifacts are off by default. Use `-web` with `-accounts` or `-tokens`.
+Choose two distinct HTTPS hostnames and configure both public origins
+without paths or trailing slashes. For example:
+
+```sh
+export PRIGH_APP_ORIGIN=https://chat.example.org
+export PRIGH_ARTIFACT_ORIGIN=https://files.example.org
+export PRIGH_ARTIFACT_QUOTA_MIB=1024
+```
+
+Forward both hosts to the same Prigh web listener, **preserving Host**.
+Use host-only authentication cookies. Keep the artifact origin free of
+other apps, proxy credentials, cookies and service workers. Do not log
+preview paths, which contain five-minute tickets. Allow 24 MiB requests
+on the app proxy for encoded uploads. For local testing only, HTTP on
+`localhost` and `127.0.0.1` with the listener port works.
+
+Artifact links open the signed-in Prigh viewer. Only the artifact origin
+serves the files. Interactive HTML runs in a sandboxed frame with scripts,
+relative assets and no external network dependencies. Treat shared content
+as untrusted. Use Download for formats your browser cannot preview. The
+default quota is 1 GiB per owner across all snapshots. Plan for additional
+backup space.
+
 ### prigh-web for a backend elsewhere
 
 You can serve the page from your own machine for a backend on another one.
@@ -422,7 +470,10 @@ The destination keeps its own logins and existing sessions. Source sessions
 and their data move across. Non-default source settings win conflicts.
 The old login and host tokens stop working. Reconnect tool hosts under
 the destination and reconfigure provider connections. The merge skips
-secrets, host identities, project files and automations. It does not erase
+secrets, host identities, project files, automations and artifact ownership.
+Before merging, download any artifacts you want to keep and revoke sharing
+on the source account. Existing shared links remain active after a merge.
+The merge does not erase
 backups or historical search indexes. Keep the private recovery files in
 `~/.prigh/account-merges/` protected.
 

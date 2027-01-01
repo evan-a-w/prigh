@@ -35,5 +35,15 @@ let thumbs images =
   | images ->
     Node.div
       ~attrs:[ Attr.class_ "images"; Attr.create group_attribute "" ]
-      (List.map images ~f:thumb)
+      (List.concat_map images ~f:(fun image ->
+         [ thumb image
+         ; Node.button
+             ~attrs:
+               [ Attr.type_ "button"
+               ; Attr.class_ "artifact-image"
+               ; Attr.title "Create artifact"
+               ; Attr.create "aria-label" "Create artifact"
+               ]
+             [ Html.Icon.view Package ]
+         ]))
 ;;

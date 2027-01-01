@@ -235,7 +235,17 @@ let user ?skill ~fold times (u : Message.User.t) =
                 Node.span
                   ~attrs:
                     [ Attr.class_ "attachment"; Attr.title "Attached file" ]
-                  [ Node.text label ])))
+                  [ Node.text label
+                  ; Node.button
+                      ~attrs:
+                        [ Attr.type_ "button"
+                        ; Attr.class_ "artifact-promote"
+                        ; Attr.create "data-artifact-path" path
+                        ; Attr.title "Create artifact"
+                        ; Attr.create "aria-label" "Create artifact"
+                        ]
+                      [ Html.Icon.view Package ]
+                  ])))
       ; Image_view.thumbs u.images
       ; (if String.is_empty (String.strip text)
          then Node.none

@@ -317,8 +317,3 @@ let serve ~meth ~path ~query ~headers ~reader flow =
          ~reason:"Method Not Allowed"
          "GET /files/download or PUT /files/upload\n")
 ;;
-
-module For_testing = struct
-  let content_disposition = content_disposition
-  let content_type = content_type
-end

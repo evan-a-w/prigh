@@ -13,6 +13,7 @@ let exclusions =
   [ "Sign-ins, tokens, host identities, usage ledgers and Discord links"
   ; "Provider, forge, adapter and unrecognised config fields"
   ; "MCP, skills, project files, global instructions and worktrees"
+  ; "Artifacts (download and unshare before merging)"
   ; "Legacy user_info.md, local TUI history, session exports and caches"
   ; "Automations and pending runs (stop these before merging)"
   ]

@@ -2643,24 +2643,39 @@ let ui_host t ~cancel =
           Error (Ui_host.Problem.File (path ^ " is a directory"))
         | _ -> Error (Ui_host.Problem.File (path ^ " is not a regular file"))
       in
-      let%bind read =
-        call
-          Host_files.read_op
-          [ "offset", `Number "0"; "length", `Number (Int.to_string length) ]
-      in
       let bad = Ui_host.Problem.File "bad reply from the tool host" in
-      let%bind size =
-        match Json.member "size" read with
-        | Some (`Number n) -> Result.of_option (Int.of_string_opt n) ~error:bad
-        | _ -> Error bad
+      let rec read offset expected chunks =
+        let%bind reply =
+          call
+            Host_files.read_op
+            [ "offset", `Number (Int.to_string offset)
+            ; "length", `Number (Int.to_string (length - offset))
+            ]
+        in
+        let%bind size =
+          match Json.member "size" reply with
+          | Some (`Number n) ->
+            Result.of_option (Int.of_string_opt n) ~error:bad
+          | _ -> Error bad
+        in
+        let%bind data =
+          match Json.member "data" reply with
+          | Some (`String data) ->
+            Result.map_error (Base64.decode data) ~f:(fun _ -> bad)
+          | _ -> Error bad
+        in
+        let next = offset + String.length data in
+        let stop = Int.min size length in
+        if
+          Option.exists expected ~f:(fun n -> n <> size)
+          || next > stop
+          || (next < stop && next = offset)
+        then Error bad
+        else if next = stop
+        then Ok (size, String.concat (List.rev (data :: chunks)))
+        else read next (Some size) (data :: chunks)
       in
-      let%map data =
-        match Json.member "data" read with
-        | Some (`String data) ->
-          Result.map_error (Base64.decode data) ~f:(fun _ -> bad)
-        | _ -> Error bad
-      in
-      size, data
+      read 0 None []
   in
   { Ui_host.client = (fun () -> Option.value t.client ~default:Other)
   ; read_head

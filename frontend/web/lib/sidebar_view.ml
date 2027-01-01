@@ -739,6 +739,14 @@ let view (m : App.Model.t) ~inject =
             ~on_click:(inject Action.Toggle_sidebar)
             [ icon Sidebar ]
         ; span ~cls:"brand logo px-1 font-semibold tracking-tight" "prigh"
+        ; Node.button
+            ~attrs:
+              [ Attr.type_ "button"
+              ; Attr.class_ "artifact-launch"
+              ; Attr.title "Artifacts"
+              ; Attr.create "aria-label" "Artifacts"
+              ]
+            [ Html.Icon.view Package ]
         ]
     ; div
         ~cls:

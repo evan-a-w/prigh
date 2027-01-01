@@ -626,6 +626,7 @@ landmarks), `Session_search` (word index over saved sessions),
 | `Web_server` | the `-web` listener: `{`-first connections are JSON-lines clients; else HTTP: `/ws` (RPC), `/terminal`, `/files/*`, the static site |
 | `Websocket` | minimal RFC 6455 server and client, with keepalive |
 | `Static_site` | serves `frontend/web/bin/site` (`-web-root`, `$PRIGH_WEB_ROOT`): ETags, immutable versioned assets, precompressed files |
+| `Artifacts`, `Tool_artifact`, `Artifact_http` | versioned private files under the backend home. Account-authenticated management on the app origin, scoped ticket reads on a separate host routed before WebSocket upgrades. |
 | `File_http`, `File_tickets`, `Files_rpc` | file downloads/uploads authorised by short-lived tickets |
 | `Chat_upload` | stages the most recent 64 files / 8 MiB in memory per live session; snapshots text on enqueue for inline `<file>` blocks. Reattach unsent files after eviction or restart. |
 | `Backend_address`, `Backend_socket` | `-connect` targets (`HOST:PORT` or a prigh-web URL), reconnecting client sockets |

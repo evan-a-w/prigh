@@ -73,6 +73,7 @@ let main_agent_only =
   ; Tool_custom_instructions.name
   ; Tool_review_reply.name
   ]
+  @ Tool_artifact.names
 ;;
 
 (* Their answers and questions arrive in the session, as messages to the

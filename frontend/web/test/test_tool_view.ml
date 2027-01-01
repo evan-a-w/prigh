@@ -355,6 +355,12 @@ let%expect_test "read: text folded, images as thumbnails, ranges, errors" =
                   class="image">
             <img src="data:image/png;base64,iVBORw0KGgo=" alt="[image: image/png, 8 B]" class="thumb"/>
           </button>
+          <button type="button"
+                  title="Create artifact"
+                  aria-label="Create artifact"
+                  class="artifact-image">
+            <icon class="package"> </icon>
+          </button>
         </div>
         <span class="caption"> Read image file [image/png, 320x200] </span>
       </div>
