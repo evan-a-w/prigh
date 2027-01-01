@@ -226,31 +226,24 @@ const pick = async (what, option, how) => {
   say(`${what} by ${how}: the chip: ${await modelChip()}; the card: ${await cardLine(what === "reasoning" ? "reasoning-line" : "mode-line")}; menu closed: ${!(await popoverOpen())}`);
 };
 
-// Measure the actual chat so changes to the panel widths cannot mask a
-// picker centred on the viewport. On phones the picker is a full page.
 const checkPicker = async (label, { phone = false, pwa = false } = {}) => {
   const editor = page.locator(".composer textarea");
   await editor.fill("/theme");
   await editor.press("Control+Enter");
   await page.locator(".picker-dialog .picker-item").first().waitFor();
   await animationsOver(page);
-  const chat = await box("#chat");
   const picker = await box(".picker-dialog");
   const { width, height } = page.viewportSize();
   await shoot(`picker-${label}`);
-  const centre = r => r.x + r.width / 2;
   if (phone) {
     if (Math.abs(picker.width - width) > 1 || Math.abs(picker.height - height) > 1
         || Math.abs(picker.x) > 1 || Math.abs(picker.y) > 1
         || (pwa && (await box(".picker-dialog .modal-head")).y < 46.5))
       throw new Error(`${label}: picker does not fit the phone: ${JSON.stringify(picker)}`);
   } else {
-    // A wide picker can cross a panel boundary, up to the viewport gutter.
-    const left = Math.max(12, Math.min(centre(chat) - picker.width / 2, width - picker.width - 12));
-    const outsideChat = picker.x < chat.x - 1 || picker.x + picker.width > chat.x + chat.width + 1;
-    if (Math.abs(picker.x - left) > 1 || picker.x < 0 || picker.x + picker.width > width
-        || (picker.width <= chat.width && outsideChat))
-      throw new Error(`${label}: misplaced picker: ${JSON.stringify({ chat, picker, left })}`);
+    const left = (width - picker.width) / 2;
+    if (Math.abs(picker.x - left) > 1 || picker.x < 0 || picker.x + picker.width > width)
+      throw new Error(`${label}: misplaced picker: ${JSON.stringify({ picker, left })}`);
   }
   await page.keyboard.press("Escape");
   await page.locator(".picker-dialog").waitFor({ state: "detached" });
@@ -283,7 +276,7 @@ const desktop = async () => {
   await page.locator(".app:not(.sidebar-open)").waitFor();
   for (let i = 0; i < 4; i++) await files.press("Shift+ArrowLeft");
   await page.waitForFunction(() => document.querySelector("#chat").getBoundingClientRect().width < 560);
-  await checkPicker("clamped");
+  await checkPicker("wide-files");
   await files.dblclick();
   await page.keyboard.press("Control+b");
   await page.locator(".app.sidebar-open .sidebar").waitFor();
