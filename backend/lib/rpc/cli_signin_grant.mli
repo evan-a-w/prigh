@@ -30,6 +30,8 @@ val path : string
 type authenticate =
   token:string option -> user:string option -> (unit, string) Result.t
 
+val same_origin : Web_server.Request.t -> bool
+
 (** The answer to a request to {!path} with [body]. *)
 val respond
   :  authenticate:authenticate

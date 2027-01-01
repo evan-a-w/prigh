@@ -6,6 +6,38 @@ module Json = Jsonaf
 (* The server side of a terminal relayed to a tool-host client, with the
    host played by hand and the browser by a [Terminal_channel.Fed]. *)
 
+let%expect_test
+    "revoking a login stops pending terminal input and subsequent output"
+  =
+  with_sandbox (fun _ ->
+    let valid = ref true in
+    let fed =
+      Terminal_channel.Fed.create ~send:(fun _ -> print_endline "sent")
+    in
+    let channel =
+      Terminal_channel.while_valid
+        (Terminal_channel.Fed.channel fed)
+        ~valid:(fun () -> !valid)
+    in
+    Terminal_channel.send_text channel "before";
+    Eio.Fiber.both
+      (fun () ->
+         let frame = Terminal_channel.read channel in
+         printf
+           "closed=%b delivered=%b\n"
+           (Terminal_channel.is_closed channel)
+           (Option.is_some frame))
+      (fun () ->
+         valid := false;
+         Terminal_channel.Fed.push fed (`Binary "after"));
+    Terminal_channel.send_text channel "after");
+  [%expect
+    {|
+    sent
+    closed=true delivered=false
+    |}]
+;;
+
 let settle () =
   for _ = 1 to 200 do
     Eio.Fiber.yield ()

@@ -48,6 +48,96 @@ let%expect_test
     |}]
 ;;
 
+let credentials =
+  {|{"accounts":[{"user":"alice","email":null,"superuser":true,"password":false,"oidc":false,"token":true,"host_token":true},{"user":"bob","email":"bob@example.org","superuser":false,"password":true,"oidc":true,"token":false,"host_token":false}],"pending":null,"pull_enabled":true}|}
+;;
+
+let%expect_test
+    "Credentials: admin-only, redacted writes and explicit merge consent"
+  =
+  let ordinary = H.create () in
+  H.act ordinary (Credential_action Refresh);
+  let h = superuser () in
+  let act action = H.act h (Credential_action action) in
+  H.quiet h (fun () ->
+    H.act h (Settings_section Credentials);
+    H.reply h "credentials_list" credentials);
+  List.iter (H.texts h ~selector:".credentials button") ~f:print_endline;
+  act (Manage "bob");
+  act
+    (Save { user = "wrong"; email = "bob@example.org"; password = "synthetic" });
+  H.quiet h (fun () ->
+    H.reply h "credentials_set" "{}";
+    H.reply h "credentials_list" credentials;
+    act (Manage "alice");
+    act Merge;
+    act (Preview "bob");
+    H.reply
+      h
+      "credentials_preview"
+      {|{"sessions":3,"settings":1,"exclusions":["host tokens"],"confirmation":"MERGE alice INTO bob","transfer_admin":true,"token":"synthetic-preview"}|});
+  let queue () =
+    let t = (H.model h).credentials in
+    print_endline
+      (if Prigh_web.Credentials.can_merge t then "ready" else "blocked");
+    act Queue
+  in
+  act (Type "MERGE bob INTO alice");
+  queue ();
+  act (Type "MERGE alice INTO bob");
+  queue ();
+  act (Transfer true);
+  queue ();
+  queue ();
+  [%expect
+    {|
+    New account
+    Pull from Authentik
+    Refresh
+    alice Admin Token, Host token
+    bob bob@example.org Password, Authentik
+    (Rpc (method_ credentials_set) (params ()) (tag (Credential_reply 2)))
+    blocked
+    blocked
+    ready
+    (Rpc (method_ credentials_merge) (params ()) (tag (Credential_reply 5)))
+    blocked
+  |}]
+;;
+
+let%expect_test
+    "Credentials: confirm import, refresh counts, discard stale preview"
+  =
+  let h = superuser () in
+  let act action = H.act h (Credential_action action) in
+  H.quiet h (fun () ->
+    H.act h (Settings_section Credentials);
+    H.reply h "credentials_list" credentials;
+    act Pull_accounts);
+  act Confirm;
+  H.quiet h (fun () ->
+    H.reply h "credentials_pull" {|{"created":1,"skipped":2}|};
+    H.reply h "credentials_list" credentials);
+  List.iter (H.texts h ~selector:".credentials [role=status]") ~f:print_endline;
+  H.quiet h (fun () ->
+    act (Manage "bob");
+    act Merge;
+    act (Preview "alice");
+    H.act h Close_dialog;
+    H.act h (Settings_section Credentials);
+    H.reply
+      h
+      "credentials_preview"
+      {|{"sessions":3,"settings":1,"exclusions":[],"confirmation":"MERGE bob INTO alice","transfer_admin":false,"token":"synthetic-preview"}|});
+  print_s [%sexp ((H.model h).credentials.page : Prigh_web.Credentials.Page.t)];
+  [%expect
+    {|
+    (Rpc (method_ credentials_pull) (params ()) (tag (Credential_reply 2)))
+    Authentik import complete. Created 1, skipped 2.
+    Accounts
+  |}]
+;;
+
 let paused_backups () =
   let h = superuser () in
   H.quiet h (fun () ->

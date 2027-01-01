@@ -84,6 +84,7 @@
 
 /* Buttons: loon's (Html's btn), the whole width. */
 .signin .btn { width: 100%; justify-content: center; }
+.signin [hidden] { display: none; }
 .signin .btn.primary { margin-top: 4px; min-height: 40px; }
 .signin .btn.primary:disabled { opacity: 0.7; cursor: progress; }
 .signin .btn.primary, .cli-signin .btn.ghost { min-height: 44px; }
@@ -151,5 +152,6 @@
 @media (pointer: coarse) {
   .signin input, .signin details input { font-size: 16px; height: 44px; }
   .signin .btn { min-height: 44px; }
+  .signin summary { line-height: 44px; }
   .signin .saved-forget { width: 44px; height: 44px; }
 }

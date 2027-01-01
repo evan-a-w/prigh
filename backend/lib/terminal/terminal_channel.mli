@@ -22,6 +22,9 @@ type t
 
 val of_websocket : Websocket.t -> t
 
+(** Stop forwarding frames on revocation, including a read already in progress. *)
+val while_valid : t -> valid:(unit -> bool) -> t
+
 (** Sends are dropped once the channel is closed. *)
 val send : t -> Frame.t -> unit
 

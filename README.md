@@ -322,6 +322,78 @@ hosts each user connects), `-superusers NAME,...` may act as others
 (`/setusr`) and clean the Nix store (`/nix-gc`), and `-host-tokens
 NAME=TOKEN,...` sign in as NAME but never as a superuser, for tool hosts.
 
+#### Sign-in and registration
+
+**Self-registration is off by default.** Existing username and token
+logins still work in the same form. On a server using `-tokens`, open
+**Settings → Admin → Credentials** as a superuser to create a local
+account, set an email and password for an existing account, or disable a
+password. Use the server's own web page over HTTPS. The local password
+is separate from CLI and tool-host tokens. Web sign-ins with passwords
+or Authentik expire after 24 hours or a server restart.
+
+To allow registration, pass `-allow-signup` or set `PRIGH_ALLOW_SIGNUP=1`.
+This allows both email registration and first-login account creation
+through Authentik when configured. Local email addresses are login names,
+not verified proof of ownership. Only enable registration for a trusted
+audience. Use `-no-backend-host` and separate tool hosts for isolation.
+Users who can run tools on the server have the server process's OS access.
+
+#### Optional Authentik sign-in
+
+Create a confidential OAuth2/OpenID Connect provider and application
+in Authentik. Choose a signing certificate for RS256, per-provider issuer,
+subject mode **Based on user UUID**, and the `openid` and `email` scopes.
+Register the exact HTTPS callback URL below. Apply an access policy to
+the application in Authentik. Keep the issuer and subject mapping stable.
+
+```sh
+export PRIGH_AUTHENTIK_ISSUER=https://auth.example.org/application/o/prigh/
+export PRIGH_AUTHENTIK_CLIENT_ID=your-client-id
+export PRIGH_AUTHENTIK_CLIENT_SECRET_FILE=/run/secrets/prigh-oidc
+export PRIGH_AUTHENTIK_REDIRECT_URI=https://chat.example.org/auth/authentik/callback
+```
+
+Restart with the usual `-web`, `-tokens` and `-superusers` arguments.
+Forward the public Host header and the `/auth/` routes to prigh.
+The sign-in page now offers Authentik alongside email or username.
+Prigh identifies a login by issuer and subject. A matching email never
+links it to another account.
+
+To provision users with registration **off**, configure a read-only
+Authentik API token and the UUID of the group allowed to use prigh.
+
+```sh
+export PRIGH_AUTHENTIK_API_TOKEN_FILE=/run/secrets/prigh-directory
+export PRIGH_AUTHENTIK_IMPORT_GROUP=00000000-0000-0000-0000-000000000000
+```
+
+After restarting, choose **Pull from Authentik** in Credentials. The pull
+adds active human users with direct group membership. It does not grant
+admin access, remove previous imports or revoke existing sessions. Use
+Authentik's application policy to control continued access. The two
+secret files must be private and readable by the server. The corresponding
+environment variables without `_FILE` are alternatives. Use only one
+source for each secret.
+
+#### Merging accounts
+
+Take a [backup](BACKUPS.md) first. Sign in as the administrator who owns
+the source if it is an admin account. Choose the old account as the
+source and the account you will keep as the destination. Stop work and
+clear scheduled runs first. Review the preview and exclusions, type the
+exact confirmation phrase and explicitly approve any transfer of admin
+rights. Keep both accounts idle until you restart the server with the
+same configuration. A changed preview cancels the queued merge.
+
+The destination keeps its own logins and existing sessions. Source sessions
+and their data move across. Non-default source settings win conflicts.
+The old login and host tokens stop working. Reconnect tool hosts under
+the destination and reconfigure provider connections. The merge skips
+secrets, host identities, project files and automations. It does not erase
+backups or historical search indexes. Keep the private recovery files in
+`~/.prigh/account-merges/` protected.
+
 Every `prigh serve` installation takes [daily backups](BACKUPS.md) at 03:00 UTC
 by default. Superusers can change the time, pause or check results under
 Settings → Admin → Backups. The seven local copies include credentials.

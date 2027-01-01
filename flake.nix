@@ -148,6 +148,7 @@
           # libpq from our nixpkgs can require symbols its loader lacks.
           buildInputs = (oa.buildInputs or [ ]) ++ [
             opam-nix.inputs.nixpkgs.legacyPackages.${system}.libpq
+            opam-nix.inputs.nixpkgs.legacyPackages.${system}.libsodium
           ];
           postFixup = (oa.postFixup or "") + ''
             "$out/bin/prigh" --help >/dev/null

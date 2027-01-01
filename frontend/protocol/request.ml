@@ -189,6 +189,26 @@ module Method = struct
         ; host : string option
         ; confirm : bool
         }
+    | Credentials_list
+    | Credentials_set of
+        { user : string
+        ; email : string
+        ; password : (string[@sexp.opaque])
+        ; create : bool
+        }
+    | Credentials_disable_password of { user : string }
+    | Credentials_pull
+    | Credentials_preview of
+        { source : string
+        ; target : string
+        }
+    | Credentials_merge of
+        { source : string
+        ; target : string
+        ; token : (string[@sexp.opaque])
+        ; confirmation : string
+        ; transfer_admin : bool
+        }
     | Backup_status
     | Backup_now
     | Set_backup_schedule of
@@ -302,6 +322,12 @@ module Method = struct
     | Set_adapter_login _ -> "set_adapter_login"
     | Set_session_login _ -> "set_session_login"
     | Import_adapter_login _ -> "import_adapter_login"
+    | Credentials_list -> "credentials_list"
+    | Credentials_set _ -> "credentials_set"
+    | Credentials_disable_password _ -> "credentials_disable_password"
+    | Credentials_pull -> "credentials_pull"
+    | Credentials_preview _ -> "credentials_preview"
+    | Credentials_merge _ -> "credentials_merge"
     | Backup_status -> "backup_status"
     | Backup_now -> "backup_now"
     | Set_backup_schedule _ -> "set_backup_schedule"
@@ -360,6 +386,24 @@ module Method = struct
     | Untrim
     | Get_message_points
     | Undelete -> []
+    | Credentials_list | Credentials_pull -> []
+    | Credentials_set { user; email; password; create } ->
+      [ "user", Json.str user
+      ; "email", Json.str email
+      ; "password", Json.str password
+      ; "create", Json.bool create
+      ]
+    | Credentials_disable_password { user } -> [ "user", Json.str user ]
+    | Credentials_preview { source; target } ->
+      [ "source", Json.str source; "target", Json.str target ]
+    | Credentials_merge { source; target; token; confirmation; transfer_admin }
+      ->
+      [ "source", Json.str source
+      ; "target", Json.str target
+      ; "token", Json.str token
+      ; "confirmation", Json.str confirmation
+      ; "transfer_admin", Json.bool transfer_admin
+      ]
     | Nix_store_gc { delete_generations = None } -> []
     | Set_backup_schedule { enabled; time } ->
       [ "enabled", Json.bool enabled; "time", Json.str time ]

@@ -43,6 +43,18 @@ let of_websocket ws =
   }
 ;;
 
+let while_valid t ~valid =
+  let is_closed () = (not (valid ())) || t.is_closed () in
+  let read () =
+    if is_closed ()
+    then None
+    else (
+      let frame = t.read () in
+      if valid () then frame else None)
+  in
+  { send = t.send; read; is_closed }
+;;
+
 let send t frame = if not (t.is_closed ()) then t.send frame
 let send_text t text = send t (`Text text)
 let read t = t.read ()

@@ -263,7 +263,7 @@ let%expect_test "grant: the cookie only for prigh's own signed-in page" =
     [ "Host", "ai.example.com"
     ; "Origin", "https://ai.example.com"
     ; "Content-Type", "application/json"
-    ; "Cookie", "authentik_proxy_abc=xyz; other=1"
+    ; "Cookie", "authentik_proxy_abc=xyz; __Host-prigh-oidc=private; other=1"
     ]
   in
   let without name =

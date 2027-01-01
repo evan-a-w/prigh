@@ -322,15 +322,17 @@ let serve_terminal router terminals ~query ws =
          (`Object [ "type", `String "error"; "message", `String message ]))
   in
   match
-    Rpc_router.lookup
+    Rpc_router.authenticate
       router
       ?user:(param "user")
       ?as_user:(param "as_user")
       ~token:(param "token")
       ()
   with
-  | None -> error Rpc_server.unauthorised
-  | Some server ->
+  | Error _ -> error Rpc_server.unauthorised
+  | Ok (server, signed_in) ->
+    let valid () = Option.for_all signed_in ~f:User_access.Signed_in.valid in
+    let channel = Terminal_channel.while_valid channel ~valid in
     let session = Option.filter (param "session") ~f:(Fn.non String.is_empty) in
     (* [dir]: a shell of its own there (a worktree's, say), not the
        session's. *)
@@ -350,19 +352,20 @@ let serve_terminal router terminals ~query ws =
       | Some dir when Filename.is_relative dir -> Filename.concat cwd dir
       | Some dir -> dir
     in
-    (match Rpc_server.terminal_target server ~session with
-     | `Backend cwd ->
-       Terminals.serve terminals ~key ~cwd:(in_dir cwd) ~cols ~rows channel
-     | `Host (host, cwd) ->
-       Rpc_server.relay_terminal
-         server
-         ~host
-         ~key
-         ~cwd:(in_dir cwd)
-         ~cols
-         ~rows
-         channel
-     | `Unavailable reason -> error ("no terminal: " ^ reason))
+    Terminals.while_valid terminals ~valid (fun () ->
+      match Rpc_server.terminal_target server ~session with
+      | `Backend cwd ->
+        Terminals.serve terminals ~key ~cwd:(in_dir cwd) ~cols ~rows channel
+      | `Host (host, cwd) ->
+        Rpc_server.relay_terminal
+          server
+          ~host
+          ~key
+          ~cwd:(in_dir cwd)
+          ~cols
+          ~rows
+          channel
+      | `Unavailable reason -> error ("no terminal: " ^ reason))
 ;;
 
 let listen

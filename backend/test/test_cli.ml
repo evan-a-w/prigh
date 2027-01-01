@@ -19,18 +19,18 @@ let exe =
      find (Sys_unix.getcwd ()))
 ;;
 
-let spawn ?(path = "/usr/bin:/bin") t args =
+let spawn ?(path = "/usr/bin:/bin") ?(env = []) t args =
   Core_unix.create_process_env
     ~prog:(force exe)
     ~args
-    ~env:(`Replace [ "HOME", t.dir; "PATH", path ])
+    ~env:(`Replace ([ "HOME", t.dir; "PATH", path ] @ env))
     ()
 ;;
 
 (* Runs [prigh ARGS] to completion; prints stdout, stderr and the exit
    status, with the sandbox and [hide]'s patterns masked. *)
-let prigh ?(hide = []) ?path t args =
-  let p = spawn ?path t args in
+let prigh ?(hide = []) ?path ?env t args =
+  let p = spawn ?path ?env t args in
   Core_unix.close p.stdin;
   let read fd = In_channel.input_all (Core_unix.in_channel_of_descr fd) in
   let out = read p.stdout in

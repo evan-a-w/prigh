@@ -47,6 +47,9 @@ val serve
   -> Terminal_channel.t
   -> unit
 
+(** Cancel a local or relayed attachment when its login expires, even if idle. *)
+val while_valid : t -> valid:(unit -> bool) -> (unit -> unit) -> unit
+
 (** Running terminals: key, tmux session name and attached sockets. *)
 val live : t -> (string * string * int) list
 

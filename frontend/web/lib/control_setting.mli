@@ -51,6 +51,7 @@ type t =
   | Auto_resume
   | Nix_store
   | Admin
+  | Credentials
   | Account
 [@@deriving sexp_of, equal, enumerate]
 

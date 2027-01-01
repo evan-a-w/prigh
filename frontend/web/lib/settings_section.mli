@@ -18,6 +18,7 @@ type t =
   | Git_hosting
   | Nix_store (** superusers only *)
   | Admin (** superusers only *)
+  | Credentials (** superusers only *)
   | Account
 [@@deriving sexp_of, equal, enumerate]
 

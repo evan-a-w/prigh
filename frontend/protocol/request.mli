@@ -242,6 +242,26 @@ module Method : sig
         }
     (** {!Adapter_login.Import}: moves the host's own CLI login into
         prigh; without [confirm] only finds it, for the user to consent *)
+    | Credentials_list
+    | Credentials_set of
+        { user : string
+        ; email : string
+        ; password : (string[@sexp.opaque])
+        ; create : bool
+        }
+    | Credentials_disable_password of { user : string }
+    | Credentials_pull
+    | Credentials_preview of
+        { source : string
+        ; target : string
+        }
+    | Credentials_merge of
+        { source : string
+        ; target : string
+        ; token : (string[@sexp.opaque])
+        ; confirmation : string
+        ; transfer_admin : bool
+        }
     | Backup_status
     | Backup_now (** Superusers. Returns the updated status on completion. *)
     | Set_backup_schedule of

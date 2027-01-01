@@ -12,6 +12,10 @@ open! Import
 type t
 
 val single : Rpc_server.t -> t
+val access : t -> User_access.t option
+
+(** Register a callback for existing and newly provisioned servers. *)
+val iter_servers : t -> f:(Rpc_server.t -> unit) -> unit
 
 (** One server per user, created eagerly; [create_server] gets the user's
     world (see [Namespace.world]). *)

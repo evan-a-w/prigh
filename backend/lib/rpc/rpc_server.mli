@@ -49,6 +49,8 @@ module Client : sig
   val id : t -> string
 end
 
+val set_credentials_admin : t -> Credentials_admin.t -> unit
+
 val create
   :  env:Env.t
   -> sw:Switch.t
