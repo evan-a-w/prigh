@@ -1744,6 +1744,8 @@ let content (m : App.Model.t) (section : Section.t) ~inject =
        ])
   | Mcp -> Mcp_settings_view.groups m ~inject
   | Git_hosting -> [ group ~title:"Hosts" (git_hosts m ~inject) ]
+  | Credentials ->
+    if App.superuser m then [ Credentials_view.view m ~inject ] else []
   | Admin -> if App.superuser m then [ group (backups m ~inject) ] else []
   | Nix_store -> [ group (nix_store m ~inject) ]
   | Engines -> Adapters_view.groups m ~inject
@@ -1764,7 +1766,7 @@ let section_icon : Section.t -> Icon.t = function
   | Custom_instructions -> Toc
   | Mcp -> Plug
   | Git_hosting -> Repo
-  | Admin -> Shield
+  | Admin | Credentials -> Shield
   | Nix_store -> Package
   | Account -> User
 ;;
@@ -1776,7 +1778,7 @@ let nav_groups : (string * Section.t list) list =
   ; "Models", [ Labs; Models; Model_creator ]
   ; "Instructions", [ Memory; About_you; Custom_instructions ]
   ; "Integrations", [ Mcp; Git_hosting; Nix_store ]
-  ; "Admin", [ Admin ]
+  ; "Admin", [ Admin; Credentials ]
   ]
 ;;
 
@@ -1887,6 +1889,7 @@ let phone_home (m : App.Model.t) ~inject =
     | Custom_instructions -> "How agents should respond"
     | Mcp -> "Servers and tools"
     | Git_hosting -> "Accounts and repositories"
+    | Credentials -> "Sign-in methods and account merges"
     | Admin -> "Schedule and run backups"
     | Nix_store -> "Shared packages"
     | Account -> "Sign-in details"

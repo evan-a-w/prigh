@@ -1651,6 +1651,39 @@ let on_click id f =
          Js._false))
 ;;
 
+external browser_auth
+  :  Js.js_string Js.t
+  -> bool
+  -> Js.Unsafe.any
+  -> Js.Unsafe.any
+  -> Js.Unsafe.any
+  -> unit
+  = "prigh_browser_auth"
+
+let bind_auth ~finish ~legacy ~failed ~session =
+  let backend = Browser.same_origin_ws_url () in
+  let accepted user token =
+    Accounts.activate
+      storage
+      { Accounts.Account.backend
+      ; user = Some (Js.to_string user)
+      ; token = Some (Js.to_string token)
+      ; session = None
+      };
+    ignore (Login.take_signed_out Login.Storage.browser : bool);
+    ignore (take_adding () : bool);
+    Browser.remove_item refused_key;
+    navigate ~backend ~session
+  in
+  let callback f = Js.Unsafe.inject (Js.wrap_callback f) in
+  browser_auth
+    (Js.string backend)
+    finish
+    (callback accepted)
+    (callback legacy)
+    (callback failed)
+;;
+
 (* [adding]: another account, keeping the one we are signed in as. *)
 let rec sign_in_form
           ?(notice = false)
@@ -1703,16 +1736,19 @@ let rec sign_in_form
   in
   Browser.set_app_html
     (sprintf
-       {|<div class="signin-page"><form class="signin" id="signin-form">
+       {|<div class="signin-page"><form class="signin" id="signin-form" method="post">
   <div class="brand"><span class="logo">prigh</span><span class="brand-sub">web</span></div>
   <h1>%s</h1>
   <p class="signin-sub">to the prigh backend at %s</p>
-  <p class="signin-error%s">%s</p>
+  <p class="signin-error%s" role="alert">%s</p>
   %s
-  <label>User name <input id="user" name="user" value="%s" autofocus autocomplete="username" autocapitalize="off" spellcheck="false"></label>
+  <button class="btn" type="button" id="authentik" hidden>Sign in with Authentik</button>
+  <label hidden>Username <input name="register" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <label><span id="identifier">Email or username</span><input id="user" name="user" value="%s" autofocus autocomplete="username" autocapitalize="off" spellcheck="false"></label>
   <label>Password <input id="password" name="password" type="password" value="%s" autocomplete="current-password"></label>
   <details><summary>Backend</summary><input id="backend" name="backend" value="%s"></details>
   <button class="btn primary" type="submit">Sign in</button>
+  <button class="btn ghost" type="button" id="signup" hidden>Create an account</button>
   %s
 </form></div>|}
        (if adding then "Add an account" else "Sign in")
@@ -1731,41 +1767,33 @@ let rec sign_in_form
       sign_in_form ~notice ~adding settings ~error));
   Option.iter current ~f:(fun account ->
     on_click "signin-back" (fun () -> switch_account account));
-  Option.iter
-    (Dom_html.getElementById_coerce "signin-form" Dom_html.CoerceTo.form)
-    ~f:(fun form ->
-      ignore
-        (Dom_html.addEventListener
-           form
-           Dom_html.Event.submit
-           (Dom.handler (fun ev ->
-              Dom.preventDefault ev;
-              let field id =
-                Option.filter
-                  (Some (String.strip (Browser.input_value id)))
-                  ~f:(Fn.non String.is_empty)
-              in
-              let backend =
-                Option.value (field "backend") ~default:settings.backend
-              in
-              let account =
-                { Accounts.Account.backend
-                ; user = field "user"
-                ; token = field "password"
-                ; session = None
-                }
-              in
-              (* Saved as an account once the backend accepts it. *)
-              Accounts.activate storage account;
-              navigate
-                ~backend
-                ~session:
-                  (if adding || not (String.equal backend settings.backend)
-                   then None
-                   else settings.session);
-              Js._false))
-           Js._false
-         : Dom_html.event_listener_id))
+  let legacy () =
+    let field id =
+      Option.filter
+        (Some (String.strip (Browser.input_value id)))
+        ~f:(Fn.non String.is_empty)
+    in
+    let backend =
+      Option.value (field "backend") ~default:settings.backend
+    in
+    let account =
+      { Accounts.Account.backend
+      ; user = field "user"
+      ; token = field "password"
+      ; session = None
+      }
+    in
+    (* Saved as an account once the backend accepts it. *)
+    Accounts.activate storage account;
+    navigate
+      ~backend
+      ~session:
+        (if adding || not (String.equal backend settings.backend)
+         then None
+         else settings.session)
+  in
+  bind_auth ~finish:false ~legacy ~failed:ignore
+    ~session:(if adding then None else settings.session)
 ;;
 
 (* [getTimezoneOffset] is UTC minus local time, in minutes. *)
@@ -2220,6 +2248,24 @@ let run () =
   let signin = Desktop_page.signin_requested () in
   match Desktop_page.key () with
   | Some key -> desktop ~signin key
+  | None
+    when Option.exists (Browser.query_param "authentik") ~f:(function
+      | "finish" | "error" -> true
+      | _ -> false) ->
+    let failed () =
+      sign_in_form
+        { Settings.backend = Browser.same_origin_ws_url ()
+        ; login = { user = None; password = None }
+        ; session = None
+        ; prefer_host = None
+        }
+        ~error:
+          "Couldn’t sign in with Authentik. Ask your administrator to \
+           provision your account, then try again."
+    in
+    if Option.equal String.equal (Browser.query_param "authentik") (Some "finish")
+    then bind_auth ~finish:true ~legacy:ignore ~failed ~session:None
+    else failed ()
   | None ->
     (match Cli_signin_page.take (), Signin_link.code_of_hash (Browser.hash ()) with
      | Some request, _ ->

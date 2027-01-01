@@ -154,6 +154,7 @@ let methods =
   @ Review_rpc.methods
   @ Git_rpc.methods
   @ [ "backup_status"; "backup_now"; "set_backup_schedule" ]
+  @ Credentials_admin.methods
   @ Nix_store_rpc.methods
 ;;
 
@@ -580,6 +581,7 @@ type t =
   ; repos : Git_location.t option String.Table.t
     (** where the cwds of saved sessions that recorded none are in git, read
         from the backend's files once (see [with_repo]) *)
+  ; mutable credentials_admin : Credentials_admin.t option
   ; backups : Backups.t option
   ; nix_store : Nix_store.t option
   ; usage_http : Subscription_usage.Http.t
@@ -3449,6 +3451,7 @@ let create
     ; pg_indexed = None
     ; served = Promise.create ()
     ; repos = String.Table.create ()
+    ; credentials_admin = None
     ; backups
     ; nix_store
     ; usage_http =
@@ -3683,7 +3686,24 @@ let restore_resumes ?yield t =
     | Some _ | None -> ())
 ;;
 
+let set_credentials_admin t admin = t.credentials_admin <- Some admin
+
+let login_valid signed_in =
+  Option.for_all signed_in ~f:User_access.Signed_in.valid
+;;
+
 let connect ?signed_in ?(close = fun _ -> ()) ?send_shared t ~send =
+  let send_shared =
+    Option.value send_shared ~default:(fun json ~line:_ -> send json)
+  in
+  let send json =
+    if login_valid signed_in then send json else close User_access.unauthorised
+  in
+  let send_shared json ~line =
+    if login_valid signed_in
+    then send_shared json ~line
+    else close User_access.unauthorised
+  in
   t.client_seq <- t.client_seq + 1;
   let agent, placeholder =
     match t.default_agent with
@@ -3710,8 +3730,7 @@ let connect ?signed_in ?(close = fun _ -> ()) ?send_shared t ~send =
     ; authed = Option.is_none t.token || Option.is_some signed_in
     ; signed_in
     ; send
-    ; send_shared =
-        Option.value send_shared ~default:(fun json ~line:_ -> send json)
+    ; send_shared
     ; streams = Stream_sync.create ()
     ; close
     ; tab = None
@@ -6707,6 +6726,13 @@ let dispatch_server t (client : Client.t) ~meth ~params
   | "update_mcp_server"
   | "remove_mcp_server"
   | "set_mcp_server_enabled" -> Some (mcp_settings t ~meth ~params)
+  | meth when List.mem Credentials_admin.methods meth ~equal:String.equal ->
+    Credentials_admin.dispatch
+      t.credentials_admin
+      ~namespace:t.namespace
+      ~signed_in:client.signed_in
+      ~meth
+      ~params
   | "backup_status" | "backup_now" | "set_backup_schedule" ->
     Backups.dispatch t.backups ~signed_in:client.signed_in ~meth ~params
   | "nix_store_status" | "nix_store_gc" ->
@@ -7791,7 +7817,9 @@ let handle t client (request : Json.t) : Json.t =
       in
       let result =
         match
-          if (not client.Client.authed) && not (String.equal meth "hello")
+          if not (login_valid client.signed_in)
+          then Or_error.error_string User_access.unauthorised
+          else if (not client.Client.authed) && not (String.equal meth "hello")
           then
             Or_error.error_string
               "unauthorised: send hello with the token first"
@@ -7836,6 +7864,9 @@ let handle t client (request : Json.t) : Json.t =
         with
         | result -> result
         | exception (Eio.Cancel.Cancelled _ as exn) -> raise exn
+        | exception _ when String.equal meth "credentials_set" ->
+          Or_error.error_string
+            "Could not update credentials. Check the details and retry."
         | exception exn ->
           Or_error.error_s [%message "internal error" (exn : exn)]
       in
@@ -7923,7 +7954,11 @@ let serve_lines ?signed_in ?(finish_requests = false) t ~read_line ~write_line =
   (* A failed outbox also gives up on a write stuck on the peer. *)
   Fiber.fork ~sw (fun () ->
     Fiber.first
-      (fun () -> Outbox.run outbox ~write:write_line)
+      (fun () ->
+         Outbox.run outbox ~write:(fun line ->
+           if login_valid signed_in
+           then write_line line
+           else Outbox.fail outbox User_access.unauthorised))
       (fun () -> ignore (Promise.await (Outbox.failed outbox) : string)));
   let client =
     connect ?signed_in t ~send ~send_shared ~close:(Outbox.fail outbox)
@@ -7934,6 +7969,7 @@ let serve_lines ?signed_in ?(finish_requests = false) t ~read_line ~write_line =
   let rec loop requests =
     match read_line () with
     | None -> None
+    | Some _ when not (login_valid signed_in) -> None
     | Some line ->
       client.heard <- t.heartbeat_now ();
       if String.is_empty (String.strip line)
@@ -7941,12 +7977,18 @@ let serve_lines ?signed_in ?(finish_requests = false) t ~read_line ~write_line =
       else (
         match Json.parse line with
         | Error e ->
+          (* Parser diagnostics can quote malformed credentials. *)
+          let message =
+            if String.contains line '{'
+            then "invalid JSON: check the request object"
+            else "invalid JSON: " ^ Error.to_string_hum e
+          in
           send
             (`Object
                 [ "type", `String "response"
                 ; "id", `Null
                 ; "ok", `False
-                ; "error", `String ("invalid JSON: " ^ Error.to_string_hum e)
+                ; "error", `String message
                 ]);
           loop requests
         | Ok request ->

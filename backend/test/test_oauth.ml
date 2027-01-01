@@ -449,6 +449,193 @@ let hit_callback ~env ~port ~path ?client_id ~code ~state () =
 ;;
 
 let query_param_of_url url name = Uri.get_query_param (Uri.of_string url) name
+let authentik_issuer = "https://id.example.org/application/o/prigh/"
+
+let authentik_config ?(issuer = authentik_issuer) () =
+  let settings =
+    [ "PRIGH_AUTHENTIK_ISSUER", issuer
+    ; "PRIGH_AUTHENTIK_CLIENT_ID", "web"
+    ; "PRIGH_AUTHENTIK_CLIENT_SECRET_FILE", "/fixture"
+    ; ( "PRIGH_AUTHENTIK_REDIRECT_URI"
+      , "https://chat.example.org/auth/authentik/callback" )
+    ]
+  in
+  Authentik.For_testing.config
+    ~getenv:(fun key -> List.Assoc.find settings ~equal:String.equal key)
+    ~read:(function
+      | "/fixture" -> "synthetic&secret\n"
+      | _ -> failwith "unexpected file")
+;;
+
+let%expect_test "Authentik config is opt-in, HTTPS and per-provider" =
+  let absent =
+    Authentik.For_testing.config ~getenv:(fun _ -> None) ~read:Fn.id
+  in
+  printf "disabled=%b\n" (Option.is_none (Or_error.ok_exn absent));
+  List.iter
+    [ "http://id.example.org/application/o/prigh/"
+    ; "https://id.example.org/application/o/prigh/?q=1"
+    ; "https://user@id.example.org/application/o/prigh/"
+    ; authentik_issuer
+    ]
+    ~f:(fun issuer ->
+      printf "%b\n" (Result.is_ok (authentik_config ~issuer ())));
+  [%expect
+    {|
+    disabled=true
+    false
+    false
+    false
+    true
+    |}]
+;;
+
+let%expect_test
+    "Authentik: browser binding, signed code flow and one-use handoff"
+  =
+  Tool_test_helpers.with_sandbox (fun sandbox ->
+    let access =
+      User_access.create_persistent
+        ~home:sandbox.dir
+        ~allow_signup:true
+        []
+        ~host_tokens:[]
+        ~superusers:[]
+      |> Or_error.ok_exn
+    in
+    let config = authentik_config () |> Or_error.ok_exn |> Option.value_exn in
+    let time = ref 1_700_000_100 in
+    let now () = !time in
+    let url = ref "" in
+    let param key = query_param_of_url !url key |> Option.value_exn in
+    let request ~url ~body =
+      match body with
+      | None when String.equal url (authentik_issuer ^ "jwks/") -> Ok test_jwks
+      | Some body
+        when String.equal url "https://id.example.org/application/o/token/" ->
+        let form key =
+          query_param_of_url ("https://fixture/?" ^ body) key
+          |> Option.value_exn
+        in
+        printf
+          "pkce=%b secret=%b code=%b\n"
+          (String.equal
+             (Pkce.challenge_of_verifier (form "code_verifier"))
+             (param "code_challenge"))
+          (String.equal (form "client_secret") "synthetic&secret")
+          (String.equal (form "code") "synthetic-code");
+        let token =
+          Oidc_jwt.For_testing.sign_rs256
+            ~key:rsa_key_1
+            ~kid:"k1"
+            (id_token_payload
+               ~iss:authentik_issuer
+               ~aud:(`String "web")
+               ~nonce:(param "nonce")
+               ())
+        in
+        Ok (`Object [ "id_token", `String token ])
+      | _ -> failwith "unexpected endpoint"
+    in
+    let provider = Authentik.For_testing.create ~request ~now config in
+    let handle =
+      Account_http.For_testing.handler
+        ~access:(Some access)
+        ~authentik:(Some provider)
+        ~now
+    in
+    let call
+          ?(query = [])
+          ?(cookie = "")
+          ?(origin = "https://chat.example.org")
+          ?(body = "")
+          path
+      =
+      let meth = if String.is_empty body then "GET" else "POST" in
+      let headers =
+        [ "Content-Type", "application/json"
+        ; "Content-Length", Int.to_string (String.length body)
+        ; "Host", "chat.example.org"
+        ; "Origin", origin
+        ; "Cookie", cookie
+        ]
+      in
+      handle
+        { Web_server.Request.meth; path; target = path; query; headers }
+        ~body:(fun _ -> body)
+    in
+    let header (response : Static_site.Response.t) key =
+      List.Assoc.find_exn response.headers key ~equal:String.equal
+    in
+    let cookie response =
+      String.split (header response "Set-Cookie") ~on:';' |> List.hd_exn
+    in
+    print_endline (call "/auth/config").body;
+    let start = call "/auth/authentik/start" in
+    url := header start "Location";
+    let query = [ "state", param "state"; "code", "synthetic-code" ] in
+    let callback cookie = call ~query ~cookie Authentik.callback_path in
+    print_endline (header (callback "") "Location");
+    let result = callback (cookie start) in
+    print_endline (header result "Location");
+    print_endline (header (callback (cookie start)) "Location");
+    let finish ?origin () =
+      call ?origin ~cookie:(cookie result) ~body:"{}" "/auth/authentik/finish"
+    in
+    printf
+      "cross-origin %d\n"
+      (finish ~origin:"https://other.example.org" ()).status;
+    let response = finish () in
+    let session = Json.parse response.body |> Or_error.ok_exn in
+    let field key =
+      match Json.member key session with
+      | Some (`String s) -> Some s
+      | _ -> None
+    in
+    printf
+      "signed in %d accepted=%b replay=%d\n"
+      response.status
+      (Result.is_ok
+         (User_access.authenticate access ?user:(field "user") (field "token")))
+      (finish ()).status;
+    let rejected parameters =
+      let location, cookie = Authentik.start provider in
+      let state = query_param_of_url location "state" |> Option.value_exn in
+      let query = ("code", "synthetic-code") :: parameters state in
+      Result.is_error (Authentik.callback provider ~cookie ~query)
+    in
+    printf
+      "state=%b duplicate=%b issuer=%b expired=%b\n"
+      (rejected (fun _ -> [ "state", "wrong" ]))
+      (rejected (fun state -> [ "state", state; "state", state ]))
+      (rejected (fun state ->
+         [ "state", state; "iss", "https://other.example.org/" ]))
+      (rejected (fun state ->
+         time := !time + 301;
+         [ "state", state ]));
+    let attempt () =
+      call ~body:{|{"email":"a@example.org","password":"bad"}|} "/auth/register"
+    in
+    for _ = 1 to 5 do
+      ignore (attempt () : Static_site.Response.t)
+    done;
+    printf "limited=%d " (attempt ()).status;
+    time := !time + 61;
+    printf "later=%d\n" (attempt ()).status);
+  [%expect
+    {|
+    {"password":true,"authentik":true,"signup":true}
+    /?authentik=error
+    pkce=true secret=true code=true
+    /?authentik=finish
+    /?authentik=error
+    cross-origin 403
+    signed in 200 accepted=true replay=401
+    state=true duplicate=true issuer=true expired=true
+    limited=429 later=401
+    |}]
+;;
+
 let state_of_auth_url url = Option.value_exn (query_param_of_url url "state")
 
 let%expect_test "anthropic login: browser callback wins the race" =

@@ -44,6 +44,7 @@ type t =
   | Auto_resume
   | Nix_store
   | Admin
+  | Credentials
   | Account
 [@@deriving sexp_of, equal, enumerate]
 
@@ -90,6 +91,7 @@ let name = function
   | Engines -> "Agent CLIs"
   | Model_creator -> "Model creator"
   | Admin -> "Backups"
+  | Credentials -> "Credentials"
   | Nix_store -> "Nix store"
   | Account -> "Account"
 ;;
@@ -161,6 +163,7 @@ let keywords = function
   | Engines ->
     "engines composer adapters codex claude code acp installed logged in"
   | Model_creator -> "preset create fork customise model"
+  | Credentials -> "admin accounts login email password authentik merge"
   | Admin -> "back up now daily backups schedule time restore"
   | Nix_store -> "garbage collect disk"
   | Account -> "sign out user"
@@ -225,13 +228,14 @@ let page t : (Settings_section.t * string) option =
   | Git_hosts -> Some (Git_hosting, "Git hosting")
   | Engines -> Some (Engines, "Agent CLIs")
   | Model_creator -> Some (Model_creator, "Model creator")
+  | Credentials -> Some (Credentials, "Credentials")
   | Admin -> Some (Admin, "Backups")
   | Nix_store -> Some (Nix_store, "Nix store")
   | Account -> Some (Account, "Account")
 ;;
 
 let superuser_only = function
-  | Admin | Nix_store -> true
+  | Admin | Credentials | Nix_store -> true
   | _ -> false
 ;;
 

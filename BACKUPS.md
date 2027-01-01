@@ -33,6 +33,10 @@ the following regular files under `home/`, at their original relative paths.
 This includes the legacy/default home and each named home under
 `.prigh/namespaces/<name>`, even if that user can no longer sign in.
 
+- The server's `.prigh/accounts.json` contains password hashes, identity
+  links and retired account records. Restore it together with its matching
+  namespaces. Recheck administrator access and revocations before reopening
+  sign-in. Pending account merges are excluded.
 - `.prigh/sessions/` JSONL logs (including archived sessions and traces),
   matching session data directories (subagents and child sessions),
   `exports/` and `.automations-v1`.

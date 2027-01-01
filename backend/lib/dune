@@ -5,8 +5,8 @@
  (public_name prigh)
  (foreign_stubs
   (language c)
-  (names pg_client_stubs backup_stubs))
- (c_library_flags -lpq)
+  (names pg_client_stubs backup_stubs password_stubs))
+ (c_library_flags -lpq -lsodium)
  (preprocess
   (pps ppx_jane ppx_jsonaf_conv))
  (libraries

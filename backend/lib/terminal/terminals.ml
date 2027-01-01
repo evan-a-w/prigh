@@ -59,6 +59,16 @@ let create
 
 let clock t = Eio.Stdenv.clock t.env
 
+let while_valid t ~valid f =
+  let rec monitor () =
+    if valid ()
+    then (
+      Eio.Time.sleep (clock t) 1.;
+      monitor ())
+  in
+  if valid () then Fiber.first monitor f
+;;
+
 (* Session names go into tmux command lines, so only plain characters. *)
 let session_name t key =
   t.seq <- t.seq + 1;

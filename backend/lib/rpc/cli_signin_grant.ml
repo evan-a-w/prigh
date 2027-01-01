@@ -46,6 +46,15 @@ let same_origin request =
      | None -> List.mem hosts origin ~equal:String.Caseless.equal)
 ;;
 
+(* Internal login cookies are for the browser alone. *)
+let proxy_cookies cookie =
+  String.split cookie ~on:';'
+  |> List.filter ~f:(fun part ->
+    not (String.is_prefix (String.strip part) ~prefix:"__Host-prigh-"))
+  |> String.concat ~sep:";"
+  |> String.strip
+;;
+
 let json_field json name =
   match json with
   | `Object fields ->
@@ -86,7 +95,7 @@ let respond
        with
        | Error error -> text ~status:401 ~reason:"Unauthorized" error
        | Ok () ->
-         (match header request "Cookie" with
+         (match Option.map (header request "Cookie") ~f:proxy_cookies with
           | None | Some "" ->
             text
               ~status:422

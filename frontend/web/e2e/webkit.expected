@@ -3,7 +3,7 @@ prigh
 web
 Sign in
 to the prigh backend at ws://127.0.0.1:<PORT>/ws
-User name
+Email or username
 Password
 Backend
 Sign in
@@ -877,7 +877,7 @@ alice
 127.0.0.1:<PORT>
 ×
 or sign in
-User name
+Email or username
 Password
 Backend
 Sign in
@@ -974,7 +974,7 @@ alice
 127.0.0.1:<PORT>
 ×
 or sign in
-User name
+Email or username
 Password
 Backend
 Sign in
@@ -5175,7 +5175,7 @@ prigh
 web
 Sign in
 to the prigh backend at ws://127.0.0.1:<PORT>/ws
-User name
+Email or username
 Password
 Backend
 Sign in

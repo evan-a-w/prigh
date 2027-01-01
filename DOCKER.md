@@ -144,7 +144,9 @@ docker run --rm -it -v "$PWD:/work" -w /work ghcr.io/evan-a-w/prigh:main prigh t
 | `PRIGH_MODE` | `web` | see [Modes](#modes) |
 | `PRIGH_TOKEN` | – | password of the single user `default`; this or `PRIGH_TOKENS` is **required** for network modes |
 | `PRIGH_TOKENS` | – | `name=token,name2=token2`; replaces `PRIGH_TOKEN` |
-| `PRIGH_SUPERUSERS` | – | comma-separated users allowed `/setusr` and Nix store cleaning |
+| `PRIGH_SUPERUSERS` | – | comma-separated administrators for Credentials, backups, `/setusr` and Nix store cleaning |
+| `PRIGH_ALLOW_SIGNUP` | off | `1` allows self-registration. Admin provisioning and Authentik import work with it off. |
+| `PRIGH_AUTHENTIK_*` | unset | [Optional Authentik sign-in and directory import](README.md#optional-authentik-sign-in). Mount secret files read-only for the service user. Imported and registered users need separate tool hosts. |
 | `PRIGH_NO_BACKEND_HOST` | – | `1`: no tool hosts in the container |
 | `PRIGH_ENGINES` | `harness` | what runs sessions: `harness`, `composer` (drives Codex, Claude Code and other agents on each session's tool host: see [Engines](#engines)) or both, the first the default |
 | `PRIGH_ADAPTERS` | `codex,claude` | the agents the composer drives (`codex`, `claude`, `prigh`, `antigravity`, `opencode`, `gemini`, `grok`, `goose`, `bridge:codex`, `bridge:claude`, `bridge:antigravity`, `acp:<command>`, `acp:<name>=<command>`; `backend:` and `acp:<known>` also work), e.g. `codex,claude,antigravity,bridge:codex,bridge:claude,bridge:antigravity,opencode` for all the image has; users sign in to them |

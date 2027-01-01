@@ -16,6 +16,55 @@ val create
   -> superusers:string list
   -> t Or_error.t
 
+val create_persistent
+  :  home:string
+  -> allow_signup:bool
+  -> Namespace.t list
+  -> host_tokens:Namespace.t list
+  -> superusers:string list
+  -> t Or_error.t
+
+val check_single : home:string -> unit Or_error.t
+val allow_signup : t -> bool
+val accounts : t -> Json.t list Or_error.t
+
+val validate_retirement
+  :  t
+  -> source:string
+  -> target:string
+  -> transfer_admin:bool
+  -> unit Or_error.t
+
+(** Offline only. Retired credentials never authenticate as the target. *)
+val retire
+  :  t
+  -> source:string
+  -> target:string
+  -> transfer_admin:bool
+  -> unit Or_error.t
+
+(** These issue a per-process bearer valid for at most 24 hours. *)
+val login_password
+  :  t
+  -> email:string
+  -> password:string
+  -> (string * string) Or_error.t
+
+val register_password
+  :  t
+  -> user:string
+  -> email:string
+  -> password:string
+  -> (string * string) Or_error.t
+
+(** The caller must have verified the identity with the configured issuer. *)
+val login_oidc
+  :  t
+  -> issuer:string
+  -> sub:string
+  -> email:string option
+  -> (string * string) Or_error.t
+
 (** Comma-separated user names. *)
 val parse_names : string -> string list
 
@@ -30,10 +79,20 @@ module Signed_in : sig
     { access : access
     ; user : string
     ; superuser : bool
+    ; valid_login : unit -> bool
     ; via_host_token : bool
       (** signed in with a host token: may not manage the user's model
           logins (log in or out, share) *)
     }
+
+  val valid : t -> bool
+  val manage : t -> Json.t -> Json.t Or_error.t
+
+  val import_oidc
+    :  t
+    -> issuer:string
+    -> (string * string option) list
+    -> (int * int) Or_error.t
 
   (** The user [as_user] may act as: anyone for a superuser, else only
       [user]. *)

@@ -678,6 +678,13 @@ let serve_command =
          "-token"
          (optional string)
          ~doc:"SECRET clients must present it in hello (default: $PRIGH_TOKEN)"
+     and allow_signup =
+       flag
+         "-allow-signup"
+         no_arg
+         ~doc:
+           " allow self-service signup with -tokens (default: off unless \
+            $PRIGH_ALLOW_SIGNUP=1)"
      and tokens =
        flag
          "-tokens"
@@ -804,26 +811,29 @@ let serve_command =
              eprintf "%s\n" (Error.to_string_hum e);
              exit 2)
        in
-       let access =
-         match namespaces with
-         | None ->
-           if Option.is_some superusers || Option.is_some host_tokens
-           then (
-             eprintf "-superusers and -host-tokens need -tokens\n";
-             exit 2);
-           None
-         | Some namespaces ->
-           (match
-              User_access.create
-                namespaces
-                ~host_tokens:(Option.value host_tokens ~default:[])
-                ~superusers:(Option.value superusers ~default:[])
-            with
-            | Ok access -> Some access
-            | Error e ->
-              eprintf "%s\n" (Error.to_string_hum e);
-              exit 2)
+       let or_exit = function
+         | Ok value -> value
+         | Error e ->
+           eprintf "%s\n" (Error.to_string_hum e);
+           exit 2
        in
+       let allow_signup =
+         allow_signup
+         || Option.equal
+              String.equal
+              (Sys.getenv "PRIGH_ALLOW_SIGNUP")
+              (Some "1")
+       in
+       if Option.is_none namespaces
+       then (
+         if allow_signup
+         then (
+           eprintf "-allow-signup and PRIGH_ALLOW_SIGNUP=1 require -tokens\n";
+           exit 2);
+         if Option.is_some superusers || Option.is_some host_tokens
+         then (
+           eprintf "-superusers and -host-tokens need -tokens\n";
+           exit 2));
        let token =
          match token, namespaces with
          | Some t, _ -> Some t
@@ -832,8 +842,14 @@ let serve_command =
        in
        (* Tools the backend runs inherit its environment. *)
        List.iter
-         [ "PRIGH_TOKEN"; "PRIGH_TOKENS"; "PRIGH_HOST_TOKENS" ]
+         [ "PRIGH_TOKEN"
+         ; "PRIGH_TOKENS"
+         ; "PRIGH_HOST_TOKENS"
+         ; "PRIGH_ALLOW_SIGNUP"
+         ]
          ~f:Core_unix.unsetenv;
+       let config = or_exit (Authentik.config_from_env ()) in
+       let import = or_exit (Authentik_import.config_from_env config) in
        let backend_host =
          not
            (no_backend_host
@@ -860,6 +876,30 @@ let serve_command =
        @@ fun env ->
        Eio.Switch.run
        @@ fun sw ->
+       let home_dir = home () in
+       let access, admin =
+         match namespaces with
+         | None ->
+           or_exit (Credentials_admin.lock_single ~sw ~home:home_dir);
+           or_exit (Credentials_admin.check_single ~home:home_dir);
+           None, None
+         | Some namespaces ->
+           or_exit (Credentials_admin.lock ~sw ~home:home_dir);
+           let access =
+             User_access.create_persistent
+               ~home:home_dir
+               ~allow_signup
+               namespaces
+               ~host_tokens:(Option.value host_tokens ~default:[])
+               ~superusers:(Option.value superusers ~default:[])
+             |> or_exit
+           in
+           let pull = Option.map import ~f:(Authentik_import.pull ~env) in
+           let admin =
+             Credentials_admin.start ~home:home_dir ~access ~pull |> or_exit
+           in
+           Some access, Some admin
+       in
        let nix_store =
          Nix_store.create
            ~sw
@@ -968,6 +1008,7 @@ let serve_command =
              ?default_agent
              ()
          in
+         Option.iter admin ~f:(Rpc_server.set_credentials_admin server);
          Rpc_server.serve_questions server questions;
          search := Rpc_server.search_hits server;
          Rpc_server.clean_leftovers server;
@@ -1019,7 +1060,10 @@ let serve_command =
        Option.iter web ~f:(fun (addr, port) ->
          (* Any terminal of a session is the same shell, whichever tab opens it. *)
          let terminals = Terminals.create ~env ~sw () in
-         List.iter (Rpc_router.servers router) ~f:(fun (_, server) ->
+         let account_route =
+           Account_http.create ~env ~config ~access:(Rpc_router.access router)
+         in
+         Rpc_router.iter_servers router ~f:(fun server ->
            Rpc_server.on_session_deleted server ~f:(Terminals.kill terminals));
          let root =
            match web_root with
@@ -1035,7 +1079,11 @@ let serve_command =
                ~port
                ~root
                ~routes:(fun request ->
-                 match Mcp_callback.route request with
+                 match
+                   List.find_map
+                     [ Mcp_callback.route; account_route ]
+                     ~f:(fun route -> route request)
+                 with
                  | Some handler -> Some handler
                  | None ->
                    Cli_signin_grant.route

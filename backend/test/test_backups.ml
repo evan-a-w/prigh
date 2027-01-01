@@ -111,7 +111,8 @@ let%expect_test "catch up once, restore worlds, fail closed, retry, rotate" =
     Out_channel.write_all path ~data
   in
   let files =
-    [ ".prigh/namespaces/alice/.prigh/memory.json"
+    [ ".prigh/accounts.json"
+    ; ".prigh/namespaces/alice/.prigh/memory.json"
     ; ".prigh/namespaces/old/.config/prigh/auth.json"
     ]
   in

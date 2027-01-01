@@ -3,6 +3,34 @@ open! Prigh
 open Tool_test_helpers
 open! Test_cli
 
+let%expect_test "serve: self-signup requires isolated namespaces" =
+  with_sandbox
+  @@ fun t ->
+  let single = [ "serve"; "-faux"; "-token"; "legacy" ] in
+  prigh t single;
+  prigh ~env:[ "PRIGH_ALLOW_SIGNUP", "0" ] t single;
+  prigh t (single @ [ "-allow-signup" ]);
+  prigh ~env:[ "PRIGH_ALLOW_SIGNUP", "1" ] t single;
+  prigh t [ "serve"; "-faux"; "-tokens"; "default=legacy"; "-allow-signup" ];
+  prigh
+    ~env:[ "PRIGH_ALLOW_SIGNUP", "1"; "PRIGH_TOKENS", "default=legacy" ]
+    t
+    [ "serve"; "-faux" ];
+  [%expect
+    {|
+    $ prigh serve -faux -token legacy
+    $ prigh serve -faux -token legacy
+    $ prigh serve -faux -token legacy -allow-signup
+    -allow-signup and PRIGH_ALLOW_SIGNUP=1 require -tokens
+    [exit 2]
+    $ prigh serve -faux -token legacy
+    -allow-signup and PRIGH_ALLOW_SIGNUP=1 require -tokens
+    [exit 2]
+    $ prigh serve -faux -tokens default=legacy -allow-signup
+    $ prigh serve -faux
+    |}]
+;;
+
 let%expect_test "serve: a taken port, a refused tool host" =
   with_sandbox
   @@ fun t ->

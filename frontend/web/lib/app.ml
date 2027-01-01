@@ -291,6 +291,7 @@ module Reply_tag = struct
     | Prefs
     | Generated of string
     | Git of Git_bar.Reply.t
+    | Credential_reply of int
     | Backups_loaded of { saved : bool }
     | Backup_finished
     | Nix_status of { open_settings : bool }
@@ -406,6 +407,12 @@ module Command = struct
     | Apply_update
     | Remember_temporary of (string * string) option
   [@@deriving sexp_of, equal]
+
+  let sexp_of_t = function
+    | Rpc ({ method_ = "credentials_set" | "credentials_merge"; _ } as r) ->
+      sexp_of_t (Rpc { r with params = [] })
+    | command -> sexp_of_t command
+  ;;
 end
 
 module Connection = struct
@@ -538,6 +545,7 @@ module Action = struct
     | Open_snippets of int option
     | Open_help
     | Open_settings
+    | Credential_action of Credentials.Action.t
     | Backup_now
     | Backup_save of
         { enabled : bool
@@ -897,6 +905,7 @@ module Model = struct
     ; landing : bool
     ; forges : Forges.t
     ; backups : (Backup_status.t, string) Result.t option
+    ; credentials : Credentials.t
     ; backing_up : bool
     ; nix_gc : Nix_gc.t
     ; usage : Usage_page.t
@@ -1021,6 +1030,7 @@ module Model = struct
         ; landing
         ; forges
         ; backups
+        ; credentials
         ; backing_up
         ; nix_gc
         ; usage
@@ -1139,6 +1149,7 @@ module Model = struct
     && phys_equal landing b.landing
     && phys_equal forges b.forges
     && phys_equal backups b.backups
+    && phys_equal credentials b.credentials
     && Bool.equal backing_up b.backing_up
     && phys_equal nix_gc b.nix_gc
     && phys_equal usage b.usage
@@ -1554,6 +1565,7 @@ let init =
   ; landing = false
   ; forges = Forges.empty
   ; backups = None
+  ; credentials = Credentials.empty
   ; backing_up = false
   ; nix_gc = Nix_gc.empty
   ; usage = Usage_page.empty
@@ -2674,6 +2686,23 @@ let mcp_remove (m : Model.t) =
         (Option.map request ~f:(fun r -> call r ~tag:(Mcp_removed name))) )
 ;;
 
+let credentials_open (m : Model.t) =
+  superuser m
+  && Settings_section.equal m.settings_section Credentials
+  && ((not m.narrow) || not m.settings_home)
+  &&
+  match m.dialog with
+  | Some Settings -> true
+  | _ -> false
+;;
+
+let credentials_update (m : Model.t) ((credentials : Credentials.t), request) =
+  ( { m with credentials }
+  , Option.to_list
+      (Option.map request ~f:(fun meth ->
+         call meth ~tag:(Credential_reply credentials.seq))) )
+;;
+
 (* What a section shows is asked for as it opens. *)
 let fetch_section (m : Model.t) : Settings_section.t -> _ = function
   | Memory -> fetch_memory m
@@ -2690,6 +2719,9 @@ let fetch_section (m : Model.t) : Settings_section.t -> _ = function
     m, adapters @ probe
   | Engines when composer_engine m -> fetch_adapters m
   | Engines -> m, []
+  | Credentials when credentials_open m ->
+    credentials_update m (Credentials.load m.credentials)
+  | Credentials -> m, []
   | Admin when superuser m ->
     ( { m with backups = None }
     , [ call Backup_status ~tag:(Backups_loaded { saved = false }) ] )
@@ -6172,6 +6204,7 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
     ; agents = Agents.empty
     ; forges = Forges.empty
     ; backups = None
+    ; credentials = Credentials.reset m.credentials
     ; backing_up = false
     ; nix_gc = { Nix_gc.empty with collecting = m.nix_gc.collecting }
     ; usage = Usage_page.empty
@@ -10958,6 +10991,10 @@ let rec reply_to (m : Model.t) (tag : Reply_tag.t) result =
        then { m with jump = { m.jump with fetching = None } }
        else m)
     , [] )
+  | Credential_reply seq, result ->
+    if credentials_open m
+    then credentials_update m (Credentials.reply m.credentials seq result)
+    else m, []
   | Backup_finished, _ when not m.backing_up -> m, []
   | (Backups_loaded _ | Backup_finished), result ->
     if not (superuser m)
@@ -12896,6 +12933,7 @@ let setting_opener (m : Model.t) (setting : Control_setting.t) =
   | Model_creator
   | Nix_store
   | Admin
+  | Credentials
   | Account ->
     (match Control_setting.page setting with
      | Some (section, _) -> open_settings ~section m
@@ -13498,6 +13536,7 @@ let update_connected (m : Model.t) (action : Action.t) =
     ( { m with
         hello = Some hello
       ; backups = None
+      ; credentials = Credentials.reset m.credentials
       ; backing_up = false
       ; nix_gc = Nix_gc.empty
       }
@@ -13956,6 +13995,10 @@ let update_connected (m : Model.t) (action : Action.t) =
   | Open_snippets cursor -> open_snippets m ~cursor
   | Open_help -> open_dialog m Help
   | Open_settings -> open_settings m
+  | Credential_action action ->
+    if credentials_open m
+    then credentials_update m (Credentials.update m.credentials action)
+    else m, []
   | Backup_now ->
     if superuser m && not m.backing_up
     then { m with backing_up = true }, [ call Backup_now ~tag:Backup_finished ]
@@ -14758,6 +14801,11 @@ let rec update (m : Model.t) (action : Action.t) =
 
 and update_unguarded (m : Model.t) (action : Action.t) =
   let m', cmds = update_connected m action in
+  let m' =
+    if credentials_open m && not (credentials_open m')
+    then { m' with credentials = Credentials.reset m'.credentials }
+    else m'
+  in
   let m', cmds = block_engine_refused ~before:m m' cmds in
   (* The drawer over the review or code editor goes with it. *)
   let m' =

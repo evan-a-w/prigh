@@ -96,7 +96,10 @@ namespace and signed-in user.
 | `Update_coalescer` | merges pending `message_update`s of one stream for a slow reader |
 | `Stream_sync` | per connection: send bare deltas when the client has every earlier piece, else a resync |
 | `Rpc_router`, `Namespace` | `-tokens`: one `Rpc_server` per namespace (own home under `~/.prigh/namespaces/<name>`) |
-| `User_access` | logins, `-host-tokens`, `-superusers`, `as_user`/`set_user` |
+| `User_access`, `Account_store` | namespace identities, Argon2id hashes, temporary browser credentials, legacy and host tokens, superusers and impersonation |
+| `Account_http`, `Authentik` | same-origin web login and registration, OIDC code flow with PKCE and a browser-bound one-time handoff |
+| `Authentik_import` | explicit administrator pull of active users in a configured group, keyed by issuer and UUID subject |
+| `Credentials_admin`, `Account_merge` | privileged account operations, confirmed restart queue, backup and recovery |
 | `frontend/protocol/` | the frontends' decoders for `Rpc_json` and the `Request` encoder |
 
 Streamed messages have a process-unique `stream` id and pieces with a `seq`;
@@ -112,6 +115,23 @@ lifecycle (`new_session`, `switch_session`, `fork`, `clone`, `import`,
 (`Files_rpc`: `fs_*`), git (`Git_rpc`), review (`Review_rpc`), pull
 requests (`pr_*`), MCP, auth, and the Nix store (`Nix_store_rpc`). `Rpc_server.mli`
 documents them.
+
+### Account lifecycle
+
+The browser exchanges an email/password or verified Authentik identity
+for a process-local bearer and uses the existing hello protocol. The
+router creates a server for a newly provisioned namespace on demand.
+Existing CLI and host tokens follow the original authentication path.
+Only an administrator acting as themselves can manage credentials.
+The account registry lives under the service home, outside individual
+named namespaces. This is separate from model provider authentication.
+
+A merge preview identifies a source, a target and a specific inventory.
+Confirmation queues the operation. At startup the server locks the home,
+recovers any interrupted file installation, revalidates queued work and
+applies the merge before opening namespaces. A durable receipt lets a
+restart finish retiring the source after the data has moved. Source
+credentials do not become aliases for the destination.
 
 ## Tool hosts
 

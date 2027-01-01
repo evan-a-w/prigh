@@ -136,6 +136,34 @@ const choose = async text => {
   await page.locator(".account-menu .menu-item", { hasText: text }).click();
 };
 
+// Exercise the real inventory and preview without queueing a merge.
+async function credentials(p, label) {
+  await p.locator("[data-settings-tab=credentials]").click();
+  const panel = p.locator(".credentials");
+  const button = name => panel.getByRole("button", { name });
+  const check = async step => {
+    if (await panel.evaluate(el => el.scrollWidth > el.clientWidth + 1))
+      throw new Error(`Credentials overflow at ${label} ${step}`);
+    if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, `credentials-${label}-${step}.png`) });
+  };
+  await button(/alice/).waitFor();
+  await check("accounts");
+  await button(/alice/).click();
+  await check("edit");
+  await button("Merge into another account").click();
+  await button(/bob/).click();
+  const confirmation = panel.locator("#credential-confirm");
+  await confirmation.fill("MERGE alice INTO bob");
+  const queue = button("Queue merge");
+  if (await queue.isEnabled()) throw new Error("Missing admin consent");
+  await panel.getByRole("checkbox").check();
+  await queue.click({ trial: true });
+  await check("review");
+  await confirmation.fill("MERGE bob INTO alice");
+  await panel.locator("button:disabled", { hasText: "Queue merge" }).waitFor();
+  await button("Cancel").click();
+}
+
 try {
   // Alice signs in and talks.
   await page.goto(url);
@@ -156,7 +184,7 @@ try {
   // Bob is no superuser: no Nix store in Settings, and no /nix-gc.
   await page.locator(".settings-toggle").first().click();
   await page.locator(".settings-dialog").waitFor();
-  if (await page.locator("[data-settings-tab=backups]").count()) throw new Error("Admin exposed to Bob");
+  if (await page.locator("[data-settings-tab=backups], [data-settings-tab=credentials]").count()) throw new Error("Admin exposed to Bob");
   section("bob's settings");
   console.log((await page.locator(".settings-tab").allInnerTexts()).join("\n"));
   await page.keyboard.press("Escape");
@@ -212,6 +240,7 @@ try {
       await page.locator(".backup-time .setting-about").innerText() !== nextRun)
     throw new Error("Manual backup changed the daily schedule");
   await screenshot("admin");
+  await credentials(page, "desktop");
   if (engineName === "chromium") {
     for (const [width, height, standalone] of [[390, 844, false], [320, 640, false], [390, 844, true]]) {
       const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
@@ -225,12 +254,19 @@ try {
           const cdp = await context.newCDPSession(phone);
           await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
         }
+        // Simulate the optional OIDC provider and its returned fixture grant.
+        await phone.route("**/auth/config", r => r.fulfill({ json: { password: true, authentik: true, signup: false } }));
+        await phone.route("**/auth/authentik/start", r => r.fulfill({ status: 302, headers: { location: "/?authentik=finish" } }));
+        await phone.route("**/auth/authentik/finish", r => r.fulfill({ json: { user: "alice", token: "a" } }));
         await phone.goto(url);
-        await phone.fill("#user", "alice");
-        await phone.fill("#password", "a");
-        await phone.locator("#signin-form button[type=submit]").tap();
+        await phone.locator("#authentik").waitFor();
+        if (await phone.locator("#signup").isVisible()) throw new Error("Unexpected registration");
+        if (process.env.SHOTS) await phone.screenshot({ path: join(process.env.SHOTS, `login-${width}-${standalone}.png`) });
+        await phone.locator("#authentik").tap();
         await phone.getByRole("button", { name: "Panels and settings" }).tap();
         await phone.locator(".chrome-menu .settings-row").tap();
+        await credentials(phone, `${width}-${standalone}`);
+        await phone.locator(".modal-back").tap();
         await phone.locator(".settings-home-row[data-settings-tab=backups]").tap();
         await phone.locator(".backup-time", { hasText: "04:15 UTC" }).waitFor();
         if (process.env.SHOTS) await phone.screenshot({ path: join(process.env.SHOTS, `admin-${width}-${standalone}.png`) });
@@ -292,6 +328,57 @@ try {
   console.log(await page.evaluate(() =>
     JSON.parse(localStorage.getItem("prigh-web.accounts")).map(a => a.user).join(", ")));
 
+  // Provision a synthetic account, then use its email in a fresh browser.
+  await page.locator(".settings-toggle").first().click();
+  await page.locator("[data-settings-tab=credentials]").click();
+  const panel = page.locator(".credentials");
+  await panel.getByText("New account", { exact: true }).click();
+  await panel.locator("#credential-user").fill("carol");
+  await panel.locator("#credential-email").fill("carol@example.org");
+  const password = "synthetic fixture password 1234";
+  await panel.locator("#credential-password").fill(password);
+  await panel.getByText("Create account", { exact: true }).click();
+  await panel.getByText("carol@example.org", { exact: true }).waitFor();
+  const other = await browser.newPage();
+  try {
+    await other.goto(url);
+    await other.fill("#user", "carol@example.org");
+    await other.fill("#password", password);
+    await other.locator("#signin-form button[type=submit]").click();
+    await other.locator(".account-button").waitFor();
+    if (await other.evaluate(p => JSON.stringify(localStorage).includes(p), password))
+      throw new Error("Password persisted");
+  } finally {
+    await other.close();
+  }
+  await panel.getByRole("button", { name: /carol/ }).click();
+  await panel.locator("#credential-password").fill("second synthetic password 1234");
+  await panel.getByText("Reset password", { exact: true }).click();
+  await panel.getByRole("button", { name: /carol/ }).click();
+  await panel.getByText("Disable password", { exact: true }).click();
+  await panel.getByText("Confirm disable", { exact: true }).click();
+  await panel.getByRole("button", { name: /carol.*No sign-in method/ }).waitFor();
+
+  // Registration is opt-in. Only this synthetic page advertises it.
+  const registration = await browser.newPage();
+  try {
+    await registration.route("**/auth/config", r => r.fulfill({ json: { signup: true, password: true, authentik: false } }));
+    await registration.route("**/auth/register", r => {
+      const body = r.request().postDataJSON();
+      if (body.user !== "new" || body.email !== "new@example.org" || body.password !== password)
+        throw new Error("Invalid registration request");
+      return r.fulfill({ json: { user: "bob", token: "b" } });
+    });
+    await registration.goto(url);
+    await registration.locator("#signup").click();
+    await registration.locator("[name=register]").fill("new");
+    await registration.fill("#user", "new@example.org");
+    await registration.fill("#password", password);
+    await registration.locator("#signin-form button[type=submit]").click();
+    await registration.locator(".account-button").waitFor();
+  } finally {
+    await registration.close();
+  }
   section("errors");
   console.log(errors.length ? errors.join("\n") : "none");
 } catch (error) {

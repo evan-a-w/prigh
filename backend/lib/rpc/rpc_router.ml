@@ -4,7 +4,10 @@ open! Import
 module Namespaced = struct
   type t =
     { access : User_access.t
-    ; servers : (string * Rpc_server.t) list
+    ; mutable servers : (string * Rpc_server.t) list
+    ; create : Namespace.t -> Rpc_server.t
+    ; mutex : Eio.Mutex.t
+    ; mutable callbacks : (Rpc_server.t -> unit) list
     }
 end
 
@@ -15,15 +18,51 @@ type t =
 let single server = Single server
 
 let namespaced access ~home ~legacy_auth_file ~create_server =
+  let create namespace =
+    create_server namespace (Namespace.world namespace ~home ~legacy_auth_file)
+  in
   Namespaced
     { access
     ; servers =
         List.map (User_access.namespaces access) ~f:(fun namespace ->
-          ( namespace.name
-          , create_server
-              namespace
-              (Namespace.world namespace ~home ~legacy_auth_file) ))
+          namespace.name, create namespace)
+    ; create
+    ; mutex = Eio.Mutex.create ()
+    ; callbacks = []
     }
+;;
+
+let access = function
+  | Single _ -> None
+  | Namespaced t -> Some t.access
+;;
+
+let iter_servers router ~f =
+  match router with
+  | Single server -> f server
+  | Namespaced t ->
+    t.callbacks <- f :: t.callbacks;
+    List.iter t.servers ~f:(fun (_, server) -> f server)
+;;
+
+let server_for (t : Namespaced.t) user =
+  let lookup () = List.Assoc.find t.servers ~equal:String.equal user in
+  match lookup () with
+  | Some server -> server
+  | None ->
+    Eio.Mutex.use_ro t.mutex
+    @@ fun () ->
+    (match lookup () with
+     | Some server -> server
+     | None ->
+       let namespace =
+         List.find_exn (User_access.namespaces t.access) ~f:(fun n ->
+           String.equal n.name user)
+       in
+       let server = t.create namespace in
+       t.servers <- (user, server) :: t.servers;
+       List.iter t.callbacks ~f:(fun f -> f server);
+       server)
 ;;
 
 let authenticate t ?user ?as_user ~token () =
@@ -34,11 +73,10 @@ let authenticate t ?user ?as_user ~token () =
     else if Rpc_server.credentials_ok server ?user token
     then Ok (server, None)
     else Or_error.error_string Rpc_server.unauthorised
-  | Namespaced { access; servers } ->
+  | Namespaced ({ access; _ } as servers) ->
     Or_error.map
       (User_access.authenticate access ?user ?as_user token)
-      ~f:(fun (signed_in, user) ->
-        List.Assoc.find_exn servers ~equal:String.equal user, Some signed_in)
+      ~f:(fun (signed_in, user) -> server_for servers user, Some signed_in)
 ;;
 
 let lookup t ?user ?as_user ~token () =
@@ -117,7 +155,7 @@ let rec serve_as
       ~read_line
       ~write_line
       ~first:(switch_hello ~first_hello ~id)
-      (List.Assoc.find_exn servers ~equal:String.equal user)
+      (server_for servers user)
 ;;
 
 let error_response id message =
@@ -137,7 +175,7 @@ let serve_lines ?finish_requests t ~read_line ~write_line =
     ignore
       (Rpc_server.serve_lines server ?finish_requests ~read_line ~write_line
        : (Json.t * string) option)
-  | Namespaced { servers; _ } ->
+  | Namespaced servers ->
     Option.iter (first_line read_line) ~f:(fun line ->
       let request = Result.ok (Json.parse line) in
       let id =
