@@ -678,12 +678,19 @@ let serve_command =
          "-token"
          (optional string)
          ~doc:"SECRET clients must present it in hello (default: $PRIGH_TOKEN)"
+     and accounts =
+       flag
+         "-accounts"
+         no_arg
+         ~doc:
+           " start with managed accounts without requiring -tokens \
+            (PRIGH_ACCOUNTS=1)"
      and allow_signup =
        flag
          "-allow-signup"
          no_arg
          ~doc:
-           " allow self-service signup with -tokens (default: off unless \
+           " allow self-service signup in account mode (default: off unless \
             $PRIGH_ALLOW_SIGNUP=1)"
      and tokens =
        flag
@@ -824,6 +831,20 @@ let serve_command =
               (Sys.getenv "PRIGH_ALLOW_SIGNUP")
               (Some "1")
        in
+       let accounts =
+         accounts
+         || Option.equal String.equal (Sys.getenv "PRIGH_ACCOUNTS") (Some "1")
+       in
+       let namespaces =
+         if accounts && Option.is_none namespaces
+         then (
+           if Option.is_some (from_env token "PRIGH_TOKEN")
+           then (
+             eprintf "-accounts cannot be combined with -token or PRIGH_TOKEN\n";
+             exit 2);
+           Some [])
+         else namespaces
+       in
        if Option.is_none namespaces
        then (
          if allow_signup
@@ -846,6 +867,7 @@ let serve_command =
          ; "PRIGH_TOKENS"
          ; "PRIGH_HOST_TOKENS"
          ; "PRIGH_ALLOW_SIGNUP"
+         ; "PRIGH_ACCOUNTS"
          ]
          ~f:Core_unix.unsetenv;
        let config = or_exit (Authentik.config_from_env ()) in
@@ -921,6 +943,17 @@ let serve_command =
              ())
        in
        let backups = ref None in
+       let start_backups auth =
+         let service =
+           Backups.create ~home:home_dir ~auth ~now:(fun () ->
+             Eio.Time.now (Eio.Stdenv.clock env))
+         in
+         backups := Some service;
+         service
+       in
+       (* With no accounts yet there is no initial server to create the scheduler. *)
+       Option.iter access ~f:(fun _ ->
+         ignore (start_backups (Auth_store.default_path ()) : Backups.t));
        let create_server ?token ?namespace ?world () =
          let member =
            Option.map2 shares namespace ~f:(fun shares user ->
@@ -975,12 +1008,7 @@ let serve_command =
                | None -> Auth_store.path world.store
                | Some _ -> Auth_store.default_path ()
              in
-             let service =
-               Backups.create ~home:(home ()) ~auth ~now:(fun () ->
-                 Eio.Time.now (Eio.Stdenv.clock env))
-             in
-             backups := Some service;
-             service
+             start_backups auth
          in
          let server =
            Rpc_server.create

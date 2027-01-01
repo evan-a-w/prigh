@@ -142,9 +142,10 @@ docker run --rm -it -v "$PWD:/work" -w /work ghcr.io/evan-a-w/prigh:main prigh t
 | Variable | Default | Meaning |
 |---|---|---|
 | `PRIGH_MODE` | `web` | see [Modes](#modes) |
-| `PRIGH_TOKEN` | – | password of the single user `default`; this or `PRIGH_TOKENS` is **required** for network modes |
+| `PRIGH_TOKEN` | – | password of the single user `default`; use this, `PRIGH_TOKENS` or `PRIGH_ACCOUNTS=1` for network modes |
 | `PRIGH_TOKENS` | – | `name=token,name2=token2`; replaces `PRIGH_TOKEN` |
 | `PRIGH_SUPERUSERS` | – | comma-separated administrators for Credentials, backups, `/setusr` and Nix store cleaning |
+| `PRIGH_ACCOUNTS` | off | `1` starts web account management without requiring token users. Keep the web port private until the first registration or Authentik sign-in creates the superuser, even with signup disabled. Pair tool hosts separately for managed users. |
 | `PRIGH_ALLOW_SIGNUP` | off | `1` allows self-registration. Admin provisioning and Authentik import work with it off. |
 | `PRIGH_AUTHENTIK_*` | unset | [Optional Authentik sign-in and directory import](README.md#optional-authentik-sign-in). Mount secret files read-only for the service user. Imported and registered users need separate tool hosts. |
 | `PRIGH_NO_BACKEND_HOST` | – | `1`: no tool hosts in the container |
@@ -363,7 +364,7 @@ they only used with `nix shell`/`nix run` is garbage. Three things collect:
 |---|---|
 | While Nix fetches or builds | with less than `PRIGH_NIX_MIN_FREE` free on `/nix`'s filesystem, deletes unused paths until `PRIGH_NIX_MAX_FREE` is free. The defaults (15%, 30%) are clamped to 1–50 GiB and 3–100 GiB; values you set are used as given. Written to `/run/prigh/nix.conf` at start. |
 | Every `PRIGH_NIX_GC_INTERVAL` | deletes each user's profile generations older than `PRIGH_NIX_GC_KEEP_DAYS` (as that user), then `nix store gc` as root. First run at least 5 minutes after start, counted from the last run. |
-| A superuser asks | prigh-web's Settings (Nix store), `/nix-gc run [DAYS\|all]`, or from the host `docker compose exec prigh prigh-docker nix-gc [keep\|all\|Nd]` |
+| A superuser asks | prigh-web's Settings → Admin → Nix store, `/nix-gc run [DAYS\|all]`, or from the host `docker compose exec prigh prigh-docker nix-gc [keep\|all\|Nd]` |
 
 Only Nix's own work triggers the first: if something else fills a shared
 disk, raise the thresholds or shorten the interval. Deleted generations

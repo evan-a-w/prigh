@@ -254,7 +254,7 @@ try {
   // Bob is no superuser: no Nix store in Settings, and no /nix-gc.
   await page.locator(".settings-toggle").first().click();
   await page.locator(".settings-dialog").waitFor();
-  if (await page.locator("[data-settings-tab=backups], [data-settings-tab=credentials]").count()) throw new Error("Admin exposed to Bob");
+  if (await page.locator("[data-settings-tab=nix], [data-settings-tab=backups], [data-settings-tab=credentials]").count()) throw new Error("Admin exposed to Bob");
   section("bob's settings");
   console.log((await page.locator(".settings-tab").allInnerTexts()).join("\n"));
   await page.keyboard.press("Escape");
@@ -298,6 +298,7 @@ try {
   };
   await page.locator(".settings-toggle").first().click();
   await page.locator(".settings-tab-backups").click();
+  await page.locator('[role=presentation]').filter({ hasText: "Admin" }).locator(".settings-tab-nix").waitFor();
   const daily = page.getByLabel("Daily time (UTC)", { exact: true });
   if (await daily.inputValue() !== "03:00") throw new Error("Unexpected backup default");
   await daily.fill("04:15");
@@ -340,6 +341,11 @@ try {
         await phone.locator("#authentik").tap();
         await phone.getByRole("button", { name: "Panels and settings" }).tap();
         await phone.locator(".chrome-menu .settings-row").tap();
+        const nix = phone.locator(".settings-home-row[data-settings-tab=nix]");
+        await nix.scrollIntoViewIfNeeded();
+        if (!await nix.evaluate(row => row.parentElement.previousElementSibling.textContent === "Admin"))
+          throw new Error("Nix store missing from Admin");
+        if (process.env.SHOTS) await phone.screenshot({ path: join(process.env.SHOTS, `admin-nav-${width}-${standalone}.png`) });
         await credentials(phone, `${width}-${standalone}`);
         await phone.locator(".modal-back").tap();
         await phone.locator(".settings-home-row[data-settings-tab=backups]").tap();

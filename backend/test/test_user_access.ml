@@ -17,6 +17,54 @@ let signed access token =
   User_access.authenticate access (Some token) |> Or_error.ok_exn |> fst
 ;;
 
+let%test_unit
+    "missing account metadata does not reopen setup on an existing volume"
+  =
+  with_sandbox
+  @@ fun t ->
+  Core_unix.mkdir_p (t.dir ^/ ".prigh/namespaces/old");
+  assert (
+    Result.is_error
+      (User_access.create_persistent
+         ~home:t.dir
+         ~allow_signup:false
+         []
+         ~host_tokens:[]
+         ~superusers:[]))
+;;
+
+let%test_unit
+    "first Authentik account is the only initial admin across restarts"
+  =
+  with_sandbox
+  @@ fun t ->
+  let load allow_signup =
+    User_access.create_persistent
+      ~home:t.dir
+      ~allow_signup
+      []
+      ~host_tokens:[]
+      ~superusers:[]
+    |> Or_error.ok_exn
+  in
+  let login a sub =
+    User_access.login_oidc a ~issuer:"https://issuer.test/" ~sub ~email:None
+  in
+  let admin a sub =
+    let _, token = login a sub |> Or_error.ok_exn in
+    (signed a token).superuser
+  in
+  let a = load false in
+  assert (User_access.allow_signup a);
+  assert (admin a "first");
+  assert (not (User_access.allow_signup a));
+  assert (Result.is_error (login a "second"));
+  let a = load true in
+  assert (admin a "first");
+  assert (not (admin a "second"));
+  assert (not (User_access.allow_signup (load false)))
+;;
+
 let%test_unit "paired Authentik hosts use a separate non-admin credential" =
   with_sandbox
   @@ fun t ->

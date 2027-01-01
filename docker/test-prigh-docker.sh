@@ -344,6 +344,12 @@ EOF
 	pd PRIGH_TOKEN=tok PRIGH_MODE=pi-web,web
 	pd PRIGH_TOKEN=tok PRIGH_MODE=web healthcheck
 
+	section "managed accounts without legacy tokens"
+	fake_root
+	owned /home/prigh 1000
+	pd PRIGH_ACCOUNTS=1 PRIGH_MODE=web start
+	files /run/prigh/extrausers/passwd
+
 	section "no token: no auth, one tool host as default without a token"
 	fake_root
 	owned /home/prigh 1000

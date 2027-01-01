@@ -622,6 +622,19 @@ $ PRIGH_TOKEN=tok PRIGH_MODE=web prigh-docker healthcheck
 port 7790 (-web) is not accepting connections
 [exit 1]
 
+=== managed accounts without legacy tokens
+$ PRIGH_ACCOUNTS=1 PRIGH_MODE=web prigh-docker start
++ chmod 700 /home/prigh
++ nix-store --check-validity --print-invalid <the 3 paths in /opt/nix-seed/store>
+prigh-docker: adding the image's store paths to /nix (3 missing or unregistered)
++ nix-store --load-db < /opt/nix-seed/registration
+supervise nix-daemon: env -i PATH=$PATH LANG=C.UTF-8 HOME=/root XDG_CACHE_HOME=/nix/var/cache/root nix-daemon --quiet
++ chown 0:prigh /run/prigh/nix-gc/requests
+supervise nix-gc helper: requests from /run/prigh/nix-gc/requests, next scheduled collection at 1700043200
+prigh-docker: mode=web users: managed; tool hosts: pair using the web login; nix: daemon started; garbage: collects while Nix builds below 15.0 GiB free, up to 30.0 GiB, and every 12h deleting profile generations older than 7 days
+exec setpriv --reuid=1000 --regid=1000 --init-groups env -u PRIGH_TOKEN -u PRIGH_GH_TOKENS -u PRIGH_HOST_TOKENS -u GH_TOKEN -u PRIGH_TOKENS -u PRIGH_SUPERUSERS HOME=/home/prigh USER=prigh LOGNAME=prigh SHELL=/bin/bash NIX_REMOTE=daemon PATH=/home/prigh/.nix-profile/bin:/home/prigh/.local/state/nix/profile/bin:$PATH PRIGH_NIX_GC_HELPER=/run/prigh/nix-gc prigh serve -cwd /home/prigh -no-backend-host -web 0.0.0.0:7790
+--- /run/prigh/extrausers/passwd
+
 === no token: no auth, one tool host as default without a token
 $ PRIGH_ALLOW_NO_TOKEN=1 PRIGH_MODE=server PRIGH_SUPERUSERS= prigh-docker 
 + chmod 700 /home/prigh
