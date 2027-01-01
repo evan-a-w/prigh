@@ -314,16 +314,16 @@ For a server using accounts, give the tool host the web URL. No email,
 password or token is needed on the command line.
 
 ```sh
-prigh tool-host -connect https://chat.example.org/ -paste
+prigh tool-host -connect https://chat.example.org/ -code
 ```
 
 Open the printed link on a trusted device. If prompted, sign in with
 Authentik or your email and password. Check the account and host, choose
 **Allow**, then paste the code into the terminal that printed the link.
 Only approve a connection you started. The code is sealed to that process
-and expires after 30 minutes. On the same computer you can omit `-paste`
+and expires after 30 minutes. On the same computer you can omit `-code`
 and the browser will send the approval to the local listener. A saved
-login is used automatically unless you pass `-paste`. Explicit tokens
+login is used automatically unless you pass `-code`. Explicit tokens
 and `PRIGH_TOKEN` still take precedence.
 
 A paired host gets a separate non-admin host token. It reconnects after
