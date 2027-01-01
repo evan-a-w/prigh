@@ -126,8 +126,6 @@ let%expect_test "compaction-eval: a developer's tool, left out of the help" =
     ; prefix
     ; "-window"
     ; "20000"
-    ; "-compact-at"
-    ; "16000"
     ; "-keep-turns"
     ; "2"
     ; "-overhead-tokens"
@@ -136,24 +134,6 @@ let%expect_test "compaction-eval: a developer's tool, left out of the help" =
   printf
     "file unchanged: %b\n"
     (String.equal before (In_channel.read_all (Session.path s)));
-  (* The threshold honours compact_at_tokens, and -compact-at over it. *)
-  Out_channel.write_all
-    (Filename.concat t.dir ".prigh/config.json")
-    ~data:{|{"compact_at_tokens": 10000}|};
-  List.iter
-    [ []; [ "-compact-at"; "12000" ]; [ "-compact-at"; "0" ] ]
-    ~f:(fun flags ->
-      prigh
-        ~hide:[ prefix, "<prefix>" ]
-        t
-        ([ "compaction-eval"
-         ; prefix
-         ; "-window"
-         ; "20000"
-         ; "-strategies"
-         ; "none"
-         ]
-         @ flags));
   [%expect
     {|
     in the help: false
@@ -167,7 +147,7 @@ let%expect_test "compaction-eval: a developer's tool, left out of the help" =
     nope: no session "nope"
     prigh sessions list shows the saved sessions (in $DIR/.prigh/sessions)
     [exit 2]
-    $ prigh compaction-eval <prefix> -window 20000 -compact-at 16000 -keep-turns 2 -overhead-tokens 0
+    $ prigh compaction-eval <prefix> -window 20000 -keep-turns 2 -overhead-tokens 0
     session <id> "Fix it. Don't touch the lexer."
       deepseek/deepseek-flash (default), window 20.0k, summarise over 16.0k: 13 messages, recorded input 0
       strategy            peak over    input uncached  cached$ inval masks  summ  final  user v/s/n    read written  errors
@@ -183,32 +163,5 @@ let%expect_test "compaction-eval: a developer's tool, left out of the help" =
       summarise          11.3k    0    33.9k    11.3k    16.4k     0     0     0  13.5k       1/0/1     6/6       -       -
       mask+summarise      9027    0    27.2k    13.6k    18.4k     1     1     0   6850       1/0/1     6/6       -       -
     file unchanged: true
-    $ prigh compaction-eval <prefix> -window 20000 -strategies none
-    session <id> "Fix it. Don't touch the lexer."
-      deepseek/deepseek-flash (default), window 20.0k, summarise over 10.0k: 13 messages, recorded input 0
-      strategy            peak over    input uncached  cached$ inval masks  summ  final  user v/s/n    read written  errors
-      none               15.4k    0    58.4k    15.4k    23.5k     0     0     0  17.6k       1/0/1     6/6       -       -
-
-    aggregate over 1 sessions
-      strategy            peak over    input uncached  cached$ inval masks  summ  final  user v/s/n    read written  errors
-      none               15.4k    0    58.4k    15.4k    23.5k     0     0     0  17.6k       1/0/1     6/6       -       -
-    $ prigh compaction-eval <prefix> -window 20000 -strategies none -compact-at 12000
-    session <id> "Fix it. Don't touch the lexer."
-      deepseek/deepseek-flash (default), window 20.0k, summarise over 12.0k: 13 messages, recorded input 0
-      strategy            peak over    input uncached  cached$ inval masks  summ  final  user v/s/n    read written  errors
-      none               15.4k    0    58.4k    15.4k    23.5k     0     0     0  17.6k       1/0/1     6/6       -       -
-
-    aggregate over 1 sessions
-      strategy            peak over    input uncached  cached$ inval masks  summ  final  user v/s/n    read written  errors
-      none               15.4k    0    58.4k    15.4k    23.5k     0     0     0  17.6k       1/0/1     6/6       -       -
-    $ prigh compaction-eval <prefix> -window 20000 -strategies none -compact-at 0
-    session <id> "Fix it. Don't touch the lexer."
-      deepseek/deepseek-flash (default), window 20.0k, summarise over 12.0k: 13 messages, recorded input 0
-      strategy            peak over    input uncached  cached$ inval masks  summ  final  user v/s/n    read written  errors
-      none               15.4k    0    58.4k    15.4k    23.5k     0     0     0  17.6k       1/0/1     6/6       -       -
-
-    aggregate over 1 sessions
-      strategy            peak over    input uncached  cached$ inval masks  summ  final  user v/s/n    read written  errors
-      none               15.4k    0    58.4k    15.4k    23.5k     0     0     0  17.6k       1/0/1     6/6       -       -
     |}]
 ;;

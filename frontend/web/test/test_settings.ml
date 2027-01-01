@@ -251,14 +251,14 @@ let%expect_test "transcript detail, default mode, providers, shortcuts" =
     Couldn’t load the Codex Bridge catalogue. Check installation and sign-in in Settings → Labs, then refresh.
     Engine Codex Bridge
     Reasoning Medium · default
-    Auto-compaction 60%
-    The configured token limit can trigger compaction earlier.
+    Context window Unknown
+    Auto-compaction 80%
     Access Full access
     (Fork preset)
     (Edit_preset
      ((draft
        (((id "") (name "GPT-6.3-Astra copy") (model backend:codex/gpt-6.3-astra)
-         (thinking default) (compaction (60)) (access (auto)))))
+         (thinking default) (compaction (80)) (access (auto)))))
       (replacing ()) (catalogue false) (query "") (mode ())))
     <input class="">
     |}];

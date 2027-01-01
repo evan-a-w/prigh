@@ -4,7 +4,6 @@ open! Import
 module Key = struct
   type t =
     | Archive_days
-    | Compact_at
     | Budget
   [@@deriving sexp_of, equal, compare]
 end

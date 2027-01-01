@@ -164,7 +164,7 @@ let codex = codex_with ~window:"400000" ~self_compact:false
 
 (* Claude Code: answers [initialize] with its models and the controls,
    prints what it is sent; a prompt gets a reply, [/compact] a compaction. *)
-let claude (p : Line_transport.Peer.t) =
+let claude_with ~input (p : Line_transport.Peer.t) =
   let session = "s1" in
   let control_ok request_id response =
     write
@@ -191,8 +191,8 @@ let claude (p : Line_transport.Peer.t) =
       ; "session_id", `String session
       ; "total_cost_usd", `Number cost
       ; ( "usage"
-        , `Object [ "input_tokens", `Number "5"; "output_tokens", `Number "2" ]
-        )
+        , `Object
+            [ "input_tokens", `Number input; "output_tokens", `Number "2" ] )
       ]
   in
   let init =
@@ -288,7 +288,7 @@ let claude (p : Line_transport.Peer.t) =
                              ] )
                        ; ( "usage"
                          , `Object
-                             [ "input_tokens", `Number "5"
+                             [ "input_tokens", `Number input
                              ; "output_tokens", `Number "2"
                              ] )
                        ] )
@@ -312,15 +312,13 @@ let print_event (e : Agent.Event.t) =
   | _ -> ()
 ;;
 
-let with_session ?(config = []) ~adapter ~peer f =
+let claude = claude_with ~input:"5"
+
+let with_session ?percent ~adapter ~peer f =
   with_sandbox
   @@ fun t ->
   Eio.Switch.run
   @@ fun sw ->
-  Tool_test_helpers.write
-    t
-    ".prigh/config.json"
-    (Json.to_string (`Object config));
   let composer =
     Composer_runner.create
       ~sw
@@ -348,6 +346,8 @@ let with_session ?(config = []) ~adapter ~peer f =
     ; adapter = Some (Adapter_id.of_string A.id |> Or_error.ok_exn)
     };
   Agent.set_runner agent (Some (Composer_runner.runner composer));
+  Option.iter percent ~f:(fun compact_percent ->
+    Agent.set_model ~compact_percent agent (Agent.state agent).model);
   Agent.subscribe agent ~f:print_event;
   f agent;
   Agent.set_runner agent None
@@ -425,13 +425,17 @@ let%expect_test "codex: its models, picked and thought about per turn" =
     |}]
 ;;
 
-let%expect_test "bridge Codex: compact above 60% of the reported window" =
+let%expect_test
+    "bridge Codex: compact above the preset percentage of the reported window"
+  =
   with_session
+    ~percent:60
     ~adapter:(Codex_adapter.create ~backend_hosted:true ())
     ~peer:(codex_with ~window:"5000" ~self_compact:false)
   @@ fun agent ->
   prompt agent "hi";
   show_model agent;
+  print_s [%sexp ((Agent.state agent).compact_percent : int option)];
   [%expect
     {|
     codex got turn/start model=- effort=-
@@ -439,16 +443,17 @@ let%expect_test "bridge Codex: compact above 60% of the reported window" =
     codex got thread/compact/start
     notice: Codex compacted its context
     model backend:codex/gpt-5 (GPT-5), thinking default, context 3020 of 5000
+    (60)
     |}]
 ;;
 
 let%expect_test
-    "Codex: respect its own compaction even above the configured cap"
+    "Codex: respect its own compaction even above the preset threshold"
   =
   with_session
-    ~config:[ "compact_at_tokens", `Number "3000" ]
+    ~percent:60
     ~adapter:(module Codex_adapter)
-    ~peer:(codex_with ~window:"400000" ~self_compact:true)
+    ~peer:(codex_with ~window:"5000" ~self_compact:true)
   @@ fun agent ->
   prompt agent "hi";
   prompt agent "again";
@@ -463,11 +468,11 @@ let%expect_test
     |}]
 ;;
 
-let%expect_test "Claude Code: use /compact above the configured cap" =
+let%expect_test "Claude Code: use /compact above the preset threshold" =
   with_session
-    ~config:[ "compact_at_tokens", `Number "6" ]
+    ~percent:1
     ~adapter:(module Claude_adapter)
-    ~peer:claude
+    ~peer:(claude_with ~input:"2500")
   @@ fun agent ->
   prompt agent "hi";
   [%expect

@@ -4,13 +4,11 @@ open! Import
 (** How a conversation's context is kept in its window: when old tool
     outputs are masked ({!Observation_mask}), when the conversation is
     compacted ({!Compaction}) and which model writes the summary. The
-    config's [mask_observations], [compact_at_tokens] and
+    session's preset percentage and the config's [mask_observations] and
     [compaction_model], resolved. *)
 
 type t =
-  { max_tokens : int option
-    (** Explicit token or resolved percentage override, capped at 80% of
-        the window. [None] uses 60%. *)
+  { percent : int (** Percentage of the active model's window, 1 to 100. *)
   ; model : Model.t option (** the summariser; [None]: the conversation's *)
   ; mask_observations : bool
   ; computer_screenshots : int
@@ -21,12 +19,12 @@ type t =
   }
 [@@deriving sexp_of]
 
-(** 60% of the window, summarised by the conversation's model; masking on;
+(** 80% of the window, summarised by the conversation's model; masking on;
     3 to 8 computer screenshots. *)
 val window_only : t
 
 (** The input tokens above which a conversation held by [model] is
-    compacted. With an unknown window only an explicit token cap applies. *)
+    compacted. Zero for an unknown window. *)
 val threshold : t -> Model.t -> int
 
 (** True when [input_tokens] exceed {!threshold}. *)

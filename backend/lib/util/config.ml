@@ -51,7 +51,6 @@ type t =
   ; computer_stop_on_input : bool
   ; computer_stop_keybind : string option
   ; computer_monitor : string option
-  ; compact_at_tokens : int
   ; compaction_model : string option
   ; naming_model : string option
   ; approval_model : string option
@@ -213,7 +212,6 @@ let default =
   ; computer_stop_on_input = true
   ; computer_stop_keybind = Some default_computer_stop_keybind
   ; computer_monitor = None
-  ; compact_at_tokens = 0
   ; compaction_model = None
   ; naming_model = None
   ; approval_model = None
@@ -234,8 +232,6 @@ let ask_user_timeout t =
     Float.(t.ask_user_timeout_seconds > 0.)
     t.ask_user_timeout_seconds
 ;;
-
-let compact_at t = Option.some_if (t.compact_at_tokens > 0) t.compact_at_tokens
 
 let start_model t =
   match t.default_model with
@@ -280,7 +276,6 @@ let to_json t =
      ; ( "computer_stop_keybind"
        , option (fun s -> `String s) t.computer_stop_keybind )
      ; "computer_monitor", option (fun s -> `String s) t.computer_monitor
-     ; "compact_at_tokens", `Number (Int.to_string t.compact_at_tokens)
      ; "compaction_model", option (fun s -> `String s) t.compaction_model
      ; "naming_model", option (fun s -> `String s) t.naming_model
      ; "approval_model", option (fun s -> `String s) t.approval_model
@@ -420,13 +415,14 @@ let of_json json =
     in
     let%bind default_compact_percent =
       let invalid () =
-        Or_error.error_string "default_compact_percent must be between 1 and 80"
+        Or_error.error_string
+          "default_compact_percent must be between 1 and 100"
       in
       match find "default_compact_percent" with
       | None | Some `Null -> Ok None
       | Some (`Number n) ->
         (match Int.of_string_opt n with
-         | Some n when n >= 1 && n <= 80 -> Ok (Some n)
+         | Some n when n >= 1 && n <= 100 -> Ok (Some n)
          | _ -> invalid ())
       | _ -> invalid ()
     in
@@ -485,20 +481,6 @@ let of_json json =
       positive_int_opt "memory_note_max_bytes" "bytes"
     in
     let%bind memory_max_notes = positive_int_opt "memory_max_notes" "notes" in
-    let%bind compact_at_tokens =
-      let error () =
-        Or_error.error_string
-          "config.compact_at_tokens must be a whole number of tokens (0: use \
-           the session percentage or 60% of the model's window)"
-      in
-      match find "compact_at_tokens" with
-      | None | Some `Null -> Ok default.compact_at_tokens
-      | Some (`Number n) ->
-        (match Int.of_string_opt n with
-         | Some n when n >= 0 -> Ok n
-         | Some _ | None -> error ())
-      | Some _ -> error ()
-    in
     let%bind max_budget_usd =
       match find "max_budget_usd" with
       | None | Some `Null -> Ok None
@@ -661,7 +643,6 @@ let of_json json =
     ; computer_stop_on_input
     ; computer_stop_keybind
     ; computer_monitor
-    ; compact_at_tokens
     ; compaction_model
     ; naming_model
     ; approval_model
@@ -702,45 +683,17 @@ let write_fields ~home fields =
     Core_unix.rename ~src:tmp ~dst:path)
 ;;
 
-(* Old saves materialised the 200k default alongside the other settings.
-   A sparse file can be a hand-written cap. Mark new saves so even an
-   explicit 200k or built-in preset at 80% round-trips unchanged. *)
-let compaction_version = "compaction_version"
-
 let load ~home =
   let open Or_error.Let_syntax in
   let%bind fields = read_fields ~home in
   let%map config = of_json (`Object fields) in
-  let has = List.Assoc.mem fields ~equal:String.equal in
-  if has compaction_version
-  then config
-  else (
-    let generated =
-      List.for_all
-        [ "scoped_models"
-        ; "approval_mode"
-        ; "default_thinking"
-        ; "mask_observations"
-        ; "compaction_model"
-        ; "trace"
-        ]
-        ~f:has
-    in
-    let compact_at_tokens =
-      if generated && config.compact_at_tokens = 200_000
-      then default.compact_at_tokens
-      else config.compact_at_tokens
-    in
-    let default_compact_percent =
-      match config.default_preset, config.default_compact_percent with
-      | Some id, Some 80 when String.is_prefix id ~prefix:"builtin:" -> None
-      | _, percent -> percent
-    in
-    { config with compact_at_tokens; default_compact_percent })
+  match config.default_preset, config.default_compact_percent with
+  | Some id, Some 60 when String.is_prefix id ~prefix:"builtin:" ->
+    { config with default_compact_percent = Some 80 }
+  | _ -> config
 ;;
 
-(* These fields are omitted from the JSON when no preset is selected. *)
-let optional_preset_fields = [ "default_preset"; "default_compact_percent" ]
+let optional_fields = [ "default_preset"; "default_compact_percent" ]
 
 let known_fields =
   "providers"
@@ -749,14 +702,17 @@ let known_fields =
   :: "confirm_tools"
   ::
   (match to_json default with
-   | `Object fields -> List.map fields ~f:fst @ optional_preset_fields
-   | _ -> optional_preset_fields)
+   | `Object fields -> List.map fields ~f:fst @ optional_fields
+   | _ -> optional_fields)
 ;;
 
 (* Settings of features since removed: ignored without a word, and dropped
    when the file is next saved. *)
 let retired_fields =
-  [ "dictation_model"
+  [ "compact_at_tokens"
+  ; "compact_at_percent"
+  ; "compaction_version"
+  ; "dictation_model"
   ; "default_chat_mode"
   ; "chat_model"
   ; "chat_thinking"
@@ -781,8 +737,7 @@ let problems ~home =
     let unknown =
       List.filter_map fields ~f:(fun (name, _) ->
         if
-          String.equal name compaction_version
-          || List.mem known_fields name ~equal:String.equal
+          List.mem known_fields name ~equal:String.equal
           || List.mem retired_fields name ~equal:String.equal
         then None
         else if String.equal name "reminders"
@@ -839,7 +794,6 @@ let save ~home t =
       | `Object fields ->
         List.filter fields ~f:(fun (name, _) ->
           not (String.equal name "permissions"))
-        @ [ compaction_version, `Number "1" ]
       | _ -> assert false
     in
     (* [approval_mode] replaces [confirm_tools]. *)
@@ -848,7 +802,7 @@ let save ~home t =
         not
           (String.equal name "confirm_tools"
            || List.mem retired_fields name ~equal:String.equal
-           || (List.mem optional_preset_fields name ~equal:String.equal
+           || (List.mem optional_fields name ~equal:String.equal
                && not (List.Assoc.mem ours ~equal:String.equal name))))
     in
     let replaced =

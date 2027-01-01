@@ -3228,7 +3228,7 @@ model: closed: true; the files opened: false
 host: closed: true; the files opened: false
 +: closed: true; the files opened: false
 === webkit: status: desktop: the ring's card ===
-on hover: true; it says: 36% used · compacts at 600k (60%)
+on hover: true; it says: 36% used · compacts at 800k (80%)
 status: Ready; reasoning: High; mode: Auto: never asks
 on keyboard focus (Context 36% full, $0.03): true
 a click keeps it open: true
@@ -3614,55 +3614,25 @@ draft: a draft
 none
 === webkit: compaction: default ===
 Compaction
-Compact at
-By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage.
-No token limit.
 Mask old tool outputs
 Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
-field: hidden; on: false; mask: true
-=== webkit: compaction: refused ===
-“lots” isn't a number of tokens: type one like 150k or 200000, or off to remove the token limit.
-still open: 1
+mask: true
 === webkit: compaction: set ===
 Compaction
-Compact at
-By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage.
-tokens
 Mask old tool outputs
 Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
-field: "150k" (placeholder 200k); on: true; mask: false
-compact_at_tokens=150000 compaction_model=null mask_observations=false
+mask: false
+compaction_model=null mask_observations=false
 === webkit: compaction: picker ===
 Summary model; first: The conversation's model and its harness, for an external agent
-chosen: a Haiku; compact_at_tokens=150000 compaction_model=anthropic/(a haiku) mask_observations=false
+chosen: a Haiku; compaction_model=anthropic/(a haiku) mask_observations=false
 === webkit: compaction: reloaded ===
 Compaction
-Compact at
-By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage.
-tokens
 Mask old tool outputs
 Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
-field: "150k" (placeholder 200k); on: true; mask: false
+mask: false
 === webkit: compaction: /compaction ===
-Compaction: at 150k tokens, or 80% of the model's window if that is less; summaries by the conversation's model; observation masking off (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
-=== webkit: compaction: off by /compaction ===
-Compaction
-Compact at
-By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage.
-No token limit.
-Mask old tool outputs
-Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
-field: hidden; on: false; mask: false
-compact_at_tokens=0 compaction_model=null mask_observations=false
-=== webkit: compaction: switched on ===
-Compaction
-Compact at
-By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage.
-tokens
-Mask old tool outputs
-Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
-field: "150k" (placeholder 200k); on: true; mask: false
-compact_at_tokens=150000 compaction_model=null mask_observations=false
+Compaction: at 80% of the model's window; summaries by the conversation's model; observation masking off (/compaction model MODEL|off, /compaction mask on|off)
 === webkit: compaction: phone ===
 fits: true
 === webkit: compaction: errors ===

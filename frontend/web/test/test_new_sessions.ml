@@ -35,12 +35,13 @@ let%expect_test "new sessions inherit preset percentages until reset" =
     config
   in
   let config = show Prigh_protocol.Config.default (Preset preset) in
-  let config = show config (Preset { preset with compaction = Some 80 }) in
+  let custom = { preset with id = "custom:review"; compaction = Some 100 } in
+  let config = show config (Preset custom) in
   ignore (show config (Model None) : Prigh_protocol.Config.t);
   [%expect
     {|
-    (60)
     (80)
+    (100)
     ()
     |}]
 ;;

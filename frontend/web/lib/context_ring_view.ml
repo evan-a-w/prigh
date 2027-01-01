@@ -135,8 +135,6 @@ let card (m : App.Model.t) (state : State.t) ~inject =
         [ Node.text
             (match percent with
              | Some p ->
-               (* The tokens too: [compact_at_tokens] makes a large
-                  window's percentage small. *)
                sprintf
                  "%.0f%% used · compacts at %s (%.0f%%)"
                  p
@@ -144,13 +142,7 @@ let card (m : App.Model.t) (state : State.t) ~inject =
                     (Float.round_nearest
                        (at /. 100. *. Float.of_int state.model.context_window)))
                  at
-             | None ->
-               (match m.config with
-                | Some c when c.compact_at_tokens > 0 ->
-                  sprintf
-                    "Window unknown: compacts at %s"
-                    (tokens (Float.of_int c.compact_at_tokens))
-                | _ -> "Window unknown: no automatic compaction"))
+             | None -> "Window unknown: no automatic compaction")
         ]
     ; div ~cls:"context-card-rule col-span-full border-t border-border" []
     ; (match Prigh_ui.Loop_status.budget_part state with

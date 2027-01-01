@@ -3049,7 +3049,7 @@ let%expect_test "/auth, /help, /state, /clear, unknown method errors" =
     │    pick the models Ctrl+P cycles through                 │
     │ /change_default                                          │
     │    save the current model and thinking level as the      │
-    └───────── 1–11 of 412 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
+    └───────── 1–11 of 410 · ↑↓ PgUp PgDn scroll · Esc closes ─┘
     ────────────────────────────────────────────────────────────
     > ▏
     DeepSeek V4.1 Flash  ctx:0.1%/1.0M  ↑↓ scroll · Esc closes
@@ -5517,8 +5517,7 @@ let%expect_test
       (worktrees_dir ())
       (archive_after_days 7)
       (notify             bell)
-      (snippets ())
-      (compact_at_tokens 0)
+      (snippets         ())
       (compaction_model ())
       (mask_observations true)
       (generate_model        ())
@@ -5546,8 +5545,7 @@ let%expect_test
       (worktrees_dir ())
       (archive_after_days 7)
       (notify             bell)
-      (snippets ())
-      (compact_at_tokens 0)
+      (snippets         ())
       (compaction_model ())
       (mask_observations true)
       (generate_model        ())
@@ -5873,7 +5871,7 @@ let%expect_test
   [%expect {| Claude Fable 5.1  ctx:42%/145k  queued:1 |}]
 ;;
 
-let%expect_test "status context percentage is green/yellow/red" =
+let%expect_test "status context percentage is gray/yellow/red" =
   let show tokens =
     let model = model_json ~context_window:100 "m" "M" in
     let h = connected ~model () in
@@ -5889,9 +5887,9 @@ let%expect_test "status context percentage is green/yellow/red" =
     in
     print_s [%sexp (style : Style.t option)]
   in
-  show 40;
-  show 50;
-  show 60;
+  show 64;
+  show 65;
+  show 80;
   [%expect
     {|
     ((
@@ -6539,8 +6537,7 @@ let%expect_test "/change_default saves the model and thinking level" =
       (worktrees_dir ())
       (archive_after_days 7)
       (notify             bell)
-      (snippets ())
-      (compact_at_tokens 0)
+      (snippets         ())
       (compaction_model ())
       (mask_observations true)
       (generate_model        ())
@@ -9633,7 +9630,7 @@ let%expect_test
     ~quiet:true
     h
     Initial_state
-    (state_json ~model ~context_tokens:120_000 ());
+    (state_json ~model ~context_tokens:140_000 ());
   status ();
   H.reply
     ~quiet:true
@@ -9652,7 +9649,7 @@ let%expect_test
   [%expect
     {|
     [gray]/work[/]  [gray]M[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [gray]ctx:0.8%/200k[/]  [gray]$0.01[/]
-    [gray]/work[/]  [gray]M[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [red]ctx:60%/200k[/]  [gray]$0.01[/]
+    [gray]/work[/]  [gray]M[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [yellow]ctx:70%/200k[/]  [gray]$0.01[/]
     [gray]/work[/]  [gray]M[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]view:normal[/]  [red]ctx:85%/200k[/]  [gray]$0.01[/]
     [gray]/work[/]  [gray]M[/]  [gray]think:off[/]  [gray]mode:auto[/]  [gray]ctx:0.0%/200k[/]  [gray]$0.01[/]  [yellow]⠋ working · Esc aborts · Enter steers[/]
     (Rpc (method_ set_thinking) (params ((thinking default))) (tag Show_error))

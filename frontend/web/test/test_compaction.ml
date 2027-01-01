@@ -12,11 +12,10 @@ let run h command =
 
 let toasts h = H.text h ~selector:".toast"
 
-let config ?(at = 0) ?model ?(mask = true) () =
+let config ?model ?(mask = true) () =
   Jsonaf.to_string
     (`Object
         [ "scoped_models", `Array []
-        ; "compact_at_tokens", `Number (Int.to_string at)
         ; ( "compaction_model"
           , Option.value_map model ~default:`Null ~f:(fun m -> `String m) )
         ; ("mask_observations", if mask then `True else `False)
@@ -40,20 +39,7 @@ let%expect_test "/compaction shows, sets only its own field, and refusals" =
     (Rpc (method_ push_pref)
      (params ((key history) (value /compaction) (max 500))) (tag Ignore))
     (Expire_toast (id 0) (after_ms 6000))
-    Compaction: at 60% of the model's window; summaries by the conversation's model; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
-    |}];
-  run h "/compaction at 150k";
-  H.reply h "set_config" (config ~at:150_000 ());
-  H.text h ~selector:".toast:last-child";
-  [%expect
-    {|
-    (Rpc (method_ push_pref)
-     (params ((key history) (value "/compaction at 150k") (max 500)))
-     (tag Ignore))
-    (Rpc (method_ set_config) (params ((config ((compact_at_tokens 150000)))))
-     (tag Compaction_saved))
-    (Expire_toast (id 1) (after_ms 6000))
-    Compaction: at 150k tokens, or 80% of the model's window if that is less; summaries by the conversation's model; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
+    Compaction: at 80% of the model's window; summaries by the conversation's model; observation masking on (/compaction model MODEL|off, /compaction mask on|off)
     |}];
   H.quiet h (fun () -> H.type_ h "/compaction ");
   completions h;
@@ -63,20 +49,19 @@ let%expect_test "/compaction shows, sets only its own field, and refusals" =
   completions h;
   [%expect
     {|
-    (at model mask)
+    (model mask)
     (off openai/gpt-6 anthropic/claude-opus-5-5 anthropic/claude-sonnet-5
      deepseek/deepseek-chat)
     (openai/gpt-6)
     |}];
   run h "/compaction model gpt-6";
-  H.reply h "set_config" (config ~at:150_000 ~model:"openai/gpt-6" ());
+  H.reply h "set_config" (config ~model:"openai/gpt-6" ());
   H.text h ~selector:".toast:last-child";
   print_s
     [%sexp
       ((H.model h).config
-       |> Option.map ~f:(fun (c : Prigh_protocol.Config.t) ->
-         c.compact_at_tokens, c.compaction_model)
-       : (int * string option) option)];
+       |> Option.bind ~f:(fun (c : Prigh_protocol.Config.t) -> c.compaction_model)
+       : string option)];
   [%expect
     {|
     (Rpc (method_ push_pref)
@@ -84,9 +69,9 @@ let%expect_test "/compaction shows, sets only its own field, and refusals" =
      (tag Ignore))
     (Rpc (method_ set_config) (params ((config ((compaction_model gpt-6)))))
      (tag Compaction_saved))
-    (Expire_toast (id 2) (after_ms 6000))
-    Compaction: at 150k tokens, or 80% of the model's window if that is less; summaries by openai/gpt-6; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
-    ((150000 (openai/gpt-6)))
+    (Expire_toast (id 1) (after_ms 6000))
+    Compaction: at 80% of the model's window; summaries by openai/gpt-6; observation masking on (/compaction model MODEL|off, /compaction mask on|off)
+    (openai/gpt-6)
     |}];
   run h "/compaction model off";
   H.fail
@@ -94,7 +79,7 @@ let%expect_test "/compaction shows, sets only its own field, and refusals" =
     "set_config"
     "cannot save /home/u/.prigh/config.json: Permission denied";
   H.text h ~selector:".toast:last-child";
-  run h "/compaction at lots";
+  run h "/compaction unknown";
   H.text h ~selector:".toast:last-child";
   [%expect
     {|
@@ -106,9 +91,9 @@ let%expect_test "/compaction shows, sets only its own field, and refusals" =
     (Rpc (method_ get_config) (params ()) (tag Config))
     Couldn't set compaction: cannot save /home/u/.prigh/config.json: Permission denied (Dismiss)
     (Rpc (method_ push_pref)
-     (params ((key history) (value "/compaction at lots") (max 500)))
+     (params ((key history) (value "/compaction unknown") (max 500)))
      (tag Ignore))
-    "lots" is not a number of tokens (e.g. 150k or 200000; off: remove the token limit); usage: /compaction, /compaction at TOKENS|off, /compaction model MODEL|off or /compaction mask on|off (Dismiss)
+    Usage: /compaction, /compaction model MODEL|off or /compaction mask on|off (Dismiss)
     |}]
 ;;
 
@@ -133,7 +118,7 @@ let%expect_test "/compaction mask: completed, then set" =
     (Rpc (method_ set_config) (params ((config ((mask_observations false)))))
      (tag Compaction_saved))
     (Expire_toast (id 0) (after_ms 6000))
-    Compaction: at 60% of the model's window; summaries by the conversation's model; observation masking off (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
+    Compaction: at 80% of the model's window; summaries by the conversation's model; observation masking off (/compaction model MODEL|off, /compaction mask on|off)
     (false)
     |}]
 ;;

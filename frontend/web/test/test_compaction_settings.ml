@@ -4,22 +4,14 @@ module H = Harness
 (* Settings' Compaction section: what [/compaction] sets, shown and set on
    the settings page. *)
 
-let config ?(at = 0) ?model ?(mask = true) () =
+let config ?model ?(mask = true) () =
   Jsonaf.to_string
     (`Object
         [ "scoped_models", `Array []
-        ; "compact_at_tokens", `Number (Int.to_string at)
         ; ( "compaction_model"
           , Option.value_map model ~default:`Null ~f:(fun m -> `String m) )
         ; ("mask_observations", if mask then `True else `False)
         ])
-;;
-
-let section h = H.text h ~selector:".settings-group:has(.compact-at)"
-
-let field h =
-  H.show h ~selector:"#compact-at";
-  H.text h ~selector:".setting.compact-at .setting-note"
 ;;
 
 let settings () =
@@ -28,154 +20,25 @@ let settings () =
   h
 ;;
 
-let%expect_test "the section: defaults, then each control" =
+let%expect_test "masking follows the account and toggles in settings" =
   let h = settings () in
-  section h;
-  H.names h ~selector:".settings-group:has(.compact-at) input";
-  H.names h ~selector:".settings-group:has(.compact-at) button";
+  H.event
+    h
+    (sprintf
+       {|{"type":"event","event":"config_changed","config":%s}|}
+       (config ~mask:false ()));
+  H.text h ~selector:".setting.mask";
+  H.click h ~selector:".setting.mask .switch";
+  H.text h ~selector:".setting.mask .setting-control";
   [%expect
     {|
-    Compaction
-    Compact at
-    By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage. No token limit.
-    (Set a token limit (/compaction at TOKENS))
     Mask old tool outputs
     Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
+    (Mask old tool outputs (/compaction mask on))
+    (Run "/compaction mask on")
+    (Rpc (method_ set_config) (params ((config ((mask_observations true)))))
+     (tag Compaction_saved))
     (Keep old tool outputs (/compaction mask off))
-    [switch] button "Compact at" -- Set a token limit (/compaction at TOKENS)
-    [switch] button "Mask old tool outputs" -- Keep old tool outputs (/compaction mask off)
-    |}];
-  H.click h ~selector:".setting.compact-at .switch";
-  [%expect
-    {|
-    (Switch_number Compact_at true)
-    (Rpc (method_ set_config) (params ((config ((compact_at_tokens 200000)))))
-     (tag Compaction_saved))
-    |}];
-  H.quiet h (fun () -> H.reply h "set_config" (config ~at:200_000 ()));
-  (* A threshold: typed, applied with Enter, shown at once and saved. *)
-  H.act h (Compact_at_input "150k");
-  H.key h "Enter" ~target:Field;
-  field h;
-  H.reply h "set_config" (config ~at:150_000 ());
-  H.text h ~selector:".toast:last-child";
-  [%expect
-    {|
-    Dialog_accept
-    (Rpc (method_ set_config) (params ((config ((compact_at_tokens 150000)))))
-     (tag Compaction_saved))
-    <input id="compact-at"
-           type="text"
-           inputmode="decimal"
-           placeholder="200k"
-           title="/compaction at TOKENS, e.g. 150k or 200000"
-           aria-label="Compact at, in tokens"
-           aria-invalid="false"
-           autocomplete="off"
-           spellcheck="false"
-           class="aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 font-mono h-7 md:text-sm min-w-0 narrow:h-11 narrow:text-base narrow:w-[calc(6ch+26px)] number-field-input outline-none placeholder:text-muted-foreground px-2 py-1 rounded-lg tabular-nums text-[13px] text-center transition-colors w-[calc(6ch+22px)]"
-           #value="150k"
-           @on_change
-           @on_input/>
-    (Expire_toast (id 1) (after_ms 6000))
-    Compaction: at 150k tokens, or 80% of the model's window if that is less; summaries by the conversation's model; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
-    |}];
-  (* Leaving the field ([change]) applies it too; the settings stay open. *)
-  H.input h ~selector:"#compact-at" " 120000 ";
-  H.text h ~selector:".setting.compact-at .setting-control";
-  print_s [%sexp (Option.is_some (H.model h).dialog : bool)];
-  [%expect
-    {|
-    (Compact_at_input " 120000 ")
-    Compact_at_commit
-    (Rpc (method_ set_config) (params ((config ((compact_at_tokens 120000)))))
-     (tag Compaction_saved))
-    [120k] tokens
-    (Remove the token limit (/compaction at off))
-    true
-    |}];
-  H.quiet h (fun () -> H.reply h "set_config" (config ~at:120_000 ()));
-  (* Not a number: refused, saying what to type; nothing is sent. *)
-  H.act h (Compact_at_input "lots");
-  H.key h "Enter" ~target:Field;
-  field h;
-  [%expect
-    {|
-    Dialog_accept
-    <input id="compact-at"
-           type="text"
-           inputmode="decimal"
-           placeholder="200k"
-           title="/compaction at TOKENS, e.g. 150k or 200000"
-           aria-label="Compact at, in tokens"
-           aria-invalid="true"
-           autocomplete="off"
-           spellcheck="false"
-           class="aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 font-mono h-7 md:text-sm min-w-0 narrow:h-11 narrow:text-base narrow:w-[calc(6ch+26px)] number-field-input outline-none placeholder:text-muted-foreground px-2 py-1 rounded-lg tabular-nums text-[13px] text-center transition-colors w-[calc(6ch+22px)]"
-           #value="lots"
-           @on_change
-           @on_input/>
-    “lots” isn't a number of tokens: type one like 150k or 200000, or off to remove the token limit.
-    |}];
-  (* Typing again clears the error; Off (or typing off) turns it off. *)
-  H.act h (Compact_at_input "15");
-  field h;
-  H.click h ~selector:".setting.compact-at .switch";
-  H.text h ~selector:".setting.compact-at";
-  H.elements h ~selector:".setting.compact-at .switch";
-  [%expect
-    {|
-    <input id="compact-at"
-           type="text"
-           inputmode="decimal"
-           placeholder="200k"
-           title="/compaction at TOKENS, e.g. 150k or 200000"
-           aria-label="Compact at, in tokens"
-           aria-invalid="false"
-           autocomplete="off"
-           spellcheck="false"
-           class="aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 bg-transparent border border-input dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:bg-input/30 dark:disabled:bg-input/80 disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:pointer-events-none file:bg-transparent file:border-0 file:font-medium file:h-6 file:inline-flex file:text-foreground file:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 font-mono h-7 md:text-sm min-w-0 narrow:h-11 narrow:text-base narrow:w-[calc(6ch+26px)] number-field-input outline-none placeholder:text-muted-foreground px-2 py-1 rounded-lg tabular-nums text-[13px] text-center transition-colors w-[calc(6ch+22px)]"
-           #value="15"
-           @on_change
-           @on_input/>
-    (Switch_number Compact_at false)
-    (Rpc (method_ set_config) (params ((config ((compact_at_tokens 0)))))
-     (tag Compaction_saved))
-    Compact at
-    By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage. No token limit.
-    (Set a token limit (/compaction at TOKENS))
-    <button class="after:-inset-x-3 after:-inset-y-2 after:absolute aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 border border-transparent dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 dark:data-unchecked:bg-input/80 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] data-checked:bg-primary data-disabled:cursor-not-allowed data-disabled:opacity-50 data-unchecked:bg-input focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 group-has-[:focus-visible]/field-label:border-transparent group-has-[:focus-visible]/field-label:ring-0 group/switch inline-flex items-center narrow:-my-3 narrow:[&>span]:relative narrow:before:absolute narrow:before:bg-input narrow:before:inset-x-[6px] narrow:before:inset-y-[13px] narrow:before:rounded-full narrow:before:transition-colors narrow:bg-transparent! narrow:border-0 narrow:data-checked:before:bg-primary narrow:h-11! narrow:px-[7px] narrow:w-11! outline-none peer relative rounded-full shrink-0 switch transition-all">
-    |}];
-  H.quiet h (fun () -> H.reply h "set_config" (config ~at:0 ()));
-  H.act h (Compact_at_input "off");
-  H.key h "Enter" ~target:Field;
-  [%expect
-    {|
-    Dialog_accept
-    (Rpc (method_ set_config) (params ((config ((compact_at_tokens 0)))))
-     (tag Compaction_saved))
-    |}];
-  H.quiet h (fun () -> H.reply h "set_config" (config ~at:0 ()));
-  (* On again: the 120k it was before Off. *)
-  H.click h ~selector:".setting.compact-at .switch";
-  H.text h ~selector:".setting.compact-at .setting-control";
-  [%expect
-    {|
-    (Switch_number Compact_at true)
-    (Rpc (method_ set_config) (params ((config ((compact_at_tokens 120000)))))
-     (tag Compaction_saved))
-    [120k] tokens
-    (Remove the token limit (/compaction at off))
-    |}];
-  H.quiet h (fun () -> H.reply h "set_config" (config ~at:0 ()));
-  (* With nothing typed, Enter accepts the page: it closes. *)
-  H.key h "Enter" ~target:Field;
-  print_s [%sexp (Option.is_some (H.model h).dialog : bool)];
-  [%expect
-    {|
-    Dialog_accept
-    (Focus editor)
-    false
     |}]
 ;;
 
@@ -260,85 +123,6 @@ let%expect_test "summary model: an external harness's, as for naming" =
      (tag Compaction_saved))
     (Expire_toast (id 0) (after_ms 6000))
     (Gemini 3 Flash)
-    |}]
-;;
-
-let%expect_test
-    "in sync with /compaction here and elsewhere; reset with the user"
-  =
-  let h = settings () in
-  (* Another frontend's /compaction. *)
-  H.event
-    h
-    (sprintf
-       {|{"type":"event","event":"config_changed","config":%s}|}
-       (config ~at:90_000 ~model:"openai/gpt-6" ~mask:false ()));
-  section h;
-  [%expect
-    {|
-    Compaction
-    Compact at
-    By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage.
-    [90k] tokens
-    (Remove the token limit (/compaction at off))
-    Mask old tool outputs
-    Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
-    (Mask old tool outputs (/compaction mask on))
-    |}];
-  (* This one's, typed in the composer behind the page. *)
-  H.quiet h (fun () ->
-    H.type_ h "/compaction at 250k";
-    H.act h Send);
-  H.text h ~selector:".setting.compact-at .setting-control";
-  [%expect
-    {|
-    [250k] tokens
-    (Remove the token limit (/compaction at off))
-    |}];
-  (* A half-typed threshold is the page's: Esc drops it. *)
-  H.act h (Compact_at_input "33");
-  H.key h "Escape" ~target:Field;
-  H.quiet h (fun () -> H.act h (Settings_section Models));
-  H.text h ~selector:".setting.compact-at .setting-control";
-  [%expect
-    {|
-    Close_dialog
-    (Focus editor)
-    [250k] tokens
-    (Remove the token limit (/compaction at off))
-    |}];
-  (* Another account: its own settings, once the backend sends them. *)
-  H.act h (Compact_at_input "lots");
-  H.key h "Enter" ~target:Field;
-  H.quiet h (fun () ->
-    H.act
-      h
-      (Reply
-         ( User_switched
-         , Ok
-             (Jsonaf.of_string
-                {|{"client_id":"c1","user":"root","namespace":"bob"}|}) ));
-    H.act h (Settings_section Models));
-  section h;
-  H.reply h "get_config" (config ());
-  section h;
-  [%expect
-    {|
-    Dialog_accept
-    Compaction
-    Compact at
-    By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage. Waiting for the backend's settings…
-    (Set a token limit (/compaction at TOKENS))
-    Mask old tool outputs
-    Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
-    (Mask old tool outputs (/compaction mask on))
-    Compaction
-    Compact at
-    By default, compact at 60% of the model's window. A token limit overrides this default, up to 80% or the preset percentage. No token limit.
-    (Set a token limit (/compaction at TOKENS))
-    Mask old tool outputs
-    Replace tool outputs older than the last 10 turns with placeholders first, which often saves summarising.
-    (Keep old tool outputs (/compaction mask off))
     |}]
 ;;
 

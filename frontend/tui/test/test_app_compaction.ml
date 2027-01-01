@@ -11,10 +11,9 @@ let connected () =
   h
 ;;
 
-let config ?(at = 0) ?model ?(mask = true) () =
+let config ?model ?(mask = true) () =
   sprintf
-    {|{"scoped_models":[],"compact_at_tokens":%d,"compaction_model":%s,"mask_observations":%b}|}
-    at
+    {|{"scoped_models":[],"compaction_model":%s,"mask_observations":%b}|}
     (match model with
      | Some key -> P.Json.to_string (P.Json.str key)
      | None -> "null")
@@ -29,13 +28,6 @@ let%expect_test "parsing /compaction's arguments" =
   List.iter
     [ ""
     ; "at 150k"
-    ; "at 150000"
-    ; "at 1.5M"
-    ; "at 200_000"
-    ; "at off"
-    ; "at 0"
-    ; "at lots"
-    ; "at -5"
     ; "model claude-haiku-4-5"
     ; "model off"
     ; "model"
@@ -49,48 +41,63 @@ let%expect_test "parsing /compaction's arguments" =
       print_s
         [%message
           rest ~_:(Compaction_command.parse rest : Compaction_command.Action.t)]);
-  List.iter
-    [ 0; 999; 1_000; 150_000; 1_234; 1_500; 1_000_000; 1_500_000 ]
-    ~f:(fun n -> printf "%d: %s\n" n (Compaction_command.tokens n));
   [%expect
     {|
     ("" Show)
-    ("at 150k" (Set_at 150000))
-    ("at 150000" (Set_at 150000))
-    ("at 1.5M" (Set_at 1500000))
-    ("at 200_000" (Set_at 200000))
-    ("at off" (Set_at 0))
-    ("at 0" (Set_at 0))
-    ("at lots" (
+    ("at 150k" (
       Error
-      "\"lots\" is not a number of tokens (e.g. 150k or 200000; off: remove the token limit); usage: /compaction, /compaction at TOKENS|off, /compaction model MODEL|off or /compaction mask on|off"))
-    ("at -5" (
-      Error
-      "\"-5\" is not a number of tokens (e.g. 150k or 200000; off: remove the token limit); usage: /compaction, /compaction at TOKENS|off, /compaction model MODEL|off or /compaction mask on|off"))
+      "usage: /compaction, /compaction model MODEL|off or /compaction mask on|off"))
     ("model claude-haiku-4-5" (Set_model (claude-haiku-4-5)))
     ("model off" (Set_model ()))
     (model (
       Error
-      "usage: /compaction, /compaction at TOKENS|off, /compaction model MODEL|off or /compaction mask on|off"))
+      "usage: /compaction, /compaction model MODEL|off or /compaction mask on|off"))
     ("mask on" (Set_mask true))
     ("mask off" (Set_mask false))
     (mask (
       Error
-      "usage: /compaction, /compaction at TOKENS|off, /compaction model MODEL|off or /compaction mask on|off"))
+      "usage: /compaction, /compaction model MODEL|off or /compaction mask on|off"))
     ("mask maybe" (
       Error
-      "usage: /compaction, /compaction at TOKENS|off, /compaction model MODEL|off or /compaction mask on|off"))
+      "usage: /compaction, /compaction model MODEL|off or /compaction mask on|off"))
     ("colour blue" (
       Error
-      "usage: /compaction, /compaction at TOKENS|off, /compaction model MODEL|off or /compaction mask on|off"))
-    0: 0
-    999: 999
-    1000: 1k
-    150000: 150k
-    1234: 1234
-    1500: 1.5k
-    1000000: 1M
-    1500000: 1.5M
+      "usage: /compaction, /compaction model MODEL|off or /compaction mask on|off"))
+    |}]
+;;
+
+let%expect_test "preset percentages cover the full window" =
+  let s = state () in
+  let preset = List.hd_exn P.Model_preset.defaults in
+  let check compaction =
+    let json =
+      P.Model_preset.to_json { preset with id = "custom:1"; compaction }
+    in
+    let config =
+      { P.Config.default with default_compact_percent = compaction }
+    in
+    let decoded = P.Config.of_json (P.Config.to_json config) in
+    match P.Model_preset.of_json json, decoded with
+    | Some p, Ok c ->
+      let s = { s with compact_percent = p.compaction } in
+      printf "%.0f%%\n" (Compaction_command.threshold (Some c) s)
+    | None, Error _ -> print_endline "invalid"
+    | _ -> failwith "inconsistent percentage validation"
+  in
+  List.iter
+    [ None; Some 0; Some 1; Some 60; Some 95; Some 100; Some 101 ]
+    ~f:check;
+  print_s [%sexp (preset.compaction : int option)];
+  [%expect
+    {|
+    80%
+    invalid
+    1%
+    60%
+    95%
+    100%
+    invalid
+    (80)
     |}]
 ;;
 
@@ -109,29 +116,29 @@ let%expect_test "/compaction shows the settings, fetching them first" =
     {|
     (Rpc (method_ get_config) (params ()) (tag Compaction_shown))
 
+
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
     ▌ earlier question
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
-    │ compaction: at 60% of the model's window; summaries by   │
+    │ compaction: at 80% of the model's window; summaries by   │
     │ the conversation's model; observation masking on         │
-    │ (/compaction at TOKENS|off, /compaction model MODEL|off, │
-    │ /compaction mask on|off)                                 │
+    │ (/compaction model MODEL|off, /compaction mask on|off)   │
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
     DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
 
+
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
     ▌ earlier question
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
-    │ compaction: at 60% of the model's window; summaries by   │
+    │ compaction: at 80% of the model's window; summaries by   │
     │ the conversation's model; observation masking on         │
-    │ (/compaction at TOKENS|off, /compaction model MODEL|off, │
-    │ /compaction mask on|off)                                 │
+    │ (/compaction model MODEL|off, /compaction mask on|off)   │
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
@@ -139,13 +146,9 @@ let%expect_test "/compaction shows the settings, fetching them first" =
     |}]
 ;;
 
-let%expect_test "/compaction at and model: set, completed, and a refusal" =
+let%expect_test "/compaction model: set, completed, and a refusal" =
   let h = connected () in
   H.reply ~quiet:true h Config (config ());
-  type_quietly h "/compaction at 150k";
-  H.enter h;
-  H.reply h (Compaction_saved "/compaction at 150k") (config ~at:150_000 ());
-  H.show h;
   type_quietly h "/compaction ";
   H.show h;
   type_quietly h "model ";
@@ -157,11 +160,7 @@ let%expect_test "/compaction at and model: set, completed, and a refusal" =
   H.reply
     h
     (Compaction_saved "/compaction model openai/gpt-5.5")
-    (config ~at:150_000 ~model:"openai/gpt-5.5" ());
-  H.show h;
-  type_quietly h "/compaction at off";
-  H.enter h;
-  H.reply h (Compaction_saved "/compaction at off") (config ~at:0 ());
+    (config ~model:"openai/gpt-5.5" ());
   H.show h;
   type_quietly h "/compaction model claude-haku";
   H.enter h;
@@ -173,34 +172,11 @@ let%expect_test "/compaction at and model: set, completed, and a refusal" =
   H.show h;
   [%expect
     {|
-    (Rpc
-      (method_ set_config)
-      (params ((config ((compact_at_tokens 150000)))))
-      (tag (Compaction_saved "/compaction at 150k")))
-
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
     ▌ earlier question
       earlier answer
-    ┌─ Notice ─────────────────────────────────────────────────┐
-    │ compaction: at 150k tokens, or 80% of the model's window │
-    │ if that is less; summaries by the conversation's model;  │
-    │ observation masking on (/compaction at TOKENS|off,       │
-    │ /compaction model MODEL|off, /compaction mask on|off)    │
-    └────────────────────────────────────────── Esc dismisses ─┘
-    ────────────────────────────────────────────────────────────
-    > ▏
-    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
-
-
-
-
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ▸ at     compact once the context exceeds this many tokens …
-      model  the model that writes the summaries
+    ▸ model  the model that writes the summaries
       mask   replace old tool outputs with placeholders first
     ────────────────────────────────────────────────────────────
     > /compaction ▏
@@ -238,33 +214,15 @@ let%expect_test "/compaction at and model: set, completed, and a refusal" =
       (params ((config ((compaction_model openai/gpt-5.5)))))
       (tag (Compaction_saved "/compaction model openai/gpt-5.5")))
 
-      prigh in /work · /help · Esc aborts · Ctrl+C twice quits
-
-    ▌ earlier question
-      earlier answer
-    ┌─ Notice ─────────────────────────────────────────────────┐
-    │ compaction: at 150k tokens, or 80% of the model's window │
-    │ if that is less; summaries by openai/gpt-5.5;            │
-    │ observation masking on (/compaction at TOKENS|off,       │
-    │ /compaction model MODEL|off, /compaction mask on|off)    │
-    └────────────────────────────────────────── Esc dismisses ─┘
-    ────────────────────────────────────────────────────────────
-    > ▏
-    DeepSeek V4.1 Flash  think:off  mode:auto  ctx:0.1%/1.0M
-    (Rpc
-      (method_ set_config)
-      (params ((config ((compact_at_tokens 0)))))
-      (tag (Compaction_saved "/compaction at off")))
 
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
     ▌ earlier question
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
-    │ compaction: at 60% of the model's window; summaries by   │
-    │ the conversation's model; observation masking on         │
-    │ (/compaction at TOKENS|off, /compaction model MODEL|off, │
-    │ /compaction mask on|off)                                 │
+    │ compaction: at 80% of the model's window; summaries by   │
+    │ openai/gpt-5.5; observation masking on (/compaction      │
+    │ model MODEL|off, /compaction mask on|off)                │
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏
@@ -315,15 +273,15 @@ let%expect_test "/compaction mask: completed, set, and shown" =
       (params ((config ((mask_observations false)))))
       (tag (Compaction_saved "/compaction mask off")))
 
+
       prigh in /work · /help · Esc aborts · Ctrl+C twice quits
 
     ▌ earlier question
       earlier answer
     ┌─ Notice ─────────────────────────────────────────────────┐
-    │ compaction: at 60% of the model's window; summaries by   │
+    │ compaction: at 80% of the model's window; summaries by   │
     │ the conversation's model; observation masking off        │
-    │ (/compaction at TOKENS|off, /compaction model MODEL|off, │
-    │ /compaction mask on|off)                                 │
+    │ (/compaction model MODEL|off, /compaction mask on|off)   │
     └────────────────────────────────────────── Esc dismisses ─┘
     ────────────────────────────────────────────────────────────
     > ▏

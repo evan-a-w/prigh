@@ -21,9 +21,8 @@ let%expect_test "a missing file yields the default" =
       (computer_screenshots 3) (computer_screenshots_max 8)
       (computer_native true) (computer_stop_on_input true)
       (computer_stop_keybind (Ctrl+Shift+Escape)) (computer_monitor ())
-      (compact_at_tokens 0) (compaction_model ()) (naming_model ())
-      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
-      (trace Default)))
+      (compaction_model ()) (naming_model ()) (approval_model ())
+      (memory_note_max_bytes ()) (memory_max_notes ()) (trace Default)))
     |}]
 ;;
 
@@ -58,7 +57,6 @@ let%expect_test "save then load round trips" =
     ; computer_stop_on_input = false
     ; computer_stop_keybind = Some "Alt+F12"
     ; computer_monitor = Some "DP-1"
-    ; compact_at_tokens = 150_000
     ; compaction_model = Some "anthropic/claude-haiku-4-5"
     ; naming_model = Some "anthropic/claude-haiku-4-5"
     ; approval_model = Some "anthropic/claude-haiku-4-5"
@@ -105,7 +103,6 @@ let%expect_test "save then load round trips" =
       "computer_stop_on_input": false,
       "computer_stop_keybind": "Alt+F12",
       "computer_monitor": "DP-1",
-      "compact_at_tokens": 150000,
       "compaction_model": "anthropic/claude-haiku-4-5",
       "naming_model": "anthropic/claude-haiku-4-5",
       "approval_model": "anthropic/claude-haiku-4-5",
@@ -113,8 +110,7 @@ let%expect_test "save then load round trips" =
       "memory_max_notes": 500,
       "trace": "detailed",
       "default_preset": "custom:review",
-      "default_compact_percent": 52,
-      "compaction_version": 1
+      "default_compact_percent": 52
     }
     (Ok
      ((scoped_models (anthropic/claude-fable-5 deepseek-v4-pro))
@@ -132,7 +128,7 @@ let%expect_test "save then load round trips" =
       (computer_screenshots 5) (computer_screenshots_max 10)
       (computer_native false) (computer_stop_on_input false)
       (computer_stop_keybind (Alt+F12)) (computer_monitor (DP-1))
-      (compact_at_tokens 150000) (compaction_model (anthropic/claude-haiku-4-5))
+      (compaction_model (anthropic/claude-haiku-4-5))
       (naming_model (anthropic/claude-haiku-4-5))
       (approval_model (anthropic/claude-haiku-4-5))
       (memory_note_max_bytes (4000)) (memory_max_notes (500)) (trace Detailed)))
@@ -160,9 +156,8 @@ let%expect_test "unknown fields are ignored" =
       (computer_screenshots 3) (computer_screenshots_max 8)
       (computer_native true) (computer_stop_on_input true)
       (computer_stop_keybind (Ctrl+Shift+Escape)) (computer_monitor ())
-      (compact_at_tokens 0) (compaction_model ()) (naming_model ())
-      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
-      (trace Default)))
+      (compaction_model ()) (naming_model ()) (approval_model ())
+      (memory_note_max_bytes ()) (memory_max_notes ()) (trace Default)))
     |}]
 ;;
 
@@ -235,7 +230,7 @@ let%expect_test
     {|
     config.confirm_tools must be a boolean (in $DIR/.prigh/config.json); prigh ignores the file's settings until it is fixed
     unknown setting "providrs" in $DIR/.prigh/config.json is ignored; did you mean "providers"?
-    unknown setting "colour" in $DIR/.prigh/config.json is ignored (known: providers, forges, adapters, confirm_tools, scoped_models, approval_mode, permissions, default_model, default_thinking, fallback_models, default_cwd, default_host, worktrees_dir, max_budget_usd, resume_on_limit_reset, ask_user_timeout_seconds, archive_after_days, notify, snippets, auto_background_seconds, generate_model, mask_observations, computer_screenshots, computer_screenshots_max, computer_native, computer_stop_on_input, computer_stop_keybind, computer_monitor, compact_at_tokens, compaction_model, naming_model, approval_model, memory_note_max_bytes, memory_max_notes, trace, default_preset, default_compact_percent)
+    unknown setting "colour" in $DIR/.prigh/config.json is ignored (known: providers, forges, adapters, confirm_tools, scoped_models, approval_mode, permissions, default_model, default_thinking, fallback_models, default_cwd, default_host, worktrees_dir, max_budget_usd, resume_on_limit_reset, ask_user_timeout_seconds, archive_after_days, notify, snippets, auto_background_seconds, generate_model, mask_observations, computer_screenshots, computer_screenshots_max, computer_native, computer_stop_on_input, computer_stop_keybind, computer_monitor, compaction_model, naming_model, approval_model, memory_note_max_bytes, memory_max_notes, trace, default_preset, default_compact_percent)
     |}];
   show {|{"archive_after_days": "a week"}|};
   show {|{"archive_after_days": -1}|};
@@ -276,9 +271,8 @@ let%expect_test "null defaults are unset" =
       (computer_screenshots 3) (computer_screenshots_max 8)
       (computer_native true) (computer_stop_on_input true)
       (computer_stop_keybind (Ctrl+Shift+Escape)) (computer_monitor ())
-      (compact_at_tokens 0) (compaction_model ()) (naming_model ())
-      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
-      (trace Default)))
+      (compaction_model ()) (naming_model ()) (approval_model ())
+      (memory_note_max_bytes ()) (memory_max_notes ()) (trace Default)))
     (Ok
      ((scoped_models ()) (approval_mode Auto)
       (permissions ((allow ()) (ask ()) (deny ())))
@@ -291,9 +285,8 @@ let%expect_test "null defaults are unset" =
       (computer_screenshots 3) (computer_screenshots_max 8)
       (computer_native true) (computer_stop_on_input true)
       (computer_stop_keybind (Ctrl+Shift+Escape)) (computer_monitor ())
-      (compact_at_tokens 0) (compaction_model ()) (naming_model ())
-      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
-      (trace Default)))
+      (compaction_model ()) (naming_model ()) (approval_model ())
+      (memory_note_max_bytes ()) (memory_max_notes ()) (trace Default)))
     |}]
 ;;
 
@@ -347,49 +340,45 @@ let%expect_test "a leftover reminders setting says where reminders went" =
      auto_background_seconds generate_model mask_observations
      computer_screenshots computer_screenshots_max computer_native
      computer_stop_on_input computer_stop_keybind computer_monitor
-     compact_at_tokens compaction_model naming_model approval_model
-     memory_note_max_bytes memory_max_notes trace compaction_version)
+     compaction_model naming_model approval_model memory_note_max_bytes
+     memory_max_notes trace)
     |}]
 ;;
 
-let%expect_test "only old generated settings lose the implicit 200k cap" =
+let%expect_test "retired caps and migration of the old built-in default" =
   with_sandbox
   @@ fun t ->
   let home = t.dir in
+  write
+    t
+    ".prigh/config.json"
+    {|{"compact_at_tokens":300000,"compact_at_percent":"obsolete","compaction_version":1,"default_preset":"builtin:opus","default_compact_percent":60}|};
   let load () =
     List.iter (Config.problems ~home) ~f:print_endline;
     let c = Or_error.ok_exn (Config.load ~home) in
-    print_s
-      [%sexp
-        (c.compact_at_tokens : int), (c.default_compact_percent : int option)]
+    print_s [%sexp (c.default_compact_percent : int option)];
+    c
   in
-  write t ".prigh/config.json" {|{"compact_at_tokens":200000}|};
-  load ();
-  let config =
-    { Config.default with
-      compact_at_tokens = 200_000
-    ; default_preset = Some "builtin:opus"
-    ; default_compact_percent = Some 80
-    }
-  in
-  let legacy config =
-    write t ".prigh/config.json" (Jsonaf.to_string (Config.to_json config));
-    load ()
-  in
-  legacy config;
-  legacy
-    { config with
-      compact_at_tokens = 150_000
-    ; default_preset = Some "custom:review"
-    };
-  Or_error.ok_exn (Config.save ~home config);
-  load ();
+  let config = load () in
+  List.iter [ 1; 60; 100 ] ~f:(fun percent ->
+    Or_error.ok_exn
+      (Config.save
+         ~home
+         { config with
+           default_preset = Some "custom:review"
+         ; default_compact_percent = Some percent
+         });
+    ignore (load () : Config.t));
+  let json = Jsonaf.of_string (In_channel.read_all (Config.path ~home)) in
+  List.iter
+    [ "compact_at_tokens"; "compact_at_percent"; "compaction_version" ]
+    ~f:(fun key -> assert (Option.is_none (Jsonaf.member key json)));
   [%expect
     {|
-    (200000 ())
-    (0 ())
-    (150000 (80))
-    (200000 (80))
+    (80)
+    (1)
+    (60)
+    (100)
     |}]
 ;;
 
@@ -418,7 +407,7 @@ let%expect_test "preset defaults load quietly and can be cleared" =
   ignore (load () : Config.t);
   [%expect
     {|
-    ((builtin:opus) ())
+    ((builtin:opus) (80))
     (() ())
     |}]
 ;;
@@ -447,8 +436,8 @@ let%expect_test "retired settings are ignored quietly and dropped on save" =
      auto_background_seconds generate_model mask_observations
      computer_screenshots computer_screenshots_max computer_native
      computer_stop_on_input computer_stop_keybind computer_monitor
-     compact_at_tokens compaction_model naming_model approval_model
-     memory_note_max_bytes memory_max_notes trace compaction_version)
+     compaction_model naming_model approval_model memory_note_max_bytes
+     memory_max_notes trace)
     |}]
 ;;
 

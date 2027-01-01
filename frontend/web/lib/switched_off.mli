@@ -2,13 +2,12 @@ open! Core
 open! Import
 
 (** The settings page's numbers behind an On/Off switch (Archive after,
-    Compact at, New sessions' Budget): what each was when switched off, so
+    New sessions' Budget): what each was when switched off, so
     that switching it on again restores that, else its default. *)
 
 module Key : sig
   type t =
     | Archive_days
-    | Compact_at
     | Budget
   [@@deriving sexp_of, equal, compare]
 end

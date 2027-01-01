@@ -206,12 +206,10 @@ let every =
   ; c
       ~argument:Argument.Compaction
       "compaction"
-      "[at|model|mask ...]"
-      "show when conversations are compacted and what summarises them; at \
-       TOKENS|off: set or remove a token limit (default 60% of the window); \
-       model MODEL|off: the model that writes the summaries (off: the \
-       session's); mask on|off: replace old tool outputs with placeholders \
-       first"
+      "[model|mask ...]"
+      "show when conversations are compacted and what summarises them; model \
+       MODEL|off: the model that writes the summaries (off: the session's); \
+       mask on|off: replace old tool outputs with placeholders first"
   ; c
       ~argument:Argument.Generate_model
       "generate-model"

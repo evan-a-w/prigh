@@ -31,7 +31,10 @@ let restore value =
     List.fold items ~init:([], retired) ~f:(fun (custom, previous) json ->
       match P.of_json json with
       | None -> custom, previous
-      | Some p when Option.exists (find shipped p.id) ~f:(P.equal p) ->
+      | Some p
+        when Option.exists (find shipped p.id) ~f:(fun original ->
+               P.equal p original
+               || P.equal p { original with compaction = Some 60 }) ->
         custom, previous
       | Some p ->
         let p =
@@ -253,7 +256,7 @@ let from_model (l : Llm.t) =
   ; model = l.key
   ; thinking = "default"
   ; access = None
-  ; compaction = Some 60
+  ; compaction = Some 80
   }
 ;;
 

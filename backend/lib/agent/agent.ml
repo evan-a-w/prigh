@@ -3249,16 +3249,9 @@ let complete_summary t : Compaction.Summariser.Complete.t option =
 
 (* A [compaction_model] that names no known model (a hand-edited file, which
    [Model_registry]'s problems report) leaves summaries to the session's. *)
-let compaction_settings_for t ~window =
-  let configured = Config.compact_at t.config in
-  let max_tokens =
-    match Session.compact_percent t.session with
-    | Some percent when window > 0 ->
-      let cap = Int.max 1 (window * percent / 100) in
-      Some (Option.value_map configured ~default:cap ~f:(Int.min cap))
-    | _ -> configured
-  in
-  { Compaction_settings.max_tokens
+let compaction_settings t =
+  { Compaction_settings.percent =
+      Option.value (Session.compact_percent t.session) ~default:80
   ; model =
       Option.bind t.config.compaction_model ~f:(fun name ->
         Result.ok (resolve_aux_model t name))
@@ -3266,10 +3259,6 @@ let compaction_settings_for t ~window =
   ; computer_screenshots = t.config.computer_screenshots
   ; computer_screenshots_max = t.config.computer_screenshots_max
   }
-;;
-
-let compaction_settings t =
-  compaction_settings_for t ~window:t.model.context_window
 ;;
 
 let loop_config ?cancel t =
@@ -3311,12 +3300,13 @@ let runner t =
 ;;
 
 (* The session records the model it is on, unless it is [current]. *)
-let record_model ?account t ~current =
+let record_model ?account ?compact_percent t ~current =
   if not (Option.equal String.equal current (Some (Model.key t.model)))
   then
     ignore
       (Session.set_model
          ?account
+         ?compact_percent
          t.session
          ~model:(Model.key t.model)
          ~thinking:t.thinking
@@ -3351,9 +3341,17 @@ let settle_runner_model t =
            | m :: _ -> m
            | [] -> External_model.pending ~adapter))
     in
+    (* Resolving the same harness's placeholder completes the original
+       selection. A switch to another harness starts a new one. *)
+    let compact_percent =
+      if External_model.of_adapter ~adapter t.model
+         && External_model.is_placeholder t.model
+      then Session.compact_percent t.session
+      else None
+    in
     t.model <- model;
     t.thinking <- settle_thinking model t.thinking;
-    record_model t ~current
+    record_model ?compact_percent t ~current
   | _ ->
     if is_external t.model
     then (
@@ -3901,7 +3899,7 @@ let composer_over_threshold t ~tokens =
     | _ -> model
   in
   Compaction_settings.should_compact
-    (compaction_settings_for t ~window:model.context_window)
+    (compaction_settings t)
     model
     ~input_tokens:tokens
 ;;

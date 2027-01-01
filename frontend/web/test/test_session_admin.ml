@@ -130,7 +130,7 @@ let%expect_test "active sessions first, then the archived ones under a divider" 
     /compact
     summarise older messages to free context
     /compaction
-    show when conversations are compacted and what summarises them; at TOKENS|off: set or remove a token limit (default 60% of the window); model MODEL|off: the model that writes the summaries (off: the session's); mask on|off: replace old tool outputs with placeholders first
+    show when conversations are compacted and what summarises them; model MODEL|off: the model that writes the summaries (off: the session's); mask on|off: replace old tool outputs with placeholders first
     |}]
 ;;
 

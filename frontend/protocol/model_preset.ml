@@ -16,7 +16,7 @@ let defaults =
     ; name
     ; model
     ; thinking = "default"
-    ; compaction = Some 60
+    ; compaction = Some 80
     ; access = Some "auto"
     }
   in
@@ -108,8 +108,11 @@ let of_json json =
   let%bind access = Result.ok (Json.string_opt_field json "access") in
   let%bind compaction =
     match Json.field json "compaction" with
-    | None -> Some None
-    | Some n -> Option.map (Result.ok (Json.to_int n)) ~f:Option.some
+    | None | Some `Null -> Some None
+    | Some n ->
+      (match Json.to_int n with
+       | Ok n when n >= 1 && n <= 100 -> Some (Some n)
+       | _ -> None)
   in
   Some { id; name; model; thinking; compaction; access }
 ;;

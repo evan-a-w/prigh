@@ -661,7 +661,11 @@ let session ?live ?model:given (config : Config.t) session =
   let model = { model with context_window = window } in
   let threshold =
     Option.value_or_thunk config.threshold_tokens ~default:(fun () ->
-      Compaction_settings.threshold config.compaction model)
+      let settings = config.compaction in
+      let percent =
+        Option.value (Session.compact_percent session) ~default:settings.percent
+      in
+      Compaction_settings.threshold { settings with percent } model)
   in
   let summariser (setup : Live.Setup.t) =
     Compaction_settings.summary_model_at

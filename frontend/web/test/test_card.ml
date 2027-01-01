@@ -78,7 +78,7 @@ let%expect_test
     applies:
     context:
     button "Context 5% full, $1.30: details"
-    5% used · compacts at 120k (60%)
+    5% used · compacts at 160k (80%)
     where:
     lit:
     |}];
@@ -87,7 +87,7 @@ let%expect_test
   [%expect
     {|
     Context 10k / 200k
-    5% used · compacts at 120k (60%)
+    5% used · compacts at 160k (80%)
     This session $1.30
     Cache hits 0%
     Tokens 1.6M in · 21k out
@@ -108,7 +108,7 @@ let%expect_test
     applies:
     context:
     button "Context 5% full, $1.30: details"
-    5% used · compacts at 120k (60%)
+    5% used · compacts at 160k (80%)
     where:
     lit:
     |}];
@@ -132,7 +132,7 @@ let%expect_test
     applies:
     context:
     button "Context 5% full, $1.30: details"
-    5% used · compacts at 120k (60%)
+    5% used · compacts at 160k (80%)
     where:
     lit:
     |}];
@@ -150,7 +150,7 @@ let%expect_test
     applies:
     context:
     button "Context 5% full, $1.30: details"
-    5% used · compacts at 120k (60%)
+    5% used · compacts at 160k (80%)
     where:
     lit:
     |}];
@@ -215,7 +215,7 @@ let%expect_test "the branch in the details and the host in the composer" =
     applies:
     context:
     button "Context 5% full, $1.30: details"
-    5% used · compacts at 120k (60%)
+    5% used · compacts at 160k (80%)
     where:
     lit:
     <button class="btn chip-button host-chip warm">

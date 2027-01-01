@@ -753,7 +753,7 @@ val adopt_config : t -> Config.t -> unit
 
 (** When conversations (the session's and its subagents') are masked and
     compacted and who summarises them: the config's [mask_observations],
-    [compact_at_tokens] and [compaction_model]. *)
+    the preset percentage and [compaction_model]. *)
 val compaction_settings : t -> Compaction_settings.t
 
 (** Summaries by an external harness's model, on its own harness, through

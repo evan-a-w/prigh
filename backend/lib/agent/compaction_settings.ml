@@ -2,7 +2,7 @@ open! Core
 open! Import
 
 type t =
-  { max_tokens : int option
+  { percent : int
   ; model : Model.t option
   ; mask_observations : bool
   ; computer_screenshots : int
@@ -11,7 +11,7 @@ type t =
 [@@deriving sexp_of]
 
 let window_only =
-  { max_tokens = None
+  { percent = 80
   ; model = None
   ; mask_observations = true
   ; computer_screenshots = 3
@@ -21,11 +21,8 @@ let window_only =
 
 let threshold t (model : Model.t) =
   if model.context_window > 0
-  then (
-    match t.max_tokens with
-    | None -> model.context_window * 3 / 5
-    | Some cap -> Int.min cap (model.context_window * 4 / 5))
-  else Option.value t.max_tokens ~default:0
+  then Int.max 1 (model.context_window * t.percent / 100)
+  else 0
 ;;
 
 let should_compact t model ~input_tokens =

@@ -1534,7 +1534,7 @@ kbd {
 .pe-heading .provider-mark { width: 22px; height: 22px; }
 .pe-detail { padding: 15px 0; justify-content: space-between; border-top: 1px solid var(--rule); }
 .pe-detail .pe-note { font-size: 14px; }
-.pe-summary > .pe-note { display: block; margin: -8px 0 16px; }
+.pe-percent { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
 .pe-summary .pe-fork { margin-top: 12px; }
 .pe-link { color: var(--sodium); }
 .pe-remove { color: var(--brick); }
