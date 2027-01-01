@@ -148,7 +148,7 @@ async function pairHost(p, password) {
       `((connect ${address})(user bob)(token b))\n`, { mode: 0o600 });
   }
   const proc = spawn(backend, [
-    "tool-host", "-connect", url, "-name", "paired", "-cwd", cwd, ...(paste ? ["-paste"] : []),
+    "tool-host", "-connect", url, "-name", "paired", "-cwd", cwd, ...(paste ? ["-code"] : []),
   ], {
     env: { HOME: hostHome, PRIGH_HOME: hostHome, PATH: process.env.PATH },
     stdio: ["pipe", "ignore", "pipe"],
