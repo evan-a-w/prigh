@@ -631,7 +631,7 @@ landmarks), `Session_search` (word index over saved sessions),
 | `Backend_address`, `Backend_socket` | `-connect` targets (`HOST:PORT` or a prigh-web URL), reconnecting client sockets |
 | `Web_connect`, `Web_proxy`, `Signin_handoff` | `prigh web`: check the backend, serve the site, relay `/ws`, `/terminal` and files, hand the page its credentials |
 | `Local_site` | `Host`/`Origin` checks for the local sites of `prigh web` and `prigh desktop` |
-| `Browser_signin`, `Cli_signin_grant`, `Paste_code` | signing a CLI in through the browser past a sign-in proxy |
+| `Browser_signin`, `Cli_signin_grant`, `Paste_code` | browser approval for proxy sign-in and direct account pairing of tool hosts. Namespaced hosts receive a separate expiring host credential, including when there is no proxy cookie |
 | `Saved_connection`, `Backend_choice` | the saved connection and which backend to use |
 | `Desktop_sidecar` | `prigh desktop`'s site and state (form, checking, connected, sign-in) |
 

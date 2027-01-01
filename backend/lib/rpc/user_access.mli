@@ -86,6 +86,10 @@ module Signed_in : sig
     }
 
   val valid : t -> bool
+
+  (** Issue a separate 24-hour credential with the rights of a host token. *)
+  val pair_host : t -> (string * string) Or_error.t
+
   val manage : t -> Json.t -> Json.t Or_error.t
 
   val import_oidc

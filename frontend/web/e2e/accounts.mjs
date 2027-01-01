@@ -136,6 +136,76 @@ const choose = async text => {
   await page.locator(".account-menu .menu-item", { hasText: text }).click();
 };
 
+// Pair a real tool host directly with the account server, without a proxy.
+async function pairHost(p, password) {
+  const paste = !password;
+  const hostHome = join(dir, paste ? "remote-host" : "local-host");
+  mkdirSync(join(hostHome, ".prigh"), { recursive: true });
+  if (paste) {
+    // An explicit pairing must not silently use a saved login for someone else.
+    const address = new URL("/ws", url).href.replace(/^http:/, "ws:");
+    writeFileSync(join(hostHome, ".prigh", "tui-connection.sexp"),
+      `((connect ${address})(user bob)(token b))\n`, { mode: 0o600 });
+  }
+  const proc = spawn(backend, [
+    "tool-host", "-connect", url, "-name", "paired", "-cwd", cwd, ...(paste ? ["-paste"] : []),
+  ], {
+    env: { HOME: hostHome, PRIGH_HOME: hostHome, PATH: process.env.PATH },
+    stdio: ["pipe", "ignore", "pipe"],
+  });
+  let output = "";
+  proc.stderr.on("data", chunk => { output += chunk; });
+  const until = pattern => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => finish(null), 15000);
+    const finish = match => {
+      clearTimeout(timer);
+      proc.stderr.off("data", check);
+      proc.off("exit", stopped);
+      if (match) resolve(match[0]);
+      else reject(new Error("Host did not reach " + pattern));
+    };
+    const stopped = () => finish(null);
+    const check = () => {
+      const match = output.match(pattern);
+      if (match) finish(match);
+    };
+    proc.on("exit", stopped);
+    proc.stderr.on("data", check);
+    check();
+  });
+  try {
+    const link = await until(/http:\/\/\S+#cli-signin=\S+/);
+    await p.goto(link);
+    await p.locator("#cli-signin-allow").click();
+    if (paste) {
+      await p.locator("#authentik").tap();
+    } else {
+      await p.fill("#user", "carol@example.org");
+      await p.fill("#password", password);
+      await p.locator("#signin-form button[type=submit]").click();
+    }
+    const allow = p.locator("#cli-signin-allow");
+    await allow.waitFor();
+    const result = p.waitForResponse(r => r.url().endsWith("/cli-signin/grant"));
+    await allow.click();
+    const response = await result;
+    if (!response.ok()) throw new Error("Host grant refused");
+    if (paste) {
+      // Loopback approval navigates away immediately, discarding the response body.
+      const grant = await response.json();
+      if (grant.cookie !== "" || !grant.host_token || grant.host_token === "a" ||
+          grant.user !== "alice") throw new Error("Unexpected host grant");
+      const code = p.locator("#cli-signin-code");
+      await code.waitFor();
+      if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, "host-pairing.png") });
+      proc.stdin.write((await code.textContent()) + "\n");
+    }
+    await until(/connected to [^\n]+ as /);
+  } finally {
+    proc.kill();
+  }
+}
+
 // Exercise the real inventory and preview without queueing a merge.
 async function credentials(p, label) {
   await p.locator("[data-settings-tab=credentials]").click();
@@ -258,6 +328,11 @@ try {
         await phone.route("**/auth/config", r => r.fulfill({ json: { password: true, authentik: true, signup: false } }));
         await phone.route("**/auth/authentik/start", r => r.fulfill({ status: 302, headers: { location: "/?authentik=finish" } }));
         await phone.route("**/auth/authentik/finish", r => r.fulfill({ json: { user: "alice", token: "a" } }));
+        if (standalone) {
+          await pairHost(phone);
+          await phone.evaluate(() => localStorage.clear());
+          await phone.goto("about:blank");
+        }
         await phone.goto(url);
         await phone.locator("#authentik").waitFor();
         if (await phone.locator("#signup").isVisible()) throw new Error("Unexpected registration");
@@ -339,6 +414,8 @@ try {
   await panel.locator("#credential-password").fill(password);
   await panel.getByText("Create account", { exact: true }).click();
   await panel.getByText("carol@example.org", { exact: true }).waitFor();
+  const pairing = await browser.newPage();
+  try { await pairHost(pairing, password); } finally { await pairing.close(); }
   const other = await browser.newPage();
   try {
     await other.goto(url);

@@ -134,7 +134,12 @@ let connect_abortable ~env ~sw t =
 ;;
 
 let connect ~env ~sw t = fst (connect_abortable ~env ~sw t)
-let with_proxy_cookie t proxy_cookie = { t with proxy_cookie }
+
+let with_proxy_cookie t proxy_cookie =
+  { t with
+    proxy_cookie = Option.filter proxy_cookie ~f:(Fn.non String.is_empty)
+  }
+;;
 
 let upgrade_headers t =
   match t.proxy_cookie with

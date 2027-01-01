@@ -2,8 +2,9 @@ open! Core
 open! Import
 
 (** Signing a program (prigh-tui, [prigh tool-host], [prigh web], [prigh
-    desktop]) in through the browser when a sign-in proxy guards the
-    backend's site, as [gh auth login] does:
+    desktop]) in through the browser for a sign-in proxy or for direct
+    tool-host pairing. A namespaced tool host receives a separate host
+    token even when no proxy cookie is present.
 
     + a listener on [127.0.0.1] (a random port) waits for one sign-in, with a
       one-time [state] (128 bits from the OS's RNG);

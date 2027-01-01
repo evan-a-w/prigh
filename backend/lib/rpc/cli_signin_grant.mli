@@ -18,17 +18,19 @@ open! Import
       [X-Forwarded-Host] (a proxy that rewrites [Host] should set either),
       or else [Sec-Fetch-Site: same-origin]; any other [Sec-Fetch-Site] is
       refused. Else 403;
-    - the request carried cookies, else 422.
-
-    Only the [Cookie] header is returned, never other headers, and it is
-    never logged. *)
+    - the request carried cookies, else 422, except when pairing a tool
+      host with a namespaced account. That response includes a fresh
+      [host_token] and [user] and can have an empty cookie. *)
 
 (** [/cli-signin/grant] *)
 val path : string
 
-(** Whether [token] (and [user]) sign in; the error is shown to the page. *)
+(** Validate the login and optionally issue a host credential (user, token). *)
 type authenticate =
-  token:string option -> user:string option -> (unit, string) Result.t
+  host:bool
+  -> token:string option
+  -> user:string option
+  -> ((string * string) option, string) Result.t
 
 val same_origin : Web_server.Request.t -> bool
 

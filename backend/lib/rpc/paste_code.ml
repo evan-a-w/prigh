@@ -75,7 +75,12 @@ let grant_of_json plaintext =
       | Some (`String s) when not (String.is_empty s) -> Some s
       | _ -> None
     in
-    Option.map (string "cookie") ~f:(fun proxy_cookie ->
+    let cookie =
+      match Jsonaf.member "cookie" json with
+      | Some (`String "") when Option.is_some (string "token") -> Some ""
+      | _ -> string "cookie"
+    in
+    Option.map cookie ~f:(fun proxy_cookie ->
       { Browser_signin_grant.proxy_cookie
       ; token = string "token"
       ; user = string "user"

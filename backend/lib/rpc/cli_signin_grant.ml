@@ -4,7 +4,10 @@ open! Import
 let path = "/cli-signin/grant"
 
 type authenticate =
-  token:string option -> user:string option -> (unit, string) Result.t
+  host:bool
+  -> token:string option
+  -> user:string option
+  -> ((string * string) option, string) Result.t
 
 let text ~status ~reason body =
   let response = Static_site.Response.text ~status ~reason (body ^ "\n") in
@@ -90,13 +93,24 @@ let respond
     | Ok json ->
       (match
          authenticate
+           ~host:
+             (Option.equal
+                String.equal
+                (json_field json "program")
+                (Some "tool-host"))
            ~token:(json_field json "token")
            ~user:(json_field json "user")
        with
        | Error error -> text ~status:401 ~reason:"Unauthorized" error
-       | Ok () ->
-         (match Option.map (header request "Cookie") ~f:proxy_cookies with
-          | None | Some "" ->
+       | Ok paired ->
+         let cookie =
+           Option.value_map
+             (header request "Cookie")
+             ~default:""
+             ~f:proxy_cookies
+         in
+         (match paired with
+          | None when String.is_empty cookie ->
             text
               ~status:422
               ~reason:"Unprocessable Content"
@@ -104,8 +118,14 @@ let respond
                needs this when a sign-in proxy guards the site, and then the \
                proxy must pass the Cookie header on (nginx and Caddy do by \
                default)"
-          | Some cookie ->
-            let body = Json.to_string (`Object [ "cookie", `String cookie ]) in
+          | _ ->
+            let fields =
+              Option.value_map paired ~default:[] ~f:(fun (user, token) ->
+                [ "user", `String user; "host_token", `String token ])
+            in
+            let body =
+              Json.to_string (`Object (("cookie", `String cookie) :: fields))
+            in
             { status = 200
             ; reason = "OK"
             ; headers =

@@ -113,7 +113,9 @@ val connect
        (why:string
         -> Backend_address.t
         -> (Browser_signin.Grant.t, string) Result.t)
-       (** when the backend's site answers with a sign-in proxy's login
+       (** On a web URL, an unauthorised hello without a supplied token
+           prompts for browser pairing. Renewals must keep the same user.
+           Also when the backend's site answers with a sign-in proxy's login
            ({!Backend_address.Signin_required}): signs in through the
            browser; the grant's cookie goes with every connection from then
            on, and its token and user when [token] is [None]. After a

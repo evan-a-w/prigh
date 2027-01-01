@@ -650,8 +650,10 @@ let connect
   in
   let address = Backend_address.to_string backend in
   let backend = ref backend in
+  let browser_login = Option.is_none token && not !backend.lines in
   let token = ref token in
   let user = ref user in
+  let asked = ref false in
   (* A failed sign-in is not started again on its own (each one would print
      a new address, or open another tab): the connection is retried. *)
   let signin_failed = ref false in
@@ -685,14 +687,34 @@ let connect
       Eio.Time.Mono.sleep (Eio.Stdenv.mono_clock env) delay;
       loop (Time_ns.Span.min max_backoff (Time_ns.Span.scale backoff 2.))
     in
-    match attempt () with
-    | `Served -> retry initial_backoff
-    | `Refused error ->
+    let stop error =
       Worker.stop worker;
       if owned && Lazy.is_val terminals
       then Terminals.close_all (Lazy.force terminals);
       Mcp_hub.close mcp;
       Error.createf "%s refused the login: %s" address error
+    in
+    match attempt () with
+    | `Served ->
+      asked := false;
+      retry initial_backoff
+    | `Refused _ when browser_login && (not !asked) && Option.is_some signin ->
+      asked := true;
+      (match
+         (Option.value_exn signin) ~why:"account sign-in required" !backend
+       with
+       | Ok (grant : Browser_signin.Grant.t)
+         when Option.is_some grant.token
+              && Option.for_all !user ~f:(fun u ->
+                Option.equal String.equal (Some u) grant.user) ->
+         backend
+         := Backend_address.with_proxy_cookie !backend (Some grant.proxy_cookie);
+         token := grant.token;
+         user := grant.user;
+         loop initial_backoff
+       | Ok _ -> stop "sign in with the same account as this tool host"
+       | Error message -> stop message)
+    | `Refused error -> stop error
     | `Failed message ->
       log message;
       retry backoff

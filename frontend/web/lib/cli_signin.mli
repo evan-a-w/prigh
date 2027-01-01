@@ -1,8 +1,8 @@
 open! Core
 
 (** The page's half of signing a program on the user's computer in through
-    the browser when a sign-in proxy (authentik...) guards the backend's
-    site (the backend's [Browser_signin]): the program opens the site at
+    the browser for a proxy or direct account pairing. A namespaced tool
+    host receives its own host token. The program opens the site at
     [#cli-signin=PORT.STATE&program=P]; the page asks the user to allow [P]
     to connect as them, then asks the server for the proxy's cookie (only
     the server sees it: it is HttpOnly) at {!grant_path} and posts it, with
@@ -71,10 +71,14 @@ val pending_key : string
 val grant_path : string
 
 (** The grant request's JSON body: the page's prigh credentials. *)
-val grant_body : user:string option -> token:string option -> string
+val grant_body
+  :  program:Program.t
+  -> user:string option
+  -> token:string option
+  -> string
 
-(** The cookie in the grant's answer. *)
-val cookie_of_grant : string -> string option
+(** A paired host gets its own (user, token) and may have no proxy cookie. *)
+val grant : string -> (string * (string * string) option) option
 
 (** [http://127.0.0.1:PORT/callback] *)
 val callback_url : Request.t -> string

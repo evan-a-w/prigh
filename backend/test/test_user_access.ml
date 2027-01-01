@@ -17,6 +17,37 @@ let signed access token =
   User_access.authenticate access (Some token) |> Or_error.ok_exn |> fst
 ;;
 
+let%test_unit "paired Authentik hosts use a separate non-admin credential" =
+  with_sandbox
+  @@ fun t ->
+  let a = access t.dir ~allow_signup:true in
+  let user, _ =
+    User_access.login_oidc
+      a
+      ~issuer:"https://issuer.test/"
+      ~sub:"host-owner"
+      ~email:None
+    |> Or_error.ok_exn
+  in
+  User_access.retire a ~source:"default" ~target:user ~transfer_admin:true
+  |> Or_error.ok_exn;
+  let _, login =
+    User_access.login_oidc
+      a
+      ~issuer:"https://issuer.test/"
+      ~sub:"host-owner"
+      ~email:None
+    |> Or_error.ok_exn
+  in
+  let admin = signed a login in
+  assert admin.superuser;
+  let owner, token = Signed.pair_host admin |> Or_error.ok_exn in
+  assert (String.equal owner user && not (String.equal login token));
+  let host = signed a token in
+  assert (host.via_host_token && not host.superuser);
+  assert (Result.is_error (Signed.pair_host host))
+;;
+
 let%expect_test
     "OIDC key, import, explicit admin transfer, and durable retirement"
   =

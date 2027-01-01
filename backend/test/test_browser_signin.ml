@@ -238,9 +238,10 @@ let%expect_test "the sign-in page: a proxy's login, not prigh's errors" =
 
 (* The server's half, as [prigh serve -web] answers it. *)
 let%expect_test "grant: the cookie only for prigh's own signed-in page" =
-  let authenticate ~token ~user =
+  let authenticate ~host ~token ~user =
     match token, user with
-    | Some "sekrit", (None | Some "me") -> Ok ()
+    | Some "sekrit", (None | Some "me") ->
+      Ok (Option.some_if host ("me", "paired"))
     | _ -> Error User_access.unauthorised
   in
   let grant
@@ -292,6 +293,7 @@ let%expect_test "grant: the cookie only for prigh's own signed-in page" =
   grant ~body:"nonsense" page;
   print_endline "no cookies, a GET:";
   grant (without "Cookie");
+  grant ~body:{|{"program":"tool-host","token":"sekrit"}|} (without "Cookie");
   grant ~meth:"GET" page;
   [%expect
     {|
@@ -316,6 +318,7 @@ let%expect_test "grant: the cookie only for prigh's own signed-in page" =
     400 expected {"token", "user"}
     no cookies, a GET:
     422 no cookies reached prigh with this request: the program only needs this when a sign-in proxy guards the site, and then the proxy must pass the Cookie header on (nginx and Caddy do by default)
+    200 {"cookie":"","user":"me","host_token":"paired"}
     405 method not allowed
     |}]
 ;;
