@@ -85,14 +85,16 @@ let%expect_test "the confirmation, the grant, the form for the listener" =
     (Cli_signin.explanation other ~host:"prigh.example.com" ~user:None)
     ~f:print_endline;
   print_endline Cli_signin.grant_path;
-  print_endline (Cli_signin.grant_body ~user:(Some "alice") ~token:(Some "t"));
-  print_endline (Cli_signin.grant_body ~user:None ~token:None);
+  print_endline
+    (Cli_signin.grant_body ~program:Tui ~user:(Some "alice") ~token:(Some "t"));
+  print_endline (Cli_signin.grant_body ~program:Tui ~user:None ~token:None);
   List.iter
     [ {|{"cookie":"proxy_session=abc"}|}; {|{"cookie":""}|}; "{}"; "nope" ]
     ~f:(fun body ->
       print_s
         [%message
-          body ~cookie:(Cli_signin.cookie_of_grant body : string option)]);
+          body
+            ~cookie:(Option.map (Cli_signin.grant body) ~f:fst : string option)]);
   print_endline (Cli_signin.callback_url request);
   print_s
     [%sexp
@@ -122,6 +124,20 @@ let%expect_test "the confirmation, the grant, the form for the listener" =
      (token t) (user ""))
     ((state 0123456789abcdef0123456789abcdef) (cancel 1))
     |}]
+;;
+
+let%test_unit "host grants work without a proxy and require both account fields"
+  =
+  assert (
+    String.is_substring
+      (Cli_signin.grant_body ~program:Tool_host ~user:None ~token:None)
+      ~substring:{|"program":"tool-host"|});
+  assert (
+    Poly.equal
+      (Cli_signin.grant {|{"cookie":"","host_token":"host","user":"alice"}|})
+      (Some ("", Some ("alice", "host"))));
+  assert (
+    Option.is_none (Cli_signin.grant {|{"cookie":"","host_token":"host"}|}))
 ;;
 
 let%expect_test "what a refused grant says" =

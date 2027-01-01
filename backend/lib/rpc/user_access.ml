@@ -6,6 +6,7 @@ module Bearer = struct
   type t =
     { user : string
     ; expires : float
+    ; host : bool
     }
 end
 
@@ -187,14 +188,14 @@ let now () =
 
 let digest = Pkce.challenge_of_verifier
 
-let issue t user =
+let issue ?(host = false) t user =
   let time = now () in
   Hashtbl.filter_inplace t.sessions ~f:(fun s -> Float.(s.expires > time));
   let token = Pkce.random_hex 32 in
   Hashtbl.set
     t.sessions
     ~key:(digest token)
-    ~data:{ Bearer.user; expires = time +. 86400. };
+    ~data:{ Bearer.user; expires = time +. 86400.; host };
   Ok (user, token)
 ;;
 
@@ -324,6 +325,12 @@ module Signed_in = struct
     }
 
   let valid t = t.valid_login ()
+
+  let pair_host t =
+    if valid t && not t.via_host_token
+    then issue ~host:true t.access t.user
+    else denied ()
+  ;;
 
   let require_admin t =
     if valid t && t.superuser && not t.via_host_token
@@ -468,7 +475,7 @@ let authenticate t ?user ?as_user token =
       let key = digest token in
       (match Hashtbl.find t.sessions key with
        | Some s when Option.for_all user ~f:(String.equal s.user) ->
-         sign s.user false (fun () ->
+         sign s.user s.host (fun () ->
            Float.(s.expires > now ()) && Hashtbl.mem t.sessions key)
        | _ -> denied ())
     | None, None, None -> denied ()

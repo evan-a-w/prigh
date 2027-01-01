@@ -184,10 +184,19 @@ and allow request ~(login : Login.t) ~sign_in =
   Browser.post_status
     ~content_type:"application/json"
     ~url:Cli_signin.grant_path
-    ~body:(Cli_signin.grant_body ~user:login.user ~token:login.password)
+    ~body:
+      (Cli_signin.grant_body
+         ~program:request.program
+         ~user:login.user
+         ~token:login.password)
     ~f:(fun ~status ~body ->
-      match status, Cli_signin.cookie_of_grant body with
-      | 200, Some cookie ->
+      match status, Cli_signin.grant body with
+      | 200, Some (cookie, paired) ->
+        let login : Login.t =
+          match paired with
+          | None -> login
+          | Some (user, token) -> { user = Some user; password = Some token }
+        in
         (match request.paste with
          | None -> granted_by_form request ~login ~cookie:(Some cookie)
          | Some { key; _ } ->

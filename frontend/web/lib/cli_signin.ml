@@ -128,18 +128,30 @@ end
 let pending_key = "prigh.cli_signin"
 let grant_path = "cli-signin/grant"
 
-let grant_body ~user ~token =
+let grant_body ~program ~user ~token =
   let string = Option.value_map ~default:`Null ~f:(fun s -> `String s) in
-  Json.to_string (`Object [ "token", string token; "user", string user ])
+  let fields = [ "token", string token; "user", string user ] in
+  Json.to_string
+    (`Object
+        (match program with
+         | Program.Tool_host -> ("program", `String "tool-host") :: fields
+         | _ -> fields))
 ;;
 
-let cookie_of_grant text =
-  match Json.parse text with
-  | Ok json ->
-    (match Json.field json "cookie" with
-     | Some (`String cookie) when not (String.is_empty cookie) -> Some cookie
-     | _ -> None)
-  | Error _ -> None
+let grant text =
+  let open Option.Let_syntax in
+  let%bind json = Result.ok (Json.parse text) in
+  match
+    ( Json.field json "cookie"
+    , Json.field json "host_token"
+    , Json.field json "user" )
+  with
+  | Some (`String cookie), Some (`String token), Some (`String user)
+    when not (String.is_empty token || String.is_empty user) ->
+    Some (cookie, Some (user, token))
+  | Some (`String cookie), None, _ when not (String.is_empty cookie) ->
+    Some (cookie, None)
+  | _ -> None
 ;;
 
 let callback_url (t : Request.t) = sprintf "http://127.0.0.1:%d/callback" t.port

@@ -1,8 +1,8 @@
 open! Core
 
-(** What a browser sign-in ({!Browser_signin}) brings back: the proxy's
-    cookie and the prigh credentials the page is signed in with. Printed
-    without the secrets. *)
+(** A browser sign-in ({!Browser_signin}) returns the proxy cookie (empty
+    without a proxy) and prigh credentials. Namespaced tool hosts receive
+    a separate host credential. Printed without the secrets. *)
 type t =
   { proxy_cookie : string
   ; token : string option

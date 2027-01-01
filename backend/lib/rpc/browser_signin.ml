@@ -170,7 +170,12 @@ let answer ~state ~program ~host (request : Web_server.Request.t) ~reader =
                  name)
           , Error "the sign-in was cancelled in the browser" )
       else (
-        match field "cookie" with
+        let cookie =
+          match List.Assoc.find fields ~equal:String.equal "cookie" with
+          | Some "" when Option.is_some (field "token") -> Some ""
+          | _ -> field "cookie"
+        in
+        match cookie with
         | None ->
           `Done
             ( page

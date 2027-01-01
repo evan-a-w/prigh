@@ -308,6 +308,30 @@ runs them on the backend instead.
   subagent there, but every such call waits for your approval, in every
   mode, until you have named that machine.
 
+#### Pair a tool host through the browser
+
+For a server using accounts, give the tool host the web URL. No email,
+password or token is needed on the command line.
+
+```sh
+prigh tool-host -connect https://chat.example.org/ -paste
+```
+
+Open the printed link on a trusted device. If prompted, sign in with
+Authentik or your email and password. Check the account and host, choose
+**Allow**, then paste the code into the terminal that printed the link.
+Only approve a connection you started. The code is sealed to that process
+and expires after 30 minutes. On the same computer you can omit `-paste`
+and the browser will send the approval to the local listener. A saved
+login is used automatically unless you pass `-paste`. Explicit tokens
+and `PRIGH_TOKEN` still take precedence.
+
+A paired host gets a separate non-admin host token. It reconnects after
+a network drop. After a backend restart or token expiry (24 hours), pair
+again with the same account. For unattended hosts, keep using configured
+host tokens. The raw `HOST:PORT` protocol still needs explicit or saved
+credentials.
+
 ### Several users (namespaces)
 
 ```

@@ -1087,9 +1087,13 @@ let serve_command =
                  | Some handler -> Some handler
                  | None ->
                    Cli_signin_grant.route
-                     ~authenticate:(fun ~token ~user ->
+                     ~authenticate:(fun ~host ~token ~user ->
                        match Rpc_router.authenticate router ?user ~token () with
-                       | Ok _ -> Ok ()
+                       | Ok (_, Some login) when host ->
+                         (match User_access.Signed_in.pair_host login with
+                          | Ok pair -> Ok (Some pair)
+                          | Error _ -> Error User_access.unauthorised)
+                       | Ok _ -> Ok None
                        | Error _ -> Error User_access.unauthorised)
                      request)
                ~websockets:
@@ -1376,6 +1380,8 @@ let tool_host_command =
          ~doc:
            "NAME how the host is shown (default: $PRIGH_HOST_NAME or the \
             hostname)"
+     and paste =
+       flag "-paste" no_arg ~doc:" accept a browser sign-in code on stdin"
      and host_id =
        flag
          "-host-id"
@@ -1453,6 +1459,11 @@ let tool_host_command =
          List.iter
            [ "PRIGH_TOKEN"; "PRIGH_USER"; "PRIGH_CONNECT" ]
            ~f:Core_unix.unsetenv;
+         let credentials : Web_connect.Credentials.t =
+           match choice.token_source with
+           | Some (Saved _) when paste -> { token = None; user }
+           | _ -> choice.credentials
+         in
          let refused =
            Eio_main.run
            @@ fun env ->
@@ -1472,21 +1483,23 @@ let tool_host_command =
                    ~env
                    ~program:Tool_host
                    ~say:(eprintf "prigh tool-host: %s\n%!")
-                   ?paste:(terminal_paste ~env ~flag:false)
+                   ?paste:(terminal_paste ~env ~flag:paste)
                    ~why
                    remote
                in
                Result.iter result ~f:(fun grant ->
-                 match Backend_choice.remember_signin ~home remote grant with
-                 | Ok () -> ()
-                 | Error e ->
-                   eprintf
-                     "prigh tool-host: could not save the sign-in: %s\n%!"
-                     (Error.to_string_hum e));
+                 if not (String.is_empty grant.proxy_cookie)
+                 then (
+                   match Backend_choice.remember_signin ~home remote grant with
+                   | Ok () -> ()
+                   | Error e ->
+                     eprintf
+                       "prigh tool-host: could not save the sign-in: %s\n%!"
+                       (Error.to_string_hum e)));
                result)
              ~backend:choice.remote
-             ~token:choice.credentials.token
-             ?user:choice.credentials.user
+             ~token:credentials.token
+             ?user:credentials.user
              ~host_id
              ~name
              ~cwd
