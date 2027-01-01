@@ -12,7 +12,7 @@ type t =
 
 (** The [builtin:] namespace identifies read-only shipped presets.
     [model] is the full catalogue key including the adapter. [compaction]
-    caps automatic compaction at 1–80 percent of the context window.
+    sets automatic compaction at 1–100 percent of the window (default 80%).
     [thinking = "default"] follows the model's effective default.
     Absent [access] leaves the session's approval mode alone. *)
 val defaults : t list

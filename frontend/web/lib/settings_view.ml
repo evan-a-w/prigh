@@ -79,51 +79,6 @@ let model_name (m : App.Model.t) key =
   | None -> Llm.label_of_id key
 ;;
 
-module Compaction_command = Prigh_ui.Compaction_command
-
-let compact_at (m : App.Model.t) (config : Config.t option) ~inject =
-  let on = Option.exists config ~f:(fun c -> c.compact_at_tokens > 0) in
-  let error = Compact_at.error m.compact_at in
-  let value =
-    match Compact_at.draft m.compact_at, config with
-    | Some draft, _ -> draft
-    | None, Some c when c.compact_at_tokens > 0 ->
-      Compaction_command.tokens c.compact_at_tokens
-    | None, _ -> ""
-  in
-  row
-    ~cls:"compact-at"
-    ~name:"Compact at"
-    ~about:
-      "By default, compact at 60% of the model's window. A token limit \
-       overrides this default, up to 80% or the preset percentage."
-    ?note:
-      (match error, config with
-       | Some e, _ -> Some ("warm", e)
-       | None, None -> Some waiting
-       | None, Some _ when not on -> Some ("muted", "No token limit.")
-       | None, Some _ -> None)
-    [ number_switch
-        ~disabled:(Option.is_none config)
-        ~id:"compact-at"
-        ~label:"Compact at"
-        ~unit:"tokens"
-        ~value
-        ~placeholder:"200k"
-        ~title:"/compaction at TOKENS, e.g. 150k or 200000"
-        ~switch_title:
-          (if on
-           then "Remove the token limit (/compaction at off)"
-           else "Set a token limit (/compaction at TOKENS)")
-        ~invalid:(Option.is_some error)
-        ~on
-        ~on_input:(fun text -> inject (Action.Compact_at_input text))
-        ~on_commit:(inject Action.Compact_at_commit)
-        ~on_switch:(fun on -> inject (Action.Switch_number (Compact_at, on)))
-        ()
-    ]
-;;
-
 let summary_model (m : App.Model.t) (config : Config.t option) ~inject =
   let current =
     match Option.bind config ~f:(fun c -> c.compaction_model) with
@@ -551,10 +506,6 @@ let computer_monitor (m : App.Model.t) (config : Config.t option) ~inject =
         ~on_click:(inject (Action.Set_computer_monitor None))
         [ Node.text "Reset" ]
     ]
-;;
-
-let compaction (m : App.Model.t) ~inject =
-  [ compact_at m m.config ~inject; mask m.config ~inject ]
 ;;
 
 let git_host (m : App.Model.t) (a : Forge_account.t) ~inject =
@@ -1749,7 +1700,7 @@ let content (m : App.Model.t) (section : Section.t) ~inject =
         ; naming_model m ~inject
         ; summary_model m m.config ~inject
         ]
-    ; group ~title:"Compaction" (compaction m ~inject)
+    ; group ~title:"Compaction" [ mask m.config ~inject ]
     ]
   | Memory ->
     group

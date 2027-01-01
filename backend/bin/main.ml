@@ -2564,20 +2564,13 @@ let compaction_eval_command =
          "-window"
          (optional int)
          ~doc:"TOKENS context window (default: the session's model's)"
-     and compact_at =
-       flag
-         "-compact-at"
-         (optional int)
-         ~doc:
-           "TOKENS compact once the context exceeds this, if under 80% of the \
-            window; 0: use 60% (default: config.json's compact_at_tokens)"
      and threshold_tokens =
        flag
          "-threshold-tokens"
          (optional int)
          ~doc:
-           "TOKENS summarise above this (default: 60% of the window, or \
-            -compact-at capped at 80%)"
+           "TOKENS summarise above this (default: the session's percentage or \
+            80%)"
      and keep_recent_tokens =
        flag
          "-keep-recent-tokens"
@@ -2685,14 +2678,9 @@ let compaction_eval_command =
          | Ok settings -> settings
          | Error e ->
            eprintf
-             "%s; using the default compact_at_tokens and compaction_model\n"
+             "%s; using the default compaction_model\n"
              (Error.to_string_hum e);
            Config.default
-       in
-       let max_tokens =
-         match compact_at with
-         | Some tokens -> Option.some_if (tokens > 0) tokens
-         | None -> Config.compact_at settings
        in
        let compaction_model =
          match compaction_model with
@@ -2702,7 +2690,7 @@ let compaction_eval_command =
        in
        let config =
          { Compaction_eval.Config.window
-         ; compaction = { Compaction_settings.window_only with max_tokens }
+         ; compaction = Compaction_settings.window_only
          ; threshold_tokens
          ; keep_recent_tokens
          ; keep_turns

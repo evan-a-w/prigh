@@ -284,6 +284,40 @@ async function checkOpus() {
     await page.locator("#popover-filter").fill("haiku");
     await page.locator(".model-row", { hasText: "Haiku 5.5" }).waitFor();
   }
+
+  await page.locator("#popover-filter").fill("");
+  await tap(page.locator(".preset-open"));
+  const editor = page.locator(".preset-editor");
+  const preset = editor.locator(".pe-rail .pe-row", { hasText: exactly("Opus 5.6") });
+  await tap(preset);
+  await editor.locator('#preset-selected.on[aria-pressed="true"]').waitFor();
+  const details = editor.locator(".pe-detail");
+  const context = details.filter({ hasText: /Context window[\s\d,]+tokens/ });
+  await context.waitFor();
+  const windowText = await context.textContent();
+  await details.filter({ hasText: /Auto-compaction\s*80%/ }).waitFor();
+  if (await editor.locator(".pe-summary input, .pe-rail .pe-row .pe-note").count())
+    throw new Error("Editable built-in or extra preset labels");
+  await settled(editor);
+  await screenshot("preset details");
+  await tap(editor.locator(".pe-fork"));
+  const slider = editor.locator('input[type="range"][min="1"][max="100"]');
+  await slider.waitFor();
+  if (await context.textContent() !== windowText || await slider.inputValue() !== "80")
+    throw new Error("Fork changed the window or compaction");
+  if (touch && await slider.evaluate(el => el.getBoundingClientRect().height < 44))
+    throw new Error("Small compaction slider");
+  for (const [key, label] of [["Home", "1%"], ["End", "100%"]]) {
+    await slider.press(key);
+    await editor.locator(".pe-percent", { hasText: exactly(label) }).waitFor();
+  }
+  await slider.evaluate(el => {
+    const panel = el.closest(".pe-settings");
+    panel.scrollTop = 0;
+    if (el.getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom)
+      panel.querySelector(".pe-detail").scrollIntoView({ block: "start" });
+  });
+  await screenshot("preset fork");
 }
 
 async function checkCodex() {

@@ -66,25 +66,17 @@ let view ?(embedded = false) (m : App.Model.t) (t : E.t) ~inject ~access_label =
   let note text = span ~cls:"pe-note" text in
   let catalogue draft = edit { (E.create draft) with catalogue = true } in
   let row (p : P.t) =
-    let model = resolve p.model in
     let on = Option.exists t.draft ~f:(fun d -> String.equal d.id p.id) in
     button
       ~cls:"pe-row"
       ~attrs:(if on then [ Attr.id "preset-selected" ] else [])
       ~on
       (edit (E.create (Some p)))
-      [ mark p model
-      ; div
-          [ div
-              ~cls:"pe-name"
-              [ Node.text p.name
-              ; (if E.builtin p then Node.none else custom_icon ())
-              ]
-          ; note (engine p)
+      [ div
+          ~cls:"pe-name"
+          [ Node.text p.name
+          ; (if E.builtin p then Node.none else custom_icon ())
           ]
-      ; (if List.mem m.previous_presets p.id ~equal:String.equal
-         then note "Previous"
-         else Option.value_map (E.effort model p) ~default:Node.none ~f:note)
       ]
   in
   let rail =
@@ -155,11 +147,31 @@ let view ?(embedded = false) (m : App.Model.t) (t : E.t) ~inject ~access_label =
       (change { p with id = ""; name = p.name ^ " copy" })
       [ Node.text "Fork preset" ]
   in
+  let info label value =
+    div ~cls:"pe-detail" [ span ~cls:"pe-note" label; Node.text value ]
+  in
+  let window (p : P.t) model =
+    let active =
+      Option.bind m.state ~f:(fun state ->
+        let key = state.model.key in
+        if
+          String.equal key p.model
+          || Option.exists model ~f:(fun (l : Llm.t) -> String.equal key l.key)
+        then Some state.model
+        else None)
+    in
+    let tokens =
+      List.find_map [ active; model ] ~f:(fun l ->
+        Option.bind l ~f:(fun l ->
+          Option.some_if (l.context_window > 0) l.context_window))
+    in
+    info
+      "Context window"
+      (Option.value_map tokens ~default:"Unknown" ~f:(fun n ->
+         Int.to_string_hum ~delimiter:',' n ^ " tokens"))
+  in
   let summary (p : P.t) =
     let model = resolve p.model in
-    let info label value =
-      div ~cls:"pe-detail" [ span ~cls:"pe-note" label; Node.text value ]
-    in
     div
       ~cls:"pe-settings pe-summary"
       [ div
@@ -169,10 +181,10 @@ let view ?(embedded = false) (m : App.Model.t) (t : E.t) ~inject ~access_label =
       ; info "Engine" (engine p)
       ; Option.value_map (E.effort model p) ~default:Node.none ~f:(fun level ->
           info "Reasoning" (level ^ " · default"))
+      ; window p model
       ; info
           "Auto-compaction"
-          (Option.value_map p.compaction ~default:"Inherit" ~f:(sprintf "%d%%"))
-      ; note "The configured token limit can trigger compaction earlier."
+          (sprintf "%d%%" (Option.value p.compaction ~default:80))
       ; info
           "Access"
           (Option.value_map
@@ -205,15 +217,7 @@ let view ?(embedded = false) (m : App.Model.t) (t : E.t) ~inject ~access_label =
             (Option.value_map approval ~default:"Keep current" ~f:access_label)
         ]
     in
-    let percent = Option.value p.compaction ~default:60 in
-    let compact = Option.is_some p.compaction in
-    let unsupported =
-      Option.exists m.state ~f:(fun state ->
-        String.equal state.model.key p.model
-        && Session_engine.Compact.equal
-             state.engine.capabilities.compact
-             Unsupported)
-    in
+    let percent = Option.value p.compaction ~default:80 in
     div
       ~cls:"pe-settings"
       [ field
@@ -222,7 +226,7 @@ let view ?(embedded = false) (m : App.Model.t) (t : E.t) ~inject ~access_label =
               change { p with name })
           ]
       ; field
-          "Model and engine"
+          "Model"
           [ button
               ~cls:"pe-row"
               (catalogue (Some p))
@@ -231,40 +235,30 @@ let view ?(embedded = false) (m : App.Model.t) (t : E.t) ~inject ~access_label =
                       ~cls:"pe-name"
                       (Option.value_map model ~default:p.model ~f:(fun l ->
                          l.name))
-                  ; note (engine p)
                   ]
               ; span ~cls:"pe-link" "Change"
               ]
           ]
       ; reason (problem p.model model)
+      ; info "Engine" (engine p)
       ; (if List.is_empty levels then Node.none else field "Reasoning" levels)
+      ; window p model
       ; field
           "Auto-compaction"
-          (if unsupported
-           then [ note "Unavailable on this engine" ]
-           else
-             [ button
-                 ~on:(not compact)
-                 (change { p with compaction = None })
-                 [ Node.text "Inherit" ]
-             ; button
-                 ~on:compact
-                 (change { p with compaction = Some percent })
-                 [ Node.textf "%d%%" percent ]
-             ; Node.input
-                 ~attrs:
-                   [ Attr.type_ "range"
-                   ; Attr.create "min" "1"
-                   ; Attr.create "max" "80"
-                   ; Attr.create "aria-label" "Context percentage"
-                   ; Attr.value (Int.to_string percent)
-                   ; Attr.on_input (fun _ s ->
-                       inject
-                         (change { p with compaction = Int.of_string_opt s }))
-                   ]
-                 ()
-             ; note "The configured token limit can trigger compaction earlier."
-             ])
+          [ Node.input
+              ~attrs:
+                [ Attr.type_ "range"
+                ; Attr.create "min" "1"
+                ; Attr.create "max" "100"
+                ; Attr.create "aria-label" "Auto-compaction percentage"
+                ; Attr.create "aria-valuetext" (sprintf "%d%%" percent)
+                ; Attr.value (Int.to_string percent)
+                ; Attr.on_input (fun _ s ->
+                    inject (change { p with compaction = Int.of_string_opt s }))
+                ]
+              ()
+          ; span ~cls:"pe-percent" (sprintf "%d%%" percent)
+          ]
       ; field
           "Access"
           (access None

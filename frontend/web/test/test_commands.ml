@@ -102,7 +102,7 @@ let%expect_test "every command does something (none is unknown)" =
     /generate-model            picker: Drafting model
     /approval-model            picker: Approval model
     /naming                    toast: Sessions and subagents are named by the drafting model, else the session's model (/naming model MODEL|off)
-    /compaction                toast: Compaction: at 60% of the model's window; summaries by the conversation's model; observation masking on (/compaction at TOKENS|off, /compaction model MODEL|off, /compaction mask on|off)
+    /compaction                toast: Compaction: at 80% of the model's window; summaries by the conversation's model; observation masking on (/compaction model MODEL|off, /compaction mask on|off)
     /diff                      toast: Reading the changes…
     /review                    rpc git_diff, rpc git_status
     /init                      rpc init
@@ -270,9 +270,9 @@ let%expect_test "/scoped-models, Ctrl+P and Alt+P" =
       (default_model ()) (default_thinking ()) (fallback_models ())
       (default_cwd ()) (default_host ()) (max_budget_usd ())
       (resume_on_limit_reset true) (worktrees_dir ()) (archive_after_days 7)
-      (notify bell) (snippets ()) (compact_at_tokens 0) (compaction_model ())
-      (mask_observations true) (generate_model ()) (naming_model ())
-      (approval_model ()) (memory_note_max_bytes ()) (memory_max_notes ())
+      (notify bell) (snippets ()) (compaction_model ()) (mask_observations true)
+      (generate_model ()) (naming_model ()) (approval_model ())
+      (memory_note_max_bytes ()) (memory_max_notes ())
       (computer_stop_on_input true) (computer_stop_keybind (Ctrl+Shift+Escape))
       (computer_monitor ())))
     |}]

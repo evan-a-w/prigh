@@ -343,12 +343,13 @@ let%expect_test
          ~f:Json.to_string)
   in
   apply
-    {|{"model":"backend:acp:antigravity/sol-6.2","thinking":"off","access":"ask","compaction":80}|};
+    {|{"model":"backend:acp:antigravity/sol-6.2","thinking":"off","access":"ask","compaction":100}|};
   List.iter
     [ {|"thinking":"medium","access":"auto"|}
     ; {|"thinking":"bogus"|}
     ; {|"thinking":"high","access":"invalid"|}
-    ; {|"thinking":"high","compaction":81|}
+    ; {|"thinking":"high","compaction":101|}
+    ; {|"thinking":"high","compaction":0|}
     ]
     ~f:(fun fields ->
       let params = sprintf {|{"model":"deepseek/deepseek-v4-pro",%s}|} fields in
@@ -359,15 +360,15 @@ let%expect_test
         | _ -> false));
   show_state "unchanged";
   apply
-    {|{"model":"deepseek/deepseek-v4-pro","thinking":"default","compaction":60,"access":"auto"}|};
+    {|{"model":"deepseek/deepseek-v4-pro","thinking":"default","compaction":1,"access":"auto"}|};
   apply {|{"model":"deepseek/deepseek-flash","thinking":"default"}|};
   apply
     {|{"model":"deepseek/deepseek-flash","thinking":"low","access":"auto-edit"}|};
   [%expect
     {|
-    backend:acp:antigravity/sol-6.2 off ask 80
+    backend:acp:antigravity/sol-6.2 off ask 100
     unchanged: engine=composer adapter=backend:acp:antigravity model=backend:acp:antigravity/sol-6.2 host=backend
-    deepseek/deepseek-v4-pro high auto 60
+    deepseek/deepseek-v4-pro high auto 1
     deepseek/deepseek-flash high auto -
     deepseek/deepseek-flash low auto-edit -
     |}]
@@ -498,7 +499,7 @@ let%expect_test "a default preset applies only on the next session" =
   show (call_ok "get_state");
   ignore (call_ok "new_session" : Json.t);
   show (call_ok "get_state");
-  List.iter [ 0; 81 ] ~f:(fun n ->
+  List.iter [ 0; 101 ] ~f:(fun n ->
     let params = sprintf {|{"config":{"default_compact_percent":%d}}|} n in
     assert (
       match Json.member "ok" (call ~params "set_config") with

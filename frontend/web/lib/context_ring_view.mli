@@ -9,8 +9,7 @@ open! Import
     the cache's hit rate), the activity, thinking, mode, model and branch,
     and a way to compact (Esc closes it). *)
 
-(** The percentage of the window at which the context compacts:
-    60% by default, subject to session and token overrides. *)
+(** The session's preset compaction percentage, 80% by default. *)
 val compacts_at : App.Model.t -> State.t -> float
 
 (** [""], ["warm"] within 15 points of {!compacts_at}, ["hot"] from it. *)

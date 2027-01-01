@@ -90,10 +90,6 @@ type t =
     (** monitor for computer use: output name (e.g. ["DP-1"]), 1-based index
         (e.g. ["2"]), ["ask"] (PipeWire portal picker), or [None] for auto /
         primary / focused (default [None]) *)
-  ; compact_at_tokens : int
-    (** compact a conversation once its context exceeds this many tokens,
-        or 80% of the model's window if that comes first. The default 0
-        uses the session percentage or 60% of the window. *)
   ; compaction_model : string option
     (** the model that writes compaction summaries, prigh's or an external
         harness's ([ADAPTER/MODEL]); [None]: the conversation's (an external
@@ -128,9 +124,6 @@ val auto_background : t -> float option
 
 (** [ask_user_timeout_seconds], [None] when off. *)
 val ask_user_timeout : t -> float option
-
-(** [compact_at_tokens], [None] when off. *)
-val compact_at : t -> int option
 
 (** The model for new sessions: [default_model], else the first of
     [fallback_models]. *)

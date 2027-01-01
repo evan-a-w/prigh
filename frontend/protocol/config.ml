@@ -45,7 +45,6 @@ type t =
   ; archive_after_days : float
   ; notify : string
   ; snippets : Snippet.t list
-  ; compact_at_tokens : int
   ; compaction_model : string option
   ; mask_observations : bool
   ; generate_model : string option
@@ -196,7 +195,6 @@ let default =
   ; archive_after_days = 7.
   ; notify = "bell"
   ; snippets = []
-  ; compact_at_tokens = 0
   ; compaction_model = None
   ; mask_observations = true
   ; generate_model = None
@@ -243,13 +241,13 @@ let of_json j =
   let%bind default_preset = optional_string "default_preset" in
   let%bind default_compact_percent =
     let invalid () =
-      Or_error.error_string "default_compact_percent must be between 1 and 80"
+      Or_error.error_string "default_compact_percent must be between 1 and 100"
     in
     match Json.field j "default_compact_percent" with
     | None | Some `Null -> Ok None
     | Some (`Number n) ->
       (match Int.of_string_opt n with
-       | Some n when n >= 1 && n <= 80 -> Ok (Some n)
+       | Some n when n >= 1 && n <= 100 -> Ok (Some n)
        | _ -> invalid ())
     | _ -> invalid ()
   in
@@ -282,14 +280,6 @@ let of_json j =
     | Some _ -> Or_error.error_string "archive_after_days must be a number"
   in
   let%bind notify = optional_string "notify" in
-  let%bind compact_at_tokens =
-    match Json.field j "compact_at_tokens" with
-    | None | Some `Null -> Ok default.compact_at_tokens
-    | Some (`Number n) ->
-      Or_error.try_with (fun () -> Int.of_string n)
-      |> Or_error.tag ~tag:"compact_at_tokens must be a whole number"
-    | Some _ -> Or_error.error_string "compact_at_tokens must be a whole number"
-  in
   let%bind compaction_model = optional_string "compaction_model" in
   let%bind mask_observations =
     match Json.field j "mask_observations" with
@@ -360,7 +350,6 @@ let of_json j =
   ; archive_after_days
   ; notify = Option.value notify ~default:"bell"
   ; snippets
-  ; compact_at_tokens
   ; compaction_model
   ; mask_observations
   ; generate_model
@@ -398,7 +387,6 @@ let to_json t =
     ; "archive_after_days", Json.float t.archive_after_days
     ; "notify", `String t.notify
     ; "snippets", Snippet.list_to_json t.snippets
-    ; "compact_at_tokens", `Number (Int.to_string t.compact_at_tokens)
     ; "compaction_model", optional t.compaction_model
     ; ("mask_observations", if t.mask_observations then `True else `False)
     ; "generate_model", optional t.generate_model

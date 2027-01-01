@@ -29,7 +29,6 @@ type t =
   | Approval_model
   | Naming_model
   | Summary_model
-  | Compact_at
   | Mask
   | Memory
   | Memory_note_limit
@@ -77,7 +76,6 @@ let name = function
   | Approval_model -> "Approval model"
   | Naming_model -> "Naming model"
   | Summary_model -> "Summary model"
-  | Compact_at -> "Compact at"
   | Mask -> "Mask old tool outputs"
   | Auto_resume -> "Resume after a usage limit"
   | Memory -> "Use memory"
@@ -149,7 +147,6 @@ let keywords = function
   | Approval_model -> "smart mode judge"
   | Naming_model -> "titles names"
   | Summary_model -> "compaction summaries"
-  | Compact_at -> "compaction tokens"
   | Mask -> "compaction observations"
   | Auto_resume -> "usage limit reset automatic continue rate quota"
   | Memory -> "remember notes"
@@ -214,7 +211,6 @@ let page t : (Settings_section.t * string) option =
   | Approval_model -> Some (Models, "Approvals")
   | Naming_model -> Some (Models, "Naming")
   | Summary_model -> Some (Models, "Summaries")
-  | Compact_at -> Some (Models, "Compact at")
   | Mask -> Some (Models, "Mask old tool outputs")
   | Auto_resume -> Some (Sessions, "Resume after a usage limit")
   | Memory -> Some (Memory, "Use memory")

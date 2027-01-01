@@ -778,7 +778,7 @@ let%expect_test "Family presets across engines, older models and search" =
     (Rpc (method_ apply_model_preset)
      (params
       ((id builtin:astra) (name GPT-6.3-Astra)
-       (model backend:codex/gpt-6.3-astra) (thinking medium) (compaction 60)
+       (model backend:codex/gpt-6.3-astra) (thinking medium) (compaction 80)
        (access auto)))
      (tag (Preset_set builtin:astra)))
     |}]
@@ -796,7 +796,7 @@ let%expect_test
       (List.for_all P.defaults ~f:(fun p ->
          Option.equal String.equal p.access (Some "auto")
          && String.equal p.thinking "default"
-         && Option.equal Int.equal p.compaction (Some 60))
+         && Option.equal Int.equal p.compaction (Some 80))
        : bool)];
   let original = List.hd_exn P.defaults in
   let edited =
@@ -814,6 +814,8 @@ let%expect_test
       (Some
          (`Array
              [ P.to_json edited
+             ; P.to_json
+                 { (List.nth_exn P.defaults 2) with compaction = Some 60 }
              ; P.to_json fork
              ; P.to_json (List.nth_exn P.defaults 1)
              ]))
@@ -832,7 +834,7 @@ let%expect_test
     true
     (18 ()
      (((id builtin:astra) (name GPT-6.3-Astra)
-       (model backend:codex/gpt-6.3-astra) (thinking default) (compaction (60))
+       (model backend:codex/gpt-6.3-astra) (thinking default) (compaction (80))
        (access (auto))))
      (((id custom:migrated:builtin:astra) (name GPT-6.3-Astra)
        (model backend:codex/gpt-6.3-astra) (thinking high) (compaction (54))
@@ -888,7 +890,7 @@ let%expect_test
     (Edit_preset
      ((draft
        (((id custom:original) (name Mine) (model backend:codex/gpt-6.3-astra)
-         (thinking low) (compaction (60)) (access (auto)))))
+         (thinking low) (compaction (80)) (access (auto)))))
       (replacing ()) (catalogue false) (query "") (mode ())))
     (Edit_preset
      ((draft ()) (replacing (custom:original)) (catalogue true) (query "")
@@ -896,11 +898,11 @@ let%expect_test
     (Edit_preset
      ((draft
        (((id "") (name gpt-7) (model backend:codex/gpt-7) (thinking default)
-         (compaction (60)) (access ()))))
+         (compaction (80)) (access ()))))
       (replacing (custom:original)) (catalogue false) (query "") (mode ())))
     (Save_preset
      ((id "") (name gpt-7) (model backend:codex/gpt-7) (thinking default)
-      (compaction (60)) (access ())))
+      (compaction (80)) (access ())))
     (Open_chip Model)
     GPT-6.3-Astra (Star: into the favourites (Alt+F))
     gpt-7 (Star: into the favourites (Alt+F))
@@ -998,7 +1000,13 @@ let%expect_test
     H.click h ~selector:".pe-rail .pe-row" ~nth:0);
   H.text h ~selector:".pe-summary";
   H.elements h ~selector:".pe-settings input";
+  H.text h ~selector:"#preset-selected";
+  printf
+    "personal: %d\n"
+    (List.length (H.texts h ~selector:".pe-rail .preset-kind"));
   H.click h ~selector:".pe-fork";
+  List.iter (H.texts h ~selector:".pe-settings .pe-detail") ~f:print_endline;
+  H.text h ~selector:".pe-percent";
   H.text h ~selector:".pe-foot";
   H.quiet h (fun () ->
     H.key h "Escape";
@@ -1032,21 +1040,26 @@ let%expect_test
     (Edit_preset
      ((draft
        (((id builtin:astra) (name GPT-6.3-Astra)
-         (model backend:codex/gpt-6.3-astra) (thinking default) (compaction (60))
+         (model backend:codex/gpt-6.3-astra) (thinking default) (compaction (80))
          (access (auto)))))
       (replacing ()) (catalogue false) (query "") (mode ())))
     GPT-6.3-Astra Built-in
     Engine Codex Bridge
     Reasoning Medium · default
-    Auto-compaction 60%
-    The configured token limit can trigger compaction earlier.
+    Context window 200,000 tokens
+    Auto-compaction 80%
     Access Full access
     (Fork preset)
+    (GPT-6.3-Astra)
+    personal: 1
     (Edit_preset
      ((draft
        (((id "") (name "GPT-6.3-Astra copy") (model backend:codex/gpt-6.3-astra)
-         (thinking default) (compaction (60)) (access (auto)))))
+         (thinking default) (compaction (80)) (access (auto)))))
       (replacing ()) (catalogue false) (query "") (mode ())))
+    Engine Codex Bridge
+    Context window 200,000 tokens
+    80%
     New preset (Save and use)
     Close_dialog
     GPT-6.3-Astra (Star: into the favourites (Alt+F))
@@ -1194,8 +1207,8 @@ let%expect_test "Missing Helium keeps its identity and documented default" =
     Antigravity Bridge isn’t enabled on this server. Choose another engine or ask the administrator to enable it.
     Engine Antigravity Bridge
     Reasoning High · default
-    Auto-compaction 60%
-    The configured token limit can trigger compaction earlier.
+    Context window Unknown
+    Auto-compaction 80%
     Access Full access
     (Fork preset)
     (Use preset)
@@ -1389,10 +1402,10 @@ let%expect_test "Advanced catalogue probes the host" =
     (Edit_preset
      ((draft
        (((id "") (name gpt-6.3-astra) (model codex/gpt-6.3-astra)
-         (thinking default) (compaction (60)) (access ()))))
+         (thinking default) (compaction (80)) (access ()))))
       (replacing ()) (catalogue false) (query "") (mode ())))
     (Focus preset-name)
-    (gpt-6.3-astra Codex Host Change)
+    (gpt-6.3-astra Change)
     Close_dialog
     Place_popover
     (Focus popover-filter)

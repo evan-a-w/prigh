@@ -1,7 +1,6 @@
-// The settings page's Compaction section: the threshold typed and refused,
-// the switch, the summary model's picker; saved in the account's
-// config.json, shown after a reload and by /compaction; and the section on
-// a phone. Run by prigh_web.sh; prints normalised snapshots (the expected
+// Settings saves masking and the summary model in the account's config.json.
+// Check both after reload, in /compaction and on phones.
+// Run by prigh_web.sh; prints normalised snapshots (the expected
 // output is in ENGINE.expected) and, with SHOTS, screenshots.
 //
 // Environment: PLAYWRIGHT_MODULE, PRIGH_BACKEND, SITE, TEST_DIR, TOKEN and
@@ -83,29 +82,23 @@ const signIn = async p => {
   await p.locator("form button[type=submit]").click();
   await composer(p).waitFor();
 };
-const compaction = p => p.locator(".settings-group", { has: p.locator(".setting.compact-at") });
+const compaction = p => p.locator(".settings-group", { has: p.locator(".setting.mask") });
 // The settings page's Models section, scrolled to Compaction, once the
 // backend's config is in.
 const openSettings = async p => {
   await p.keyboard.press("Control+,");
   await p.locator(".settings-dialog").waitFor();
   await p.locator(".settings-tab-models").click();
-  await p.locator(".setting.compact-at .switch:not([disabled])").waitFor();
+  await p.locator(".setting.mask .switch:not([disabled])").waitFor();
   await compaction(p).scrollIntoViewIfNeeded();
 };
 const show = async p => {
   console.log((await compaction(p).innerText()).replace(/\n+/g, "\n"));
-  const input = p.locator("#compact-at");
-  const field = await input.count()
-    ? `${JSON.stringify(await input.inputValue())} (placeholder ${await input.getAttribute("placeholder")})`
-    : "hidden";
-  console.log(`field: ${field}; \
-on: ${await p.locator(".setting.compact-at .switch").getAttribute("aria-checked")}; \
-mask: ${await p.locator(".setting.mask .switch").getAttribute("aria-checked")}`);
+  console.log(`mask: ${await p.locator(".setting.mask .switch").getAttribute("aria-checked")}`);
 };
 const configFile = () => {
   const c = JSON.parse(readFileSync(join(home, ".prigh/config.json"), "utf8"));
-  return ["compact_at_tokens", "compaction_model", "mask_observations"]
+  return ["compaction_model", "mask_observations"]
     .map(k => `${k}=${JSON.stringify(c[k])}`)
     .join(" ");
 };
@@ -120,20 +113,6 @@ try {
   await show(page);
   await screenshot(page, "default");
 
-  await page.locator(".setting.compact-at .switch").click();
-  await saved(page, "at 200k tokens");
-
-  await page.locator("#compact-at").fill("lots");
-  await page.locator("#compact-at").press("Enter");
-  await page.locator(".setting.compact-at .setting-note").waitFor();
-  section("refused");
-  console.log(await page.locator(".setting.compact-at .setting-note").innerText());
-  console.log(`still open: ${await page.locator(".settings-dialog").count()}`);
-  await screenshot(page, "refused");
-
-  await page.locator("#compact-at").fill("150k");
-  await page.locator("#compact-at").press("Enter");
-  await saved(page, "at 150k tokens");
   await page.locator(".setting.mask .switch").click();
   await page.locator(".setting.mask .switch[aria-checked=false]").waitFor();
   await saved(page, "observation masking off");
@@ -163,6 +142,7 @@ ${(await page.locator(".picker-item").first().innerText()).replace(/\s+/g, " ")}
   await page.locator(".picker-item").first().click();
   await page.locator(".summary-model-choice", { hasText: "conversation" }).waitFor();
 
+  await saved(page, "summaries by the conversation's model; observation masking off");
   section("reloaded");
   await page.reload();
   await composer(page).waitFor();
@@ -174,24 +154,6 @@ ${(await page.locator(".picker-item").first().innerText()).replace(/\s+/g, " ")}
   await composer(page).press("Control+Enter");
   section("/compaction");
   console.log(await page.locator(".toast", { hasText: "Compaction:" }).last().innerText());
-
-  // Changed by /compaction while the page is open: the page follows.
-  await composer(page).fill("/compaction at off");
-  await composer(page).press("Enter");
-  await saved(page, "60% of the model's window;");
-  await openSettings(page);
-  await page.locator(".setting.compact-at .switch[aria-checked=false]").waitFor();
-  section("off by /compaction");
-  await show(page);
-  console.log(configFile());
-  await screenshot(page, "off");
-  // Its switch: on again at what it was.
-  await page.locator(".setting.compact-at .switch").click();
-  await page.locator("#compact-at").waitFor();
-  await saved(page, "at 150k tokens");
-  section("switched on");
-  await show(page);
-  console.log(configFile());
 
   section("phone");
   const sizes = [[390, 844], [320, 640]];
@@ -205,11 +167,11 @@ ${(await page.locator(".picker-item").first().innerText()).replace(/\s+/g, " ")}
     if (!await compaction(phone).evaluate(s => s.scrollWidth <= s.clientWidth)) {
       throw new Error(`Compaction settings overflow on ${label}`);
     }
-    await phone.locator(".setting.compact-at .switch").tap();
-    await phone.locator(".setting.compact-at .switch[aria-checked=false]").waitFor();
-    await screenshot(phone, `${label}-default`);
-    await phone.locator(".setting.compact-at .switch").tap();
-    await saved(phone, "at 150k tokens");
+    await phone.locator(".setting.mask .switch").tap();
+    await saved(phone, "observation masking on");
+    await screenshot(phone, `${label}-mask`);
+    await phone.locator(".setting.mask .switch").tap();
+    await saved(phone, "observation masking off");
     await phone.context().close();
   }
   console.log("fits: true");

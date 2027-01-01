@@ -36,7 +36,6 @@ type t =
   | Approval_model
   | Naming_model
   | Summary_model
-  | Compact_at
   | Mask
   | Memory
   | Memory_note_limit

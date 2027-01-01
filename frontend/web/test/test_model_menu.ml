@@ -189,7 +189,7 @@ let%expect_test "Alt+F stars into the favourites; Alt+N switches" =
     (Rpc (method_ apply_model_preset)
      (params
       ((id anthropic/claude-sonnet-5) (name "Claude Sonnet 5")
-       (model anthropic/claude-sonnet-5) (thinking medium) (compaction 60)
+       (model anthropic/claude-sonnet-5) (thinking medium) (compaction 80)
        (access null)))
      (tag (Preset_set anthropic/claude-sonnet-5)))
     (Sonnet 5)
@@ -255,13 +255,13 @@ let ring h =
 ;;
 
 let%expect_test "the ring: compaction against the window, the fill from 0" =
-  (* A 200k window: 60% without a token limit. *)
+  (* A 200k window: 80% by default. *)
   let h = H.create () in
   ring h;
   [%expect
     {|
     button "Context 0% full, $0.00: details"
-    0% used · compacts at 120k (60%)
+    0% used · compacts at 160k (80%)
     |}];
   (* Half full: the fill is drawn. *)
   H.event
@@ -275,7 +275,7 @@ let%expect_test "the ring: compaction against the window, the fill from 0" =
     {|
     button "Context 50% full, $0.00: details"
     <circle class="context-ring-fill">
-    50% used · compacts at 120k (60%)
+    50% used · compacts at 160k (80%)
     <circle class="context-ring-fill"
             cx="15"
             cy="15"
@@ -293,46 +293,30 @@ let%expect_test "the ring: compaction against the window, the fill from 0" =
   [%expect
     {|
     button "Context 0% full, $0.00: details"
-    0% used · compacts at 600k (60%)
+    0% used · compacts at 800k (80%)
     |}]
 ;;
 
-let%expect_test "the ring honours token and session overrides" =
-  let show ?(model = big) ?percent tokens =
+let%expect_test "the ring honours the preset across the full range" =
+  let show ?(model = big) percent =
     let fields =
-      ("model", Jsonaf.of_string model)
-      :: Option.to_list
-           (Option.map percent ~f:(fun n ->
-              "compact_percent", `Number (Int.to_string n)))
+      [ "model", Jsonaf.of_string model
+      ; "compact_percent", `Number (Int.to_string percent)
+      ]
     in
     let h = H.create ~state:(H.state_json ~fields ()) () in
-    H.quiet h (fun () ->
-      H.event
-        h
-        (sprintf
-           {|{"event":"config_changed","config":{"scoped_models":[],"compact_at_tokens":%d}}|}
-           tokens));
     H.text h ~selector:".context-card .context-card-sub"
   in
-  show 200_000;
-  show 750_000;
-  show 900_000;
-  show ~percent:70 0;
-  show ~percent:45 750_000;
-  show ~percent:45 200_000;
+  List.iter [ 1; 60; 95; 100 ] ~f:(fun percent -> show percent);
   let model = String.substr_replace_all big ~pattern:"1000000" ~with_:"0" in
-  show ~model ~percent:45 0;
-  show ~model ~percent:45 200_000;
+  show ~model 45;
   [%expect
     {|
-    0% used · compacts at 200k (20%)
-    0% used · compacts at 750k (75%)
-    0% used · compacts at 800k (80%)
-    0% used · compacts at 700k (70%)
-    0% used · compacts at 450k (45%)
-    0% used · compacts at 200k (20%)
+    0% used · compacts at 10k (1%)
+    0% used · compacts at 600k (60%)
+    0% used · compacts at 950k (95%)
+    0% used · compacts at 1.0M (100%)
     Window unknown: no automatic compaction
-    Window unknown: compacts at 200k
     |}]
 ;;
 

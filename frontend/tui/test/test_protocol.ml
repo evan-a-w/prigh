@@ -1121,10 +1121,7 @@ let%expect_test "config round trip and config_changed event" =
     {|{"snippets":[{"name":"review"}]}|};
   show
     (fun j -> Or_error.map (Config.of_json j) ~f:Config.sexp_of_t)
-    {|{"compact_at_tokens":0,"compaction_model":"claude-haiku-4-5"}|};
-  show
-    (fun j -> Or_error.map (Config.of_json j) ~f:Config.sexp_of_t)
-    {|{"compact_at_tokens":"lots"}|};
+    {|{"compact_at_tokens":300000,"compact_at_percent":20,"compaction_model":"claude-haiku-4-5"}|};
   show
     (fun j -> Or_error.map (Config.of_json j) ~f:Config.sexp_of_t)
     {|{"mask_observations":false}|};
@@ -1180,7 +1177,6 @@ let%expect_test "config round trip and config_changed event" =
          ; notify = "desktop"
          ; snippets =
              [ { name = "review"; text = "Review the diff.\nBe brief." } ]
-         ; compact_at_tokens = 150_000
          ; compaction_model = Some "anthropic/claude-haiku-4-5"
          ; mask_observations = false
          ; generate_model = None
@@ -1213,8 +1209,7 @@ let%expect_test "config round trip and config_changed event" =
      (worktrees_dir ())
      (archive_after_days 7)
      (notify             bell)
-     (snippets ())
-     (compact_at_tokens 0)
+     (snippets         ())
      (compaction_model ())
      (mask_observations true)
      (generate_model        ())
@@ -1241,8 +1236,7 @@ let%expect_test "config round trip and config_changed event" =
      (worktrees_dir ())
      (archive_after_days 7)
      (notify             bell)
-     (snippets ())
-     (compact_at_tokens 0)
+     (snippets         ())
      (compaction_model ())
      (mask_observations true)
      (generate_model        ())
@@ -1269,8 +1263,7 @@ let%expect_test "config round trip and config_changed event" =
      (worktrees_dir ())
      (archive_after_days 7)
      (notify             bell)
-     (snippets ())
-     (compact_at_tokens 0)
+     (snippets         ())
      (compaction_model ())
      (mask_observations true)
      (generate_model        ())
@@ -1298,8 +1291,7 @@ let%expect_test "config round trip and config_changed event" =
      (worktrees_dir ())
      (archive_after_days 7)
      (notify             bell)
-     (snippets ())
-     (compact_at_tokens 0)
+     (snippets         ())
      (compaction_model ())
      (mask_observations true)
      (generate_model        ())
@@ -1331,7 +1323,6 @@ let%expect_test "config round trip and config_changed event" =
      (snippets ((
        (name review)
        (text "Review it.\nBriefly."))))
-     (compact_at_tokens 0)
      (compaction_model ())
      (mask_observations true)
      (generate_model        ())
@@ -1360,7 +1351,6 @@ let%expect_test "config round trip and config_changed event" =
      (archive_after_days 7)
      (notify             bell)
      (snippets ())
-     (compact_at_tokens 0)
      (compaction_model (claude-haiku-4-5))
      (mask_observations true)
      (generate_model        ())
@@ -1371,7 +1361,6 @@ let%expect_test "config round trip and config_changed event" =
      (computer_stop_on_input true)
      (computer_stop_keybind (Ctrl+Shift+Escape))
      (computer_monitor ()))
-    (decode (e "compact_at_tokens must be a whole number"))
     ((scoped_models ())
      (approval_mode Auto)
      (permissions (
@@ -1388,8 +1377,7 @@ let%expect_test "config round trip and config_changed event" =
      (worktrees_dir ())
      (archive_after_days 7)
      (notify             bell)
-     (snippets ())
-     (compact_at_tokens 0)
+     (snippets         ())
      (compaction_model ())
      (mask_observations false)
      (generate_model        ())
@@ -1417,8 +1405,7 @@ let%expect_test "config round trip and config_changed event" =
      (worktrees_dir ())
      (archive_after_days 7)
      (notify             bell)
-     (snippets ())
-     (compact_at_tokens 0)
+     (snippets         ())
      (compaction_model ())
      (mask_observations true)
      (generate_model        ())
@@ -1445,8 +1432,7 @@ let%expect_test "config round trip and config_changed event" =
      (worktrees_dir ())
      (archive_after_days 7)
      (notify             bell)
-     (snippets ())
-     (compact_at_tokens 0)
+     (snippets         ())
      (compaction_model ())
      (mask_observations true)
      (generate_model (deepseek/deepseek-flash))
@@ -1474,8 +1460,7 @@ let%expect_test "config round trip and config_changed event" =
      (worktrees_dir ())
      (archive_after_days 7)
      (notify             bell)
-     (snippets ())
-     (compact_at_tokens 0)
+     (snippets         ())
      (compaction_model ())
      (mask_observations true)
      (generate_model        ())
@@ -1508,7 +1493,6 @@ let%expect_test "config round trip and config_changed event" =
      (snippets ((
        (name review)
        (text "Review the diff.\nBe brief."))))
-     (compact_at_tokens      150000)
      (compaction_model       anthropic/claude-haiku-4-5)
      (mask_observations      false)
      (generate_model         null)
@@ -1537,8 +1521,7 @@ let%expect_test "config round trip and config_changed event" =
         (worktrees_dir ())
         (archive_after_days 7)
         (notify             bell)
-        (snippets ())
-        (compact_at_tokens 0)
+        (snippets         ())
         (compaction_model ())
         (mask_observations true)
         (generate_model        ())

@@ -389,14 +389,15 @@
   padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
 }
 .app.narrow .pe-head, .app.narrow .pe-foot { padding: 4px 12px; }
-.app.narrow .pe-body { grid-template-columns: 100%; grid-template-rows: 120px minmax(0, 1fr); }
+.app.narrow .pe-body { grid-template-columns: 100%; grid-template-rows: 106px minmax(0, 1fr); }
 .app.narrow .pe-rail { padding: 4px 8px; gap: 4px; border: 0; border-bottom: 1px solid var(--rule); }
 .app.narrow .pe-rail .pe-list { display: flex; overflow-x: auto; overflow-y: hidden; }
-.app.narrow .pe-rail .pe-row { min-width: 200px; }
+.app.narrow .pe-rail .pe-row { flex: none; width: max-content; max-width: 90%; }
+.app.narrow .pe-rail .pe-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app.narrow .pe-catalogue, .app.narrow .pe-settings { padding: 12px; }
 .app.narrow .pe-field { margin-bottom: 12px; }
 .app.narrow .pe-settings { padding-bottom: 24px; scroll-padding-bottom: 24px; }
-.app.narrow .pe-summary .pe-detail { padding-block: 9px; }
+.app.narrow .pe-detail { padding-block: 9px; }
 .app.narrow .pe-summary .pe-heading { margin-bottom: 12px; }
 .app.narrow .pe-summary .pe-fork { margin-top: 4px; }
 .app.narrow .pe-label { margin-bottom: 6px; }

@@ -6579,11 +6579,11 @@ let apply_model_preset t agent params =
     | None | Some `Null -> Ok None
     | _ ->
       let%bind n = int_param params "compaction" ~default:80 in
-      if n >= 1 && n <= 80
+      if n >= 1 && n <= 100
       then Ok (Some n)
       else
         Or_error.error_string
-          "Choose an auto-compaction percentage from 1 to 80."
+          "Choose an auto-compaction percentage from 1 to 100."
   in
   let%bind choice, model, account =
     match External_model.parse_spec id with

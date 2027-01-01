@@ -682,8 +682,6 @@ module Action : sig
     | Settings_move of Settings_section.Move.t
     (** the arrows, Home and End on the settings page's list: shows that
         section and focuses its tab *)
-    | Compact_at_input of string (** the settings page's "Compact at" *)
-    | Compact_at_commit (** applies it (leaving the field; Enter accepts) *)
     | Archive_after_input of string (** the settings page's "Archive after" *)
     | Archive_after_commit
     (** applies it (leaving the field; Enter accepts) *)
@@ -1163,7 +1161,6 @@ module Model : sig
     (** the settings page's Custom instructions *)
     ; about_you : About_you.t (** the settings page's About you *)
     ; mcp : Mcp_page.t (** the settings page's MCP servers *)
-    ; compact_at : Compact_at.t (** the settings page's "Compact at" *)
     ; archive_after : Archive_after.t (** the settings page's "Archive after" *)
     ; computer_keybind : Computer_keybind.t
       (** the settings page's "Stop keybind" *)

@@ -552,8 +552,6 @@ module Action = struct
     | Settings_section of Settings_section.t
     | Settings_home
     | Settings_move of Settings_section.Move.t
-    | Compact_at_input of string
-    | Compact_at_commit
     | Archive_after_input of string
     | Archive_after_commit
     | Set_computer_stop_on_input of bool
@@ -908,7 +906,6 @@ module Model = struct
     ; instructions : Instruction_notes.t
     ; about_you : About_you.t
     ; mcp : Mcp_page.t
-    ; compact_at : Compact_at.t
     ; archive_after : Archive_after.t
     ; computer_keybind : Computer_keybind.t
     ; computer_monitor_draft : string option
@@ -1033,7 +1030,6 @@ module Model = struct
         ; instructions
         ; about_you
         ; mcp
-        ; compact_at
         ; archive_after
         ; computer_keybind
         ; computer_monitor_draft
@@ -1152,7 +1148,6 @@ module Model = struct
     && phys_equal instructions b.instructions
     && phys_equal about_you b.about_you
     && phys_equal mcp b.mcp
-    && phys_equal compact_at b.compact_at
     && phys_equal archive_after b.archive_after
     && phys_equal computer_keybind b.computer_keybind
     && phys_equal computer_monitor_draft b.computer_monitor_draft
@@ -1568,7 +1563,6 @@ let init =
   ; instructions = Instruction_notes.empty
   ; about_you = About_you.empty
   ; mcp = Mcp_page.empty
-  ; compact_at = Compact_at.empty
   ; archive_after = Archive_after.empty
   ; computer_keybind = Computer_keybind.empty
   ; computer_monitor_draft = None
@@ -2716,8 +2710,7 @@ let open_settings ?(fetch = true) ?section (m : Model.t) =
   let m, cmds =
     open_dialog
       { m with
-        compact_at = Compact_at.empty
-      ; archive_after = Archive_after.empty
+        archive_after = Archive_after.empty
       ; computer_keybind = Computer_keybind.empty
       ; computer_monitor_draft = None
       ; default_fields = Default_fields.empty
@@ -5227,23 +5220,10 @@ let compaction_summary (m : Model.t) config =
 
 (* The backend resolves the model as /model does, and says which models
    come closest to one it doesn't know. *)
-(* Off: what it was, for its switch to turn back on to. *)
 let set_compaction (m : Model.t) action =
   with_config m ~f:(fun was ->
     let config = Prigh_ui.Compaction_command.apply action was in
-    let m =
-      remember_on
-        m
-        Compact_at
-        ~was:(Float.of_int was.compact_at_tokens)
-        ~now:(Float.of_int config.compact_at_tokens)
-    in
-    let compact_at =
-      match action with
-      | Set_at _ -> Compact_at.empty
-      | Show | Set_model _ | Set_mask _ | Error _ -> m.compact_at
-    in
-    ( { m with config = Some config; compact_at }
+    ( { m with config = Some config }
     , [ set_config
           config
           ~fields:(List.map (Prigh_ui.Compaction_command.fields action) ~f:fst)
@@ -5280,7 +5260,7 @@ let compaction_command (m : Model.t) rest =
     match Prigh_ui.Compaction_command.parse rest with
     | Show -> with_config m ~f:(fun c -> toast m (compaction_summary m c))
     | Error e -> error m (String.capitalize e)
-    | (Set_at _ | Set_model _ | Set_mask _) as action -> set_compaction m action)
+    | (Set_model _ | Set_mask _) as action -> set_compaction m action)
 ;;
 
 let adapter_logins_picker (m : Model.t) ~adapter =
@@ -5594,8 +5574,6 @@ let save_memory (m : Model.t) =
 let number (m : Model.t) (key : Switched_off.Key.t) =
   match key with
   | Archive_days -> Option.map m.config ~f:(fun c -> c.archive_after_days)
-  | Compact_at ->
-    Option.map m.config ~f:(fun c -> Float.of_int c.compact_at_tokens)
   | Budget ->
     Option.map m.config ~f:(fun c -> Option.value c.max_budget_usd ~default:0.)
 ;;
@@ -5605,15 +5583,7 @@ let set_number (m : Model.t) (key : Switched_off.Key.t) value =
   match key with
   | Archive_days ->
     set_auto_archive m (Prigh_ui.Auto_archive_command.Action.Set value)
-  | Compact_at -> set_compaction m (Set_at (Float.iround_nearest_exn value))
   | Budget -> set_default m (Budget (Option.some_if Float.(value > 0.) value))
-;;
-
-let commit_compact_at (m : Model.t) =
-  match Compact_at.commit m.compact_at with
-  | compact_at, Some n ->
-    set_number { m with compact_at } Compact_at (Float.of_int n)
-  | compact_at, None -> { m with compact_at }, []
 ;;
 
 let commit_archive_after (m : Model.t) =
@@ -5737,14 +5707,12 @@ let switch_number (m : Model.t) (key : Switched_off.Key.t) on =
     let m =
       match key with
       | Archive_days -> { m with archive_after = Archive_after.empty }
-      | Compact_at -> { m with compact_at = Compact_at.empty }
       | Budget ->
         { m with default_fields = Default_fields.clear m.default_fields Budget }
     in
     let default =
       match key with
       | Archive_days -> Config.default.archive_after_days
-      | Compact_at -> 200_000.
       | Budget -> New_default.budget_usd
     in
     set_number
@@ -6214,7 +6182,6 @@ let user_switched (m : Model.t) (hello : Hello_reply.t) =
     ; about_you = About_you.empty
     ; mcp = Mcp_page.empty
     ; config = None
-    ; compact_at = Compact_at.empty
     ; archive_after = Archive_after.empty
     ; computer_keybind = Computer_keybind.empty
     ; computer_monitor_draft = None
@@ -12914,7 +12881,6 @@ let setting_opener (m : Model.t) (setting : Control_setting.t) =
   | Computer_stop_keybind
   | Computer_monitor
   | Providers
-  | Compact_at
   | Mask
   | Auto_resume
   | Memory
@@ -13029,10 +12995,6 @@ let config_value (m : Model.t) (config : Config.t) (setting : Control_setting.t)
   | Approval_model ->
     Some (model config.approval_model ~default:"the session's")
   | Naming_model -> Some (model config.naming_model ~default:"the drafting one")
-  | Compact_at ->
-    if config.compact_at_tokens > 0
-    then Some (sprintf "%d tokens" config.compact_at_tokens)
-    else Some "Off"
   | Memory_note_limit ->
     Some
       (sprintf
@@ -13373,10 +13335,6 @@ let dialog_accept (m : Model.t) =
   | Some Settings
     when settings_showing m About_you && About_you.dirty m.about_you ->
     save_about_you m
-  | Some Settings
-    when settings_showing m Models
-         && Option.is_some (Compact_at.draft m.compact_at) ->
-    commit_compact_at m
   | Some Settings
     when settings_showing m Sessions
          && not (List.is_empty (Default_fields.drafted m.default_fields)) ->
@@ -14035,9 +13993,6 @@ let update_connected (m : Model.t) (action : Action.t) =
       else fetch_section { m with settings_section = section } section
     in
     m, Command.Focus (Settings_section.tab_id section) :: cmds
-  | Compact_at_input text ->
-    { m with compact_at = Compact_at.input m.compact_at text }, []
-  | Compact_at_commit -> commit_compact_at m
   | Archive_after_input text ->
     { m with archive_after = Archive_after.input m.archive_after text }, []
   | Archive_after_commit -> commit_archive_after m

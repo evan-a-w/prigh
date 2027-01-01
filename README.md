@@ -353,7 +353,12 @@ instructions and what prigh knows about you go to them too.
 
 Prigh asks Codex and Claude Code to compact between turns. The CLI can
 still compact during a turn. Use `/compact` to compact now or
-`/compaction` to adjust the token cap.
+`/compaction` to see the current threshold.
+
+To change the threshold, open the model preset editor and select a
+custom preset or fork a built-in one. Check **Context window**, set
+**Auto-compaction** to a whole percentage from 1 to 100 and save the
+preset. Prigh waits for a known context window before applying the threshold.
 
 ```
 prigh serve -engines harness,composer -adapters codex,claude,antigravity,bridge:codex,bridge:claude,bridge:antigravity,opencode
@@ -395,9 +400,9 @@ Goose with `agents.goose`; Grok Build is not in nixpkgs.
 The 16 built-in presets are read-only and shared by all users. The menu
 shows those available on your account. Selecting one switches the session
 to **Full access** (`auto`), which allows tools to run without asking.
-Permission rules still apply. By default, prigh requests compaction at 60%
+Permission rules still apply. By default, prigh requests compaction at 80%
 of the active model's context window. A 500,000-token window gives a
-300,000-token threshold. The engine can report a smaller usable window
+400,000-token threshold. The engine can report a smaller usable window
 than the API advertises and can compact earlier on its own.
 
 | Engine | Built-in models | Reasoning default |
@@ -412,15 +417,15 @@ than the API advertises and can compact earlier on its own.
 The context meter uses the window the engine reports. Before the first
 report, Bridge estimates the usable window. For example, [Codex](https://learn.chatgpt.com/docs/models)
 normally gives GPT-6.3 Astra 95% of 272,000 tokens (258,400 usable),
-so prigh starts compaction at 155,040. The [direct API](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
-has a 1,050,000-token window, giving a threshold of 630,000.
+so prigh starts compaction at 206,720. The [direct API](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+has a 1,050,000-token window, giving a threshold of 840,000.
 Changing the compaction threshold does not change the engine's window.
 
-Older generated config files stored the old 200,000-token limit even
-when you never chose one. Prigh treats that value in those files and
-the old built-in 80% setting as defaults. If you deliberately chose
-200,000, set it again after upgrading. Existing sessions with a saved
-percentage retain it until you reselect the preset.
+New sessions using a built-in preset now default to 80%. Custom presets
+keep their saved percentages. Existing sessions retain a saved percentage
+until you reselect the preset.
+
+The former global `compact_at_tokens` setting no longer applies.
 
 For built-ins and new sessions, prigh uses the model’s reported default,
 then its documented default, then Medium, then the first supported effort.
@@ -438,7 +443,7 @@ preset** or **Add from catalogue**. The catalogue includes older models.
 
 Your custom presets follow your account. You can edit their reasoning,
 keep the session's access level or set one, and choose a compaction limit
-(1–80%). The limit survives reloads and reasoning changes until you switch
+(1–100%). The limit survives reloads and reasoning changes until you switch
 models. Only custom presets offer **Replace**. Choose a successor and
 **Save and use** to move the old preset to **Show more**. Adding or
 forking keeps both visible.
@@ -626,7 +631,7 @@ connect one and send again.
 | `approval_mode` | the mode new sessions start in | `/confirm` |
 | `permissions` | allow/ask/deny rules | edit by hand; `/permissions` shows them |
 | `approval_model`, `generate_model`, `naming_model`, `compaction_model` | models for `smart` approvals, drafting text, naming sessions, summaries | `/approval-model`, `/generate-model`, `/naming`, `/compaction` |
-| `compact_at_tokens`, `mask_observations` | token override (0 uses the session percentage or 60%), and whether to mask old tool output | `/compaction` |
+| `mask_observations` | whether to mask old tool output | `/compaction` |
 | `max_budget_usd` | finite positive dollar limit, or `null` for none. A saved `/budget` (including `off`) overrides `-max-budget-usd`, which overrides this default | `/default-budget` |
 | `worktrees_dir` | where `/worktree new` puts worktrees (default `~/.prigh/worktrees`) | |
 | `notify`, `snippets`, `ask_user_timeout_seconds`, `auto_background_seconds` | notifications, snippets, question timeout, when commands go to the background (0: only after 4m50s) | `/notify`, `/snippet` |

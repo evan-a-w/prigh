@@ -45,9 +45,6 @@ type t =
     (** how the terminal frontend notifies: [off], [bell] (default) or
         [desktop] *)
   ; snippets : Snippet.t list (** [/snippet]'s, shared by every frontend *)
-  ; compact_at_tokens : int
-    (** Optional token limit, subject to the session percentage and the
-        80% ceiling. [0] uses the session percentage alone (default 60%). *)
   ; compaction_model : string option
     (** the model that writes compaction summaries; [None]: the
         conversation's *)

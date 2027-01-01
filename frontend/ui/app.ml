@@ -3827,7 +3827,7 @@ let compaction_command m (cmd : Commands.Parsed.t) =
       ~summary:(Compaction_command.summary ~state:m.state)
   | Error e ->
     error (restore_command m (String.strip ("/compaction " ^ cmd.rest))) e, []
-  | (Set_at _ | Set_model _ | Set_mask _) as action ->
+  | (Set_model _ | Set_mask _) as action ->
     ( m
     , [ set_config
           ~tag:(Compaction_saved ("/compaction " ^ cmd.rest))

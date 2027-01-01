@@ -341,7 +341,7 @@ let%expect_test
     (backend)
     (0%) Ready
     Context 0 / 200k
-    0% used · compacts at 120k (60%)
+    0% used · compacts at 160k (80%)
     This session $0.00
     Tokens 0 in · 0 out
     Status Ready

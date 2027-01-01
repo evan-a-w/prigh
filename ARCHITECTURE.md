@@ -343,15 +343,14 @@ the session with the compaction (else prigh's) model, records the
 `Compaction`, and `Runner.compacted` stops the process so the next turn
 starts a new thread handed the compacted session (`Handoff`). In Host and
 Bridge modes prigh uses the same paths for `/compact` and automatic
-compaction between turns. The default threshold is 60% of the reported
-window. A session percentage or positive `compact_at_tokens` overrides
-the default. When both apply the lower threshold wins, with an upper
-bound of 80% of a known window. At the threshold prigh asks Codex via
+compaction between turns. The default threshold is 80% of the reported
+window. A model preset can set a session percentage from 1 to 100.
+At the threshold prigh asks Codex via
 `thread/compact/start` and Claude Code via `/compact`. A recorded harness
 compaction suppresses another request until the next prompt. The harness
 can still compact during a turn. Usage comes from the harness or the
 session estimate capped by reported input. A missing window falls back
-to the model's window. If both are unknown, only a positive token cap applies.
+to the model's window. If both are unknown, prigh skips automatic compaction.
 
 The composer (`composer/`), from the bottom up:
 

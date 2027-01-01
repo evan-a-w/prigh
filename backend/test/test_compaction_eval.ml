@@ -431,38 +431,36 @@ let%expect_test "live: the compaction model writes the summaries" =
     |}]
 ;;
 
-let%expect_test "the threshold: the compaction settings' cap, or the flag" =
+let%expect_test "the threshold: the session percentage, or the flag" =
   with_sandbox
   @@ fun t ->
   let session = make_session t ~turns:4 in
   List.iter
-    [ None, None
-    ; Some 12_000, None
-    ; Some 50_000, None
-    ; Some 12_000, Some 9_000
-    ]
-    ~f:(fun (cap, threshold_tokens) ->
+    [ None, None; Some 60, None; Some 100, None; Some 60, Some 9_000 ]
+    ~f:(fun (percent, threshold_tokens) ->
+      ignore
+        (Session.set_model
+           ?compact_percent:percent
+           session
+           ~model:"anthropic/claude-opus-4-5"
+           ~thinking:Off
+         : Session.Entry.t);
       let report =
         Compaction_eval.session
-          { config with
-            threshold_tokens
-          ; strategies = [ None_ ]
-          ; compaction =
-              { Compaction_settings.window_only with max_tokens = cap }
-          }
+          { config with threshold_tokens; strategies = [ None_ ] }
           session
       in
       printf
-        "window 20000, cap %s, -threshold-tokens %s: summarise over %d\n"
-        (Option.value_map cap ~default:"none" ~f:Int.to_string)
+        "window 20000, preset %s, -threshold-tokens %s: summarise over %d\n"
+        (Option.value_map percent ~default:"none" ~f:Int.to_string)
         (Option.value_map threshold_tokens ~default:"none" ~f:Int.to_string)
         report.threshold_tokens);
   [%expect
     {|
-    window 20000, cap none, -threshold-tokens none: summarise over 12000
-    window 20000, cap 12000, -threshold-tokens none: summarise over 12000
-    window 20000, cap 50000, -threshold-tokens none: summarise over 16000
-    window 20000, cap 12000, -threshold-tokens 9000: summarise over 9000
+    window 20000, preset none, -threshold-tokens none: summarise over 16000
+    window 20000, preset 60, -threshold-tokens none: summarise over 12000
+    window 20000, preset 100, -threshold-tokens none: summarise over 20000
+    window 20000, preset 60, -threshold-tokens 9000: summarise over 9000
     |}]
 ;;
 
